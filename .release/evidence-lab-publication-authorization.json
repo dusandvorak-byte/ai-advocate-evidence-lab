@@ -2,6 +2,6 @@
   "schema_version": 1,
   "authorization_scope": "publish-evidence-lab-gh-pages",
   "authorized": true,
-  "authorized_target_sha": "c39727ec94acf2ce62a5a8e787a5b6ce07d8bb5a",
-  "note": "Owner explicitly requested publication on 2026-11-27. Existing human content/privacy approvals apply to previously approved source documents only; no new content approval claimed. Comparison with previously authorized source 527bf97e3800ae0e0696b8381bb5a79fc651763d shows technical files and authorization record changes only. Exact main audit 45992881006 attempt 1: 818 final staged PDF paths, zero hard failures, exact staged set, ID69 excluded; canonical provenance and approved CT digest gates passed. Full validation 45992881245 and protected preflight 45992881035 succeeded. Exact audited tree artifact 15194574613, report 15195084415. Publish only through unchanged protected release workflow."
+  "authorized_target_sha": "8a030e37205c965fbe3f2c7c530125590e55ba25",
+  "note": "Owner explicitly requested immediate publication of the selected 19 records. This authorization covers only the 12 approved byte-identical originals merged in PR 367; seven redacted candidates remain outside Git pending human review. Prior production content unchanged except these authorized records and technical changes. All PR workflows passed. Exact-SHA authoritative audit 46282092026 must finish successfully; do not bypass the protected release workflow. No claim of completed audit or live deployment."
 }
