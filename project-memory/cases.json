@@ -181,13 +181,14 @@
         "doc-cz-dd-2026-11-03-okte-srovnavaci-analyza",
         "doc-cz-ekk-2026-11-03-stiznost-krpm-145410",
         "doc-cz-dd-2026-11-04-cak-urgence-advokata",
-        "doc-cz-dd-2026-10-12-osz-os-pro-infz-thc-obnova"
+        "doc-cz-dd-2026-10-12-osz-os-pro-infz-thc-obnova",
+        "doc-cz-2026-11-29-selected-os-3104-prelozeni"
       ],
-      "latest_state_document_id": "doc-cz-os-pro-2026-11-02-15-nt-3104-2026-341",
-      "latest_state_document_on": "2026-11-02",
+      "latest_state_document_id": "doc-cz-2026-11-29-selected-os-3104-prelozeni",
+      "latest_state_document_on": "2026-11-12",
       "latest_prepared_pleading_on": "2026-11-04",
       "latest_prepared_pleading_document_id": "doc-cz-dd-2026-11-04-os-pro-stiznosti-obhajoba",
-      "process_note": "Dne 2. 11. 2026 soud nepřiznal nárok na bezplatnou obhajobu či obhajobu za sníženou odměnu. Nejde o rozhodnutí o obnově. Navazuje společné podání datované 4. 11. 2026; jeho odeslání, včasnost a oznámení usnesení nejsou samostatně ověřeny.",
+      "process_note": "Dne 2. 11. 2026 soud nepřiznal nárok na bezplatnou obhajobu či obhajobu za sníženou odměnu. Nejde o rozhodnutí o obnově. Navazuje společné podání datované 4. 11. 2026; jeho odeslání, včasnost a oznámení usnesení nejsou samostatně ověřeny. Veřejné zasedání bylo vyrozuměním ze dne 12. 11. 2026 přeloženo na 18. 1. 2027 v 8:30.",
       "legal_aid": {
         "status": "denied_by_district_court_complaint_dated_dispatch_unverified",
         "decision_document_id": "doc-cz-os-pro-2026-11-02-15-nt-3104-2026-341",
@@ -384,7 +385,7 @@
         "§ 82 s. ř. s.",
         "§ 174a"
       ],
-      "latest_state_document_id": "doc-cz-ms-pha-2026-10-12-18-a-17-2026-215",
+      "latest_state_document_id": "doc-cz-2026-11-29-selected-ms-18a17-275",
       "last_filing_on": "2026-10-08",
       "last_filing_document_id": "doc-cz-ekk-dd-2026-10-08-kpr-nsz-msp-pp-mv-ospro-dukazni-doplneni",
       "related_document_ids": [
@@ -395,9 +396,10 @@
         "doc-cz-ms-pha-2026-10-12-18-a-17-2026-215",
         "doc-cz-dd-2026-10-30-kasacni-ncoz-pp-18a17",
         "doc-cz-pcr-krpo-2026-10-30-krpm-145410-2",
-        "doc-cz-dd-2026-11-03-okte-srovnavaci-analyza"
+        "doc-cz-dd-2026-11-03-okte-srovnavaci-analyza",
+        "doc-cz-2026-11-29-selected-ms-18a17-275"
       ],
-      "last_state_document_on": "2026-10-12",
+      "last_state_document_on": "2026-11-05",
       "cassation_status": "dated_2026-10-30_original_uploaded_filing_unverified",
       "latest_prepared_pleading_on": "2026-10-30",
       "latest_prepared_pleading_document_id": "doc-cz-dd-2026-10-30-kasacni-ncoz-pp-18a17",
@@ -424,10 +426,11 @@
         "doc-cz-ekk-dd-2026-10-08-kpr-nsz-msp-pp-mv-ospro-dukazni-doplneni",
         "doc-cz-ms-pha-2026-10-12-18-a-23-2026-209",
         "doc-cz-dd-2026-10-30-kasacni-msp-18a23",
-        "doc-cz-dd-2026-11-03-okte-srovnavaci-analyza"
+        "doc-cz-dd-2026-11-03-okte-srovnavaci-analyza",
+        "doc-cz-2026-11-29-selected-ms-18a23-304"
       ],
-      "latest_state_document_id": "doc-cz-ms-pha-2026-10-12-18-a-23-2026-209",
-      "last_state_document_on": "2026-10-12",
+      "latest_state_document_id": "doc-cz-2026-11-29-selected-ms-18a23-304",
+      "last_state_document_on": "2026-11-05",
       "cassation_status": "dated_2026-10-30_original_uploaded_filing_unverified",
       "process_note": "Kasační stížnost datovaná 30. 10. 2026 byla doložena v osmi stranách, ale její doručení soudu ani přidělená spisová značka NSS doloženy nejsou. Úplný textový přepis je samostatnou veřejnou evidenční stránkou; není totožný s originálem PDF a prozatím se nevykazuje jako řádek PDF Justičního slalomu.",
       "latest_prepared_pleading_document_id": "doc-cz-dd-2026-10-30-kasacni-msp-18a23",
@@ -459,10 +462,21 @@
         "doc-cz-dd-2026-11-04-os-pro-stiznosti-obhajoba",
         "doc-cz-dd-2026-11-03-okte-srovnavaci-analyza",
         "doc-cz-ekk-2026-11-03-stiznost-krpm-145410",
-        "doc-cz-dd-2026-11-04-cak-urgence-advokata"
+        "doc-cz-dd-2026-11-04-cak-urgence-advokata",
+        "doc-cz-2026-11-29-selected-os-3103-189",
+        "doc-cz-2026-11-29-selected-us-3406"
       ],
       "latest_prepared_pleading_on": "2026-11-04",
-      "latest_prepared_pleading_document_id": "doc-cz-dd-2026-11-04-os-pro-stiznosti-obhajoba"
+      "latest_prepared_pleading_document_id": "doc-cz-dd-2026-11-04-os-pro-stiznosti-obhajoba",
+      "legal_aid": {
+        "status": "denied_by_district_court",
+        "decision_document_id": "doc-cz-2026-11-29-selected-os-3103-189",
+        "decision_on": "2026-11-23"
+      },
+      "latest_state_document_id": "doc-cz-2026-11-29-selected-us-3406",
+      "latest_state_document_on": "2026-11-24",
+      "constitutional_complaint_status": "registered_2026-11-23",
+      "process_note": "Ústavní soud potvrzuje přijetí návrhu dne 23. 11. 2026 ve věci 9 To 315/2026-140 a přidělení soudce zpravodaje Tomáše Langáška. Nejde o rozhodnutí o návrhu."
     },
     {
       "id": "case-eu-omb-euda-thc-comparability-2026",
@@ -641,11 +655,21 @@
         "doc-cz-dd-2026-11-04-os-pro-stiznosti-obhajoba",
         "doc-cz-dd-2026-11-03-okte-srovnavaci-analyza",
         "doc-cz-ekk-2026-11-03-stiznost-krpm-145410",
-        "doc-cz-dd-2026-11-04-cak-urgence-advokata"
+        "doc-cz-dd-2026-11-04-cak-urgence-advokata",
+        "doc-cz-2026-11-29-selected-os-3105-1069",
+        "doc-cz-2026-11-29-selected-us-3407"
       ],
-      "process_note": "Podle vyrozumění OS Prostějov St 7/2026 ze dne 13. 10. 2026 byl spis 15 Nt 3105/2026 vrácen KS Brno dne 29. 9. 2026, usnesení KS Brno ze 3. 9. 2026 č. j. 9 To 316/2026-219 bylo odesláno do datové schránky 6. 10. a doručeno 7. 10. 2026. Tato skutečnost je doložena sdělením soudu, nikoli samostatně zveřejněným originálem rozhodnutí KS Brno; ten dosud není doložen. Návrh ústavní stížnosti je připraven, nikoli potvrzen jako podaný.",
+      "process_note": "Podle vyrozumění OS Prostějov St 7/2026 ze dne 13. 10. 2026 byl spis 15 Nt 3105/2026 vrácen KS Brno dne 29. 9. 2026, usnesení KS Brno ze 3. 9. 2026 č. j. 9 To 316/2026-219 bylo odesláno do datové schránky 6. 10. a doručeno 7. 10. 2026. Tato skutečnost je doložena sdělením soudu, nikoli samostatně zveřejněným originálem rozhodnutí KS Brno; ten dosud není doložen. Ústavní soud potvrzuje přijetí návrhu dne 23. 11. 2026 ve věci 9 To 316/2026-219 a přidělení soudce zpravodaje Jiřího Přibáně. Nejde o rozhodnutí o návrhu.",
       "latest_prepared_pleading_on": "2026-11-04",
-      "latest_prepared_pleading_document_id": "doc-cz-dd-2026-11-04-os-pro-stiznosti-obhajoba"
+      "latest_prepared_pleading_document_id": "doc-cz-dd-2026-11-04-os-pro-stiznosti-obhajoba",
+      "legal_aid": {
+        "status": "denied_by_district_court",
+        "decision_document_id": "doc-cz-2026-11-29-selected-os-3105-1069",
+        "decision_on": "2026-11-23"
+      },
+      "latest_state_document_id": "doc-cz-2026-11-29-selected-us-3407",
+      "latest_state_document_on": "2026-11-24",
+      "constitutional_complaint_status": "registered_2026-11-23"
     },
     {
       "id": "case-cz-ms-praha-8ad9-2026",
@@ -712,7 +736,8 @@
       ],
       "related_document_ids": [
         "doc-cz-os-pha4-2026-09-16-10-c-69-2026-predvolani",
-        "doc-cz-uoou-2026-10-23-uoou-05032-26-6"
+        "doc-cz-uoou-2026-10-23-uoou-05032-26-6",
+        "doc-cz-2026-11-29-selected-rrtv-11180"
       ],
       "process_note": "První jednání je předvoláním ze dne 16. 9. 2026 nařízeno na 24. 11. 2026 ve 13:00."
     },
@@ -855,7 +880,7 @@
       "institution_id": "CZ-NSZ",
       "reference": "SIN 55/2026; UOOU-05841/26",
       "title": "NSZ – informační žádosti z 25. a 26. července po zrušení odmítnutí ÚOOÚ",
-      "status": "awaiting_reconsideration",
+      "status": "information_requests_refused",
       "opened_on": "2026-07-25",
       "topics": [
         "InfZ",
@@ -867,11 +892,12 @@
         "doc-cz-nsz-2026-07-30-sin-55-2026-19",
         "doc-cz-dd-2026-08-01-odvolani-nsz-sin-55-2026-19",
         "doc-cz-uoou-2026-10-26-uoou-05841-26-4",
-        "doc-cz-nsz-2026-11-02-sin-55-2026-35"
+        "doc-cz-nsz-2026-11-02-sin-55-2026-35",
+        "doc-cz-2026-11-29-selected-nsz-sin55-51"
       ],
-      "latest_state_document_id": "doc-cz-nsz-2026-11-02-sin-55-2026-35",
-      "latest_state_document_on": "2026-11-02",
-      "process_note": "Informační větev je oddělena od trestních a předžalobních podnětů 6 NZN 1737/2026. Po vrácení věci ÚOOÚ NSZ oznámilo prodloužení o deset dní; konkrétní konečný den a doručení nejsou doloženy."
+      "latest_state_document_id": "doc-cz-2026-11-29-selected-nsz-sin55-51",
+      "latest_state_document_on": "2026-11-16",
+      "process_note": "NSZ odmítlo žádosti z 25. a 26. 7. 2026 podle § 15 odst. 1 ve spojení s § 11 odst. 6 písm. a) zákona č. 106/1999 Sb."
     }
   ]
 }

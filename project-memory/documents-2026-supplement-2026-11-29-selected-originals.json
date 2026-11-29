@@ -1,0 +1,405 @@
+{
+  "schema_version": "1.0",
+  "batch_date": "2026-11-29",
+  "description": "Selected institutional records, 12 byte-identical original PDFs; seven privacy-reviewed copies pending separate release.",
+  "documents": [
+    {
+      "id": "doc-cz-2026-11-29-selected-ms-18a17-275",
+      "user_title": "Městský soud v Praze – opětovná výzva ke sdělení účtu pro vrácení soudního poplatku",
+      "issue_date": "2026-11-05",
+      "received_date": null,
+      "institution_id": "CZ-MS-PHA",
+      "reference": "18 A 17/2026-275",
+      "case_ids": [
+        "case-cz-ms-praha-18a17-2026"
+      ],
+      "document_type": "state_record",
+      "submission_side": "incoming_from_state_or_public_institution",
+      "submission_side_basis": "Source PDF identifies issuer, date and reference; receipt date not asserted.",
+      "topics": [
+        "18 A 17/2026-275"
+      ],
+      "relations": [
+        {
+          "type": "navazuje_na",
+          "target_id": "doc-cz-ms-pha-2026-10-12-18-a-17-2026-215"
+        }
+      ],
+      "public": {
+        "html": "listiny/doc-cz-2026-11-29-selected-ms-18a17-275.html",
+        "pdf": "documents/2026-11-05/ms-18a17-275-original.pdf",
+        "intended_pdf": "documents/2026-11-05/ms-18a17-275-original.pdf",
+        "sha256": "5b9303e6521af733610fa96f34c5db31629e3b66e9bb0d6deb8332edce06e04b",
+        "source_original_sha256": "5b9303e6521af733610fa96f34c5db31629e3b66e9bb0d6deb8332edce06e04b",
+        "source_original_size_bytes": 130894,
+        "source_original_page_count": 1,
+        "source_public_size_bytes": 130894,
+        "verification_status": "source_pdf_received_binary_original; sha256_verified",
+        "source_manifest": "project-memory/documents-2026-supplement-2026-11-29-selected-originals.json",
+        "public_copy_note": "Binární originál, shoda SHA-256."
+      },
+      "evidence_note": "Soud opětovně žádá o sdělení účtu do tří dnů od doručení výzvy pro vrácení soudního poplatku 2 000 Kč. Jinak poplatek vrátí na účet, z něhož byl uhrazen."
+    },
+    {
+      "id": "doc-cz-2026-11-29-selected-ms-18a23-304",
+      "user_title": "Městský soud v Praze – opětovná výzva ke sdělení účtu pro vrácení soudního poplatku",
+      "issue_date": "2026-11-05",
+      "received_date": null,
+      "institution_id": "CZ-MS-PHA",
+      "reference": "18 A 23/2026-304",
+      "case_ids": [
+        "case-cz-ms-praha-18a23-2026"
+      ],
+      "document_type": "state_record",
+      "submission_side": "incoming_from_state_or_public_institution",
+      "submission_side_basis": "Source PDF identifies issuer, date and reference; receipt date not asserted.",
+      "topics": [
+        "18 A 23/2026-304"
+      ],
+      "relations": [
+        {
+          "type": "navazuje_na",
+          "target_id": "doc-cz-ms-pha-2026-10-12-18-a-23-2026-209"
+        }
+      ],
+      "public": {
+        "html": "listiny/doc-cz-2026-11-29-selected-ms-18a23-304.html",
+        "pdf": "documents/2026-11-05/ms-18a23-304-original.pdf",
+        "intended_pdf": "documents/2026-11-05/ms-18a23-304-original.pdf",
+        "sha256": "61cbda75283249273c97eff22b8ae9bcc1ef9d7d672fb04f54f0ba6ab8a218a7",
+        "source_original_sha256": "61cbda75283249273c97eff22b8ae9bcc1ef9d7d672fb04f54f0ba6ab8a218a7",
+        "source_original_size_bytes": 1758927,
+        "source_original_page_count": 1,
+        "source_public_size_bytes": 1758927,
+        "verification_status": "source_pdf_received_binary_original; sha256_verified",
+        "source_manifest": "project-memory/documents-2026-supplement-2026-11-29-selected-originals.json",
+        "public_copy_note": "Binární originál, shoda SHA-256."
+      },
+      "evidence_note": "Soud opětovně žádá o sdělení účtu do tří dnů od doručení výzvy pro vrácení soudního poplatku 2 000 Kč. Jinak poplatek vrátí na účet, z něhož byl uhrazen."
+    },
+    {
+      "id": "doc-cz-2026-11-29-selected-mk-65886",
+      "user_title": "Ministerstvo kultury – odmítnutí žádosti o informace o počtu osob při registraci církve",
+      "issue_date": "2026-11-06",
+      "received_date": null,
+      "institution_id": "CZ-MK",
+      "reference": "MK 65886/2026 SOCNS",
+      "case_ids": [],
+      "document_type": "state_record",
+      "submission_side": "incoming_from_state_or_public_institution",
+      "submission_side_basis": "Source PDF identifies issuer, date and reference; receipt date not asserted.",
+      "topics": [
+        "MK 65886/2026 SOCNS"
+      ],
+      "relations": [],
+      "public": {
+        "html": "listiny/doc-cz-2026-11-29-selected-mk-65886.html",
+        "pdf": "documents/2026-11-06/mk-65886-original.pdf",
+        "intended_pdf": "documents/2026-11-06/mk-65886-original.pdf",
+        "sha256": "07f36407d38d64cc56b68798db28d6515ddc90081f678ec7c447e1eb5593cdce",
+        "source_original_sha256": "07f36407d38d64cc56b68798db28d6515ddc90081f678ec7c447e1eb5593cdce",
+        "source_original_size_bytes": 265591,
+        "source_original_page_count": 3,
+        "source_public_size_bytes": 265591,
+        "verification_status": "source_pdf_received_binary_original; sha256_verified",
+        "source_manifest": "project-memory/documents-2026-supplement-2026-11-29-selected-originals.json",
+        "public_copy_note": "Binární originál, shoda SHA-256."
+      },
+      "evidence_note": "Ministerstvo odmítlo informační žádost ze dne 1. 9. 2026 týkající se počtu osob splňujících požadavky registrace dne 14. 7. 2016. Nejde o rozhodnutí o rozkladu proti zastavení registračního řízení."
+    },
+    {
+      "id": "doc-cz-2026-11-29-selected-os-3104-prelozeni",
+      "user_title": "Okresní soud v Prostějově – vyrozumění o přeložení veřejného zasedání",
+      "issue_date": "2026-11-12",
+      "received_date": null,
+      "institution_id": "CZ-OS-PRO",
+      "reference": "15 Nt 3104/2026",
+      "case_ids": [
+        "case-cz-os-pro-2t104-2010-obnova"
+      ],
+      "document_type": "state_record",
+      "submission_side": "incoming_from_state_or_public_institution",
+      "submission_side_basis": "Source PDF identifies issuer, date and reference; receipt date not asserted.",
+      "topics": [
+        "15 Nt 3104/2026"
+      ],
+      "relations": [],
+      "public": {
+        "html": "listiny/doc-cz-2026-11-29-selected-os-3104-prelozeni.html",
+        "pdf": "documents/2026-11-12/os-3104-prelozeni-original.pdf",
+        "intended_pdf": "documents/2026-11-12/os-3104-prelozeni-original.pdf",
+        "sha256": "e6e2e7566779d4652d973477d36a9058409ee143453be67d679acf2696f5ccf5",
+        "source_original_sha256": "e6e2e7566779d4652d973477d36a9058409ee143453be67d679acf2696f5ccf5",
+        "source_original_size_bytes": 1795393,
+        "source_original_page_count": 1,
+        "source_public_size_bytes": 1795393,
+        "verification_status": "source_pdf_received_binary_original; sha256_verified",
+        "source_manifest": "project-memory/documents-2026-supplement-2026-11-29-selected-originals.json",
+        "public_copy_note": "Binární originál, shoda SHA-256."
+      },
+      "evidence_note": "Veřejné zasedání z 30. 11. 2026 v 9:00 se překládá na 18. 1. 2027 v 8:30. Jde o samostatnou listinu, odlišnou od vyrozumění s termínem 12:30."
+    },
+    {
+      "id": "doc-cz-2026-11-29-selected-msp-1011",
+      "user_title": "Ministerstvo spravedlnosti – potvrzení přijetí žádosti o informace",
+      "issue_date": "2026-11-14",
+      "received_date": null,
+      "institution_id": "CZ-MSP",
+      "reference": "MSP-1011/2026-OP-OSV/2",
+      "case_ids": [],
+      "document_type": "state_record",
+      "submission_side": "incoming_from_state_or_public_institution",
+      "submission_side_basis": "Source PDF identifies issuer, date and reference; receipt date not asserted.",
+      "topics": [
+        "MSP-1011/2026-OP-OSV/2"
+      ],
+      "relations": [],
+      "public": {
+        "html": "listiny/doc-cz-2026-11-29-selected-msp-1011.html",
+        "pdf": "documents/2026-11-14/msp-1011-original.pdf",
+        "intended_pdf": "documents/2026-11-14/msp-1011-original.pdf",
+        "sha256": "d99af61bac461bd74c77753abf3ab61830e9059846149d0c210662b7a44a272d",
+        "source_original_sha256": "d99af61bac461bd74c77753abf3ab61830e9059846149d0c210662b7a44a272d",
+        "source_original_size_bytes": 298610,
+        "source_original_page_count": 1,
+        "source_public_size_bytes": 298610,
+        "verification_status": "source_pdf_received_binary_original; sha256_verified",
+        "source_manifest": "project-memory/documents-2026-supplement-2026-11-29-selected-originals.json",
+        "public_copy_note": "Binární originál, shoda SHA-256."
+      },
+      "evidence_note": "Ministerstvo potvrdilo přijetí žádosti spolku Ganja For All Animals, z.s. podle zákona č. 106/1999 Sb.; vyřízení připravuje."
+    },
+    {
+      "id": "doc-cz-2026-11-29-selected-nsz-sin55-51",
+      "user_title": "Nejvyšší státní zastupitelství – odmítnutí žádostí o informace",
+      "issue_date": "2026-11-16",
+      "received_date": null,
+      "institution_id": "CZ-NSZ",
+      "reference": "SIN 55/2026-51",
+      "case_ids": [
+        "case-cz-nsz-sin55-2026-infz"
+      ],
+      "document_type": "state_record",
+      "submission_side": "incoming_from_state_or_public_institution",
+      "submission_side_basis": "Source PDF identifies issuer, date and reference; receipt date not asserted.",
+      "topics": [
+        "SIN 55/2026-51"
+      ],
+      "relations": [
+        {
+          "type": "navazuje_na",
+          "target_id": "doc-cz-nsz-2026-11-02-sin-55-2026-35"
+        }
+      ],
+      "public": {
+        "html": "listiny/doc-cz-2026-11-29-selected-nsz-sin55-51.html",
+        "pdf": "documents/2026-11-16/nsz-sin55-51-original.pdf",
+        "intended_pdf": "documents/2026-11-16/nsz-sin55-51-original.pdf",
+        "sha256": "05e09223e373e778f57636001054ac074d9cfbfa9342fc80f604360b814a86f8",
+        "source_original_sha256": "05e09223e373e778f57636001054ac074d9cfbfa9342fc80f604360b814a86f8",
+        "source_original_size_bytes": 2116297,
+        "source_original_page_count": 17,
+        "source_public_size_bytes": 2116297,
+        "verification_status": "source_pdf_received_binary_original; sha256_verified",
+        "source_manifest": "project-memory/documents-2026-supplement-2026-11-29-selected-originals.json",
+        "public_copy_note": "Binární originál, shoda SHA-256."
+      },
+      "evidence_note": "NSZ odmítlo žádosti z 25. a 26. 7. 2026 podle § 15 odst. 1 ve spojení s § 11 odst. 6 písm. a) zákona č. 106/1999 Sb."
+    },
+    {
+      "id": "doc-cz-2026-11-29-selected-rrtv-11180",
+      "user_title": "Rada pro rozhlasové a televizní vysílání – sdělení o přijetí podání",
+      "issue_date": "2026-11-19",
+      "received_date": null,
+      "institution_id": "CZ-RRTV",
+      "reference": "RRTV/11180/2026-fej; RRTV/2026/20/fej",
+      "case_ids": [
+        "case-cz-os-praha4-10c69-2026"
+      ],
+      "document_type": "state_record",
+      "submission_side": "incoming_from_state_or_public_institution",
+      "submission_side_basis": "Source PDF identifies issuer, date and reference; receipt date not asserted.",
+      "topics": [
+        "RRTV/11180/2026-fej; RRTV/2026/20/fej"
+      ],
+      "relations": [],
+      "public": {
+        "html": "listiny/doc-cz-2026-11-29-selected-rrtv-11180.html",
+        "pdf": "documents/2026-11-19/rrtv-11180-original.pdf",
+        "intended_pdf": "documents/2026-11-19/rrtv-11180-original.pdf",
+        "sha256": "47363eb98c89ce57fa89e5b9389f79dc0d8ee5b789810a8301f36ad57b207a1d",
+        "source_original_sha256": "47363eb98c89ce57fa89e5b9389f79dc0d8ee5b789810a8301f36ad57b207a1d",
+        "source_original_size_bytes": 75210,
+        "source_original_page_count": 1,
+        "source_public_size_bytes": 75210,
+        "verification_status": "source_pdf_received_binary_original; sha256_verified",
+        "source_manifest": "project-memory/documents-2026-supplement-2026-11-29-selected-originals.json",
+        "public_copy_note": "Binární originál, shoda SHA-256."
+      },
+      "evidence_note": "Rada potvrdila přijetí doplnění stížnosti k ochraně osobních údajů; podnětem se má zabývat 1. 12. 2026. Nejde o rozhodnutí o stížnosti."
+    },
+    {
+      "id": "doc-cz-2026-11-29-selected-os-3103-189",
+      "user_title": "Okresní soud v Prostějově – nepřiznání nároku na bezplatnou obhajobu",
+      "issue_date": "2026-11-23",
+      "received_date": null,
+      "institution_id": "CZ-OS-PRO",
+      "reference": "15 Nt 3103/2026-189",
+      "case_ids": [
+        "case-cz-ks-brno-9to315-2026"
+      ],
+      "document_type": "state_record",
+      "submission_side": "incoming_from_state_or_public_institution",
+      "submission_side_basis": "Source PDF identifies issuer, date and reference; receipt date not asserted.",
+      "topics": [
+        "15 Nt 3103/2026-189"
+      ],
+      "relations": [],
+      "public": {
+        "html": "listiny/doc-cz-2026-11-29-selected-os-3103-189.html",
+        "pdf": "documents/2026-11-23/os-3103-189-original.pdf",
+        "intended_pdf": "documents/2026-11-23/os-3103-189-original.pdf",
+        "sha256": "86d2cf1efd35f428e9ba26f34b428604a6c7717e944b8f2da06b5c412d716cf6",
+        "source_original_sha256": "86d2cf1efd35f428e9ba26f34b428604a6c7717e944b8f2da06b5c412d716cf6",
+        "source_original_size_bytes": 278361,
+        "source_original_page_count": 4,
+        "source_public_size_bytes": 278361,
+        "verification_status": "source_pdf_received_binary_original; sha256_verified",
+        "source_manifest": "project-memory/documents-2026-supplement-2026-11-29-selected-originals.json",
+        "public_copy_note": "Binární originál, shoda SHA-256."
+      },
+      "evidence_note": "Soud nepřiznal nárok na bezplatnou obhajobu ani obhajobu za sníženou odměnu. Proti usnesení je přípustná stížnost do tří dnů od oznámení."
+    },
+    {
+      "id": "doc-cz-2026-11-29-selected-os-3105-1069",
+      "user_title": "Okresní soud v Prostějově – nepřiznání nároku na bezplatnou obhajobu",
+      "issue_date": "2026-11-23",
+      "received_date": null,
+      "institution_id": "CZ-OS-PRO",
+      "reference": "15 Nt 3105/2026-1069",
+      "case_ids": [
+        "case-cz-ks-brno-9to316-2026"
+      ],
+      "document_type": "state_record",
+      "submission_side": "incoming_from_state_or_public_institution",
+      "submission_side_basis": "Source PDF identifies issuer, date and reference; receipt date not asserted.",
+      "topics": [
+        "15 Nt 3105/2026-1069"
+      ],
+      "relations": [],
+      "public": {
+        "html": "listiny/doc-cz-2026-11-29-selected-os-3105-1069.html",
+        "pdf": "documents/2026-11-23/os-3105-1069-original.pdf",
+        "intended_pdf": "documents/2026-11-23/os-3105-1069-original.pdf",
+        "sha256": "7fc62ddfbe2201af373ba179abc5b6afff6d73e021b8d0a1448a92e4333a3922",
+        "source_original_sha256": "7fc62ddfbe2201af373ba179abc5b6afff6d73e021b8d0a1448a92e4333a3922",
+        "source_original_size_bytes": 276963,
+        "source_original_page_count": 4,
+        "source_public_size_bytes": 276963,
+        "verification_status": "source_pdf_received_binary_original; sha256_verified",
+        "source_manifest": "project-memory/documents-2026-supplement-2026-11-29-selected-originals.json",
+        "public_copy_note": "Binární originál, shoda SHA-256."
+      },
+      "evidence_note": "Soud nepřiznal nárok na bezplatnou obhajobu ani obhajobu za sníženou odměnu. Proti usnesení je přípustná stížnost do tří dnů od oznámení."
+    },
+    {
+      "id": "doc-cz-2026-11-29-selected-us-3406",
+      "user_title": "Ústavní soud – registrace návrhu ve věci I. ÚS 3406/26",
+      "issue_date": "2026-11-24",
+      "received_date": null,
+      "institution_id": "CZ-US",
+      "reference": "I. ÚS 3406/26",
+      "case_ids": [
+        "case-cz-ks-brno-9to315-2026"
+      ],
+      "document_type": "state_record",
+      "submission_side": "incoming_from_state_or_public_institution",
+      "submission_side_basis": "Source PDF identifies issuer, date and reference; receipt date not asserted.",
+      "topics": [
+        "I. ÚS 3406/26"
+      ],
+      "relations": [],
+      "public": {
+        "html": "listiny/doc-cz-2026-11-29-selected-us-3406.html",
+        "pdf": "documents/2026-11-24/us-3406-original.pdf",
+        "intended_pdf": "documents/2026-11-24/us-3406-original.pdf",
+        "sha256": "7de5e3529623703dbda16fc88dfe66661b80e71c22f450d7fdffdbcdd1245911",
+        "source_original_sha256": "7de5e3529623703dbda16fc88dfe66661b80e71c22f450d7fdffdbcdd1245911",
+        "source_original_size_bytes": 64227,
+        "source_original_page_count": 2,
+        "source_public_size_bytes": 64227,
+        "verification_status": "source_pdf_received_binary_original; sha256_verified",
+        "source_manifest": "project-memory/documents-2026-supplement-2026-11-29-selected-originals.json",
+        "public_copy_note": "Binární originál, shoda SHA-256."
+      },
+      "evidence_note": "Ústavní soud potvrzuje přijetí návrhu dne 23. 11. 2026 ve věci 9 To 315/2026-140 a přidělení soudce zpravodaje Tomáše Langáška. Nejde o rozhodnutí o návrhu."
+    },
+    {
+      "id": "doc-cz-2026-11-29-selected-us-3407",
+      "user_title": "Ústavní soud – registrace návrhu ve věci II. ÚS 3407/26",
+      "issue_date": "2026-11-24",
+      "received_date": null,
+      "institution_id": "CZ-US",
+      "reference": "II. ÚS 3407/26",
+      "case_ids": [
+        "case-cz-ks-brno-9to316-2026"
+      ],
+      "document_type": "state_record",
+      "submission_side": "incoming_from_state_or_public_institution",
+      "submission_side_basis": "Source PDF identifies issuer, date and reference; receipt date not asserted.",
+      "topics": [
+        "II. ÚS 3407/26"
+      ],
+      "relations": [],
+      "public": {
+        "html": "listiny/doc-cz-2026-11-29-selected-us-3407.html",
+        "pdf": "documents/2026-11-24/us-3407-original.pdf",
+        "intended_pdf": "documents/2026-11-24/us-3407-original.pdf",
+        "sha256": "2815da4bb87bf9e4ad62becedf3b1341a042c803e53366d158c5d9d750715744",
+        "source_original_sha256": "2815da4bb87bf9e4ad62becedf3b1341a042c803e53366d158c5d9d750715744",
+        "source_original_size_bytes": 64007,
+        "source_original_page_count": 2,
+        "source_public_size_bytes": 64007,
+        "verification_status": "source_pdf_received_binary_original; sha256_verified",
+        "source_manifest": "project-memory/documents-2026-supplement-2026-11-29-selected-originals.json",
+        "public_copy_note": "Binární originál, shoda SHA-256."
+      },
+      "evidence_note": "Ústavní soud potvrzuje přijetí návrhu dne 23. 11. 2026 ve věci 9 To 316/2026-219 a přidělení soudce zpravodaje Jiřího Přibáně. Nejde o rozhodnutí o návrhu."
+    },
+    {
+      "id": "doc-cz-2026-11-29-selected-nsz-sin72-19",
+      "user_title": "Nejvyšší státní zastupitelství – odmítnutí žádosti o informace",
+      "issue_date": "2026-11-24",
+      "received_date": null,
+      "institution_id": "CZ-NSZ",
+      "reference": "SIN 72/2026-19",
+      "case_ids": [],
+      "document_type": "state_record",
+      "submission_side": "incoming_from_state_or_public_institution",
+      "submission_side_basis": "Source PDF identifies issuer, date and reference; receipt date not asserted.",
+      "topics": [
+        "SIN 72/2026-19"
+      ],
+      "relations": [
+        {
+          "type": "navazuje_na",
+          "target_id": "doc-cz-nsz-2026-10-15-sin-72-2026-16"
+        }
+      ],
+      "public": {
+        "html": "listiny/doc-cz-2026-11-29-selected-nsz-sin72-19.html",
+        "pdf": "documents/2026-11-24/nsz-sin72-19-original.pdf",
+        "intended_pdf": "documents/2026-11-24/nsz-sin72-19-original.pdf",
+        "sha256": "5dcf926dc9617cd1178822d426b2e8512e4d85a396ab09bde9ea849441577a7d",
+        "source_original_sha256": "5dcf926dc9617cd1178822d426b2e8512e4d85a396ab09bde9ea849441577a7d",
+        "source_original_size_bytes": 1819693,
+        "source_original_page_count": 2,
+        "source_public_size_bytes": 1819693,
+        "verification_status": "source_pdf_received_binary_original; sha256_verified",
+        "source_manifest": "project-memory/documents-2026-supplement-2026-11-29-selected-originals.json",
+        "public_copy_note": "Binární originál, shoda SHA-256."
+      },
+      "evidence_note": "NSZ odmítlo žádost z 10. 10. 2026 pro neupřesnění podle § 14 odst. 5 písm. b) zákona č. 106/1999 Sb."
+    }
+  ]
+}
