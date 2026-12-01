@@ -2,6 +2,6 @@
   "schema_version": 1,
   "authorization_scope": "publish-evidence-lab-gh-pages",
   "authorized": true,
-  "authorized_target_sha": "8a030e37205c965fbe3f2c7c530125590e55ba25",
-  "note": "Owner explicitly requested immediate publication of the selected 19 records. This authorization covers only the 12 approved byte-identical originals merged in PR 367; seven redacted candidates remain outside Git pending human review. Prior production content unchanged except these authorized records and technical changes. All PR workflows passed. Exact-SHA authoritative audit 46282092026 must finish successfully; do not bypass the protected release workflow. No claim of completed audit or live deployment."
+  "authorized_target_sha": "395dafccfc78305000d2987d439c81f07c60f64e",
+  "note": "Owner explicitly requested publication. Exact target passed authoritative shard audit 46650614883 and preflight 46650614943. Scope remains the 12 approved originals in PR 367 and subsequent technical/historical reference corrections; no additional unreviewed PDFs are authorized by this commit."
 }
