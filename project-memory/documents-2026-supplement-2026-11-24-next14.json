@@ -72,7 +72,45 @@
           "role": "primary",
           "reference": "PPR-53675-9/ČJ-2026-990810"
         }
-      ]
+      ],
+      "justice_slalom": {
+        "archive_number": 161,
+        "archive_name": "10-stiznost-castecne-poskytnuti-informaci-verejna-kopie.pdf",
+        "source_sha256": "7be2f9c434eb1c1bd14273bf183c9a3e947c8e2b29cc8bed1d07fb165128f81f",
+        "public_sha256": "edc83689b1ef8d40e7f9c2bdf9549e1b6f0ae98a838ff57905c88699cb3e002e",
+        "source_kind": "redacted_original_from_user_binary",
+        "redaction_manifest": "project-memory/documents-2026-supplement-2026-11-24-next14.json",
+        "recipients": [
+          {
+            "institution_id": "CZ-PCR-PP",
+            "role": "primary",
+            "reference": "PPR-53675-9/ČJ-2026-990810",
+            "subject_cs": "Stížnost na částečné poskytnutí informací Policejním prezidiem",
+            "subject_en": "Complaint against partial disclosure of information by the Police Presidium"
+          },
+          {
+            "institution_id": "CZ-MV",
+            "role": "copy",
+            "reference": "MV-108890/TP-2026; MV-97289/TP-2026; MV-114818/TP-2026; MV-139593/TP-2026",
+            "subject_cs": "Stížnost na částečné poskytnutí informací Policejním prezidiem",
+            "subject_en": "Complaint against partial disclosure of information by the Police Presidium"
+          },
+          {
+            "institution_id": "CZ-MS-PHA",
+            "role": "copy",
+            "reference": "18 A 17/2026; 18 A 23/2026",
+            "subject_cs": "Stížnost na částečné poskytnutí informací Policejním prezidiem",
+            "subject_en": "Complaint against partial disclosure of information by the Police Presidium"
+          },
+          {
+            "institution_id": "CZ-OS-PRO",
+            "role": "copy",
+            "reference": "15 Nt 3103/2026; 15 Nt 3104/2026; 15 Nt 3105/2026; 15 Nt 3106/2026",
+            "subject_cs": "Stížnost na částečné poskytnutí informací Policejním prezidiem",
+            "subject_en": "Complaint against partial disclosure of information by the Police Presidium"
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-batch-2026-11-24-11-trestni-stiznost-a-tabulka-okte",
@@ -152,7 +190,45 @@
           "role": "primary",
           "reference": "PPR-54525/ČJ-2026-990340"
         }
-      ]
+      ],
+      "justice_slalom": {
+        "archive_number": 162,
+        "archive_name": "12-stiznost-18-okruhu-okte-verejna-kopie.pdf",
+        "source_sha256": "362dce2554e6e1bc1e0a1928bb25ac8f0fcf1886d43b05e14c58133bbe789163",
+        "public_sha256": "35fc827905cefb9b96ffd081cb101f62af0600676dbc77e9e878c32a7e4b8f46",
+        "source_kind": "redacted_original_from_user_binary",
+        "redaction_manifest": "project-memory/documents-2026-supplement-2026-11-24-next14.json",
+        "recipients": [
+          {
+            "institution_id": "CZ-PCR-PP",
+            "role": "primary",
+            "reference": "PPR-54525/ČJ-2026-990340",
+            "subject_cs": "Stížnost na neúplné vyřízení trestního podnětu – 18 okruhů OKTE",
+            "subject_en": "Complaint about incomplete handling of a criminal report – 18 OKTE issues"
+          },
+          {
+            "institution_id": "CZ-MV",
+            "role": "copy",
+            "reference": "MV-108890/TP-2026; MV-97289/TP-2026; MV-114818/TP-2026; MV-139593/TP-2026",
+            "subject_cs": "Stížnost na neúplné vyřízení trestního podnětu – 18 okruhů OKTE",
+            "subject_en": "Complaint about incomplete handling of a criminal report – 18 OKTE issues"
+          },
+          {
+            "institution_id": "CZ-MS-PHA",
+            "role": "copy",
+            "reference": "18 A 17/2026; 18 A 23/2026",
+            "subject_cs": "Stížnost na neúplné vyřízení trestního podnětu – 18 okruhů OKTE",
+            "subject_en": "Complaint about incomplete handling of a criminal report – 18 OKTE issues"
+          },
+          {
+            "institution_id": "CZ-KS-BRN",
+            "role": "copy",
+            "reference": "6 NZN 1737/2026",
+            "subject_cs": "Stížnost na neúplné vyřízení trestního podnětu – 18 okruhů OKTE",
+            "subject_en": "Complaint about incomplete handling of a criminal report – 18 OKTE issues"
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-batch-2026-11-24-21-os-prostejov-stiznost-na-prutahy",
@@ -195,7 +271,24 @@
           "role": "primary",
           "reference": "15 Nt 3104/2026; 15 Nt 3106/2026"
         }
-      ]
+      ],
+      "justice_slalom": {
+        "archive_number": 163,
+        "archive_name": "21-os-prostejov-stiznost-na-prutahy-verejna-kopie.pdf",
+        "source_sha256": "d41ab4760d16429880a8827f93f49eda190d668fdc17d367bb6b3ff3c32b4f68",
+        "public_sha256": "4b8852193f5f2608192bd6e2a48ccadba58b4294e00938d970100ad21254edca",
+        "source_kind": "redacted_original_from_user_binary",
+        "redaction_manifest": "project-memory/documents-2026-supplement-2026-11-24-next14.json",
+        "recipients": [
+          {
+            "institution_id": "CZ-OS-PRO",
+            "role": "primary",
+            "reference": "15 Nt 3104/2026; 15 Nt 3106/2026",
+            "subject_cs": "Stížnost na průtahy u Okresního soudu v Prostějově",
+            "subject_en": "Complaint about delays at the Prostějov District Court"
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-batch-2026-11-24-23-os-prostejov-3104-predvolani",
@@ -431,7 +524,38 @@
           "role": "primary",
           "reference": "6 NZN 1737/2026"
         }
-      ]
+      ],
+      "justice_slalom": {
+        "archive_number": 165,
+        "archive_name": "29-ks-brno-doplneni-zasahove-zaloby-verejna-kopie.pdf",
+        "source_sha256": "66da23b0626c76e15854edd9e2fb077c01d947e740b2507ff25f65ad88d0e435",
+        "public_sha256": "cbf2694d0b2647c5685f48664286f18e6179198212ebbe69d8ed9012efa5af98",
+        "source_kind": "redacted_original_from_user_binary",
+        "redaction_manifest": "project-memory/documents-2026-supplement-2026-11-24-next14.json",
+        "recipients": [
+          {
+            "institution_id": "CZ-KS-BRN",
+            "role": "primary",
+            "reference": "6 NZN 1737/2026",
+            "subject_cs": "Doplnění zásahové žaloby proti Nejvyššímu státnímu zastupitelství",
+            "subject_en": "Supplement to the action against interference by the Supreme Public Prosecutor’s Office"
+          },
+          {
+            "institution_id": "CZ-OS-PHA4",
+            "role": "copy",
+            "reference": "10 C 69/2026",
+            "subject_cs": "Doplnění zásahové žaloby proti Nejvyššímu státnímu zastupitelství",
+            "subject_en": "Supplement to the action against interference by the Supreme Public Prosecutor’s Office"
+          },
+          {
+            "institution_id": "CZ-UOOU",
+            "role": "copy",
+            "reference": "UOOU-05841/26",
+            "subject_cs": "Doplnění zásahové žaloby proti Nejvyššímu státnímu zastupitelství",
+            "subject_en": "Supplement to the action against interference by the Supreme Public Prosecutor’s Office"
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-batch-2026-11-24-30-us-nalehavost-kolize-terminu",
