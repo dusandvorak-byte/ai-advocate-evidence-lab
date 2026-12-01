@@ -41,7 +41,31 @@
           "role": "primary",
           "reference": "MSP-898/2026-OP-OSV"
         }
-      ]
+      ],
+      "justice_slalom": {
+        "archive_number": 160,
+        "archive_name": "33-stiznost-ministerstvu-spravedlnosti-opravena-verejna-kopie.pdf",
+        "source_sha256": "1a1ac6519ce20680c1973af528e56bf0ff4bc9632ad479171d11e5a0b177c35f",
+        "public_sha256": "de311b800c49aec70c2db4c1bad9cb1f2e37a833567d090d351a4eae4ca9e0f9",
+        "source_kind": "redacted_original_from_user_binary",
+        "redaction_manifest": "project-memory/documents-2026-supplement-2026-11-25-item33-corrected.json",
+        "recipients": [
+          {
+            "institution_id": "CZ-MSP",
+            "role": "primary",
+            "reference": "MSP-898/2026-OP-OSV",
+            "subject_cs": "Stížnost Ministerstvu spravedlnosti podle informačního zákona",
+            "subject_en": "Complaint to the Ministry of Justice under the freedom of information law"
+          },
+          {
+            "institution_id": "CZ-KS-BRN",
+            "role": "copy",
+            "reference": "6 NZN 1737/2026",
+            "subject_cs": "Stížnost Ministerstvu spravedlnosti podle informačního zákona",
+            "subject_en": "Complaint to the Ministry of Justice under the freedom of information law"
+          }
+        ]
+      }
     }
   ]
 }

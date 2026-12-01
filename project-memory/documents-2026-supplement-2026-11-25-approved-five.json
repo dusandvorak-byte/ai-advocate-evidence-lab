@@ -185,7 +185,45 @@
           "role": "primary",
           "reference": "UOOU-05032/26-6"
         }
-      ]
+      ],
+      "justice_slalom": {
+        "archive_number": 164,
+        "archive_name": "41-uoou-doplneni-stiznosti-ct-rrtv-verejna-kopie.pdf",
+        "source_sha256": "fe9722496acb64b0a53941d944d64ea89c6883aaa080a6f52ac8c746078d389d",
+        "public_sha256": "fcf04f5f985bc5f8535b69738f85672f47db3a7beb8788059dbfafe4c5176096",
+        "source_kind": "redacted_original_from_user_binary",
+        "redaction_manifest": "project-memory/documents-2026-supplement-2026-11-25-approved-five.json",
+        "recipients": [
+          {
+            "institution_id": "CZ-UOOU",
+            "role": "primary",
+            "reference": "UOOU-05032/26-6",
+            "subject_cs": "Doplnění stížnosti ve věci České televize a RRTV",
+            "subject_en": "Supplement to the complaint concerning Czech Television and the broadcasting council"
+          },
+          {
+            "institution_id": "CZ-RRTV",
+            "role": "simultaneous",
+            "reference": "Bez ověřeného č. j.",
+            "subject_cs": "Doplnění stížnosti ve věci České televize a RRTV",
+            "subject_en": "Supplement to the complaint concerning Czech Television and the broadcasting council"
+          },
+          {
+            "institution_id": "CZ-CT",
+            "role": "copy",
+            "reference": "10 C 69/2026",
+            "subject_cs": "Doplnění stížnosti ve věci České televize a RRTV",
+            "subject_en": "Supplement to the complaint concerning Czech Television and the broadcasting council"
+          },
+          {
+            "institution_id": "CZ-OS-PHA4",
+            "role": "copy",
+            "reference": "10 C 69/2026",
+            "subject_cs": "Doplnění stížnosti ve věci České televize a RRTV",
+            "subject_en": "Supplement to the complaint concerning Czech Television and the broadcasting council"
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-batch-2026-11-25-44-cak-vyzva",
