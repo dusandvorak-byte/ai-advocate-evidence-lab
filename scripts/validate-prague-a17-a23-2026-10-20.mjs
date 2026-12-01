@@ -37,7 +37,11 @@ for(const q of specs){
  const txt=execFileSync('pdftotext',['web/'+d.public.pdf,'-'],{encoding:'utf8'}).replace(/\s+/g,' ');
  must(txt.includes(q.ref.replace('-', ''))||txt.includes(q.ref.split('-')[0]),'original does not contain docket reference '+q.id);
  const c=cases.cases.find(x=>x.id===q.case);
- must(c&&c.latest_state_document_id===q.id,'wrong case original decision link');
+ must(c&&c.related_document_ids.includes(q.id),'historical original decision missing from case');
+ const newerId=q.row.endsWith('18a17')?'doc-cz-2026-11-29-selected-ms-18a17-275':'doc-cz-2026-11-29-selected-ms-18a23-304';
+ const newerBatch=JSON.parse(await readFile('project-memory/documents-2026-supplement-2026-11-29-selected-originals.json','utf8'));
+ const newer=newerBatch.documents.find(x=>x.id===newerId);
+ must(c.latest_state_document_id===q.id||(c.latest_state_document_id===newerId&&newer?.case_ids.includes(q.case)&&newer.document_type==='state_record'&&newer.issue_date>d.issue_date&&c.last_state_document_on===newer.issue_date&&c.related_document_ids.includes(newerId)),'wrong case latest state document link');
  const row=courts.rows.find(x=>x.id===q.row);
  must(row&&row.godot_document_ids.includes(q.id),'no court section cross-link '+q.id);
  if(q.row==='court-ms-praha-18a23'){
