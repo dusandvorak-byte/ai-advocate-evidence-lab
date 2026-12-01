@@ -109,10 +109,12 @@ for(const file of primary){
   must(html.includes(en?'Redacted original PDF':'Redigovaný originál PDF'),'Slalom copy label absent: '+file);
 }
 for(const [cid,ref] of [['case-cz-os-pro-2t104-2010-obnova','15 Nt 3104/2026-341'],['case-cz-os-pro-2t65-2011-obnova','15 Nt 3106/2026-337']]){
-  const c=caseMap.get(cid),d=byId.get(c.latest_state_document_id);
-  must(d?.reference===ref&&d.issue_date==='2026-11-02','latest court decision wrong: '+cid);
+  const c=caseMap.get(cid),d=byId.get(c?.legal_aid?.decision_document_id);
+  must(d?.reference===ref&&d.issue_date==='2026-11-02'&&c.related_document_ids.includes(d.id),'historical legal-aid decision wrong: '+cid);
+  const latest=byId.get(c.latest_state_document_id);
+  must(latest&&latest.issue_date>=d.issue_date&&c.related_document_ids.includes(latest.id),'latest state document missing or predates legal-aid decision: '+cid);
   const row=court.rows.find(r=>r.case_ids.includes(cid));
-  must(row?.godot_document_ids.includes(d.id)&&row.remedy_en.includes('free or reduced-fee defence'),'court projection stale: '+cid);
+  must(row?.godot_document_ids.includes(d.id)&&row.godot_document_ids.includes(latest.id)&&row.remedy_en.includes('free or reduced-fee defence'),'court projection stale: '+cid);
 }
 must(caseMap.get('CASE-CZ-NSZ-6NZN1737-2026').court_case_status==='court_filing_not_evidenced','conditional NSZ pleading became filed');
 must(caseMap.has('case-cz-ns-zin208-2026-infz')&&caseMap.has('case-cz-nsz-sin55-2026-infz'),'separate information branches missing');
