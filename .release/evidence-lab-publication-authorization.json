@@ -1,7 +1,7 @@
 {
-  "schema_version": 1,
-  "authorization_scope": "publish-evidence-lab-gh-pages",
-  "authorized": true,
-  "authorized_target_sha": "395dafccfc78305000d2987d439c81f07c60f64e",
-  "note": "Owner explicitly requested publication. Exact target passed authoritative shard audit 46650614883 and preflight 46650614943. Scope remains the 12 approved originals in PR 367 and subsequent technical/historical reference corrections; no additional unreviewed PDFs are authorized by this commit."
+    "schema_version":  1,
+    "authorization_scope":  "publish-evidence-lab-gh-pages",
+    "authorized":  true,
+    "authorized_target_sha":  "29fea9d9197d5735e433ad5219077962d8c9fecb",
+    "note":  "Owner requested publication. Six approved November PDFs PR 371; exact target trusted audit 46774319484, validation 46774319492, preflight 46774319417 and shadow 46777405913 succeeded. No unapproved PDFs."
 }
