@@ -1,7 +1,7 @@
 {
-    "schema_version":  1,
-    "authorization_scope":  "publish-evidence-lab-gh-pages",
-    "authorized":  true,
-    "authorized_target_sha":  "29fea9d9197d5735e433ad5219077962d8c9fecb",
-    "note":  "Owner requested publication. Six approved November PDFs PR 371; exact target trusted audit 46774319484, validation 46774319492, preflight 46774319417 and shadow 46777405913 succeeded. No unapproved PDFs."
+  "schema_version": 1,
+  "authorization_scope": "publish-evidence-lab-gh-pages",
+  "authorized": true,
+  "authorized_target_sha": "9188b2f7444558522b64861e6881b2571eb8d10e",
+  "note": "Owner explicitly requested production publication. Compared against live source 29fea9d9197d5735e433ad5219077962d8c9fecb: only previously reviewed item 25 PDF (PR 373, SHA256 44062f740b5d9da88431aea9283175a42381c19b489356339e21e76ad118671b), its registry/translation metadata and previous authorization changed. All exact-SHA audit and live verification gates remain mandatory; no bypass."
 }
