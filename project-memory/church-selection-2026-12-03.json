@@ -105,9 +105,10 @@
       "public_path": "documents/report-04082026-010/27-mk-49467-2026-socns-2026-08-12.pdf",
       "public_sha256": "bb23820c9a02a17a976f0a746def4c53f4afa413fb708259e25a59d6a2f0f3b1",
       "issue_date": "2026-08-12",
-      "title_cs": "Oznameni o zahajeni rizeni MK 49467/2026 SOCNS",
-      "title_en": "Notice of commencement of proceedings MK 49467/2026 SOCNS",
-      "review_note": "Text reviewed: only requesting party and officials in official capacity; exact existing canonical public PDF reused."
+      "title_cs": "Ozn?men? Ministerstva kultury o zah?jen? ??zen?",
+      "title_en": "Ministry of Culture notice of commencement of proceedings",
+      "review_note": "Text reviewed: only requesting party and officials in official capacity; exact existing canonical public PDF reused.",
+      "review_basis": "Previously published exact bytes; extracted text reviewed in conversation; owner approved selection. No third-party private identifiers identified in text."
     },
     {
       "id": 21,
@@ -121,9 +122,10 @@
       "public_path": "documents/mk-konopna-cirkev-vyrozumeni-2026-07-22-original.pdf",
       "public_sha256": "db53e6ddb0330b573c236d5973a062536fb29b2fe01aff12e4d31e352b77d6d2",
       "issue_date": "2026-07-22",
-      "title_cs": "Sdeleni MK 45728/2026 SOCNS",
-      "title_en": "Ministry communication MK 45728/2026 SOCNS",
-      "review_note": "Text reviewed: only requesting party and officials in official capacity; exact existing canonical public PDF reused."
+      "title_cs": "Sd?len? Ministerstva kultury k ??dosti",
+      "title_en": "Ministry of Culture response to the application",
+      "review_note": "Text reviewed: only requesting party and officials in official capacity; exact existing canonical public PDF reused.",
+      "review_basis": "Previously published exact bytes; extracted text reviewed in conversation; owner approved selection. No third-party private identifiers identified in text."
     },
     {
       "id": 25,
