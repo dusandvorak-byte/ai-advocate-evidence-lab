@@ -8,8 +8,13 @@ export default {
     if (url.pathname === "/api/chronology") {
       const lang = url.searchParams.get("lang") || "cs";
       if (!["cs","en"].includes(lang)) return respond("Invalid language",400);
-      const rows = await env.PUBLIC_DB.prepare("SELECT id, legacy_path, document_date, title_cs, title_en, sha256, section FROM publications ORDER BY document_date DESC,id LIMIT 100").all();
-      return respond(JSON.stringify(rows.results.map(r=>({id:r.id,path:r.legacy_path,date:r.document_date,title:lang==="en"?r.title_en:r.title_cs,sha256:r.sha256,section:r.section}))),200,{"Content-Type":"application/json; charset=utf-8"});
+      const rawPage = url.searchParams.get("page") ?? "1";
+      if (!/^[1-9][0-9]{0,5}$/.test(rawPage)) return respond("Invalid page",400);
+      const page = Number(rawPage);
+      const rows = await env.PUBLIC_DB.prepare("SELECT id, legacy_path, document_date, title_cs, title_en, sha256, section FROM publications ORDER BY document_date DESC,id LIMIT 101 OFFSET ?").bind((page-1)*100).all();
+      const hasNext = rows.results.length > 100;
+      rows.results = rows.results.slice(0,100);
+      return respond(JSON.stringify(rows.results.map(r=>({id:r.id,path:r.legacy_path,date:r.document_date,title:lang==="en"?r.title_en:r.title_cs,sha256:r.sha256,section:r.section}))),200,{"Content-Type":"application/json; charset=utf-8", "X-Page":String(page), "X-Has-Next":String(hasNext)});
     }
     if (!url.pathname.startsWith("/documents/")) return respond("Not found",404);
     const row = await env.PUBLIC_DB.prepare("SELECT sha256, object_key, byte_length FROM publications WHERE legacy_path=?").bind(url.pathname).first();
