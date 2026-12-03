@@ -164,5 +164,5 @@ require_pattern_absent 'Výroční zpráva 2025 aliance Cannabis is The Cure' we
 
 # Independent church projection after shared archive contracts.
 node scripts/build-church-pages.mjs
-node scripts/validate-church-selection.mjs --release
+node scripts/validate-church-selection.mjs
 node scripts/validate-church-rendered.mjs
