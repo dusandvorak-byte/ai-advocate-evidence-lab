@@ -73,9 +73,8 @@
       "source_sha256": "b3fa903962ef7a68e8e0fec1cf6d04c7f766813719f14c8cc435ca6c89b33b9a",
       "status": "pending_privacy_review",
       "text_review": {
-        "status": "completed",
-        "result": "no private third-party identifiers found in extracted text",
-        "visual_and_public_provenance_review": "pending"
+        "status": "no_third_party_private_identifiers_found_in_reviewed_text",
+        "visual_and_release_provenance_pending": true
       },
       "review_progress": {
         "text_review": "completed_no_private_third_party_found",
@@ -123,9 +122,8 @@
       "review_note": "Text reviewed: only requesting party and officials in official capacity; exact existing canonical public PDF reused.",
       "review_basis": "Previously published exact official PDF; extracted full text reviewed, no third-party private personal data identified",
       "text_review": {
-        "status": "completed",
-        "result": "no private third-party identifiers found in extracted text",
-        "visual_and_public_provenance_review": "pending"
+        "status": "no_third_party_private_identifiers_found_in_reviewed_text",
+        "visual_and_release_provenance_pending": true
       },
       "technical_review": "source_hash_matches_existing_archive",
       "review_scope": "text_layer_only",
@@ -159,9 +157,8 @@
       "review_note": "Text reviewed: only requesting party and officials in official capacity; exact existing canonical public PDF reused.",
       "review_basis": "Previously published exact official PDF; extracted full text reviewed, no third-party private personal data identified",
       "text_review": {
-        "status": "completed",
-        "result": "no private third-party identifiers found in extracted text",
-        "visual_and_public_provenance_review": "pending"
+        "status": "no_third_party_private_identifiers_found_in_reviewed_text",
+        "visual_and_release_provenance_pending": true
       },
       "technical_review": "source_hash_matches_existing_archive",
       "review_scope": "text_layer_only",
