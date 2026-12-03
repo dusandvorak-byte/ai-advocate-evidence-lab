@@ -71,7 +71,12 @@
     {
       "id": 13,
       "source_sha256": "b3fa903962ef7a68e8e0fec1cf6d04c7f766813719f14c8cc435ca6c89b33b9a",
-      "status": "pending_privacy_review"
+      "status": "pending_privacy_review",
+      "text_review": {
+        "status": "completed",
+        "result": "no private third-party identifiers found in extracted text",
+        "visual_and_public_provenance_review": "pending"
+      }
     },
     {
       "id": 14,
@@ -109,7 +114,11 @@
       "title_en": "Ministry of Culture notice of commencement of proceedings",
       "review_note": "Text reviewed: only requesting party and officials in official capacity; exact existing canonical public PDF reused.",
       "review_basis": "Previously published exact official PDF; extracted full text reviewed, no third-party private personal data identified",
-      "text_review": "completed_no_private_third_party_found",
+      "text_review": {
+        "status": "completed",
+        "result": "no private third-party identifiers found in extracted text",
+        "visual_and_public_provenance_review": "pending"
+      },
       "technical_review": "source_hash_matches_existing_archive",
       "review_scope": "text_layer_only",
       "candidate_public_path": "documents/report-04082026-010/27-mk-49467-2026-socns-2026-08-12.pdf",
@@ -131,7 +140,11 @@
       "title_en": "Ministry of Culture notification MK 45728/2026 SOCNS",
       "review_note": "Text reviewed: only requesting party and officials in official capacity; exact existing canonical public PDF reused.",
       "review_basis": "Previously published exact official PDF; extracted full text reviewed, no third-party private personal data identified",
-      "text_review": "completed_no_private_third_party_found",
+      "text_review": {
+        "status": "completed",
+        "result": "no private third-party identifiers found in extracted text",
+        "visual_and_public_provenance_review": "pending"
+      },
       "technical_review": "source_hash_matches_existing_archive",
       "review_scope": "text_layer_only",
       "candidate_public_path": "documents/mk-konopna-cirkev-vyrozumeni-2026-07-22-original.pdf",
