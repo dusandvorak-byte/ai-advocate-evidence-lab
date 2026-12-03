@@ -76,6 +76,11 @@
         "status": "completed",
         "result": "no private third-party identifiers found in extracted text",
         "visual_and_public_provenance_review": "pending"
+      },
+      "review_progress": {
+        "text_review": "completed_no_private_third_party_found",
+        "visual_and_provenance_review": "pending",
+        "source_sha256": "b3fa903962ef7a68e8e0fec1cf6d04c7f766813719f14c8cc435ca6c89b33b9a"
       }
     },
     {
@@ -122,7 +127,12 @@
       "technical_review": "source_hash_matches_existing_archive",
       "review_scope": "text_layer_only",
       "candidate_public_path": "documents/report-04082026-010/27-mk-49467-2026-socns-2026-08-12.pdf",
-      "candidate_public_sha256": "bb23820c9a02a17a976f0a746def4c53f4afa413fb708259e25a59d6a2f0f3b1"
+      "candidate_public_sha256": "bb23820c9a02a17a976f0a746def4c53f4afa413fb708259e25a59d6a2f0f3b1",
+      "review_progress": {
+        "text_review": "completed_no_private_third_party_found",
+        "visual_and_provenance_review": "pending",
+        "source_sha256": "bb23820c9a02a17a976f0a746def4c53f4afa413fb708259e25a59d6a2f0f3b1"
+      }
     },
     {
       "id": 21,
@@ -148,7 +158,12 @@
       "technical_review": "source_hash_matches_existing_archive",
       "review_scope": "text_layer_only",
       "candidate_public_path": "documents/mk-konopna-cirkev-vyrozumeni-2026-07-22-original.pdf",
-      "candidate_public_sha256": "db53e6ddb0330b573c236d5973a062536fb29b2fe01aff12e4d31e352b77d6d2"
+      "candidate_public_sha256": "db53e6ddb0330b573c236d5973a062536fb29b2fe01aff12e4d31e352b77d6d2",
+      "review_progress": {
+        "text_review": "completed_no_private_third_party_found",
+        "visual_and_provenance_review": "pending",
+        "source_sha256": "db53e6ddb0330b573c236d5973a062536fb29b2fe01aff12e4d31e352b77d6d2"
+      }
     },
     {
       "id": 25,
