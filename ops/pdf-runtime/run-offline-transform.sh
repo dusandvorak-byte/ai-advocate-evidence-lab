@@ -3,7 +3,7 @@
 set -euo pipefail
 image=${EVIDENCE_LAB_PDF_RUNTIME_IMAGE:?missing immutable image}
 [[ "$image" =~ ^ghcr\.io/dusandvorak-byte/ai-advocate-evidence-lab/pdf-runtime@sha256:[0-9a-f]{64}$ ]]
-[[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main && "$GITHUB_REPOSITORY" == dusandvorak-byte/ai-advocate-evidence-lab ]]
+[[ ( "$GITHUB_EVENT_NAME" == push || "$GITHUB_EVENT_NAME" == workflow_dispatch ) && "$GITHUB_REF" == refs/heads/main && "$GITHUB_REPOSITORY" == dusandvorak-byte/ai-advocate-evidence-lab ]]
 test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
 [[ $# == 1 && ( "$1" == engine || "$1" == harden ) ]]
 font=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
