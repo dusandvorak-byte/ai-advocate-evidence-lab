@@ -81,7 +81,7 @@ def validate_stage_rows(rows, expected_hashes):
 
 def require_trusted_registry_reuse(env):
     repo = "dusandvorak-byte/ai-advocate-evidence-lab"
-    if not (env.get("GITHUB_ACTIONS") == "true" and env.get("GITHUB_EVENT_NAME") == "push"
+    if not (env.get("GITHUB_ACTIONS") == "true" and env.get("GITHUB_EVENT_NAME") in ("push", "workflow_dispatch")
             and env.get("GITHUB_REF") == "refs/heads/main" and env.get("GITHUB_REPOSITORY") == repo
             and env.get("GITHUB_WORKFLOW_REF") == repo + "/.github/workflows/trusted-pdf-shard-diagnostic.yml@refs/heads/main"
             and re.fullmatch(r"[1-9][0-9]*", env.get("GITHUB_RUN_ID", ""))):
