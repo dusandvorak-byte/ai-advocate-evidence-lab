@@ -17,11 +17,6 @@ for (const source of sourceManifest.sources) {
 }
 const documents = [...documentMap.values()].filter(item => item.release_excluded !== true);
 const institutionMap = new Map(institutions.institutions.map(item => [item.id, item]));
-const churchTimer = processTimers.timers?.find(item => item.id === 'timer-admin-mk-2026-07-22');
-if (!churchTimer) throw new Error('Chybí kanonický procesní uzel Konopné církve / Ministerstva kultury');
-if (churchTimer.status !== 'active_remonstrance_stage' || churchTimer.start_date !== '2026-09-01') {
-  throw new Error(`Procesní stav Konopné církve není aktuální: ${churchTimer.status || 'bez statusu'} / ${churchTimer.start_date || 'bez data'}`);
-}
 const stateRecords = documents.filter(item => item.issue_date >= '2026-05-01' && item.document_type === 'state_record');
 const stateCount = stateRecords.length;
 const pdfReconciliation = JSON.parse(await readFile('web/data/pdf-reconciliation-report.json', 'utf8'));
@@ -243,19 +238,6 @@ await update('web/en.html', [
   await writeFile(englishPath, html, 'utf8');
 }
 
-const churchCzLead = `<article class="lead-story"><div class="story-image"><img src="assets/votruba/write-lawmakers.jpg" alt="Černobílá kresba Jiřího Votruby: ruka zapisuje zprávu"><span>Jiří Votruba</span></div><div class="story-copy"><p class="kicker">ZPRÁVA DNE · PASTÝŘSKÉ LISTY · 15. 8. 2026 · REPORT 15082026-012</p><h1><a href="zpravy/15082026-012.html">Desatero pastýřských listů z Evropy u Ospělova</a></h1><p class="standfirst">Deset pastýřských listů ze dne 15. srpna 2026 k oslavě Nanebevzetí Panny Marie, soudní termíny ve věci 45 T 1/2024 a zachovaná pozvánka na Noc básníků.</p><div class="score score-red"><strong>10/10</strong><span>DESET PASTÝŘSKÝCH LISTŮ · AKTIVNÍ PDF</span></div><div class="facts"><p><b>Priorita církevní stránky:</b> řízení Ministerstva kultury pod sp. zn. MK-S 6893/2026 zůstává v živé paměti a nejnovějších listinách.</p><p><b>Nový článek:</b> všech deset pastýřských listů je propojeno s úplným PDF.</p></div></div></article>`;
-const churchCzRail = `<aside class="news-rail"><p class="section-label">AKTUÁLNÍ DŮKAZNÍ SÍŤ</p><article><p class="kicker">MINISTERSTVO KULTURY · 31. SRPNA 2026</p><h2><a href="zpravy/04082026-010.html#doc-cz-mk-2026-08-31-mk-53547-2026-socns">MK 53547/2026 SOCNS + MK 53559/2026 SOCNS</a></h2><p>Zastavení nového řízení a souběžné odpovědi ministerstva; oba akty navazují na sp. zn. MK-S 6893/2026 SOCNS. <a href="zpravy/04082026-010.html#doc-cz-mk-2026-08-31-mk-53559-2026-socns">Sdělení MK 53559/2026 →</a></p></article><article><p class="kicker">ROZKLAD · 1. ZÁŘÍ 2026</p><h2><a href="zpravy/04082026-010.html#doc-cz-mk-2026-08-31-mk-53547-2026-socns">Aktivní rozkladová fáze</a></h2><p>Rozklad proti usnesení MK 53547/2026 SOCNS byl podán a doručen 1. září 2026. <a href="documents/justice-slalom/2026-09/022-podani-2026-09-01.pdf" target="_blank" rel="noopener">Rozklad v PDF →</a></p></article></aside>`;
-const churchCzRailLatest = churchCzRail.replace('<p class="section-label">AKTUÁLNÍ DŮKAZNÍ SÍŤ</p>', '<p class="section-label">AKTUÁLNÍ DŮKAZNÍ SÍŤ</p><article><p class="kicker">DODATEK ROZKLADU · 28. ŘÍJNA 2026</p><h2><a href="/ai-advocate-evidence-lab/documents/report-04082026-010/143-mk-2026-10-28-dodatek-rozkladu-universal-church-of-cannabis-original.pdf">Universal Church of Cannabis · MK-S 6893/2026 SOCNS</a></h2><p>Podání ze dne 28. října: stížnost na nečinnost ministra kultury, oznámení změny názvu Konopné církve při tvrzené kontinuitě registrace a žádost o informace o počtu osob splňujících podmínky v roce 2016. <a href="/ai-advocate-evidence-lab/documents/report-04082026-010/143-mk-2026-10-28-dodatek-rozkladu-universal-church-of-cannabis-original.pdf" target="_blank" rel="noopener">Otevřít původní dvoustránkový dodatek PDF →</a> <a href="/ai-advocate-evidence-lab/zpravy/04082026-010.html#doc-cz-mk-2026-08-31-mk-53547-2026-socns">Původní rozhodnutí MK →</a></p></article>');
-const churchCzNodes = `<div class="node-grid"><article><span>MINISTERSTVO KULTURY</span><h3><a href="zpravy/04082026-010.html#doc-cz-mk-2026-08-31-mk-53547-2026-socns">MK 53547/2026 SOCNS</a></h3></article><article><span>ROZKLAD · 1. 9. 2026</span><h3><a href="documents/justice-slalom/2026-09/022-podani-2026-09-01.pdf" target="_blank" rel="noopener">MK-S 6893/2026 SOCNS</a></h3></article><article><span>GODOT ONLINE</span><h3>${stateCount} státních a veřejných listin</h3></article></div>`;
-
-await update('web/kc/index.html', [
-  [/(<header class="topline"><span>)[^<]+/, `$1${czDisplayDate}`, 'datum'],
-  [/<section class="newsroom-alert" id="zive">[\s\S]*?<\/section>/, `<section class="newsroom-alert" id="zive"><b>ŽIVÁ PAMĚŤ CÍRKVE</b><span>Ministerstvo kultury dne 31. srpna 2026 usnesením MK 53547/2026 SOCNS zastavilo nové řízení a současně vydalo sdělení MK 53559/2026 SOCNS. Dne 1. září 2026 byl podán rozklad; aktivní je nyní rozkladová fáze podle § 152 správního řádu. Dne 28. října 2026 bylo datováno jeho doplnění se stížností na nečinnost, oznámením názvu Universal Church of Cannabis a žádostí o informace.</span><a href="zpravy/04082026-010.html#doc-cz-mk-2026-08-31-mk-53547-2026-socns">Otevřít aktuální procesní řetězec →</a></section>`, 'aktuální církevní zpráva'],
-  [/<article class="lead-story">[\s\S]*?<\/article>/, churchCzLead, 'hlavní církevní zpráva'],
-  [/<aside class="news-rail">[\s\S]*?<\/aside>/, churchCzRailLatest, 'církevní důkazní síť'],
-  [/<div class="node-grid">[\s\S]*?<\/div>/, churchCzNodes, 'církevní uzly']
-], 'cs');
-
 // Kanonická česká chronologie je živá veřejná plocha, proto její horní datum
 // musí odpovídat témuž pražskému kalendářnímu dni jako titulní a církevní weby.
 {
@@ -265,28 +247,6 @@ await update('web/kc/index.html', [
   await writeFile(godotPath, html, 'utf8');
 }
 
-const churchEnLead = `<article class="lead-story"><div class="story-image"><img src="assets/votruba/write-lawmakers.jpg" alt="Black-and-white drawing by Jiří Votruba: a hand writing a report"><span>Jiří Votruba</span></div><div class="story-copy"><p class="kicker">STORY OF THE DAY · PASTORAL LETTERS · 15 AUGUST 2026 · REPORT 15082026-012</p><h1><a href="news/15082026-012.html">Ten pastoral letters from Europe near Ospělov</a></h1><p class="standfirst">Ten pastoral letters celebrating the Assumption on 15 August 2026, hearing dates in case 45 T 1/2024 and the preserved invitation to the Night of Poets.</p><div class="score score-red"><strong>10/10</strong><span>TEN PASTORAL LETTERS · ACTIVE PDF LINKS</span></div><div class="facts"><p><b>Church priority:</b> the Ministry of Culture proceeding under file MK-S 6893/2026 remains prominent in the live record and latest verified records.</p><p><b>New report:</b> all ten pastoral letters are linked to their complete PDFs.</p></div></div></article>`;
-const churchEnRail = `<aside class="news-rail"><p class="section-label">CURRENT EVIDENCE NETWORK</p><article><p class="kicker">MINISTRY OF CULTURE · 31 AUGUST 2026</p><h2><a href="news/04082026-010.html#en-doc-cz-mk-2026-08-31-mk-53547-2026-socns">MK 53547/2026 SOCNS + MK 53559/2026 SOCNS</a></h2><p>The Ministry stopped the new proceeding and issued its parallel answers under file MK-S 6893/2026 SOCNS. <a href="news/04082026-010.html#en-doc-cz-mk-2026-08-31-mk-53559-2026-socns">Statement MK 53559/2026 →</a> <a href="/ai-advocate-evidence-lab/listiny/doc-cz-mk-2026-08-12-mk-49467-2026-socns.html" hreflang="cs">Earlier formal notice of the proceeding →</a></p></article><article><p class="kicker">REMONSTRANCE · 1 SEPTEMBER 2026</p><h2><a href="news/04082026-010.html#en-doc-cz-mk-2026-08-31-mk-53547-2026-socns">Active remonstrance stage</a></h2><p>The remonstrance against order MK 53547/2026 SOCNS was filed and delivered on 1 September 2026. <a href="documents/justice-slalom/2026-09/022-podani-2026-09-01.pdf" target="_blank" rel="noopener">Remonstrance PDF →</a></p></article></aside>`;
-const churchEnRailLatest = churchEnRail.replace('<p class="section-label">CURRENT EVIDENCE NETWORK</p>', '<p class="section-label">CURRENT EVIDENCE NETWORK</p><article><p class="kicker">REMONSTRANCE SUPPLEMENT · 28 OCTOBER 2026</p><h2><a href="/ai-advocate-evidence-lab/documents/report-04082026-010/143-mk-2026-10-28-dodatek-rozkladu-universal-church-of-cannabis-original.pdf">Universal Church of Cannabis · MK-S 6893/2026 SOCNS</a></h2><p>The applicant\'s 28 October filing complains of ministerial inactivity, announces the change from Konopná církev to Universal Church of Cannabis without conceding a break in the registration proceedings, and requests information about the number of persons meeting the registration conditions in 2016. <a href="/ai-advocate-evidence-lab/documents/report-04082026-010/143-mk-2026-10-28-dodatek-rozkladu-universal-church-of-cannabis-original.pdf" target="_blank" rel="noopener">Original two-page filing (Czech PDF) →</a> <a href="/ai-advocate-evidence-lab/news/04082026-010.html#en-doc-cz-mk-2026-08-31-mk-53547-2026-socns">Earlier Ministry decision →</a></p></article>');
-const churchEnNodes = `<div class="node-grid"><article><span>MINISTRY OF CULTURE</span><h3><a href="news/04082026-010.html#en-doc-cz-mk-2026-08-31-mk-53547-2026-socns">MK 53547/2026 SOCNS</a></h3></article><article><span>REMONSTRANCE · 1 SEP 2026</span><h3><a href="documents/justice-slalom/2026-09/022-podani-2026-09-01.pdf" target="_blank" rel="noopener">MK-S 6893/2026 SOCNS</a></h3></article><article><span>GODOT ONLINE</span><h3>${stateCount} state and public-institution records</h3></article></div>`;
-
-await update('web/kc/en.html', [
-  [/(<header class="topline"><span>)[^<]+/, `$1${enDisplayDate}`, 'datum'],
-  [/<section class="newsroom-alert" id="live">[\s\S]*?<\/section>/, `<section class="newsroom-alert" id="live"><b>LIVE CHURCH RECORD</b><span>On 31 August 2026, the Ministry of Culture stopped the new proceeding by order MK 53547/2026 SOCNS and issued statement MK 53559/2026 SOCNS. A remonstrance was filed on 1 September 2026; the active stage is now the remonstrance procedure under Section 152 of the Administrative Procedure Code. A supplement dated 28 October 2026 also complained about inactivity, notified the name Universal Church of Cannabis and requested information. No ministerial decision on the remonstrance is evidenced.</span><a href="news/04082026-010.html#en-doc-cz-mk-2026-08-31-mk-53547-2026-socns">Open the current procedural chain →</a></section>`, 'aktuální mezinárodní církevní zpráva'],
-  [/<article class="lead-story">[\s\S]*?<\/article>/, churchEnLead, 'hlavní mezinárodní církevní zpráva'],
-  [/<aside class="news-rail">[\s\S]*?<\/aside>/, churchEnRailLatest, 'mezinárodní církevní důkazní síť'],
-  [/<div class="node-grid">[\s\S]*?<\/div>/, churchEnNodes, 'mezinárodní církevní uzly']
-], 'en');
-
-await update('web/news/index.html', [
-  [/(<a href="(?:news|zpravy)\/04082026-010\.html"[^>]*>A time for the state to love<\/a><\/h2><p>)[^<]+/, `$1Czech canonical report: a living chronology of ${stateCount} state and public-institution records through ${latestEn}, with linked responses and source PDFs.`, 'Godot v anglickém archivu']
-], 'en', false);
-
-await update('web/zpravy/index.html', [
-  [/(<a href="zpravy\/04082026-010\.html">Státu lásky čas<\/a><\/h2><p>)[^<]+/, `$1Živá chronologie ${stateCount} listin státu a veřejných institucí od 1. května do ${latestCz}, s propojenými reakcemi a zdrojovými PDF.`, 'Godot v českém archivu']
-], 'cs', false);
-
-// Viditelné propojení sesterských veřejných ploch.
 const sisterFooters = [
   ['web/index.html', '<p class="sister-sites">Propojené weby: <a href="/ai-advocate-evidence-lab/kc/index.html">Konopná církev</a> · <a href="https://www.konopijelek.cz/" target="_blank" rel="noopener">Konopí je lék.cz</a></p>'],
   ['web/en.html', '<p class="sister-sites">Connected sites: <a href="/ai-advocate-evidence-lab/kc/en.html">Church of Cannabis</a> · <a href="https://www.konopijelek.cz/" target="_blank" rel="noopener">Konopí je lék.cz</a></p>'],
@@ -304,8 +264,6 @@ for (const [file, links] of sisterFooters) {
 const surfaces = [
   ['CannaInsider CZ', 'web/index.html'],
   ['CannaInsider international', 'web/en.html'],
-  ['Konopná církev CZ', 'web/kc/index.html'],
-  ['Church of Cannabis international', 'web/kc/en.html']
 ];
 
 for (const [label, path] of surfaces) {
@@ -322,7 +280,7 @@ for (const [label, path] of surfaces) {
   }
 }
 
-for (const path of ['web/en.html', 'web/kc/en.html']) {
+for (const path of ['web/en.html']) {
   let html = await readFile(path, 'utf8');
   if (path === 'web/en.html' && !html.includes('src="live-dockets.js"')) {
     html = html.replace('</body>', '<script src="live-dockets.js" defer></script></body>');
@@ -336,27 +294,9 @@ for (const path of ['web/en.html', 'web/kc/en.html']) {
 const czHome = await readFile('web/index.html', 'utf8');
 if (/Aktualizováno\s+\d/i.test(czHome)) throw new Error('Titulní stránka obsahuje zakázaný duplicitní údaj Aktualizováno');
 if (!czHome.includes(`data-current-date>${czDisplayDate}<`)) throw new Error('Titulní stránka nemá dnešní kanonické datum');
-const churchCz = await readFile('web/kc/index.html', 'utf8');
-const churchEn = await readFile('web/kc/en.html', 'utf8');
-const canonicalCz = await readFile('web/zpravy/04082026-010.html', 'utf8');
-if (!churchCz.includes(`<header class="topline"><span>${czDisplayDate}</span>`)) throw new Error('Český web Konopné církve nemá dnešní pražské datum');
-if (!churchEn.includes(`<header class="topline"><span>${enDisplayDate}</span>`)) throw new Error('Anglický web Konopné církve nemá dnešní pražské datum');
-for (const [label, html] of [['český', churchCz], ['anglický', churchEn]]) {
-  if (!html.includes('<base href="../">')) throw new Error(`${label} web Konopné církve nemá společný kořen odkazů`);
-  if (html.includes('href="kc/listiny/')) throw new Error(`${label} web Konopné církve obsahuje chybnou cestu kc/listiny`);
-  for (const relativeRoot of ['href="listiny/', 'href="news/', 'href="documents/', 'src="assets/', 'href="kc/']) {
-    if (html.includes(relativeRoot)) throw new Error(`${label} web Konopné církve obsahuje relativní cestu nevhodnou pro překladač: ${relativeRoot}`);
-  }
-}
+const canonicalCz = await readFile('web/zpravy/04082026-010.html','utf8');
 if (!canonicalCz.match(new RegExp(`<header class="topline">\\s*<span>${czDisplayDate.replaceAll('.', '\\.')}</span>`))) throw new Error('Česká kanonická chronologie nemá dnešní pražské datum');
-if (churchCz.includes('Ministerstvo kultury dne 12. srpna 2026 formálně potvrdilo zahájení nového řízení')) throw new Error('Česká církevní plocha obsahuje zastaralý srpnový headline');
-if (churchEn.includes('On 12 August 2026, the Ministry of Culture formally confirmed')) throw new Error('Anglická církevní plocha obsahuje zastaralý srpnový headline');
-if (!churchCz.includes('Dne 1. září 2026 byl podán rozklad')) throw new Error('Česká církevní plocha neobsahuje aktuální rozkladovou fázi');
-if (!churchEn.includes('A remonstrance was filed on 1 September 2026')) throw new Error('Anglická církevní plocha neobsahuje aktuální remonstrance stage');
-if (churchCz.includes('#procesni-casovace') || churchEn.includes('#procesni-casovace')) throw new Error('Církevní plocha odkazuje na zrušenou veřejnou kotvu procesních časovačů');
-if (!churchCz.includes('/ai-advocate-evidence-lab/documents/justice-slalom/2026-09/022-podani-2026-09-01.pdf')) throw new Error('Česká církevní plocha nemá přímý PDF odkaz na rozklad z 1. 9. 2026');
-if (!churchEn.includes('/ai-advocate-evidence-lab/documents/justice-slalom/2026-09/022-podani-2026-09-01.pdf')) throw new Error('Anglická církevní plocha nemá přímý PDF odkaz na rozklad z 1. 9. 2026');
-if (churchCz.includes('<span>MINISTERSTVO KULTURY</span><h3>MK 49467/2026 SOCNS</h3>')) throw new Error('Český aktuální církevní uzel stále zvýrazňuje staré MK 49467/2026 SOCNS');
-if (churchEn.includes('<span>MINISTRY OF CULTURE</span><h3>MK 49467/2026 SOCNS</h3>')) throw new Error('Anglický aktuální církevní uzel stále zvýrazňuje staré MK 49467/2026 SOCNS');
-
-console.log(`Veřejné varianty synchronizovány: ${czDisplayDate}; ${stateCount} státních listin; ${activePdfCount} aktivních PDF; 4/4 plochy obsahují stejné tři nejnovější evidenční záznamy.`);
+// Independent church pages are generated from the approved selection.
+await import('./build-church-pages.mjs');
+await import('./validate-church-rendered.mjs');
+console.log('CannaInsider synchronized; independent church CZ/EN projection validated.');
