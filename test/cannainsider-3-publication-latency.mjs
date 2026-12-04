@@ -9,20 +9,22 @@ const hash = b => createHash('sha256').update(b).digest('hex');
 assert.equal(hash(readFileSync(pdf)),expected,'Approved source mismatch');
 const url = new URL(target);
 assert.equal(url.origin,'https://cannainsider-3-staging.openroyalacademy.workers.dev');
+assert.equal(url.username+url.password,'','Credentials in target URL forbidden');
 const start = performance.now();
 const deadline = start + 120000;
 const child = spawn(command,args,{stdio:'inherit',shell:false});
-const timer = setTimeout(()=>child.kill(),120000);
+let timer;
+const timeout = new Promise((_,reject)=>{timer=setTimeout(()=>{child.kill();reject(new Error('Publisher deadline exceeded'));},120000);});
 try {
- await new Promise((resolve,reject)=>{
+ await Promise.race([timeout,new Promise((resolve,reject)=>{
   child.once('error',reject);
   child.once('exit',code=>code===0?resolve():reject(new Error('Publisher exit '+code)));
- });
+ })]);
  while(performance.now()<deadline){
   try {
    const r=await fetch(url,{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(Math.max(1,Math.floor(deadline-performance.now())))});
    if(r.status===200){
-    assert.match(r.headers.get('content-type')||'',/^application\\/pdf(?:;|$)/i);
+    assert.equal((r.headers.get('content-type')||'').split(';')[0].trim().toLowerCase(),'application/pdf');
     const bytes=Buffer.from(await r.arrayBuffer());
     assert.equal(bytes.subarray(0,5).toString(),'%PDF-');
     assert.equal(hash(bytes),expected);
