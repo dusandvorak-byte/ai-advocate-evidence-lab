@@ -10,6 +10,11 @@ assert.equal(hash(readFileSync(pdf)),expected,'Approved source mismatch');
 const url = new URL(target);
 assert.equal(url.origin,'https://cannainsider-3-staging.openroyalacademy.workers.dev');
 assert.equal(url.username+url.password,'','Credentials in target URL forbidden');
+// A previously published URL cannot establish new-publication latency.
+const baseline = await fetch(url,{method:'GET',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000)});
+const baselineStatus = baseline.status;
+await baseline.body?.cancel();
+assert([404,410].includes(baselineStatus),'Fresh publication requires an initially absent staging URL; HTTP '+baselineStatus);
 const start = performance.now();
 const deadline = start + 120000;
 const child = spawn(command,args,{stdio:'inherit',shell:false});
@@ -30,7 +35,7 @@ try {
     assert.equal(hash(bytes),expected);
     const elapsedMs=Math.ceil(performance.now()-start);
     assert(elapsedMs<=120000,'Publication deadline exceeded');
-    console.log(JSON.stringify({url:url.href,sha256:expected,elapsedMs,http:200}));
+    console.log(JSON.stringify({url:url.href,sha256:expected,elapsedMs,baselineHttp:baselineStatus,http:200}));
     process.exitCode=0;
     break;
    }
