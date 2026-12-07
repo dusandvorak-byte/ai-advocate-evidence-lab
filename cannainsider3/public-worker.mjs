@@ -1,7 +1,7 @@
 // Public-only staging Worker. No private R2 binding or public write route.
 const headers = {"X-Content-Type-Options":"nosniff","Cache-Control":"no-store"};
 const jsonHeaders = {...headers,"Content-Type":"application/json; charset=utf-8"};
-const unavailable = reason => { console.warn("public_pdf_integrity", reason); return new Response(null,{status:503,headers}); };
+const unavailable = reason => { console.warn("public_pdf_integrity", reason); return new Response(null,{status:503,headers:{...headers,"X-CannaInsider-Integrity":reason}}); };
 const hex = data => Array.from(new Uint8Array(data), b => b.toString(16).padStart(2,"0")).join("");
 export default {
   async fetch(request, env) {
