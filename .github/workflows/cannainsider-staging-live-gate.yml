@@ -1,0 +1,24 @@
+name: CannaInsider staging live gate
+on:
+  push:
+    branches: [cannainsider-3-staging]
+    paths:
+      - 'cannainsider3/**'
+      - '.github/workflows/cannainsider-staging-live-gate.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  live:
+    if: github.ref == 'refs/heads/cannainsider-3-staging'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test cannainsider3/public-worker.test.mjs
+      - run: node cannainsider3/live-staging-gate.mjs
