@@ -1,0 +1,21 @@
+{
+  "name": "cannainsider-3-staging",
+  "main": "public-worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "routes": [],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "REPLACE_WITH_VERIFIED_STAGING_DATABASE_NAME",
+      "database_id": "REPLACE_WITH_VERIFIED_STAGING_DATABASE_UUID"
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "PUBLIC_PDF",
+      "bucket_name": "REPLACE_WITH_VERIFIED_STAGING_PUBLIC_BUCKET"
+    }
+  ]
+}
