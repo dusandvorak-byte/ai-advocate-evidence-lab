@@ -1,0 +1,20 @@
+// Generate a staging-only Wrangler config from explicitly verified deployment inputs.
+import { readFileSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import assert from 'node:assert/strict';
+const dir = new URL('./', import.meta.url);
+const config = JSON.parse(readFileSync(new URL('wrangler.staging.template.jsonc',dir),'utf8'));
+const {STAGING_D1_NAME:name, STAGING_D1_ID:id, STAGING_PUBLIC_R2_BUCKET:bucket} = process.env;
+assert.match(name || '', /^cannainsider[-_]3[-_]staging(?:[-_][a-z0-9]+)*$/);
+assert.match(id || '', /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
+assert.match(bucket || '', /^cannainsider-3-staging-public(?:-[a-z0-9]+)*$/);
+assert.equal(config.name,'cannainsider-3-staging');
+assert.deepEqual(config.routes,[]);
+assert.equal(config.d1_databases.length,1);
+assert.equal(config.r2_buckets.length,1);
+assert.equal(config.r2_buckets[0].binding,'PUBLIC_PDF');
+Object.assign(config.d1_databases[0],{database_name:name,database_id:id});
+config.r2_buckets[0].bucket_name=bucket;
+const output = new URL('wrangler.staging.generated.json',dir);
+writeFileSync(output,JSON.stringify(config,null,2)+'\n',{flag:'wx'});
+console.log(fileURLToPath(output));
