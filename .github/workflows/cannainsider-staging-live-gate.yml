@@ -21,4 +21,18 @@ jobs:
         with:
           node-version: '22'
       - run: node --test cannainsider3/public-worker.test.mjs
+      - name: Deploy isolated Worker (explicitly enabled only)
+        if: vars.CANNAINSIDER_STAGING_DEPLOY_ENABLED == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CANNAINSIDER_STAGING_CF_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CANNAINSIDER_STAGING_CF_ACCOUNT_ID }}
+          STAGING_D1_NAME: ${{ vars.STAGING_D1_NAME }}
+          STAGING_D1_ID: ${{ vars.STAGING_D1_ID }}
+          STAGING_PUBLIC_R2_BUCKET: ${{ vars.STAGING_PUBLIC_R2_BUCKET }}
+        run: |
+          set -eu
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          node cannainsider3/render-staging-config.mjs
+          npx --yes wrangler@4 deploy --config cannainsider3/wrangler.staging.generated.json
       - run: node cannainsider3/live-staging-gate.mjs
