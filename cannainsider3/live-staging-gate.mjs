@@ -24,7 +24,7 @@ for(const row of lists[0]){
     assert.match(row.url_path,/^\/documents\//);
     assert.match(row.sha256,/^[a-f0-9]{64}$/);
     const r=await get(row.url_path);
-    assert.equal(r.status,200,'PDF HTTP');
+    assert.equal(r.status,200,'PDF HTTP; integrity='+ (r.headers.get('x-cannainsider-integrity') || 'header absent') + '; cf-ray=' + (r.headers.get('cf-ray') || 'absent'));
     assert.match(r.headers.get('content-type')||'',/^application\/pdf\b/i);
     const bytes=Buffer.from(await r.arrayBuffer());
     assert.equal(createHash('sha256').update(bytes).digest('hex'),row.sha256,'PDF SHA-256');
