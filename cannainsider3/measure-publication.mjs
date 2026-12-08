@@ -10,6 +10,8 @@ assert.ok(path?.startsWith('/documents/'));
 const url = new URL(path, base);
 assert.equal(url.origin, base);
 assert.equal(url.pathname, path);
+assert.equal(url.search, '');
+assert.equal(url.hash, '');
 assert.match(digest ?? '', /^[a-f0-9]{64}$/);
 assert.equal(separator, '--');
 assert.ok(command);
@@ -17,7 +19,9 @@ const start = performance.now();
 const signal = AbortSignal.timeout(120000);
 const get = () => fetch(url, {signal, redirect:'error', cache:'no-store'});
 // Refuse already published URLs: they cannot establish fresh publication latency.
-assert.equal((await get()).status, 404, 'target must be unpublished before timing');
+const preflight = await get();
+assert.equal(preflight.status, 404, 'target must be unpublished before timing');
+await preflight.body?.cancel();
 await new Promise((resolve,reject) => {
   const child = spawn(command,args,{shell:false,stdio:'inherit',signal});
   child.once('error',reject);
@@ -28,12 +32,14 @@ while (!signal.aborted) {
   if (r.status === 200) {
     assert.match(r.headers.get('content-type') ?? '', /^application\\/pdf\\b/i);
     assert.equal(createHash('sha256').update(Buffer.from(await r.arrayBuffer())).digest('hex'),digest);
-    const elapsed_ms = Math.round(performance.now()-start);
-    assert.ok(elapsed_ms <= 120000);
+    const elapsed = performance.now()-start;
+    assert.ok(elapsed <= 120000);
+    const elapsed_ms = Math.ceil(elapsed);
     console.log(JSON.stringify({url:url.href,sha256:digest,elapsed_ms}));
     process.exit(0);
   }
   assert.ok([404,503].includes(r.status),'unexpected HTTP '+r.status);
+  await r.body?.cancel();
   await new Promise(resolve=>setTimeout(resolve,250));
 }
 throw new Error('publication deadline exceeded');
