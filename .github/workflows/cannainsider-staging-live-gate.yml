@@ -20,7 +20,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test cannainsider3/public-worker.test.mjs
+      - run: node --test cannainsider3/public-worker.test.mjs cannainsider3/render-staging-config.test.mjs
       - name: Deploy isolated Worker (explicitly enabled only)
         if: vars.CANNAINSIDER_STAGING_DEPLOY_ENABLED == 'true'
         env:
