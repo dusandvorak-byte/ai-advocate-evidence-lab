@@ -30,7 +30,7 @@ await new Promise((resolve,reject) => {
 while (!signal.aborted) {
   const r = await get();
   if (r.status === 200) {
-    assert.match(r.headers.get('content-type') ?? '', /^application\\/pdf\\b/i);
+    assert.equal((r.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase(), 'application/pdf');
     assert.equal(createHash('sha256').update(Buffer.from(await r.arrayBuffer())).digest('hex'),digest);
     const elapsed = performance.now()-start;
     assert.ok(elapsed <= 120000);
