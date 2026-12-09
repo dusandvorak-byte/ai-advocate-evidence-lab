@@ -21,6 +21,19 @@ jobs:
         with:
           node-version: '22'
       - run: node --test cannainsider3/public-worker.test.mjs cannainsider3/render-staging-config.test.mjs
+      - name: Diagnose staging deployment prerequisites (presence only)
+        env:
+          DEPLOY_ENABLED: ${{ vars.CANNAINSIDER_STAGING_DEPLOY_ENABLED }}
+          CF_TOKEN: ${{ secrets.CANNAINSIDER_STAGING_CF_TOKEN }}
+          CF_ACCOUNT: ${{ vars.CANNAINSIDER_STAGING_CF_ACCOUNT_ID }}
+          D1_NAME: ${{ vars.STAGING_D1_NAME }}
+          D1_ID: ${{ vars.STAGING_D1_ID }}
+          R2_BUCKET: ${{ vars.STAGING_PUBLIC_R2_BUCKET }}
+        run: |
+          if [ "$DEPLOY_ENABLED" = true ]; then echo "Deployment enabled"; else echo "::warning::Staging deployment disabled"; fi
+          for key in CF_TOKEN CF_ACCOUNT D1_NAME D1_ID R2_BUCKET; do
+            if [ -n "${!key}" ]; then echo "$key configured"; else echo "::warning::$key missing"; fi
+          done
       - name: Deploy isolated Worker (explicitly enabled only)
         if: vars.CANNAINSIDER_STAGING_DEPLOY_ENABLED == 'true'
         env:
