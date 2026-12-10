@@ -1,7 +1,7 @@
 PRAGMA foreign_keys = ON;
 CREATE TABLE IF NOT EXISTS publications (
  id TEXT PRIMARY KEY,
- url_path TEXT NOT NULL UNIQUE CHECK (url_path LIKE '/documents/%'),
+ url_path TEXT NOT NULL UNIQUE CHECK (substr(url_path,1,1)='/' AND substr(url_path,1,2)<>'//' AND instr(url_path,'?')=0 AND instr(url_path,'#')=0 AND instr(url_path,char(92))=0 AND (url_path LIKE '/documents/%' OR lower(substr(url_path,-4))='.pdf') AND lower(url_path) NOT GLOB '/private/*' AND lower(url_path) NOT GLOB '/intake/*' AND lower(url_path) NOT GLOB '/admin/*' AND lower(url_path) NOT GLOB '/api/*'),
  sha256 TEXT NOT NULL CHECK (length(sha256)=64 AND sha256 NOT GLOB '*[^0-9a-f]*'),
  object_key TEXT NOT NULL UNIQUE,
  byte_length INTEGER NOT NULL CHECK (byte_length>0),
