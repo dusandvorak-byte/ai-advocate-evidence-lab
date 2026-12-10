@@ -52,3 +52,23 @@ test('CZ and EN chronology',async()=>{
   assert.equal((await r.json())[0].title,title);
  }
 });
+
+test('missing approved R2 object fails closed',async()=>{
+ const e=env({object:null});
+ const r=await worker.fetch(req('/documents/a.pdf'),e);
+ assert.equal(r.status,503);assert.equal(await r.text(),'');
+});
+test('invalid manifest digest never accesses R2',async()=>{
+ const e=env({record:{...row,sha256:'invalid'}});
+ assert.equal((await worker.fetch(req('/documents/a.pdf'),e)).status,503);
+ assert.equal(e.reads,0);
+});
+test('R2 length mismatch fails closed before reading body',async()=>{
+ const e=env({object:{size:pdf.byteLength+1,async arrayBuffer(){assert.fail('must not read mismatched object');}}});
+ assert.equal((await worker.fetch(req('/documents/a.pdf'),e)).status,503);
+});
+test('HEAD also rejects corrupted bytes',async()=>{
+ const e=env({object:stored(new TextEncoder().encode('FAKE'))});
+ const r=await worker.fetch(req('/documents/a.pdf','HEAD'),e);
+ assert.equal(r.status,503);assert.equal(await r.text(),'');
+});
