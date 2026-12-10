@@ -9,12 +9,12 @@ const stored = (content=pdf, meta={}) => ({
   size:content.byteLength,customMetadata:meta,
   async arrayBuffer(){return content.slice().buffer;}
 });
-function env({record=row,object=stored()}={}) {
+function env({record=row,object=stored(),expectedPath='/documents/a.pdf'}={}) {
  let reads=0;
  return {
   get reads(){return reads;},
   DB:{prepare(sql){return {
-   bind(path){assert.equal(path,'/documents/a.pdf');return this;},
+   bind(path){assert.equal(path,expectedPath);return this;},
    async first(){return record;},
    async all(){return {results:[{title:sql.includes('title_en')?'English':'Česky'}]};}
   };}},
@@ -71,4 +71,25 @@ test('HEAD also rejects corrupted bytes',async()=>{
  const e=env({object:stored(new TextEncoder().encode('FAKE'))});
  const r=await worker.fetch(req('/documents/a.pdf','HEAD'),e);
  assert.equal(r.status,503);assert.equal(await r.text(),'');
+});
+
+test('registered historical PDF path preserves exact URL and bytes',async()=>{
+ const path='/archiv/2020/listina%20A.PDF';
+ const e=env({expectedPath:path});
+ const r=await worker.fetch(req(path),e);
+ assert.equal(r.status,200);assert.equal(await r.text(),'%PDF');
+ assert.equal(r.headers.get('etag'),'"'+sha+'"');
+});
+test('unregistered historical PDF cannot read public bucket',async()=>{
+ const path='/archiv/unknown.pdf';
+ const e=env({expectedPath:path,record:null});
+ assert.equal((await worker.fetch(req(path),e)).status,404);
+ assert.equal(e.reads,0);
+});
+test('reserved historical paths remain blocked even with manifest record',async()=>{
+ for(const path of ['/private/a.pdf','/intake/a.pdf','/admin/a.pdf','/api/a.pdf','/PRIVATE/a.PDF']){
+  const e=env({expectedPath:path});
+  assert.equal((await worker.fetch(req(path),e)).status,404);
+  assert.equal(e.reads,0);
+ }
 });
