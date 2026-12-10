@@ -32,6 +32,17 @@ def main():
         def redirect_request(self, *args, **kwargs):
             return None
     opener = urllib.request.build_opener(NoRedirect())
+    # Require a previously absent URL; an existing PDF cannot prove new publication.
+    # Fail closed on connectivity, authorization, redirects and server errors.
+    try:
+        req = urllib.request.Request(a.url, headers={"Cache-Control": "no-cache, no-store", "Accept-Encoding": "identity"})
+        with opener.open(req, timeout=5):
+            raise SystemExit("FAIL: target already exists; use a new approved staging URL")
+    except urllib.error.HTTPError as exc:
+        if exc.code != 404:
+            raise SystemExit(f"FAIL: preflight expected HTTP 404, got {exc.code}")
+    except OSError:
+        raise SystemExit("FAIL: staging preflight unavailable")
     start = time.monotonic()
     try:
         subprocess.run(cmd, check=True, timeout=120, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
