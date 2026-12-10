@@ -21,7 +21,13 @@ assert.equal(new Set(lists[0].map(r=>r.url_path)).size,lists[0].length,'duplicat
 let failed=0;
 for(const row of lists[0]){
   try {
-    assert.match(row.url_path,/^\/documents\//);
+    assert.equal(typeof row.url_path,'string');
+    const target = new URL(row.url_path,base);
+    assert.equal(target.origin,base,'external document URL');
+    assert.equal(target.pathname,row.url_path,'noncanonical document path');
+    assert.ok(!target.search && !target.hash,'query or fragment');
+    assert.ok(!/^\/(?:private|intake|api|admin)(?:\/|$)/i.test(target.pathname),'protected path');
+    assert.ok(target.pathname.startsWith('/documents/') || /\.pdf$/i.test(target.pathname),'unsupported document path');
     assert.match(row.sha256,/^[a-f0-9]{64}$/);
     const r=await get(row.url_path);
     assert.equal(r.status,200,'PDF HTTP; integrity='+ (r.headers.get('x-cannainsider-integrity') || 'header absent') + '; cf-ray=' + (r.headers.get('cf-ray') || 'absent'));
