@@ -12,7 +12,7 @@ export default {
       const {results} = await env.DB.prepare("SELECT id,url_path,sha256,timeline_date,"+col+" AS title FROM publications ORDER BY timeline_date DESC,id").all();
       return new Response(request.method==="HEAD"?null:JSON.stringify(results),{headers:jsonHeaders});
     }
-    if (!url.pathname.startsWith("/documents/")) return new Response(null,{status:404,headers});
+    if (!url.pathname.startsWith("/documents/") && (!/\.pdf$/i.test(url.pathname) || /^\/(?:private|intake|api|admin)(?:\/|$)/i.test(url.pathname))) return new Response(null,{status:404,headers});
     const row = await env.DB.prepare("SELECT object_key,sha256,byte_length FROM publications WHERE url_path=?").bind(url.pathname).first();
     if (!row) return new Response(null,{status:404,headers});
     if (!/^[a-f0-9]{64}$/.test(row.sha256)) return unavailable("invalid_manifest_hash");
