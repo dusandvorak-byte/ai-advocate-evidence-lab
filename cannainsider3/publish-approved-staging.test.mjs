@@ -1,0 +1,13 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {validateReceipt,checkBytes,insertSql,publishPinned} from './publish-approved-staging.mjs';
+const m=JSON.parse(await readFile(new URL('staging-approved-mirror.json',import.meta.url),'utf8'));
+const d=m.documents[0];
+test('approved staging receipt is well-formed',()=>assert.equal(validateReceipt(d),d));
+test('unsafe URL rejected',()=>assert.throws(()=>validateReceipt({...d,url_path:'/private/a.pdf'})));
+test('encoded traversal rejected',()=>assert.throws(()=>validateReceipt({...d,url_path:'/documents/%2e%2e/a.pdf'})));
+test('PDF exact bytes required',()=>{const b=Buffer.from('%PDF-1.4 fixture');const x={...d,byte_length:b.length,sha256:createHash('sha256').update(b).digest('hex')};checkBytes(b,x);assert.throws(()=>checkBytes(Buffer.from('%PDF-1.4 altered'),x));});
+test('SQL safely quotes title and never uses replace or upsert',()=>{const s=insertSql({...d,title_cs:"O'Brien"},'2026-12-12T00:00:00Z');assert.ok(s.includes("'O''Brien'"));assert.match(s,/^INSERT INTO publications/);assert.doesNotMatch(s,/INSERT OR REPLACE|ON CONFLICT/);});
+test('explicit application required before network',async()=>assert.rejects(publishPinned(d,{apply:false})));

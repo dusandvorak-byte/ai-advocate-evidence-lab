@@ -4,6 +4,10 @@ on:
     branches: [cannainsider-3-staging]
     paths:
       - 'cannainsider3/migrations/**'
+      - 'cannainsider3/legacy-staging-upgrade.sql'
+      - 'cannainsider3/tests/test_legacy_staging_upgrade.py'
+      - 'cannainsider3/publish-approved-staging*.mjs'
+      - 'cannainsider3/staging-approved-mirror.json'
       - 'cannainsider3/tests/test_sql_url_guards.py'
       - 'cannainsider3/tests/verify_live_pdf.py'
       - 'cannainsider3/tests/test_verify_live_pdf.py'
@@ -20,3 +24,8 @@ jobs:
           persist-credentials: false
       - run: python3 cannainsider3/tests/test_sql_url_guards.py -v
       - run: python3 cannainsider3/tests/test_verify_live_pdf.py -v
+      - run: python3 cannainsider3/tests/test_legacy_staging_upgrade.py -v
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --test cannainsider3/publish-approved-staging.test.mjs cannainsider3/public-worker.test.mjs

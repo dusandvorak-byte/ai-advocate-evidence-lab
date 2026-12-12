@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "scope": "staging-reuse-of-already-public-approved-copy",
+  "documents": [
+    {
+      "id": "doc-cz-pcr-ku-2026-11-04-rr-ku-54-2021-priloha-2",
+      "url_path": "/documents/2026-11-04/rr-ku-54-2021-priloha-2.pdf",
+      "sha256": "6a4fa57cd3a12ad6f74643b0815c60b0431682b35f194993d47567b9b0533213",
+      "byte_length": 603861,
+      "timeline_date": "2026-11-04",
+      "title_cs": "RŘ KÚ č. 54/2021 – příloha č. 2: Metodika profilování kanabinoidů",
+      "title_en": "Institute of Criminalistics Order No. 54/2021 – Annex 2: Cannabinoid profiling methodology",
+      "approval_ref": "PR #297; owner-approved #293 comment 7124391570; exact existing public bytes verified"
+    },
+    {
+      "id": "doc-cz-pcr-ku-2026-11-04-rr-ku-54-2021-priloha-3",
+      "url_path": "/documents/2026-11-04/rr-ku-54-2021-priloha-3.pdf",
+      "sha256": "9e1d37506d0d991a17cb91c7dae43ceccbb4c531c3f0d0f6d947323afd57eea6",
+      "byte_length": 302215,
+      "timeline_date": "2026-11-04",
+      "title_cs": "RŘ KÚ č. 54/2021 – příloha č. 3: Metodika kvantitativního stanovení obsahu THC v rostlinných materiálech",
+      "title_en": "Institute of Criminalistics Order No. 54/2021 – Annex 3: Quantitative determination of THC in plant materials",
+      "approval_ref": "PR #297; owner-approved #293 comment 7124391570; exact existing public bytes verified"
+    }
+  ]
+}
