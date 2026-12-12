@@ -18,6 +18,11 @@ jobs:
           set -euo pipefail
           docker pull "$SCANNER_IMAGE"
           docker image inspect "$SCANNER_IMAGE" --format '{{.Id}}'
+      - name: Refresh signatures before any fixture exists
+        run: |
+          set -euo pipefail
+          docker volume create scanner-signatures
+          docker run --rm --memory 4g --cpus 2 --mount type=volume,source=scanner-signatures,target=/var/lib/clamav --entrypoint freshclam "$SCANNER_IMAGE" --stdout --datadir=/var/lib/clamav
       - name: Construct synthetic files only
         run: |
           set -euo pipefail
@@ -47,7 +52,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          base=(--rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --pids-limit 128 --memory 4g --cpus 2 --tmpfs /tmp:rw,noexec,nosuid,nodev,size=128m --mount "type=bind,source=$RUNNER_TEMP/scanner-fixtures,target=/fixtures,readonly" --entrypoint clamscan "$SCANNER_IMAGE")
+          base=(--rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --pids-limit 128 --memory 4g --cpus 2 --tmpfs /tmp:rw,noexec,nosuid,nodev,size=128m --mount "type=bind,source=$RUNNER_TEMP/scanner-fixtures,target=/fixtures,readonly" --mount type=volume,source=scanner-signatures,target=/var/lib/clamav,readonly --entrypoint clamscan "$SCANNER_IMAGE")
           docker run "${base[@]}" --version
           # Real official signature database; fail if outdated or scan cannot complete.
           docker run "${base[@]}" --database=/var/lib/clamav --official-db-only=yes --fail-if-cvd-older-than=2 --alert-exceeds-max=yes --no-summary /fixtures/clean.pdf
