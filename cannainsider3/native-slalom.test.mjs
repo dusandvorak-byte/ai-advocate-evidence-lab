@@ -1,0 +1,9 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mergeSlalom,attachSlalom} from './native-slalom.mjs';
+const base={schema_version:'1.0',filings:1,rows:[{id:'doc-old--CZ-X',document_id:'doc-old',archive_number:165,number:281,date:'2026-11-19'}]};
+const n={document_id:'doc-new',sha256:'a'.repeat(64),public_sha256:'a'.repeat(64),url_path:'/documents/new.pdf',timeline_date:'2026-12-03',title_cs:'Test <unsafe>',title_en:'Test EN',archive_number:166,recipient_id:'CZ-MS-PHA',recipient_order:0,recipient_cs:'Soud',recipient_en:'Court',role:'primary',reference:'Ref'};
+test('new filing gets one stable numbered entry, old rows retained',()=>{const r=mergeSlalom(base,[n]);assert.equal(r.filings,2);assert.equal(r.rows[0].number,282);assert.equal(r.rows[0].archive_number,166);assert.deepEqual(r.rows[1],base.rows[0]);});
+test('multiple recipients count once',()=>{const r=mergeSlalom(base,[n,{...n,recipient_id:'CZ-NSZ',recipient_order:1,role:'copy'}]);assert.equal(r.filings,2);assert.equal(r.rows.length,3);});
+test('wrong hash, collision, older date and unsafe URL fail',()=>{for(const x of [{...n,public_sha256:'b'.repeat(64)},{...n,document_id:'doc-old'},{...n,timeline_date:'2026-01-01'},{...n,url_path:'/private/a.pdf'}])assert.throws(()=>mergeSlalom(base,[x]));assert.throws(()=>mergeSlalom(base,[n,n]));});
+test('bilingual HTML escaped with derived counts',()=>{const r=mergeSlalom(base,[n]);const h='<!-- JUSTICE-SLALOM:BEGIN -->1 podání · 1 číslovaných řádků podle adresáta<tbody>old</tbody><!-- JUSTICE-SLALOM:END -->';const out=attachSlalom(h,r,'cs');assert.match(out,/2 podání · 2/);assert.match(out,/Test &lt;unsafe&gt;/);assert.match(out,/data-row-number="282"/);assert.match(out,/old<\/tbody>/);assert.equal(attachSlalom('unrelated',r,'cs'),'unrelated');});

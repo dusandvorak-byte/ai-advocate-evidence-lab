@@ -1,4 +1,5 @@
 // Read-only unified migration preview. Original frozen bytes remain under /snapshot/.
+import {loadSlalom,attachSlalom} from './native-slalom.mjs';
 import frozen,{archivePath} from './archive-preview-worker.mjs';
 import baseline from './archive-registry-baseline.json' with { type: 'json' };
 const safeId=/^doc-[a-z0-9-]+$/;
@@ -80,6 +81,9 @@ export default {async fetch(request,env){
    const reg=await load(env);
    return send(JSON.stringify(reg),method,'application/json; charset=utf-8');
   }
+  if(path==='/data/justice-slalom.json'||path==='/web/data/justice-slalom.json'){
+   return send(JSON.stringify(await loadSlalom(env,url)),method,'application/json; charset=utf-8');
+  }
   if(path==='/chronology'||path==='/chronology/'){
    return send(timeline(await load(env),url.searchParams.get('lang')==='en'?'en':'cs'),method,'text/html; charset=utf-8');
   }
@@ -98,7 +102,11 @@ export default {async fetch(request,env){
    if(!response.ok)return response;
    const original=await response.text();
    try{
-    return send(attachPanel(original,await load(env),lang),method,'text/html; charset=utf-8');
+    let html=attachPanel(original,await load(env),lang);
+    if(original.includes('<!-- JUSTICE-SLALOM:BEGIN -->')){
+     try{html=attachSlalom(html,await loadSlalom(env,url),lang);}catch(e){console.warn('native_slalom_unavailable',e?.name||'Error');const warning=lang==='en'?'Live filing registry temporarily unavailable; archived filings remain accessible.':'Živý registr podání je dočasně nedostupný; archiv podání zůstává dostupný.';html=html.replace('<!-- JUSTICE-SLALOM:BEGIN -->','<p role="status">'+esc(warning)+'</p><!-- JUSTICE-SLALOM:BEGIN -->');}
+    }
+    return send(html,method,'text/html; charset=utf-8');
    }catch(e){
     // A failed live registry must not take historical pages offline.
     console.warn('unified_registry_unavailable',e?.name||'Error');

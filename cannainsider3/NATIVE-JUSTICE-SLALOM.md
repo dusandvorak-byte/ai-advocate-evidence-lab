@@ -1,0 +1,9 @@
+# Native Justice Slalom integration
+
+2026-12-12: new public-only D1 metadata tables and exact existing Advent application metadata deployed to cannainsider-staging-db. Public SHA-256 identity guard, append-only metadata and recipient history. No private bindings or new source documents. Existing approval provenance unchanged. The historic baseline has 164 distinct filings and 281 recipient rows; archive number 165 is the maximum, not the filing count.
+
+Worker version e575fcfc-4951-476a-a8dd-f6a75e04a23c deployed in 14.77 s upload + 1.60 s trigger activation, no changed assets. 29 Node and 4 SQLite tests passed locally. Live JSON and Czech/English homepage (including legacy prefix and web alias) verified 165 filings, 282 rows, new archive number 166 and row 282. Original 281 rows preserved exactly; unified registry 393 and exact PDF SHA verified. Raw historical filing register under /snapshot/. No production routes changed.
+
+Staging rollback drill: Cloudflare accepted rollback to aa9780c4 and restoration to e575fcfc. Prior-version readback expected 164 filings but observed 165 during six short retries; old-version behavior NOT verified, cause unresolved (propagation/cache not confirmed). Current-version restoration verified 165 filings, 393 registry records, exact PDF and homepage. Total 22.699 s for rollback/restore attempt. No D1/R2 rollback performed. Do not mark production rollback gate complete.
+
+Scope limits: this projection covers new outgoing filings newer than the frozen historical dates; historical backfill and persistent recipient row-number allocation for arbitrary future insertion order remain to be designed. Existing static canonical registry and other dynamic counters must be reconciled before full cutover; native incoming Godot integration and generalized authenticated intake are not complete. No analytics in critical path.
