@@ -62,6 +62,7 @@ jobs:
           trap 'git restore -- project-memory/documents-2026.json' EXIT
           node scripts/build-site.mjs --check-recent-record-metadata
           node --test test/recent-record-metadata.test.mjs
+          node --test test/canonical-metadata-preflight.test.mjs
 
       - name: Install only necessary host orchestration dependencies
         env:
