@@ -1,0 +1,18 @@
+name: FastPublish owner approval rehearsal (no publication)
+on:
+  push:
+    branches: [techagent/owner-approval-rehearsal-20261212]
+    paths: ['.github/workflows/cannainsider3-owner-approval-rehearsal.yml']
+permissions: {}
+jobs:
+  owner-approval:
+    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/techagent/owner-approval-rehearsal-20261212'
+    runs-on: ubuntu-latest
+    environment: fastpublish-authorization-pending
+    timeout-minutes: 2
+    steps:
+      - name: Confirm the approved rehearsal reached execution
+        run: |
+          set -euo pipefail
+          echo 'Owner approval rehearsal only. No documents, no credentials, no deployment, no production authority.'
+          echo 'The successful execution of this step verifies GitHub environment gating for this test.'
