@@ -50,7 +50,20 @@ export default {async fetch(request,env){
   const assetUrl=new URL(url);
   assetUrl.pathname=path.endsWith('/')?path+'index.html':path;
   const asset=await env.ASSETS.fetch(new Request(assetUrl,request));
-  if(asset.status!==404)return preview(asset,method);
+  if(asset.status!==404){
+   // Static Assets may omit representation length on HEAD. Read only the
+   // matching GET headers; do not send or buffer its PDF body to the client.
+   if(method==='HEAD'&&asset.status===200&&/\.pdf$/i.test(path)&&!asset.headers.has('content-length')){
+    const h=new Headers(request.headers);for(const k of ['range','if-range','if-match','if-none-match','if-modified-since','if-unmodified-since'])h.delete(k);
+    const representation=await env.ASSETS.fetch(new Request(assetUrl,{method:'GET',headers:h}));
+    const length=representation.headers.get('content-length');
+    await representation.body?.cancel();
+    if(representation.status!==200||!/^\d+$/.test(length||'')||Number(length)<=0||!/^application\/pdf\b/i.test(representation.headers.get('content-type')||''))return reply(503);
+    const out=new Headers(asset.headers);out.set('content-length',length);
+    return preview(new Response(null,{status:200,headers:out}),method);
+   }
+   return preview(asset,method);
+  }
   if(!path.endsWith('/')&&!/\.[^/]+$/.test(path)){
     assetUrl.pathname=path+'/index.html';
     const dir=await env.ASSETS.fetch(new Request(assetUrl,request));
