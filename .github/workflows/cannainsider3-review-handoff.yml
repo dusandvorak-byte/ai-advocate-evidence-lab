@@ -1,0 +1,25 @@
+name: FastPublish review handoff synthetic tests
+on:
+  push:
+    branches: [techagent/approval-handoff-20261212]
+    paths:
+      - 'cannainsider3/review-handoff*.mjs'
+      - '.github/workflows/cannainsider3-review-handoff.yml'
+permissions: {}
+jobs:
+  synthetic:
+    if: github.ref == 'refs/heads/techagent/approval-handoff-20261212'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Fetch exact commit test modules (public synthetic code only)
+        env:
+          HEAD_COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$HEAD_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          cd "$RUNNER_TEMP"
+          for file in review-handoff.mjs review-handoff.test.mjs; do
+            curl --fail --silent --show-error --max-time 20 "https://raw.githubusercontent.com/dusandvorak-byte/ai-advocate-evidence-lab/$HEAD_COMMIT/cannainsider3/$file" -o "$file"
+          done
+          node --test review-handoff.test.mjs
