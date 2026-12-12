@@ -48,6 +48,19 @@ const publicPath = value => String(value || '').replace(/^\.\//, '').replace(/^\
 // Explicit isolated experiment only. Normal trusted workflow invokes this file
 // without arguments and always takes the complete build path.
 const cli = globalThis.process.argv.slice(2);
+// Read-only metadata preflight through the same canonical entrypoint. Restore
+// the exact source registry even if normalization or validation rejects it.
+if (cli.length === 1 && cli[0] === '--check-recent-record-metadata') {
+  await run('scripts/validate-architecture.mjs');
+  const original = await readFile(source.documents);
+  try {
+    await run('scripts/normalize-canonical-data.mjs');
+    await run('scripts/validate-recent-record-metadata.mjs');
+  } finally {
+    await writeFile(source.documents, original);
+  }
+  globalThis.process.exit(0);
+}
 if (cli.length === 1 && cli[0] === '--shadow-input-fingerprint') {
   console.log((await captureShadowInputs(globalThis.process.cwd())).inputSha);
   globalThis.process.exit(0);
