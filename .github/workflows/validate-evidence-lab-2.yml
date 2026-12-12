@@ -40,6 +40,15 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
 
+      - name: Fail early on normalized recent-record metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          trap 'git restore -- project-memory/documents-2026.json' EXIT
+          node scripts/normalize-canonical-data.mjs
+          node scripts/validate-recent-record-metadata.mjs
+          node --test test/recent-record-metadata.test.mjs
+
       - name: Staticky ověřit privacy a release guardy
         run: |
           node --test test/validate-public-navigation.test.mjs

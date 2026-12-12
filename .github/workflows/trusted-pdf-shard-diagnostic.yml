@@ -55,6 +55,15 @@ jobs:
           echo "EVIDENCE_LAB_PDF_RUNTIME_IMAGE=$EVIDENCE_LAB_PDF_RUNTIME_IMAGE" >> "$GITHUB_ENV"
           echo 'EVIDENCE_LAB_PDF_RUNTIME_MATERIALIZE=1' >> "$GITHUB_ENV"
 
+      - name: Fail early on normalized recent-record metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          trap 'git restore -- project-memory/documents-2026.json' EXIT
+          node scripts/normalize-canonical-data.mjs
+          node scripts/validate-recent-record-metadata.mjs
+          node --test test/recent-record-metadata.test.mjs
+
       - name: Install only necessary host orchestration dependencies
         env:
           RUNTIME_MATERIALIZE: ${{ vars.EVIDENCE_LAB_PDF_RUNTIME_MATERIALIZE }}
