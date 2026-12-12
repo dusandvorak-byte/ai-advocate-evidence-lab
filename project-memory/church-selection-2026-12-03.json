@@ -16,7 +16,18 @@
     {
       "id": 1,
       "source_sha256": "e9628e9c7af7bd4119efc38740a9c9e68e79add49de25f0b8c57ac404ed05df5",
-      "status": "pending_privacy_review"
+      "status": "reviewed",
+      "public_path": "documents/2026-12-03/ucc-zaloba-2026-12-03-verejna-kopie.pdf",
+      "public_sha256": "73f24feb719541b2ef466e72b37debe3cfbf7f427dc1c690af8fe008133cc548",
+      "issue_date": "2026-12-03",
+      "title_cs": "Správní žaloba proti rozhodnutí ministra kultury MK 66428/2026 OLP – redigovaná veřejná kopie",
+      "title_en": "Judicial review application challenging the Minister of Culture decision MK 66428/2026 OLP – redacted public copy",
+      "review_basis": "Owner-approved selection item 1; exact source SHA-256 verified. Irreversible PDF redaction on pages 1 and 6; third-party names replaced by initials, dates of birth and private contact identifiers removed. Reconstructed PDF has 10 pages, no attachments or active links; text regression and visual inspection of all 10 pages performed on these exact candidate bytes. Independent trusted release audit still required.",
+      "review_scope": "text_and_visual_review_of_exact_public_candidate",
+      "source_size_bytes": 310676,
+      "public_size_bytes": 302364,
+      "public_page_count": 10,
+      "review_date": "2026-12-12"
     },
     {
       "id": 2,
