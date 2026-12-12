@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {withReleaseIdentity} from './versioned-preview-worker.mjs';
+const v='12345678-1234-1234-1234-123456789012';
+const env={CF_VERSION_METADATA:{id:v}};
+const worker=withReleaseIdentity({fetch:async r=>new Response(r.method==='HEAD'?null:'original',{headers:{'Content-Type':'application/pdf','X-CannaInsider-Version':'fake'}})});
+const get=(p,e=env,method='GET')=>worker.fetch(new Request('https://preview.example'+p,{method}),e);
+test('probe identifies runtime version and disables caching',async()=>{const r=await get('/api/release');assert.equal(r.status,200);assert.equal(r.headers.get('cache-control'),'no-store');assert.equal(r.headers.get('X-CannaInsider-Version'),v);assert.equal((await r.json()).version,v);});
+test('existing response bytes preserved and spoofed header removed',async()=>{const r=await get('/documents/x.pdf');assert.equal(await r.text(),'original');assert.equal(r.headers.get('Content-Type'),'application/pdf');assert.equal(r.headers.get('X-CannaInsider-Version'),v);});
+test('no fabricated identity when binding is absent',async()=>{assert.equal((await get('/api/release',{})).status,503);assert.equal((await get('/documents/x.pdf',{})).headers.get('X-CannaInsider-Version'),null);});
+test('HEAD and rejected methods',async()=>{const r=await get('/api/release',env,'HEAD');assert.equal(r.status,200);assert.equal(await r.text(),'');assert.equal((await get('/api/release',env,'POST')).status,405);});
