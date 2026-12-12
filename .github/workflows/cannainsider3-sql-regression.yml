@@ -1,0 +1,19 @@
+name: CannaInsider 3 staging SQL regression
+on:
+  push:
+    branches: [cannainsider-3-staging]
+    paths:
+      - 'cannainsider3/migrations/**'
+      - 'cannainsider3/tests/test_sql_url_guards.py'
+      - '.github/workflows/cannainsider3-sql-regression.yml'
+permissions:
+  contents: read
+jobs:
+  sql-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 cannainsider3/tests/test_sql_url_guards.py -v
