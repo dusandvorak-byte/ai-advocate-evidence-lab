@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {generateKeyPairSync,sign,verify,createHash} from 'node:crypto';
+import {receiptSigningBytes,verifyApprovedCopy} from './approved-copy-receipt.mjs';
+import {createSyntheticReleaseCommitment} from './synthetic-release-commitment.mjs';
+const sha=b=>createHash('sha256').update(b).digest('hex');
+function fixture(){
+ const keys=[generateKeyPairSync('ed25519'),generateKeyPairSync('ed25519')];
+ const publicBytes=Buffer.from('%PDF-1.4 synthetic fixture\n%%EOF');
+ const now=Date.parse('2026-12-12T12:00:00Z');
+ const intake={id:'12345678-1234-1234-1234-123456789012',state:'approved',version:5,sha256:sha('synthetic source'),scan_receipt_sha256:sha('synthetic original scan'),created_by:'synthetic-editor',metadata_reviewer:'synthetic-metadata',privacy_reviewer:'synthetic-privacy',approved_by:'synthetic-publisher',metadata_complete:true,public_copy_reviewed:true,content_approved:true};
+ const expectedPolicySha=sha('synthetic policy');
+ const p={schema_version:1,scope:'staging-approved-copy',intake_id:intake.id,intake_version:5,source_sha256:intake.sha256,scan_receipt_sha256:intake.scan_receipt_sha256,policy_sha256:expectedPolicySha,id:'doc-test-only-commitment',url_path:'/documents/test-only-commitment.pdf',sha256:sha(publicBytes),byte_length:publicBytes.length,timeline_date:'2026-12-12',title_cs:'Synthetic CS',title_en:'Synthetic EN',text_review_complete:true,visual_review_complete:true,provenance_review_complete:true,privacy_review_complete:true,issued_at:'2026-12-12T11:55:00Z',expires_at:'2026-12-12T13:00:00Z'};
+ const trustedKeys=new Map([['privacy',{enabled:true,actor:intake.privacy_reviewer,role:'privacy_reviewer',publicKey:keys[0].publicKey.export({type:'spki',format:'pem'})}],['publisher',{enabled:true,actor:intake.approved_by,role:'publisher',publicKey:keys[1].publicKey.export({type:'spki',format:'pem'})}]]);
+ const receipt={payload:p,signatures:keys.map((k,i)=>({key_id:i?'publisher':'privacy',signature:sign(null,receiptSigningBytes(p),k.privateKey).toString('base64url')}))};
+ const d=verifyApprovedCopy({receipt,publicBytes,trustedKeys,intake,expectedPolicySha,now});
+ const metadata={submission_side:'outgoing_from_user_or_alliance',document_type:'user_submission',institution_id:'CZ-TEST',reference:'Synthetic reference',issue_date:'2026-12-12',archive_number:166,recipients:[{recipient_id:'CZ-TEST',recipient_order:0,recipient_cs:'Test CS',recipient_en:'Test EN',role:'primary',reference:'Synthetic reference'}]};
+ const input={verifiedPublication:d,receiptPayload:p,metadata,reviewReportSha:sha('synthetic report'),derivativeScanReceiptSha:sha('synthetic derivative scan')};
+ const commitment=createSyntheticReleaseCommitment(input);
+ const signatures=keys.map(k=>sign(null,commitment.bytes,k.privateKey));
+ return {input,commitment,check:(x=input)=>{const c=createSyntheticReleaseCommitment(x);return keys.every((k,i)=>verify(null,c.bytes,k.publicKey,signatures[i]));}};
+}
+test('exact synthetic metadata matches both independent ephemeral signatures',()=>{const f=fixture();assert.equal(f.check(),true);assert.equal(f.commitment.publication_authorized,false);});
+test('canonical object key order does not change commitment',()=>{const f=fixture(),m=f.input.metadata;const reordered=Object.fromEntries(Object.entries(m).reverse());reordered.recipients=m.recipients.map(r=>Object.fromEntries(Object.entries(r).reverse()));assert.equal(f.check({...f.input,metadata:reordered}),true);});
+for(const [field,value] of [['reference','changed'],['institution_id','CZ-OTHER'],['issue_date','2026-12-11'],['archive_number',167]])test('changed metadata '+field+' fails both-signature check',()=>{const f=fixture();assert.equal(f.check({...f.input,metadata:{...f.input.metadata,[field]:value}}),false);});
+for(const field of ['recipient_id','recipient_cs','recipient_en','reference'])test('changed recipient '+field+' fails signature check',()=>{const f=fixture(),m=structuredClone(f.input.metadata);m.recipients[0][field]=field==='recipient_id'?'CZ-OTHER':'changed';assert.equal(f.check({...f.input,metadata:m}),false);});
+for(const field of ['reviewReportSha','derivativeScanReceiptSha'])test('changed '+field+' fails signature check',()=>{const f=fixture();assert.equal(f.check({...f.input,[field]:sha('other')}),false);});
+test('changed original scan digest fails signature check',()=>{const f=fixture();assert.equal(f.check({...f.input,receiptPayload:{...f.input.receiptPayload,scan_receipt_sha256:sha('other')}}),false);});
+test('invalid date and unreviewed fields rejected',()=>{const f=fixture();assert.throws(()=>f.check({...f.input,metadata:{...f.input.metadata,issue_date:'2026-02-31'}}));assert.throws(()=>f.check({...f.input,metadata:{...f.input.metadata,extra:'unreviewed'}}));});
+test('title mismatch and non-test identity rejected',()=>{const f=fixture();assert.throws(()=>f.check({...f.input,verifiedPublication:{...f.input.verifiedPublication,title_en:'changed'}}));assert.throws(()=>f.check({...f.input,verifiedPublication:{...f.input.verifiedPublication,id:'doc-real'},receiptPayload:{...f.input.receiptPayload,id:'doc-real'}}));});
+test('production scope rejected',()=>{const f=fixture();assert.throws(()=>f.check({...f.input,receiptPayload:{...f.input.receiptPayload,scope:'production'}}));});
