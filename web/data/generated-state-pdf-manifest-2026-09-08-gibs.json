@@ -1,0 +1,14 @@
+{
+  "schema_version": "1.0",
+  "notice": "Generated public PDF copy from verified full text; not byte-identical original.",
+  "count": 1,
+  "records": [
+    {
+      "path": "documents/report-04082026-010/gibs-gi-3794-4-cj-2026-840502-p-2026-09-08-verejna-kopie.pdf",
+      "sha256": "da174448d4cb4ba732f62c8a964d4f711d680d42fe15a97ed0b83e04c00314ac",
+      "kind": "generated_public_copy_from_verified_full_text",
+      "byte_identical_original": false,
+      "source": "project-memory/state-text-sources-2026-09-08/gibs-gi-3794-4-cj-2026-840502-p-2026-09-08.txt"
+    }
+  ]
+}
