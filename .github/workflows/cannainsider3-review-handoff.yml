@@ -19,7 +19,7 @@ jobs:
           set -euo pipefail
           [[ "$HEAD_COMMIT" =~ ^[0-9a-f]{40}$ ]]
           cd "$RUNNER_TEMP"
-          for file in review-handoff.mjs review-handoff.test.mjs; do
+          for file in review-handoff.mjs review-handoff.test.mjs review-handoff-local.mjs review-handoff-local.test.mjs; do
             curl --fail --silent --show-error --max-time 20 "https://raw.githubusercontent.com/dusandvorak-byte/ai-advocate-evidence-lab/$HEAD_COMMIT/cannainsider3/$file" -o "$file"
           done
-          node --test review-handoff.test.mjs
+          node --test review-handoff.test.mjs review-handoff-local.test.mjs
