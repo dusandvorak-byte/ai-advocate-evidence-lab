@@ -1,0 +1,63 @@
+// Public canonical overlay; never modifies frozen evidence or guesses direction/dates.
+const incoming='incoming_from_state_or_public_institution',outgoing='outgoing_from_user_or_alliance';
+const sha=/^[a-f0-9]{64}$/,id=/^doc-[a-z0-9-]+$/,day=/^\d{4}-\d{2}-\d{2}$/;
+const path=/^\/documents\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.pdf$/;
+const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;");
+const nonempty=s=>typeof s==='string'&&s.trim();
+export function projectCanonical(base,unified,metadata,institutions){
+ if(!Array.isArray(base?.documents)||!Array.isArray(unified?.documents)||!Array.isArray(metadata)||!Array.isArray(institutions))throw Error('Canonical shape');
+ const original=new Map(base.documents.map(d=>[d.id,d])), meta=new Map(), people=new Map(institutions.map(i=>[i.id,i]));
+ if(original.size!==base.documents.length)throw Error('Duplicate canonical ID');
+ for(const m of metadata){
+  if(meta.has(m.document_id)||!id.test(m.document_id)||!sha.test(m.public_sha256)||!people.has(m.institution_id)||!['user_submission','state_record','other'].includes(m.document_type)||![incoming,outgoing,'unclassified'].includes(m.submission_side))throw Error('Metadata identity');
+  if((m.document_type==='user_submission'&&m.submission_side!==outgoing)||(m.document_type==='state_record'&&m.submission_side!==incoming))throw Error('Direction mismatch');
+  meta.set(m.document_id,m);
+ }
+ const docs=[...base.documents],seen=new Set(),newDocs=[];
+ for(const n of unified.documents){
+  if(seen.has(n.id))throw Error('Duplicate unified ID');seen.add(n.id);
+  if(original.has(n.id)){if(n.origin!=='archive')throw Error('Archive collision');continue;}
+  if(n.origin!=='fastpublish'||!id.test(n.id)||!path.test(n.pdf)||!sha.test(n.sha256)||!day.test(n.date)||!nonempty(n.title_cs)||!nonempty(n.title_en))throw Error('New public identity');
+  const m=meta.get(n.id);if(m&&m.public_sha256!==n.sha256)throw Error('Metadata digest mismatch');
+  // Explicitly documented date for the audited first publication only.
+  const issue=n.id==='doc-cz-ucc-2026-12-03-ms-praha-spravni-zaloba-mk-66428'&&n.sha256==='73f24feb719541b2ef466e72b37debe3cfbf7f427dc1c690af8fe008133cc548'&&n.date==='2026-12-03'?n.date:null;
+  const doc={id:n.id,user_title:n.title_cs,title_en:n.title_en,issue_date:issue,received_date:null,timeline_date:n.date,institution_id:m?.institution_id??null,reference:m?.reference??null,case_ids:[],document_type:m?.document_type??'other',topics:[],public:{html:null,pdf:n.pdf.slice(1),sha256:n.sha256,verification_status:'native_publication_registry'},relations:[],submission_side:m?.submission_side??'unclassified',submission_side_basis:m?'explicit_reviewed_public_metadata':'metadata_not_available',publication_origin:'fastpublish'};
+  newDocs.push(doc);docs.push(doc);
+ }
+ for(const k of original.keys())if(!seen.has(k))throw Error('Historical ID lost');
+ for(const [k,m] of meta)if(!newDocs.some(d=>d.id===k&&d.public.sha256===m.public_sha256))throw Error('Unmatched native metadata');
+ const counts={total:docs.length,incoming:docs.filter(d=>d.submission_side===incoming).length,outgoing:docs.filter(d=>d.submission_side===outgoing).length,unclassified:docs.filter(d=>![incoming,outgoing].includes(d.submission_side)).length};
+ return {...base,documents:docs,live_projection:{baseline_commit:unified.baseline_commit,baseline_documents:base.documents.length,native_documents:newDocs.length,counts,note:'Historical reconciliation and normalization describe the frozen source, not a new whole-archive audit.'}};
+}
+export async function loadCanonical(env,origin,unified){
+ const read=async p=>{const r=await env.ASSETS.fetch(new Request(new URL(p,origin)));if(!r.ok)throw Error('Frozen data unavailable');return r.json();};
+ const [base,inst,q]=await Promise.all([read('/data/documents-2026.json'),read('/data/institutions.json'),env.DB.prepare('SELECT document_id,public_sha256,document_type,submission_side,institution_id,reference,archive_number FROM native_document_metadata').all()]);
+ return {canonical:projectCanonical(base,unified,q.results,inst.institutions),institutions:inst.institutions};
+}
+// Godot uses ONLY explicitly classified incoming documents with an actual issue date.
+// Historical subset is retained as-is. A native timeline date alone is not an issue date.
+export function godotAdditions(canonical,institutions){
+ const names=new Map(institutions.map(i=>[i.id,i]));
+ return canonical.documents.filter(d=>d.publication_origin==='fastpublish'&&d.submission_side===incoming&&d.document_type==='state_record'&&day.test(d.issue_date||'')&&d.issue_date>='2026-11-24').map(d=>{
+  const i=names.get(d.institution_id);if(!i||!nonempty(i.name)||!nonempty(d.title_en)||!path.test('/'+d.public.pdf)||!sha.test(d.public.sha256))throw Error('Godot source identity');
+  return {...d,authority:i.name};
+ }).sort((a,b)=>a.issue_date.localeCompare(b.issue_date)||a.id.localeCompare(b.id));
+}
+export function attachGodot(html,add,lang){
+ if(!add.length)return html;
+ const en=lang==='en',table=en?'en-chronology-list':'chronologie-seznam',start=html.indexOf('<table id="'+table+'"');
+ if(start<0)return html;
+ const end=html.indexOf('</table>',start);if(end<0)throw Error('Godot table boundary');
+ let body=html.slice(start,end);
+ const matches=[...body.matchAll(/data-row-number="(\d+)"/g)];
+ const count=matches.length;
+ if(count!==193||Math.max(...matches.map(x=>Number(x[1])))!==193||new Set(matches.map(x=>x[1])).size!==193)throw Error('Godot baseline numbering');
+ const rows=add.map((d,i)=>{
+  if(body.includes('data-document-id="'+d.id+'"')||body.includes('data-state-love-id="'+d.id+'"'))throw Error('Godot duplicate ID');
+  const date=new Intl.DateTimeFormat(en?'en-GB':'cs-CZ',{day:'numeric',month:en?'long':'numeric',year:'numeric',timeZone:'UTC'}).format(new Date(d.issue_date+'T00:00:00Z'));
+  const empty='<td class="state-love-relation-cell"><span class="state-love-empty">—</span></td>';
+  return '<tr id="'+(en?'en-':'')+esc(d.id)+'" '+(en?'data-document-id':'data-state-love-id')+'="'+esc(d.id)+'" data-row-number="'+(194+i)+'" data-issue-date="'+esc(d.issue_date)+'" data-submission-side="'+incoming+'"><td class="slalom-number">'+(194+i)+'</td><td><time datetime="'+esc(d.issue_date)+'">'+esc(date)+'</time></td><td>'+esc(d.authority)+'</td><td>'+esc(d.reference)+'</td><td>'+esc(en?d.title_en:d.user_title)+' · <a href="/ai-advocate-evidence-lab/'+esc(d.public.pdf)+'" target="_blank" rel="noopener">'+(en?'PDF document':'Dokument v PDF')+'</a></td>'+empty+empty+'</tr>';
+ }).reverse().join('');
+ body=body.replace('<tbody>','<tbody>'+rows).replace('data-english-chronology-count="193"','data-english-chronology-count="'+(193+add.length)+'"');
+ return (html.slice(0,start)+body+html.slice(end)).replaceAll(en?'193 responses of state love':'193 reakcí státní lásky',(193+add.length)+(en?' responses of state love':' reakcí státní lásky')).replaceAll('193 source-linked records',(193+add.length)+' source-linked records').replaceAll('193 source-linked Czech public records',(193+add.length)+' source-linked Czech public records');
+}

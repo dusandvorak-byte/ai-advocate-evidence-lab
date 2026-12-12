@@ -1,4 +1,5 @@
 // Read-only unified migration preview. Original frozen bytes remain under /snapshot/.
+import {loadCanonical,godotAdditions,attachGodot} from './canonical-live.mjs';
 import {loadSlalom,attachSlalom} from './native-slalom.mjs';
 import frozen,{archivePath} from './archive-preview-worker.mjs';
 import baseline from './archive-registry-baseline.json' with { type: 'json' };
@@ -79,7 +80,13 @@ export default {async fetch(request,env){
  try{
   if(path==='/api/registry'){
    const reg=await load(env);
-   return send(JSON.stringify(reg),method,'application/json; charset=utf-8');
+   const {canonical}=await loadCanonical(env,url,reg);
+   const byId=new Map(canonical.documents.map(d=>[d.id,d]));
+   const documents=reg.documents.map(d=>{const c=byId.get(d.id);return d.origin==='fastpublish'?{...d,side:c.submission_side,document_type:c.document_type,institution_id:c.institution_id,issue_date:c.issue_date}:d;});
+   return send(JSON.stringify({...reg,documents}),method,'application/json; charset=utf-8');
+  }
+  if(path==='/data/documents-2026.json'||path==='/web/data/documents-2026.json'){
+   const {canonical}=await loadCanonical(env,url,await load(env));return send(JSON.stringify(canonical),method,'application/json; charset=utf-8');
   }
   if(path==='/data/justice-slalom.json'||path==='/web/data/justice-slalom.json'){
    return send(JSON.stringify(await loadSlalom(env,url)),method,'application/json; charset=utf-8');
@@ -95,6 +102,8 @@ export default {async fetch(request,env){
    const h=new Headers(response.headers);for(const [k,v] of Object.entries(headers))h.set(k,v);
    return new Response(method==='HEAD'?null:response.body,{status:response.status,headers:h});
   }
+  const article=/^\/(?:web\/)?(zpravy|news)\/04082026-010\.html$/.exec(path);
+  if(article){const response=await frozen.fetch(new Request(url,{method:'GET',headers:request.headers}),env);if(!response.ok)return response;const original=await response.text();try{const {canonical,institutions}=await loadCanonical(env,url,await load(env));return send(attachGodot(original,godotAdditions(canonical,institutions),article[1]==='news'?'en':'cs'),method,'text/html; charset=utf-8');}catch(e){return send(original,method,'text/html; charset=utf-8');}}
   const lang=homePath(path);
   if(lang){
    const get=new Request(url,{method:'GET',headers:request.headers});
@@ -102,7 +111,8 @@ export default {async fetch(request,env){
    if(!response.ok)return response;
    const original=await response.text();
    try{
-    let html=attachPanel(original,await load(env),lang);
+    const registry=await load(env);let html=attachPanel(original,registry,lang);
+    if(original.includes('<!-- STATE-LOVE-HOME:BEGIN -->')){try{const {canonical,institutions}=await loadCanonical(env,url,registry);html=attachGodot(html,godotAdditions(canonical,institutions),lang);}catch(e){console.warn('native_godot_unavailable',e?.name||'Error');}}
     if(original.includes('<!-- JUSTICE-SLALOM:BEGIN -->')){
      try{html=attachSlalom(html,await loadSlalom(env,url),lang);}catch(e){console.warn('native_slalom_unavailable',e?.name||'Error');const warning=lang==='en'?'Live filing registry temporarily unavailable; archived filings remain accessible.':'Živý registr podání je dočasně nedostupný; archiv podání zůstává dostupný.';html=html.replace('<!-- JUSTICE-SLALOM:BEGIN -->','<p role="status">'+esc(warning)+'</p><!-- JUSTICE-SLALOM:BEGIN -->');}
     }

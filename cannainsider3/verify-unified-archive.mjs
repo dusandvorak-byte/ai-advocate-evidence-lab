@@ -6,7 +6,7 @@ const bytes=await readFile(process.argv[2]);
 const sha=b=>createHash('sha256').update(b).digest('hex');
 assert.equal(sha(bytes),'3af7b373b60b2c00c473afbe0cb51cf3b7c8024beac63f4cbaf60f65eb7a2223');
 const manifest=JSON.parse(bytes);assert.equal(manifest.files.length,1867);
-const changed=/^(?:web\/)?(?:kc\/)?(?:index|en)\.html$|^(?:web\/)?data\/justice-slalom\.json$/;
+const changed=/^(?:web\/)?(?:kc\/)?(?:index|en)\.html$|^(?:web\/)?data\/(?:justice-slalom|documents-2026)\.json$|^(?:web\/)?(?:news|zpravy)\/04082026-010\.html$/;
 let next=0,passed=0,errors=[],dynamic=0;const start=Date.now();
 await Promise.all(Array.from({length:8},async()=>{
  while(next<manifest.files.length){
