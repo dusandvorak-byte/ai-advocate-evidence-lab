@@ -4,7 +4,7 @@
   "description": "Item 25 of the original 45-item inventory",
   "documents": [
     {
-      "id": "doc-cz-batch-2026-11-27-25-os-prostejov-3104-prelozeni",
+      "id": "doc-cz-2026-11-29-selected-os-3104-prelozeni",
       "user_title": "Okresní soud v Prostějově – vyrozumění o přeložení veřejného zasedání, 15 Nt 3104/2026",
       "issue_date": "2026-11-12",
       "received_date": null,
@@ -23,7 +23,7 @@
       ],
       "relations": [],
       "public": {
-        "html": "listiny/doc-cz-batch-2026-11-27-25-os-prostejov-3104-prelozeni.html",
+        "html": "listiny/doc-cz-2026-11-29-selected-os-3104-prelozeni.html",
         "pdf": "documents/2026-11-12/25-os-prostejov-3104-prelozeni-verejna-kopie.pdf",
         "intended_pdf": "documents/2026-11-12/25-os-prostejov-3104-prelozeni-verejna-kopie.pdf",
         "sha256": "44062f740b5d9da88431aea9283175a42381c19b489356339e21e76ad118671b",
