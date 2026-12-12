@@ -1,0 +1,9 @@
+# P5 authenticated intake staging
+
+Synthetic-only server-side modules. No real identity provider, scanner engine, credentials, signing service or HTTP listener is configured. The public Worker must never import these modules or bind the private database or private R2.
+
+authenticated-private-intake.mjs reuses the existing OIDC signature/MFA boundary, requires short-lived identity claims and server roles, accepts only the intake ID and version, reads the approved snapshot and derivative from private storage, verifies the receipt and independently supplied scan evidence, and acquires an atomic compare-and-swap lease in D1. The lease is non-expiring and terminal; failures require manual reconciliation. It never trusts a client-provided approval or key. Verified job completion is based on the trusted publication callback. A real durable identity audit, trust-key lifecycle, scanner service, authenticated receipt issuance, role provisioning, cross-store recovery and deployment review remain mandatory.
+
+scanner-evidence.mjs verifies independent Ed25519 signatures over the exact original/derivative identity, version, path, digest, verdict and structural result. It does not scan PDF content. Its only supported paths are synthetic test-only keys. A signed fixture is not a real malware scan.
+
+Tests: RSA/MFA, server role rejection, SQLite schema/lease, tampering, revoked trust, scan signatures, and integrated synthetic flow with cryptographic signatures and local SQLite plus mocked storage/HTTP. No real legal data or private keys in Git. For live use the trusted service must build the snapshot from independently authenticated events, not accept arbitrary JSON; lock, trust revocation and terminal job recovery require an operational review. The staged prototype must not be used for real originals before these gates are met.
