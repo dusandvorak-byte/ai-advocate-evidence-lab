@@ -50,3 +50,8 @@ No production enable flag may change before A–E pass. F is the controlled firs
 ## 6. Review decisions required
 
 Approve or reject this contract and specify effective policy/independence rule; select a verified private identity and signing service; select a genuinely isolated scanner mechanism; review private executor transaction design and issue-date schema through the approved change path. Record responsible implementer and non-sensitive evidence links in #379. The existing no-write rehearsal, handoff validation and synthetic transaction tests are reusable building blocks, not substitutes for these decisions.
+
+
+## 7. Binding owner scanner cost constraint (2026-12-12)
+
+Zero additional cost is mandatory for scanner software and scanner-specific runtime. Permanently exclude paid scanner APIs, paid Cloudflare Containers for this purpose, commercial subscriptions and trial-to-paid offerings, unless the owner explicitly reverses the decision. ClamAV is GPLv2 and the existing synthetic isolated scanner rehearsal is reusable; do not repeat it solely to report progress. The production host must be an existing authorized isolated environment with sufficient resources, current signatures and enforced no-egress during scanning. Public CI is synthetic-only; real private originals never enter it. If no free compliant host is available, mark scanner provisioning blocked, do not fabricate evidence or weaken effective policy, and advance independent work. See #379. Current Defender passive mode with enabled sample submission is not approved as an isolated scanner; no whole-machine protection settings may be changed as part of this proposal.
