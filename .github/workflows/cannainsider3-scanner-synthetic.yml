@@ -23,6 +23,11 @@ jobs:
           set -euo pipefail
           docker volume create scanner-signatures
           docker run --rm --memory 4g --cpus 2 --mount type=volume,source=scanner-signatures,target=/var/lib/clamav --entrypoint freshclam "$SCANNER_IMAGE" --stdout --datadir=/var/lib/clamav
+      - name: Fetch pinned staging verifier before fixtures exist
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --max-time 20 https://raw.githubusercontent.com/dusandvorak-byte/ai-advocate-evidence-lab/89a2b13d470e8f5e058dd67ba21d627a55bcd147/cannainsider3/scanner-evidence.mjs -o "$RUNNER_TEMP/scanner-evidence.mjs"
+          test "$(git hash-object "$RUNNER_TEMP/scanner-evidence.mjs")" = b401d6898aa0c034ab139a07e73a52bccc4637c9
       - name: Construct synthetic files only
         run: |
           set -euo pipefail
@@ -53,9 +58,16 @@ jobs:
         run: |
           set -euo pipefail
           base=(--rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --pids-limit 128 --memory 4g --cpus 2 --tmpfs /tmp:rw,noexec,nosuid,nodev,size=128m --mount "type=bind,source=$RUNNER_TEMP/scanner-fixtures,target=/fixtures,readonly" --mount type=volume,source=scanner-signatures,target=/var/lib/clamav,readonly --entrypoint clamscan "$SCANNER_IMAGE")
-          docker run "${base[@]}" --version
+          SCAN_ENGINE="$(docker run "${base[@]}" --version)"
+          export SCAN_ENGINE
+          printf "%s\n" "$SCAN_ENGINE"
           # Real official signature database; fail if outdated or scan cannot complete.
-          docker run "${base[@]}" --database=/var/lib/clamav --official-db-only=yes --fail-if-cvd-older-than=2 --alert-exceeds-max=yes --no-summary /fixtures/clean.pdf
+          CLEAN_SHA_BEFORE="$(sha256sum "$RUNNER_TEMP/scanner-fixtures/clean.pdf" | cut -d " " -f 1)"
+          CLEAN_OUTPUT="$(docker run "${base[@]}" --database=/var/lib/clamav --official-db-only=yes --fail-if-cvd-older-than=2 --alert-exceeds-max=yes --no-summary /fixtures/clean.pdf)"
+          printf "%s\n" "$CLEAN_OUTPUT"
+          test "$CLEAN_OUTPUT" = "/fixtures/clean.pdf: OK"
+          test "$CLEAN_SHA_BEFORE" = "$(sha256sum "$RUNNER_TEMP/scanner-fixtures/clean.pdf" | cut -d " " -f 1)"
+          export CLEAN_SHA_BEFORE
           # Synthetic custom signature verifies rejection path without malware.
           set +e
           docker run "${base[@]}" --database=/fixtures/synthetic.ndb --no-summary /fixtures/control.pdf
@@ -67,4 +79,37 @@ jobs:
           rc=$?
           set -e
           test "$rc" -eq 2
+          # Only after all actual scan outcomes succeeded: exercise existing STAGING verifier.
+          # A deterministic fixture and disposable key cannot authorize real files.
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {readFileSync} from 'node:fs';
+          import {createHash,generateKeyPairSync,sign} from 'node:crypto';
+          import {join} from 'node:path';
+          import {pathToFileURL} from 'node:url';
+          const dir=process.env.RUNNER_TEMP;
+          const {scannerSigningBytes,createScannerEvidenceVerifier}=await import(pathToFileURL(join(dir,'scanner-evidence.mjs')).href);
+          const bytes=readFileSync(join(dir,'scanner-fixtures','clean.pdf'));
+          const sha=createHash('sha256').update(bytes).digest('hex');
+          assert.equal(sha,'681a3d8f4130a01ec2be55d3e7ed72cf33190d32a34bf111f219db2e5a230e15');
+          assert.equal(sha,process.env.CLEAN_SHA_BEFORE);
+          assert.match(process.env.SCAN_ENGINE,/^ClamAV 1\.5\.5\/\d+\//);
+          const {privateKey,publicKey}=generateKeyPairSync('ed25519');
+          const now=Date.now(),id='92d2e951-b504-427e-a840-9b188326aee7';
+          const objectKey='test-only/public-copy/'+id+'/'+sha+'.pdf';
+          // structure_safe refers only to the exact known synthetic PDF fixture.
+          const payload={schema_version:1,scope:'public-copy',intake_id:id,version:0,object_key:objectKey,sha256:sha,verdict:'clean',structure_safe:true,engine_version:process.env.SCAN_ENGINE,issued_at:now,expires_at:now+60000};
+          const keys=new Map([['ephemeral-synthetic',{enabled:true,role:'scanner',publicKey:publicKey.export({type:'spki',format:'pem'})}]]);
+          const verifier=createScannerEvidenceVerifier({loadScannerKeys:async()=>keys,clock:()=>now});
+          const expected={scope:'public-copy',intakeId:id,version:0,sha256:sha,objectKey};
+          const seal=p=>({payload:p,key_id:'ephemeral-synthetic',signature:sign(null,scannerSigningBytes(p),privateKey).toString('base64url')});
+          const receipt=seal(payload);
+          assert.equal((await verifier(receipt,expected)).verified,true);
+          await assert.rejects(()=>verifier(receipt,{...expected,sha256:'0'.repeat(64)}));
+          await assert.rejects(()=>verifier({...receipt,payload:{...payload,engine_version:'tampered'}},expected));
+          await assert.rejects(()=>verifier(seal({...payload,verdict:'infected'}),expected));
+          await assert.rejects(()=>verifier(seal({...payload,expires_at:now}),expected));
+          await assert.rejects(()=>verifier(receipt,{...expected,objectKey:'production/public-copy/'+id+'.pdf'}));
+          console.log('STAGING ONLY: exact clean fixture evidence verified; 5 negative controls rejected; ephemeral key not persisted.');
+          JS
           echo "Synthetic-only scanner checks passed; no production authorization issued."
