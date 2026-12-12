@@ -5,6 +5,8 @@ on:
     paths:
       - 'cannainsider3/migrations/**'
       - 'cannainsider3/legacy-staging-upgrade.sql'
+      - 'cannainsider3/private-intake-staging.sql'
+      - 'cannainsider3/tests/test_private_intake_staging.py'
       - 'cannainsider3/tests/test_legacy_staging_upgrade.py'
       - 'cannainsider3/publish-approved-staging*.mjs'
       - 'cannainsider3/approved-copy-receipt*.mjs'
@@ -27,6 +29,7 @@ jobs:
       - run: python3 cannainsider3/tests/test_sql_url_guards.py -v
       - run: python3 cannainsider3/tests/test_verify_live_pdf.py -v
       - run: python3 cannainsider3/tests/test_legacy_staging_upgrade.py -v
+      - run: python3 cannainsider3/tests/test_private_intake_staging.py -v
       - uses: actions/setup-node@v4
         with:
           node-version: 24
