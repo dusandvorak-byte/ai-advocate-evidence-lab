@@ -19,12 +19,14 @@ CREATE UNIQUE INDEX rehearsal_one_active_revision
  ON rehearsal_owner_requests(document_id,revision) WHERE state IN ('pending','reserved','consumed');
 CREATE TRIGGER rehearsal_insert_guard BEFORE INSERT ON rehearsal_owner_requests
  WHEN NEW.state<>'pending' OR NEW.fence IS NOT NULL OR NEW.updated_ms<>NEW.created_ms
+ OR EXISTS(SELECT 1 FROM rehearsal_owner_requests r WHERE r.request_id=NEW.request_id OR r.request_sha256=NEW.request_sha256 OR (r.document_id=NEW.document_id AND r.revision=NEW.revision AND r.state IN ('pending','reserved','consumed')))
  BEGIN SELECT RAISE(ABORT,'initial pending required'); END;
 CREATE TRIGGER rehearsal_transition_guard BEFORE UPDATE ON rehearsal_owner_requests
  WHEN NEW.request_id IS NOT OLD.request_id OR NEW.request_sha256 IS NOT OLD.request_sha256
  OR NEW.document_id IS NOT OLD.document_id OR NEW.revision IS NOT OLD.revision
  OR NEW.expires_ms IS NOT OLD.expires_ms OR NEW.created_ms IS NOT OLD.created_ms
  OR NEW.updated_ms<OLD.updated_ms
+ OR EXISTS(SELECT 1 FROM rehearsal_owner_requests r WHERE r.fence=NEW.fence AND r.request_id<>OLD.request_id)
  OR NOT (
   (OLD.state='pending' AND NEW.state='reserved' AND NEW.fence IS NOT NULL AND NEW.updated_ms<OLD.expires_ms)
   OR (OLD.state IN ('pending','reserved') AND NEW.state='revoked' AND NEW.fence IS OLD.fence)
@@ -40,7 +42,7 @@ CREATE TABLE rehearsal_commit_markers (
  committed_ms INTEGER NOT NULL
 ) STRICT;
 CREATE TRIGGER rehearsal_marker_guard BEFORE INSERT ON rehearsal_commit_markers
- WHEN NOT EXISTS (
+ WHEN EXISTS(SELECT 1 FROM rehearsal_commit_markers m WHERE m.request_id=NEW.request_id) OR NOT EXISTS (
  SELECT 1 FROM rehearsal_owner_requests r WHERE r.request_id=NEW.request_id
  AND r.state='consumed' AND r.fence=NEW.fence AND r.updated_ms=NEW.committed_ms
  )
