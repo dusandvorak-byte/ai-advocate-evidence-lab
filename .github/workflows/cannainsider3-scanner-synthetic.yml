@@ -1,0 +1,65 @@
+name: FastPublish isolated scanner synthetic rehearsal
+on:
+  push:
+    branches: [techagent/isolated-scanner-synthetic-20261212]
+    paths: ['.github/workflows/cannainsider3-scanner-synthetic.yml']
+  workflow_dispatch:
+permissions: {}
+jobs:
+  synthetic:
+    if: github.ref == 'refs/heads/techagent/isolated-scanner-synthetic-20261212'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      SCANNER_IMAGE: clamav/clamav@sha256:ca5bf3e02432df21b3896d62117c6fe1458bc40a509bed8ef82c6e308a2144c4
+    steps:
+      - name: Fetch pinned official engine and signature snapshot
+        run: |
+          set -euo pipefail
+          docker pull "$SCANNER_IMAGE"
+          docker image inspect "$SCANNER_IMAGE" --format '{{.Id}}'
+      - name: Construct synthetic files only
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/scanner-fixtures"
+          python3 - <<'PY'
+          import hashlib, os
+          from pathlib import Path
+          p=Path(os.environ["RUNNER_TEMP"])/"scanner-fixtures"
+          marker=b"EL_SYNTHETIC_SCANNER_CONTROL_20261212"
+          def make_pdf(comment):
+              b=bytearray(b"%PDF-1.4\n%"+comment+b"\n")
+              offsets=[0]
+              for i,obj in enumerate([b"<< /Type /Catalog /Pages 2 0 R >>",b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>"],1):
+                  offsets.append(len(b)); b.extend(f"{i} 0 obj\n".encode()+obj+b"\nendobj\n")
+              x=len(b)
+              b.extend(b"xref\n0 4\n0000000000 65535 f \n")
+              for o in offsets[1:]: b.extend(f"{o:010d} 00000 n \n".encode())
+              b.extend(f"trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n{x}\n%%EOF\n".encode())
+              return bytes(b)
+          for name,comment in [("clean.pdf",b"EL benign synthetic fixture"),("control.pdf",marker)]:
+              b=make_pdf(comment); (p/name).write_bytes(b); print(name,hashlib.sha256(b).hexdigest())
+          (p/"synthetic.ndb").write_text("EL.Synthetic.Control:0:*:"+marker.hex()+"\n",encoding="ascii")
+          PY
+          chmod 755 "$RUNNER_TEMP/scanner-fixtures"
+          chmod 644 "$RUNNER_TEMP/scanner-fixtures/"*
+      - name: Test engine with no network or private files
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=(--rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 65534:65534 --pids-limit 128 --memory 4g --cpus 2 --tmpfs /tmp:rw,noexec,nosuid,nodev,size=128m --mount "type=bind,source=$RUNNER_TEMP/scanner-fixtures,target=/fixtures,readonly" --entrypoint clamscan "$SCANNER_IMAGE")
+          docker run "${base[@]}" --version
+          # Real official signature database; fail if outdated or scan cannot complete.
+          docker run "${base[@]}" --database=/var/lib/clamav --official-db-only=yes --fail-if-cvd-older-than=2 --alert-exceeds-max=yes --no-summary /fixtures/clean.pdf
+          # Synthetic custom signature verifies rejection path without malware.
+          set +e
+          docker run "${base[@]}" --database=/fixtures/synthetic.ndb --no-summary /fixtures/control.pdf
+          rc=$?
+          set -e
+          test "$rc" -eq 1
+          set +e
+          docker run "${base[@]}" --database=/fixtures/synthetic.ndb --no-summary /fixtures/nonexistent.pdf
+          rc=$?
+          set -e
+          test "$rc" -eq 2
+          echo "Synthetic-only scanner checks passed; no production authorization issued."
