@@ -1,0 +1,52 @@
+name: FastPublish atomic release rehearsal (local only)
+on:
+  push:
+    branches: [techagent/atomic-release-rehearsal-20261212]
+    paths:
+      - 'cannainsider3/atomic-release-rehearsal.test.mjs'
+      - '.github/workflows/cannainsider3-atomic-rehearsal.yml'
+permissions: {}
+jobs:
+  synthetic:
+    if: github.ref == 'refs/heads/techagent/atomic-release-rehearsal-20261212'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fetch pinned public schemas and synthetic test
+        env:
+          HEAD_COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$HEAD_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          cd "$RUNNER_TEMP"
+          BASE=https://raw.githubusercontent.com/dusandvorak-byte/ai-advocate-evidence-lab/89a2b13d470e8f5e058dd67ba21d627a55bcd147/cannainsider3
+          curl -fsS --max-time 20 "$BASE/legacy-staging-upgrade.sql" -o legacy-staging-upgrade.sql
+          curl -fsS --max-time 20 "$BASE/native-public-metadata.sql" -o native-public-metadata.sql
+          test "$(git hash-object native-public-metadata.sql)" = 107baa35347b95010debd1f974b245169151169f
+          curl -fsS --max-time 20 "https://raw.githubusercontent.com/dusandvorak-byte/ai-advocate-evidence-lab/$HEAD_COMMIT/cannainsider3/atomic-release-rehearsal.test.mjs" -o atomic-release-rehearsal.test.mjs
+          python3 - <<'PY'
+          import sqlite3, json
+          from pathlib import Path
+          stmts=["CREATE TABLE publications (id TEXT PRIMARY KEY,url_path TEXT UNIQUE NOT NULL,object_key TEXT NOT NULL,sha256 TEXT NOT NULL,byte_length INTEGER NOT NULL,timeline_date TEXT NOT NULL,title_cs TEXT NOT NULL,title_en TEXT NOT NULL);"]
+          for name in ['legacy-staging-upgrade.sql','native-public-metadata.sql']:
+              buf=''
+              for line in Path(name).read_text().splitlines():
+                  if line.lstrip().startswith('--'): continue
+                  buf+=line+'\n'
+                  if sqlite3.complete_statement(buf):
+                      stmts.append(buf.strip())
+                      buf=''
+              assert not buf.strip()
+          Path('atomic-schema-statements.json').write_text(json.dumps(stmts))
+          PY
+      - name: Install pinned local runtime only
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          node --version
+          npm install --ignore-scripts --no-audit --no-fund --save-exact miniflare@5.20261208.1
+      - name: Rehearse D1 batch and R2 visibility
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          node --test atomic-release-rehearsal.test.mjs
