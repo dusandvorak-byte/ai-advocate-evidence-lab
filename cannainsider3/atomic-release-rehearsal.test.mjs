@@ -12,7 +12,7 @@ const fixture={id:'doc-test-only-atomic',path:'/documents/test-only-atomic.pdf',
 fixture.key=fixture.sha+'.pdf';
 const script="export default {async fetch(req,env){const path=new URL(req.url).pathname; const row=await env.DB.prepare('SELECT p.object_key,p.byte_length FROM publications p JOIN native_document_metadata m ON m.document_id=p.id AND m.public_sha256=p.sha256 WHERE p.url_path=?').bind(path).first(); if(!row)return new Response('Not found',{status:404}); const o=await env.PDF.get(row.object_key); if(!o||o.size!==row.byte_length)return new Response('Unavailable',{status:503}); return new Response(o.body,{headers:{'content-type':'application/pdf'}});}}";
 async function setup(t){
- const mf=new Miniflare({modules:true,script,d1Databases:['DB'],r2Buckets:['PDF']});
+ const mf=new Miniflare({workers:[{name:'synthetic',modules:true,script,d1Databases:['DB'],r2Buckets:['PDF']}]});
  t.after(()=>mf.dispose());
  const db=await mf.getD1Database('DB'),r2=await mf.getR2Bucket('PDF');
  await db.batch(schema.map(sql=>db.prepare(sql)));
