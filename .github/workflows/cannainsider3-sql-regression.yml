@@ -19,6 +19,7 @@ on:
       - 'cannainsider3/canonical-live*.mjs'
       - 'cannainsider3/versioned-preview-worker*.mjs'
       - 'cannainsider3/legacy-link-rewrite*.mjs'
+      - 'cannainsider3/production-indexing*.mjs'
       - 'cannainsider3/native-public-metadata.sql'
       - 'cannainsider3/seed-advent-public-metadata.sql'
       - 'cannainsider3/tests/test_native_public_metadata.py'
@@ -47,4 +48,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: node --test cannainsider3/publish-approved-staging.test.mjs cannainsider3/public-worker.test.mjs cannainsider3/approved-copy-receipt.test.mjs cannainsider3/private-publication-bridge.test.mjs cannainsider3/authenticated-private-intake.test.mjs cannainsider3/scanner-evidence.test.mjs cannainsider3/archive-preview-worker.test.mjs cannainsider3/unified-preview-worker.test.mjs cannainsider3/native-slalom.test.mjs cannainsider3/canonical-live.test.mjs cannainsider3/versioned-preview-worker.test.mjs cannainsider3/legacy-link-rewrite.test.mjs
+      - run: node --test cannainsider3/publish-approved-staging.test.mjs cannainsider3/public-worker.test.mjs cannainsider3/approved-copy-receipt.test.mjs cannainsider3/private-publication-bridge.test.mjs cannainsider3/authenticated-private-intake.test.mjs cannainsider3/scanner-evidence.test.mjs cannainsider3/archive-preview-worker.test.mjs cannainsider3/unified-preview-worker.test.mjs cannainsider3/native-slalom.test.mjs cannainsider3/canonical-live.test.mjs cannainsider3/versioned-preview-worker.test.mjs cannainsider3/legacy-link-rewrite.test.mjs cannainsider3/production-indexing.test.mjs
