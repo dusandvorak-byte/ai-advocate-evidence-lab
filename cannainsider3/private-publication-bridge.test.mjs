@@ -18,10 +18,10 @@ function fixture(){
  }
  const release={intake,publicBytes,policySha,trustedKeys,receipt:{payload,signatures},derivativeScan:{verified:true,verdict:'clean',sha256:payload.sha256,intakeId:intake.id,version:5,receiptSha256:sha('derivative scan'),structureSafe:true},assertCurrent:async()=>{}};
  const objects=new Map(),rows=[],events=[];
- const privateStore={async withApprovedLease(id,v,fn){assert.equal(id,intake.id);assert.equal(v,intake.version);return fn(release);}};
+ const privateStore={async withApprovedLease(id,v,actor,fn){assert.equal(id,intake.id);assert.equal(v,intake.version);return fn(release);}};
  const publicStore={async findConflicts(r){return rows.filter(x=>x.id===r.id||x.url_path===r.url_path||x.object_key===r.object_key);},async putIfAbsent(k,b){events.push('put');if(!objects.has(k))objects.set(k,Buffer.from(b));},async read(k){events.push('read');return objects.get(k);},async insertIfAbsent(r){events.push('insert');if(!rows.length)rows.push({...r});}};
  const f={release,rows,objects,events,publicStore,privateStore,live:async()=>{events.push('live');}};
- f.run=()=>createPrivatePublisher({privateStore,publicStore,clock:()=>now,verifyLive:f.live})({intakeId:intake.id,expectedVersion:5});
+ f.run=(actor='publisher')=>createPrivatePublisher({privateStore,publicStore,clock:()=>now,verifyLive:f.live})({intakeId:intake.id,expectedVersion:5,actor});
  return f;
 }
 test('verified receipt to R2 to D1 to live verification',async()=>{const f=fixture();assert.equal((await f.run()).status,'published_verified');assert.deepEqual(f.events,['put','read','insert','live']);assert.equal(f.rows[0].source_sha256,undefined);});
@@ -37,3 +37,5 @@ test('conditional R2 writes and bound D1 parameters',async()=>{const calls=[];co
 
 test('live verifier confirms both languages and exact HTTP bytes',async()=>{const f=fixture();await f.run();const row=f.rows[0];let calls=0;const verify=createStagingLiveVerifier({fetchImpl:async(url,opts)=>{calls++;assert.ok(url.startsWith('https://cannainsider-3-staging.openroyalacademy.workers.dev/'));assert.equal(opts.redirect,'error');if(url.includes('/api/chronology'))return Response.json([{id:row.id,url_path:row.url_path,sha256:row.sha256,timeline_date:row.timeline_date,title:url.endsWith('en')?row.title_en:row.title_cs}]);return new Response(opts.method==='HEAD'?null:f.release.publicBytes,{headers:{'content-type':'application/pdf','content-length':String(row.byte_length)}});}});await verify(row);assert.equal(calls,4);});
 test('live verifier rejects a stale or corrupt PDF',async()=>{const f=fixture();await f.run();const row=f.rows[0];const verify=createStagingLiveVerifier({fetchImpl:async()=>new Response('wrong',{headers:{'content-type':'application/pdf','content-length':String(row.byte_length)}})});await assert.rejects(()=>verify(row));});
+
+test('different authenticated publisher cannot write approved document',async()=>{const f=fixture();await assert.rejects(()=>f.run('different-publisher'),/Publisher identity mismatch/);assert.deepEqual(f.events,[]);});

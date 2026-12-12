@@ -46,7 +46,8 @@ export function createStagingPrivateStore({INTAKE_DB,PRIVATE_PDF,resolveTrust,ve
  };
  const getRow=(id,v)=>first('SELECT * FROM intake_versions WHERE intake_id=? AND version=?',[id,v]);
  const getJob=(id,v)=>first('SELECT * FROM publication_jobs WHERE intake_id=? AND version=?',[id,v]);
- return Object.freeze({async withApprovedLease(id,v,work){
+ return Object.freeze({async withApprovedLease(id,v,actor,work){
+   assert.ok(typeof actor==='string'&&actor.trim(),'Authenticated publisher required');
    assert.match(id,uuid);assert.ok(Number.isSafeInteger(v)&&v>=0);assert.equal(typeof work,'function');
    const row=await getRow(id,v);
    assert.equal(row?.state,'approved','Approved private revision required');
@@ -56,6 +57,7 @@ export function createStagingPrivateStore({INTAKE_DB,PRIVATE_PDF,resolveTrust,ve
    const snapshot=JSON.parse(row.receipt_json);
    exact(snapshot,['intake','receipt','originalScan','derivativeScan','derivativeKey']);
    const {intake,receipt}=snapshot;
+   assert.equal(intake.approved_by,actor,'Publisher identity mismatch');
    assert.equal(intake.id,id);assert.equal(intake.version,v);assert.equal(intake.sha256,row.source_sha256);
    const p=receipt.payload;
    assert.equal(p.intake_id,id);assert.equal(p.intake_version,v);assert.equal(p.source_sha256,row.source_sha256);

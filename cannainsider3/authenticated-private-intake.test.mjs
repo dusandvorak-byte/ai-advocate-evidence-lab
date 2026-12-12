@@ -28,7 +28,7 @@ function fixture(t,{signedScans=false}={}){
  db.exec(readFileSync(new URL('private-intake-staging.sql',import.meta.url),'utf8'));
  const INTAKE_DB={prepare(q){return {bind(...args){const stmt=db.prepare(q);return {first:async()=>stmt.get(...args),run:async()=>({success:true,meta:{changes:Number(stmt.run(...args).changes)}})};}};}};
  const publicBytes=Buffer.from('%PDF-1.4 synthetic reviewed copy\n%%EOF'),sourceSha=hash('synthetic original'),policySha=hash('policy');
- const intake={id,version:5,state:'approved',sha256:sourceSha,scan_receipt_sha256:hash('original scan'),created_by:'editor',metadata_reviewer:'metadata',privacy_reviewer:'privacy',approved_by:'publisher',metadata_complete:true,public_copy_reviewed:true,content_approved:true};
+ const intake={id,version:5,state:'approved',sha256:sourceSha,scan_receipt_sha256:hash('original scan'),created_by:'editor',metadata_reviewer:'metadata',privacy_reviewer:'privacy',approved_by:'https://identity.example.test|reviewer',metadata_complete:true,public_copy_reviewed:true,content_approved:true};
  const payload={schema_version:1,scope:'staging-approved-copy',intake_id:id,intake_version:5,source_sha256:sourceSha,scan_receipt_sha256:intake.scan_receipt_sha256,policy_sha256:policySha,id:'doc-fixture',url_path:'/documents/fixture.pdf',sha256:hash(publicBytes),byte_length:publicBytes.length,timeline_date:'2026-12-12',title_cs:'Synthetic CS',title_en:'Synthetic EN',text_review_complete:true,visual_review_complete:true,provenance_review_complete:true,privacy_review_complete:true,issued_at:'2026-12-12T11:55:00Z',expires_at:'2026-12-12T13:00:00Z'};
  const trustedKeys=new Map(),signatures=[];
  const scanKey=generateKeyPairSync('ed25519');
@@ -36,17 +36,17 @@ function fixture(t,{signedScans=false}={}){
  const original=makeScan('original','test-only/quarantine/'+id+'.pdf',sourceSha),derivative=makeScan('public-copy','test-only/public-copy/'+id+'/'+payload.sha256+'.pdf',payload.sha256);
  if(signedScans){intake.scan_receipt_sha256=createHash('sha256').update(scannerSigningBytes(original.payload)).update(Buffer.from(original.signature,'base64url')).digest('hex');payload.scan_receipt_sha256=intake.scan_receipt_sha256;}
  const signedVerifier=createScannerEvidenceVerifier({clock:()=>now,loadScannerKeys:async()=>new Map([['scanner',{role:'scanner',enabled:true,publicKey:scanKey.publicKey.export({format:'pem',type:'spki'})}]])});
- for(const [role,actor] of [['privacy_reviewer','privacy'],['publisher','publisher']]){
+ for(const [role,actor] of [['privacy_reviewer','privacy'],['publisher',intake.approved_by]]){
    const k=generateKeyPairSync('ed25519');
-   trustedKeys.set(actor,{enabled:true,role,actor,publicKey:k.publicKey.export({type:'spki',format:'pem'})});
-   signatures.push({key_id:actor,signature:sign(null,receiptSigningBytes(payload),k.privateKey).toString('base64url')});
+   trustedKeys.set(role,{enabled:true,role,actor,publicKey:k.publicKey.export({type:'spki',format:'pem'})});
+   signatures.push({key_id:role,signature:sign(null,receiptSigningBytes(payload),k.privateKey).toString('base64url')});
  }
  const snapshot={intake,receipt:{payload,signatures},originalScan:signedScans?original:{fixture:'original'},derivativeScan:signedScans?derivative:{fixture:'public-copy'},derivativeKey:'test-only/public-copy/'+id+'/'+payload.sha256+'.pdf'};
  db.prepare("INSERT INTO intake_versions VALUES (?,?,?,?,?,?)").run(id,5,sourceSha,'test-only/quarantine/'+id+'.pdf','approved',JSON.stringify(snapshot));
  const f={db,snapshot,trustedKeys,policySha,publicBytes,scanAllowed:true};
  f.store=createStagingPrivateStore({INTAKE_DB,PRIVATE_PDF:{get:async k=>{assert.equal(k,snapshot.derivativeKey);return {size:publicBytes.length,arrayBuffer:async()=>publicBytes};}},resolveTrust:async()=>({trustedKeys,policySha:f.policySha}),verifyScanEvidence:async(e,c)=>signedScans?signedVerifier(e,c):({verified:f.scanAllowed,verdict:'clean',receiptSha256:c.scope==='original'?intake.scan_receipt_sha256:hash('derivative scan'),structureSafe:true,intakeId:id,version:5,sha256:c.sha256}),clock:()=>now});
  f.job=()=>db.prepare('SELECT * FROM publication_jobs').get();
- f.run=fn=>f.store.withApprovedLease(id,5,fn);
+ f.run=(fn,actor=intake.approved_by)=>f.store.withApprovedLease(id,5,actor,fn);
  f.ok={id:payload.id,sha256:payload.sha256,status:'published_verified'};
  return f;
 }
@@ -65,3 +65,5 @@ test('integrated authenticated synthetic publication: signed scans, signed appro
  const result=await op({authorization:auth.token(),request:{intakeId:id,expectedVersion:5}});
  assert.equal(result.status,'published_verified');assert.equal(f.job().state,'verified');assert.equal(rows[0].source_sha256,undefined);
 });
+
+test('different publisher denied before durable lease or public effects',async t=>{const f=fixture(t);let calls=0;await assert.rejects(()=>f.run(async()=>{calls++;return f.ok;},'different-publisher'),/Publisher identity mismatch/);assert.equal(calls,0);assert.equal(f.job(),undefined);});

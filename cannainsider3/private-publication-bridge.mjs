@@ -22,11 +22,13 @@ export function createPrivatePublisher({privateStore,publicStore,verifyLive,cloc
   // The trusted private store MUST hold a durable exclusive lease/fencing lock on
   // the approved version, preventing revocation/replacement during the callback.
   // It loads receipt, current policy hash, trusted keys and scanner evidence itself.
-  // No caller-supplied receipt, actor, role, key, storage URL or file is accepted.
-  return async function publish({intakeId,expectedVersion}) {
+  // Actor comes only from the authenticated server boundary, never request JSON.
+  return async function publish({intakeId,expectedVersion,actor}) {
+    assert.ok(typeof actor==='string'&&actor.trim(),'Authenticated publisher required');
     assert.match(intakeId,UUID);
     assert.ok(Number.isSafeInteger(expectedVersion)&&expectedVersion>=0);
-    return privateStore.withApprovedLease(intakeId,expectedVersion,async release=>{
+    return privateStore.withApprovedLease(intakeId,expectedVersion,actor,async release=>{
+      assert.equal(release.intake.approved_by,actor,'Publisher identity mismatch');
       assert.equal(release.intake.id,intakeId);
       assert.equal(release.intake.version,expectedVersion);
       const verify=()=>verifyApprovedCopy({
