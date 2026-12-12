@@ -2,6 +2,6 @@
   "schema_version": 1,
   "authorization_scope": "publish-evidence-lab-gh-pages",
   "authorized": true,
-  "authorized_target_sha": "9188b2f7444558522b64861e6881b2571eb8d10e",
-  "note": "Owner explicitly requested production publication. Compared against live source 29fea9d9197d5735e433ad5219077962d8c9fecb: only previously reviewed item 25 PDF (PR 373, SHA256 44062f740b5d9da88431aea9283175a42381c19b489356339e21e76ad118671b), its registry/translation metadata and previous authorization changed. All exact-SHA audit and live verification gates remain mandatory; no bypass."
+  "authorized_target_sha": "f625a0ca743c973e58c2b0460ac33933fe62f639",
+  "note": "Owner directed continuation of approved publication and registry repair. Exact live source 9188b2f7444558522b64861e6881b2571eb8d10e compared to target: no changed source PDF bytes; item 25 canonical deduplication and reviewed-copy provenance preserved. Exact-SHA trusted audit 48971523174 and trusted release preflight 48971523178 successful. All release and live verification gates remain mandatory."
 }
