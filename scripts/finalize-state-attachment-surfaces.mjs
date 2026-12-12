@@ -99,19 +99,26 @@ export function attachmentPanel(attachments,lang){
 }
 
 // Recent verified PDFs include both state records and public user submissions.
-export async function collectVerifiedRecentRecords(documents,root,translations){
+// Pure metadata validation, also used BEFORE costly PDF materialization.
+export function collectRecentRecordMetadata(documents,translations,{requireDigest=true}={}){
   const ids=new Set(),paths=new Set(),result=[];
   for(const d of documents){
     const date=d.timeline_date||d.issue_date;
     if(d.release_excluded===true||!(date>DATED_BATCH_DATE)||!d.public?.pdf||d.document_type==='state_record_attachment')continue;
-    if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!/^doc-[a-z0-9-]+$/.test(d.id)||!/^documents\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.pdf$/.test(d.public.pdf)||!/^[a-f0-9]{64}$/.test(d.public.sha256||'')||ids.has(d.id)||paths.has(d.public.pdf))throw Error('Recent record identity mismatch: '+d.id);
-    const bytes=await readFile(join(root,d.public.pdf));
-    if(bytes.subarray(0,5).toString()!=='%PDF-'||createHash('sha256').update(bytes).digest('hex')!==d.public.sha256)throw Error('Recent record SHA mismatch: '+d.id);
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!/^doc-[a-z0-9-]+$/.test(d.id)||!/^documents\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.pdf$/.test(d.public.pdf)||(requireDigest&&!/^[a-f0-9]{64}$/.test(d.public.sha256||''))||ids.has(d.id)||paths.has(d.public.pdf))throw Error('Recent record identity mismatch: '+d.id);
     const en=translations.documents?.[d.id], institution=translations.institutions?.[d.institution_id];
-    if(!String(en||'').trim()||!String(institution||'').trim())throw Error('Recent record English translation missing: '+d.id);
+    if(typeof en!=='string'||!en.trim()||typeof institution!=='string'||!institution.trim())throw Error('Recent record English translation missing: '+d.id);
     ids.add(d.id);paths.add(d.public.pdf);result.push({...d,date,en,institutionEn:institution});
   }
   return result.sort((a,b)=>b.date.localeCompare(a.date)||a.id.localeCompare(b.id));
+}
+export async function collectVerifiedRecentRecords(documents,root,translations){
+  const result=collectRecentRecordMetadata(documents,translations);
+  for(const d of result){
+    const bytes=await readFile(join(root,d.public.pdf));
+    if(bytes.subarray(0,5).toString()!=='%PDF-'||createHash('sha256').update(bytes).digest('hex')!==d.public.sha256)throw Error('Recent record SHA mismatch: '+d.id);
+  }
+  return result;
 }
 const chronologyMarker='<!-- CHRONOLOGICAL-RELEASE:V1 -->';
 const legacyCardPattern=/<article class="latest-record-card" data-document-id="([^"]+)">[\s\S]*?<\/article>/g;
