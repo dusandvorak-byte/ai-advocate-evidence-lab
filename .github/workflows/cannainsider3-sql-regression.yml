@@ -14,6 +14,9 @@ on:
       - 'cannainsider3/authenticated-private-intake*.mjs'
       - 'cannainsider3/scanner-evidence*.mjs'
       - 'cannainsider3/archive-preview-worker*.mjs'
+      - 'cannainsider3/unified-preview-worker*.mjs'
+      - 'cannainsider3/archive-registry-baseline.json'
+      - 'cannainsider3/build-baseline-registry.mjs'
       - 'cannainsider3/staging-approved-mirror.json'
       - 'cannainsider3/tests/test_sql_url_guards.py'
       - 'cannainsider3/tests/verify_live_pdf.py'
@@ -36,4 +39,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: node --test cannainsider3/publish-approved-staging.test.mjs cannainsider3/public-worker.test.mjs cannainsider3/approved-copy-receipt.test.mjs cannainsider3/private-publication-bridge.test.mjs cannainsider3/authenticated-private-intake.test.mjs cannainsider3/scanner-evidence.test.mjs cannainsider3/archive-preview-worker.test.mjs
+      - run: node --test cannainsider3/publish-approved-staging.test.mjs cannainsider3/public-worker.test.mjs cannainsider3/approved-copy-receipt.test.mjs cannainsider3/private-publication-bridge.test.mjs cannainsider3/authenticated-private-intake.test.mjs cannainsider3/scanner-evidence.test.mjs cannainsider3/archive-preview-worker.test.mjs cannainsider3/unified-preview-worker.test.mjs

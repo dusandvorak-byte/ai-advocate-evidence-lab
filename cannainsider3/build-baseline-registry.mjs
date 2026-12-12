@@ -1,0 +1,32 @@
+// Public metadata projection only; immutable historical archive, not a new approval.
+import assert from 'node:assert/strict';
+import {readFile,writeFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {join} from 'node:path';
+const [root,manifestFile,translationFile,out]=process.argv.slice(2);
+const digest=b=>createHash('sha256').update(b).digest('hex');
+const mb=await readFile(manifestFile);
+assert.equal(digest(mb),'3af7b373b60b2c00c473afbe0cb51cf3b7c8024beac63f4cbaf60f65eb7a2223');
+const manifest=JSON.parse(mb),by=new Map(manifest.files.map(x=>[x.path,x]));
+const rb=await readFile(join(root,'data/documents-2026.json'));
+assert.equal(digest(rb),by.get('data/documents-2026.json').sha256);
+const source=(await readFile(join(root,'.source-commit'),'utf8')).trim();
+assert.equal(source,'f625a0ca743c973e58c2b0460ac33933fe62f639');
+const r=JSON.parse(rb),t=JSON.parse(await readFile(translationFile,'utf8'));
+assert.equal(r.documents.length,392);
+const ids=new Set();
+const documents=r.documents.map(d=>{
+ assert.match(d.id,/^doc-[a-z0-9-]+$/);assert.ok(!ids.has(d.id));ids.add(d.id);
+ const pdf=d.public?.pdf||null, html=d.public?.html||null;
+ if(pdf)assert.ok(by.has(pdf)&&/^documents\/[A-Za-z0-9_./-]+\.pdf$/.test(pdf));
+ const actual=pdf?by.get(pdf).sha256:null;
+ const status=!pdf?'no_pdf':!d.public.sha256?'registry_hash_missing':actual===d.public.sha256?'registry_hash_match':'registry_hash_mismatch';
+ assert.notEqual(status,'registry_hash_mismatch');
+ const cs=String(d.user_title||'').trim();assert.ok(cs);
+ const en=typeof t.documents?.[d.id]==='string'&&t.documents[d.id].trim()?t.documents[d.id]:null;
+ const date=d.timeline_date||d.issue_date;assert.match(date,/^\d{4}-\d{2}-\d{2}$/);
+ return {id:d.id,date,title_cs:cs,title_en:en,pdf:pdf?'/'+pdf:null,html:html&&by.has(html)?'/'+html:null,sha256:actual,registry_sha256:d.public?.sha256||null,integrity:status,side:d.submission_side||null,document_type:d.document_type||null,institution_id:d.institution_id||null};
+});
+const outObj={schema_version:1,baseline_commit:manifest.legacy_public_commit,source_commit:source,documents,archive_pdf_paths:manifest.files.filter(x=>x.path.endsWith('.pdf')).map(x=>'/'+x.path)};
+await writeFile(out,JSON.stringify(outObj)+'\n',{flag:'wx'});
+console.log(JSON.stringify({total:documents.length,matched:documents.filter(d=>d.integrity==='registry_hash_match').length,missing_hash:documents.filter(d=>d.integrity==='registry_hash_missing').length,no_pdf:documents.filter(d=>d.integrity==='no_pdf').length,english:documents.filter(d=>d.title_en).length}));

@@ -1,0 +1,15 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import worker,{mergeRegistry,attachPanel} from './unified-preview-worker.mjs';
+import baseline from './archive-registry-baseline.json' with { type: 'json' };
+const doc=baseline.documents.find(x=>x.pdf&&x.integrity==='registry_hash_match');
+const native={id:doc.id,url_path:doc.pdf,sha256:doc.sha256,timeline_date:doc.date,title_cs:'mirror',title_en:'mirror'};
+const fresh={id:'doc-test-new',url_path:'/documents/test-new.pdf',sha256:'a'.repeat(64),timeline_date:'2026-12-12',title_cs:'New <safe>',title_en:'New English'};
+const paths=new Set(baseline.archive_pdf_paths);
+test('full historical registry preserved, exact mirrors deduplicated',()=>{const r=mergeRegistry(baseline,[native,fresh],paths);assert.equal(r.documents.length,393);assert.equal(r.counts.native_mirrors,1);assert.equal(r.documents[0].id,fresh.id);assert.equal(r.documents.find(x=>x.id===doc.id).title_cs,doc.title_cs);assert.equal(r.documents.filter(x=>x.integrity==='no_pdf').length,24);});
+test('conflicting mirror hash or path fails closed',()=>{assert.throws(()=>mergeRegistry(baseline,[{...native,sha256:'b'.repeat(64)}],paths));assert.throws(()=>mergeRegistry(baseline,[{...fresh,url_path:doc.pdf}],paths));assert.throws(()=>mergeRegistry(baseline,[{...fresh,url_path:'/documents/collision.pdf'}],new Set(['/web/documents/collision.pdf'])));});
+test('duplicates, traversal, missing English refused',()=>{assert.throws(()=>mergeRegistry(baseline,[fresh,fresh],paths));assert.throws(()=>mergeRegistry(baseline,[{...fresh,url_path:'/documents/../private/x.pdf'}],paths));assert.throws(()=>mergeRegistry(baseline,[{...fresh,title_en:''}],paths));});
+test('dynamic panel escapes text, does not remove archive content',()=>{const r=mergeRegistry(baseline,[fresh],paths);const h=attachPanel('<main><section id="latest-records">archive</section></main>',r,'cs');assert.match(h,/New &lt;safe&gt;/);assert.match(h,/archive<\/section>/);assert.throws(()=>attachPanel('<main></main>',r,'cs'));});
+const env=(failDb=false)=>({ASSETS:{fetch:async r=>new URL(r.url).pathname==='/index.html'?new Response('<main><section id="latest-records">archive</section></main>'):new Response(null,{status:404})},DB:{prepare:()=>({all:async()=>{if(failDb)throw Error('down');return {results:[fresh]};}})}});
+test('new API and homepage show same registry, raw snapshot unchanged',async()=>{const e=env();const get=p=>worker.fetch(new Request('https://x.test'+p),e);const r=await get('/api/registry');assert.equal((await r.json()).counts.total,393);assert.match(await(await get('/')).text(),/canna3-live-publications/);assert.doesNotMatch(await(await get('/snapshot/index.html')).text(),/canna3-live-publications/);assert.match(await(await get('/chronology/?lang=en')).text(),/New English/);});
+test('database outage does not block frozen homepage',async()=>{const e=env(true);const r=await worker.fetch(new Request('https://x.test/'),e);assert.equal(r.status,200);assert.match(await r.text(),/historický archiv zůstává dostupný/);const api=await worker.fetch(new Request('https://x.test/api/registry'),e);assert.equal(api.status,503);});

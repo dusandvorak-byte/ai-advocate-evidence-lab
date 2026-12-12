@@ -1,0 +1,79 @@
+name: FastPublish exact reviewed-copy audit
+on:
+  push:
+    branches: [cannainsider-3-staging]
+    paths:
+      - '.github/workflows/cannainsider3-exact-reviewed-copy-audit.yml'
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 0b0eaa30c89dedcc62a76fb32b7333b682c0653e
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.16'
+      - name: Install existing pinned scan tools
+        run: |
+          set -euo pipefail
+          bash scripts/ensure-ci-pdf-tools.sh qpdf poppler-utils
+          python3 -m pip install --disable-pip-version-check --timeout 20 --retries 1 pymupdf==2.1 reportlab==5.1.0 pillow==13.0.0
+      - name: Check exact approved PDF against authenticated existing private policy
+        env:
+          PRIVATE_POLICY_B64: ${{ secrets.EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_B64 }}
+          EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_HMAC_KEY: ${{ secrets.EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_HMAC_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$PRIVATE_POLICY_B64"
+          test -n "$EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_HMAC_KEY"
+          umask 077
+          export EVIDENCE_LAB_PRIVATE_REDACTION_POLICY="$RUNNER_TEMP/fastpublish-policy.json"
+          trap 'rm -f "$EVIDENCE_LAB_PRIVATE_REDACTION_POLICY"' EXIT
+          printf '%s' "$PRIVATE_POLICY_B64" | base64 --decode > "$EVIDENCE_LAB_PRIVATE_REDACTION_POLICY"
+          unset PRIVATE_POLICY_B64
+          export PYTHONPATH="$PWD/scripts"
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, subprocess, sys
+          from publication_redaction import verified_private_policy_identity
+          root=pathlib.Path.cwd()
+          target="documents/2026-12-03/ucc-zaloba-2026-12-03-verejna-kopie.pdf"
+          expected="73f24feb719541b2ef466e72b37debe3cfbf7f427dc1c690af8fe008133cc548"
+          source="e9628e9c7af7bd4119efc38740a9c9e68e79add49de25f0b8c57ac404ed05df5"
+          doc_id="doc-cz-ucc-2026-12-03-ms-praha-spravni-zaloba-mk-66428"
+          manifest=json.loads((root/"project-memory/documents-2026-supplement-2026-12-03-ucc-advent-zaloba.json").read_text("utf-8"))
+          record=manifest["documents"][0]
+          review=manifest["review_receipt"]
+          assert record["id"]==doc_id and record["public"]["pdf"]==target and record["public"]["sha256"]==expected
+          assert review["public_sha256"]==expected and review["source_sha256"]==source and review["public_size_bytes"]==302364
+          for key in ("text_review_complete","visual_review_complete","provenance_review_complete","privacy_review_complete"): assert review[key] is True
+          path=root/"web"/target
+          def digest(): return hashlib.sha256(path.read_bytes()).hexdigest()
+          assert path.is_file() and not path.is_symlink() and path.stat().st_size==302364 and digest()==expected
+          identity=verified_private_policy_identity()
+          assert len(identity)==64
+          # Never emit raw scanner output, private literals or policy identity.
+          p=subprocess.run([sys.executable,"scripts/harden-public-pdf-privacy.py","--worker-deep-inspect",target],capture_output=True,text=True,timeout=90)
+          if p.returncode: raise SystemExit("Exact-copy inspection process failed")
+          try: scan=json.loads(p.stdout.strip().splitlines()[-1])["inspection"]
+          except Exception: raise SystemExit("Invalid scanner response")
+          assert scan["source_sha256"]==expected and digest()==expected and scan["page_count"]==10
+          flags={k:scan.get(k) is True for k in ("text_scan_ok","decoded_scan_ok","qpdf_structurally_valid","pdf_revision_markers_bound","pdf_single_revision_only")}
+          hits=sum(len(scan.get(k) or []) for k in ("visible_private_hits","raw_private_hits","decoded_private_hits","metadata_private_hits","text_private_hits"))
+          clean=all(flags.values()) and hits==0 and not scan.get("reasons") and scan.get("embedded_file_count")==0 and scan.get("xmp_present") is False
+          result={"schema_version":1,"scope":"single-reviewed-copy-policy-audit","source_commit":"0b0eaa30c89dedcc62a76fb32b7333b682c0653e","document_id":doc_id,"path":target,"sha256":expected,"byte_length":302364,"pages":10,"checks":flags,"private_hit_count":hits,"clean":clean,"policy_authenticated":True,"unchanged":True}
+          print(json.dumps(result))
+          if not clean: raise SystemExit("Exact approved copy did not pass policy audit; no publication")
+          out=pathlib.Path(os.environ["RUNNER_TEMP"])/"exact-copy-audit.json"
+          out.write_text(json.dumps(result,sort_keys=True)+"\n","utf-8")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exact-reviewed-copy-audit
+          path: ${{ runner.temp }}/exact-copy-audit.json
+          if-no-files-found: error
+          retention-days: 7
