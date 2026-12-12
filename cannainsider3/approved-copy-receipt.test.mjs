@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {generateKeyPairSync,sign,createHash} from 'node:crypto';
+import {receiptSigningBytes,verifyApprovedCopy} from './approved-copy-receipt.mjs';
+const sha=b=>createHash('sha256').update(b).digest('hex');
+function fixture(){
+ const keys=[generateKeyPairSync('ed25519'),generateKeyPairSync('ed25519')];
+ const publicBytes=Buffer.from('%PDF-1.4 synthetic public fixture\n%%EOF');
+ const now=Date.parse('2026-12-12T12:00:00Z');
+ const intake={id:'12345678-1234-1234-1234-123456789012',state:'approved',version:5,sha256:sha('private fixture'),scan_receipt_sha256:sha('clean scan'),created_by:'editor',metadata_reviewer:'metadata',privacy_reviewer:'privacy',approved_by:'publisher',metadata_complete:true,public_copy_reviewed:true,content_approved:true};
+ const expectedPolicySha=sha('approved privacy policy v1');
+ const payload={schema_version:1,scope:'staging-approved-copy',intake_id:intake.id,intake_version:intake.version,source_sha256:intake.sha256,scan_receipt_sha256:intake.scan_receipt_sha256,policy_sha256:expectedPolicySha,id:'doc-fixture',url_path:'/documents/fixture.pdf',sha256:sha(publicBytes),byte_length:publicBytes.length,timeline_date:'2026-12-12',title_cs:'Synthetic CS',title_en:'Synthetic EN',text_review_complete:true,visual_review_complete:true,provenance_review_complete:true,privacy_review_complete:true,issued_at:'2026-12-12T11:55:00Z',expires_at:'2026-12-12T13:00:00Z'};
+ const trustedKeys=new Map([['privacy-key',{enabled:true,actor:'privacy',role:'privacy_reviewer',publicKey:keys[0].publicKey.export({type:'spki',format:'pem'})}],['publisher-key',{enabled:true,actor:'publisher',role:'publisher',publicKey:keys[1].publicKey.export({type:'spki',format:'pem'})}]]);
+ const f={receipt:{payload,signatures:[]},publicBytes,trustedKeys,intake,expectedPolicySha,now};
+ f.resign=()=>{f.receipt.signatures=keys.map((key,i)=>({key_id:i?'publisher-key':'privacy-key',signature:sign(null,receiptSigningBytes(payload),key.privateKey).toString('base64url')}));};
+ f.check=()=>verifyApprovedCopy(f);f.resign();return f;
+}
+test('exact-copy signed approval yields public metadata only',()=>{const f=fixture();const x=f.check();assert.equal(x.sha256,sha(f.publicBytes));assert.ok(x.approval_ref.startsWith('signed-intake:'));assert.equal(x.source_sha256,undefined);});
+test('mutated PDF rejected',()=>{const f=fixture();f.publicBytes[8]^=1;assert.throws(f.check);});
+test('unsigned metadata change rejected',()=>{const f=fixture();f.receipt.payload.title_cs='changed';assert.throws(f.check);});
+test('different original rejected even with signatures',()=>{const f=fixture();f.receipt.payload.source_sha256=sha('other');f.resign();assert.throws(f.check);});
+test('different policy rejected even with signatures',()=>{const f=fixture();f.receipt.payload.policy_sha256=sha('other');f.resign();assert.throws(f.check);});
+test('missing visual review rejected',()=>{const f=fixture();f.receipt.payload.visual_review_complete=false;f.resign();assert.throws(f.check);});
+test('expired receipt rejected',()=>{const f=fixture();f.now=Date.parse('2026-12-12T13:00:00Z');assert.throws(f.check);});
+test('stale version and nonapproved intake rejected',()=>{const f=fixture();f.intake.version++;assert.throws(f.check);f.intake.version--;f.intake.state='privacy_review';assert.throws(f.check);});
+test('creator cannot be publisher',()=>{const f=fixture();f.intake.created_by='publisher';assert.throws(f.check);});
+test('untrusted and disabled keys rejected',()=>{const f=fixture();f.trustedKeys.get('publisher-key').enabled=false;assert.throws(f.check);f.trustedKeys.delete('publisher-key');assert.throws(f.check);});
+test('duplicate role cannot replace independent publisher',()=>{const f=fixture();f.receipt.signatures[1]=f.receipt.signatures[0];assert.throws(f.check);});
+test('unsafe URL fails even when signed',()=>{const f=fixture();f.receipt.payload.url_path='/private/test.pdf';f.resign();assert.throws(f.check);});
+test('wrong scope cannot authorize production',()=>{const f=fixture();f.receipt.payload.scope='production';f.resign();assert.throws(f.check);});
+test('extra fields are rejected, not forwarded',()=>{const f=fixture();f.receipt.payload.private_address='synthetic';assert.throws(f.check);});
