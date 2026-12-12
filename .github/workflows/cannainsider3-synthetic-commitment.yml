@@ -1,0 +1,31 @@
+name: FastPublish synthetic metadata commitment
+on:
+  push:
+    branches: [techagent/atomic-release-rehearsal-20261212]
+    paths:
+      - 'cannainsider3/synthetic-release-commitment*.mjs'
+      - '.github/workflows/cannainsider3-synthetic-commitment.yml'
+permissions: {}
+jobs:
+  synthetic:
+    if: github.ref == 'refs/heads/techagent/atomic-release-rehearsal-20261212'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Fetch pinned public code and synthetic test
+        env:
+          HEAD_COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$HEAD_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          cd "$RUNNER_TEMP"
+          BASE=https://raw.githubusercontent.com/dusandvorak-byte/ai-advocate-evidence-lab/89a2b13d470e8f5e058dd67ba21d627a55bcd147/cannainsider3
+          for file in approved-copy-receipt.mjs publish-approved-staging.mjs production-readback.mjs; do
+            curl -fsS --max-time 20 "$BASE/$file" -o "$file"
+          done
+          test "$(git hash-object approved-copy-receipt.mjs)" = d57baf1cd1870dce42ef0e67b91288d7fca26677
+          test "$(git hash-object production-readback.mjs)" = 534750b6c027855b9d3e8442d4dafb95eaf6088d
+          for file in synthetic-release-commitment.mjs synthetic-release-commitment.test.mjs; do
+            curl -fsS --max-time 20 "https://raw.githubusercontent.com/dusandvorak-byte/ai-advocate-evidence-lab/$HEAD_COMMIT/cannainsider3/$file" -o "$file"
+          done
+          node --test synthetic-release-commitment.test.mjs
