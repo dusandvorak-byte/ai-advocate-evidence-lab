@@ -1,10 +1,10 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
-const manifest = JSON.parse(await readFile('project-memory/church-selection-2026-12-03.json','utf8'));
-await import('./validate-church-selection.mjs');
+import { loadSelection } from './validate-church-selection.mjs';
+const ready = await loadSelection();
 const root='/ai-advocate-evidence-lab/';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const docs=manifest.documents.filter(d=>d.status==='reviewed').sort((a,b)=>String(b.issue_date).localeCompare(String(a.issue_date))||a.id-b.id);
+const docs=ready.sort((a,b)=>String(b.issue_date).localeCompare(String(a.issue_date))||a.id-b.id);
 for(const d of docs){assert.match(d.issue_date,/^\d{4}-\d{2}-\d{2}$/); assert.ok(d.title_cs&&d.title_en);}
 for(const lang of ['cs','en']){
  const en=lang==='en', t=(cs,enText)=>en?enText:cs;

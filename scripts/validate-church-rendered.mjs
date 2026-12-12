@@ -1,7 +1,8 @@
 import {readFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
-const m=JSON.parse(await readFile('project-memory/church-selection-2026-12-03.json','utf8'));
-const docs=m.documents.filter(d=>d.status==='reviewed').sort((a,b)=>String(b.issue_date).localeCompare(String(a.issue_date))||a.id-b.id);
+import { loadSelection } from './validate-church-selection.mjs';
+const ready=await loadSelection();
+const docs=ready.sort((a,b)=>String(b.issue_date).localeCompare(String(a.issue_date))||a.id-b.id);
 for(const [lang,file] of [['cs','index.html'],['en','en.html']]){
  const h=await readFile('web/kc/'+file,'utf8');
  assert.ok(h.includes('<html lang="'+lang+'">'));
