@@ -42,6 +42,7 @@ jobs:
 
       - name: Staticky ověřit privacy a release guardy
         run: |
+          node --test test/church-per-document-release.test.mjs
           node --test test/validate-public-navigation.test.mjs
           node --check scripts/diagnose-four-records-provenance.mjs
           node --check scripts/validate-release-exclusions.mjs

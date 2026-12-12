@@ -41,23 +41,9 @@ const czDecisionHref = `/ai-advocate-evidence-lab/zpravy/04082026-010.html#${dec
 const enDecisionHref = `/ai-advocate-evidence-lab/news/04082026-010.html#en-${decisionId}`;
 const publicPdfHref = `/ai-advocate-evidence-lab/${remonstrancePdf}`;
 
-for (const [label,page,decisionHref] of [
-  ['CZ Church',churchCz,czDecisionHref],
-  ['EN Church',churchEn,enDecisionHref]
-]) {
-  if (!page.includes('MK 53547/2026 SOCNS') || !page.includes('MK 53559/2026 SOCNS')) fail(`${label}: chybí aktuální rozhodnutí Ministerstva kultury`);
-  if (!page.includes(decisionHref)) fail(`${label}: živá církevní paměť nevede na přesnou listinu MK 53547/2026`);
-  if (!page.includes(publicPdfHref)) fail(`${label}: rozklad z 1. 9. 2026 nemá přímý PDF odkaz`);
-  if (page.includes('#procesni-casovace')) fail(`${label}: vrátila se zrušená veřejná kotva procesních časovačů`);
-  if (page.includes('<span>MINISTERSTVO KULTURY</span><h3>MK 49467/2026 SOCNS</h3>') || page.includes('<span>MINISTRY OF CULTURE</span><h3>MK 49467/2026 SOCNS</h3>')) fail(`${label}: aktuální uzel stále zvýrazňuje zastaralé MK 49467/2026`);
-  const shellAxisCount = (page.match(/shell-axis\.css/g) || []).length;
-  if (shellAxisCount !== 1) fail(`${label}: finální artefakt má ${shellAxisCount} odkazů na shell-axis.css místo jednoho`);
-}
-
-if (!churchCz.includes('Rozklad v PDF →')) fail('CZ Church: chybí zřetelný přímý odkaz na rozklad');
-if (!churchEn.includes('Remonstrance PDF →')) fail('EN Church: chybí zřetelný přímý odkaz na remonstrance PDF');
-if (!churchCz.includes('/ai-advocate-evidence-lab/index.html') || !churchCz.includes('https://www.konopijelek.cz/')) fail('CZ Church: chybí sesterské propojení');
-if (!churchEn.includes('/ai-advocate-evidence-lab/en.html') || !churchEn.includes('https://www.konopijelek.cz/')) fail('EN Church: chybí sesterské propojení');
+// Historical CannaInsider relationships stay validated below.
+// The current church surface has its own selected-document contract.
+await import('./validate-church-rendered.mjs');
 
 const czDecisionStart = godotCz.indexOf(`<tr id="${decisionId}"`);
 const enDecisionStart = godotEn.indexOf(`<tr id="en-${decisionId}"`);

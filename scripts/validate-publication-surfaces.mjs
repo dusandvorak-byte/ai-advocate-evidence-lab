@@ -103,7 +103,7 @@ if (!enGodot.includes(`${stateCount} source-linked records`) && !enGodot.include
   throw new Error('EN Godot nemá kanonický počet');
 }
 
-for (const file of ['web/index.html', 'web/en.html', 'web/kc/index.html', 'web/kc/en.html']) {
+for (const file of ['web/index.html', 'web/en.html']) {
   const html = await readFile(file, 'utf8');
   if (!html.includes(String(stateCount))) throw new Error(`${file}: chybí aktuální kanonický počet ${stateCount}`);
   if (!html.includes('latest-records')) throw new Error(`${file}: chybí latest-records`);
