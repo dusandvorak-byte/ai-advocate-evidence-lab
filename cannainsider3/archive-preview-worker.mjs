@@ -1,6 +1,8 @@
 // Migration preview only: frozen public archive + independent native FastPublish.
 // No private bindings, no GitHub-origin fetches, no write route.
 import native from './public-worker.mjs';
+import archiveManifest from './archive-baseline-69a15a5.json' with { type: 'json' };
+const frozenPdfSizes=new Map(archiveManifest.files.filter(f=>f.path.endsWith('.pdf')).map(f=>['/'+f.path,f.size]));
 const prefix='/ai-advocate-evidence-lab';
 const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;");
 const headers={'X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow'};
@@ -51,15 +53,14 @@ export default {async fetch(request,env){
   assetUrl.pathname=path.endsWith('/')?path+'index.html':path;
   const asset=await env.ASSETS.fetch(new Request(assetUrl,request));
   if(asset.status!==404){
-   // Static Assets may omit representation length on HEAD. Read only the
-   // matching GET headers; do not send or buffer its PDF body to the client.
-   if(method==='HEAD'&&asset.status===200&&/\.pdf$/i.test(path)&&!asset.headers.has('content-length')){
-    const h=new Headers(request.headers);for(const k of ['range','if-range','if-match','if-none-match','if-modified-since','if-unmodified-since'])h.delete(k);
-    const representation=await env.ASSETS.fetch(new Request(assetUrl,{method:'GET',headers:h}));
-    const length=representation.headers.get('content-length');
-    await representation.body?.cancel();
-    if(representation.status!==200||!/^\d+$/.test(length||'')||Number(length)<=0||!/^application\/pdf\b/i.test(representation.headers.get('content-type')||''))return reply(503);
-    const out=new Headers(asset.headers);out.set('content-length',length);
+   // Immutable static archive: HTTP length is from the exact pinned manifest.
+   // The acceptance gate checks every representation SHA and size after deploy.
+   if(method==='HEAD'&&asset.status===200&&/\.pdf$/i.test(path)){
+    const length=frozenPdfSizes.get(decodeURIComponent(path));
+    if(!Number.isSafeInteger(length)||length<=0)return reply(503);
+    const actual=asset.headers.get('content-length');
+    if(actual!==null&&Number(actual)!==length)return reply(503);
+    const out=new Headers(asset.headers);out.set('content-length',String(length));
     return preview(new Response(null,{status:200,headers:out}),method);
    }
    return preview(asset,method);
