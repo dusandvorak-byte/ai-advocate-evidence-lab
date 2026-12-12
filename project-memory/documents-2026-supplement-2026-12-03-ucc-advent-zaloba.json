@@ -1,0 +1,68 @@
+{
+  "schema_version": "1.0",
+  "batch_date": "2026-12-03",
+  "status": "owner-approved selection item 1; reviewed exact public copy; trusted release audit required",
+  "documents": [
+    {
+      "id": "doc-cz-ucc-2026-12-03-ms-praha-spravni-zaloba-mk-66428",
+      "user_title": "Správní žaloba přípravného výboru Universal Church of Cannabis proti rozhodnutí ministra kultury MK 66428/2026 OLP",
+      "issue_date": "2026-12-03",
+      "received_date": null,
+      "institution_id": "CZ-DD",
+      "reference": "MK 66428/2026 OLP; MK 53547/2026 SOCNS; MK-S 6893/2026 SOCNS",
+      "case_ids": [],
+      "document_type": "user_submission",
+      "submission_side": "outgoing_from_user_or_alliance",
+      "submission_side_basis": "Plaintiff identified on page 1 as the preparatory committee represented by Mgr. Dušan Dvořák; addressed to Prague Municipal Court; date of receipt not established by this PDF.",
+      "topics": [
+        "Universal Church of Cannabis",
+        "správní žaloba",
+        "registrace náboženské společnosti"
+      ],
+      "relations": [],
+      "public": {
+        "html": null,
+        "pdf": "documents/2026-12-03/ucc-zaloba-2026-12-03-verejna-kopie.pdf",
+        "intended_pdf": "documents/2026-12-03/ucc-zaloba-2026-12-03-verejna-kopie.pdf",
+        "sha256": "73f24feb719541b2ef466e72b37debe3cfbf7f427dc1c690af8fe008133cc548",
+        "source_original_sha256": "e9628e9c7af7bd4119efc38740a9c9e68e79add49de25f0b8c57ac404ed05df5",
+        "source_original_size_bytes": 310676,
+        "source_original_page_count": 10,
+        "source_public_size_bytes": 302364,
+        "verification_status": "redacted_public_copy_from_user_original; source_and_public_sha256_verified; visual_reviewed_public_candidate",
+        "source_manifest": "project-memory/documents-2026-supplement-2026-12-03-ucc-advent-zaloba.json",
+        "public_copy_note": "Redigovaná veřejná kopie, nikoli byte-identický originál. Jména soukromých třetích osob nahrazena iniciálami, soukromé identifikátory odstraněny. Nezávislý produkční audit zůstává povinný."
+      },
+      "justice_slalom": {
+        "archive_number": 166,
+        "source_sha256": "e9628e9c7af7bd4119efc38740a9c9e68e79add49de25f0b8c57ac404ed05df5",
+        "source_kind": "redacted_public_copy_from_user_original",
+        "public_sha256": "73f24feb719541b2ef466e72b37debe3cfbf7f427dc1c690af8fe008133cc548",
+        "redaction_manifest": "project-memory/documents-2026-supplement-2026-12-03-ucc-advent-zaloba.json",
+        "recipients": [
+          {
+            "institution_id": "CZ-MS-PHA",
+            "reference": "MK 66428/2026 OLP; MK 53547/2026 SOCNS; MK-S 6893/2026 SOCNS",
+            "role": "primary",
+            "subject_cs": "Správní žaloba přípravného výboru Universal Church of Cannabis proti rozhodnutí ministra kultury MK 66428/2026 OLP",
+            "subject_en": "Judicial review application by the Universal Church of Cannabis preparatory committee challenging Minister of Culture decision MK 66428/2026 OLP"
+          }
+        ]
+      },
+      "evidence_note": "Podání datované 3. 12. 2026 adresované Městskému soudu v Praze. Žalobcem je přípravný výbor Universal Church of Cannabis jednající prostřednictvím zmocněnce Mgr. Dušana Dvořáka. Žaloba napadá rozhodnutí ministra kultury ze dne 27. 11. 2026 a domáhá se rovněž zrušení prvostupňového usnesení ze dne 31. 8. 2026. Datum doručení a soudní spisová značka nejsou v této listině doloženy."
+    }
+  ],
+  "review_receipt": {
+    "selection_item": 1,
+    "source_sha256": "e9628e9c7af7bd4119efc38740a9c9e68e79add49de25f0b8c57ac404ed05df5",
+    "public_sha256": "73f24feb719541b2ef466e72b37debe3cfbf7f427dc1c690af8fe008133cc548",
+    "public_path": "documents/2026-12-03/ucc-zaloba-2026-12-03-verejna-kopie.pdf",
+    "public_size_bytes": 302364,
+    "review_date": "2026-12-12",
+    "text_review_complete": true,
+    "visual_review_complete": true,
+    "provenance_review_complete": true,
+    "privacy_review_complete": true,
+    "review_basis": "Exact previously reviewed public candidate from PR #375 at a122b5f6e485d54473f67f9eb03321ee67f001a2. Irreversible PDF redaction on pages 1 and 6; all 10 pages inspected. Independent trusted release audit required."
+  }
+}
