@@ -1,10 +1,12 @@
-name: CannaInsider 3 staging SQL regression
+name: CannaInsider 3 staging regression
 on:
   push:
     branches: [cannainsider-3-staging]
     paths:
       - 'cannainsider3/migrations/**'
       - 'cannainsider3/tests/test_sql_url_guards.py'
+      - 'cannainsider3/tests/verify_live_pdf.py'
+      - 'cannainsider3/tests/test_verify_live_pdf.py'
       - '.github/workflows/cannainsider3-sql-regression.yml'
 permissions:
   contents: read
@@ -17,3 +19,4 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 cannainsider3/tests/test_sql_url_guards.py -v
+      - run: python3 cannainsider3/tests/test_verify_live_pdf.py -v
