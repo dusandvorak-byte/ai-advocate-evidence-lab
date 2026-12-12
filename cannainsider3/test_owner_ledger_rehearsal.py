@@ -1,6 +1,7 @@
 """Synthetic SQLite rehearsal; no cloud access or production authorization."""
 import sqlite3, tempfile, unittest
 from pathlib import Path
+from contextlib import closing
 SCHEMA=Path(__file__).with_name("owner-ledger-rehearsal.sql").read_text(encoding="utf-8")
 A="a"*32; H="b"*64; F="fixture-fence"; NOW=1000
 class Ledger(unittest.TestCase):
@@ -36,7 +37,7 @@ class Ledger(unittest.TestCase):
   self.assertEqual(self.db.execute("SELECT COUNT(*) FROM rehearsal_commit_markers").fetchone()[0],1)
  def test_revocation_from_second_connection(self):
   self.reserve()
-  with sqlite3.connect(self.path,isolation_level=None) as other: self.assertEqual(self.revoke(other),1)
+  with closing(sqlite3.connect(self.path,isolation_level=None)) as other: self.assertEqual(self.revoke(other),1)
   with self.assertRaises(ValueError): self.commit()
   self.assertEqual(self.state(),"revoked")
  def test_consumption_precedes_revocation(self):
