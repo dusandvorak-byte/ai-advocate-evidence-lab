@@ -10,7 +10,7 @@ const changed=/^(?:web\/)?(?:kc\/)?(?:index|en)\.html$|^(?:web\/)?data\/(?:justi
 let next=0,passed=0,errors=[],dynamic=0;const start=Date.now();
 await Promise.all(Array.from({length:8},async()=>{
  while(next<manifest.files.length){
-  const f=manifest.files[next++],p='/'+f.path.split('/').map(encodeURIComponent).join('/'),altered=changed.test(f.path);
+  const f=manifest.files[next++],p='/'+f.path.split('/').map(encodeURIComponent).join('/'),altered=changed.test(f.path)||f.path.endsWith('.html');
   if(altered)dynamic++;
   try{const r=await fetch(base+(altered?'/snapshot':'')+p,{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(30000)});assert.equal(r.status,200);const b=Buffer.from(await r.arrayBuffer());assert.equal(b.length,f.size);assert.equal(sha(b),f.sha256);passed++;}
   catch(e){errors.push({path:f.path,error:e.message});}

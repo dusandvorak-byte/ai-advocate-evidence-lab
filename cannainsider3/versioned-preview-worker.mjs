@@ -1,5 +1,6 @@
 // Read-only release identity; does not change archive bytes or publish documents.
 import app from './unified-preview-worker.mjs';
+import {rewriteLegacyHtml} from './legacy-link-rewrite.mjs';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function withReleaseIdentity(handler){
  return {async fetch(request,env,ctx){
@@ -19,4 +20,4 @@ export function withReleaseIdentity(handler){
   return new Response(r.body,{status:r.status,statusText:r.statusText,headers:h});
  }};
 }
-export default withReleaseIdentity(app);
+export default withReleaseIdentity({async fetch(request,env,ctx){return rewriteLegacyHtml(request,await app.fetch(request,env,ctx));}});
