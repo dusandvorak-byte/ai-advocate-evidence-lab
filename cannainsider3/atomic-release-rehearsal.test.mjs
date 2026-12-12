@@ -12,7 +12,7 @@ const fixture={id:'doc-test-only-atomic',path:'/documents/test-only-atomic.pdf',
 fixture.key=fixture.sha+'.pdf';
 const script="export default {async fetch(req,env){const path=new URL(req.url).pathname; const row=await env.DB.prepare('SELECT p.object_key,p.byte_length FROM publications p JOIN native_document_metadata m ON m.document_id=p.id AND m.public_sha256=p.sha256 WHERE p.url_path=?').bind(path).first(); if(!row)return new Response('Not found',{status:404}); const o=await env.PDF.get(row.object_key); if(!o||o.size!==row.byte_length)return new Response('Unavailable',{status:503}); return new Response(o.body,{headers:{'content-type':'application/pdf'}});}}";
 async function setup(t){
- const mf=new Miniflare({workers:[{name:'synthetic',modules:true,script,d1Databases:['DB'],r2Buckets:['PDF']}]});
+ const mf=new Miniflare({host:'127.0.0.1',telemetry:{enabled:false},workers:[{config:{name:'synthetic',compatibilityDate:'2026-12-08',manifest:{mainModule:'worker.mjs',modulesRoot:process.cwd(),modules:{'worker.mjs':{type:'esm',contents:script}}},env:{DB:{type:'d1',id:'local-synthetic-db',dev:{remote:false}},PDF:{type:'r2',name:'local-synthetic-pdf',dev:{remote:false}}}}}]});
  t.after(()=>mf.dispose());
  const db=await mf.getD1Database('DB'),r2=await mf.getR2Bucket('PDF');
  await db.batch(schema.map(sql=>db.prepare(sql)));
