@@ -1,0 +1,63 @@
+name: FastPublish synthetic integrated rehearsal
+on:
+  push:
+    branches: [techagent/atomic-release-rehearsal-20261212]
+    paths:
+      - 'cannainsider3/synthetic-fastpublish-e2e.test.mjs'
+      - '.github/workflows/cannainsider3-synthetic-e2e.yml'
+permissions: {}
+jobs:
+  synthetic:
+    if: github.ref == 'refs/heads/techagent/atomic-release-rehearsal-20261212'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fetch pinned public code and synthetic test
+        env:
+          HEAD_COMMIT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          [[ "$HEAD_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          cd "$RUNNER_TEMP"
+          BASE=https://raw.githubusercontent.com/dusandvorak-byte/ai-advocate-evidence-lab/89a2b13d470e8f5e058dd67ba21d627a55bcd147/cannainsider3
+          for file in approved-copy-receipt.mjs publish-approved-staging.mjs production-readback.mjs legacy-staging-upgrade.sql native-public-metadata.sql; do
+            curl -fsS --max-time 20 "$BASE/$file" -o "$file"
+          done
+          test "$(git hash-object approved-copy-receipt.mjs)" = d57baf1cd1870dce42ef0e67b91288d7fca26677
+          test "$(git hash-object production-readback.mjs)" = 534750b6c027855b9d3e8442d4dafb95eaf6088d
+          test "$(git hash-object native-public-metadata.sql)" = 107baa35347b95010debd1f974b245169151169f
+          HANDOFF=https://raw.githubusercontent.com/dusandvorak-byte/ai-advocate-evidence-lab/10c054c365a98d2931c3f1315cbf5090f13f38b9/cannainsider3
+          for file in review-handoff.mjs review-handoff-local.mjs; do
+            curl -fsS --max-time 20 "$HANDOFF/$file" -o "$file"
+          done
+          test "$(git hash-object review-handoff.mjs)" = 8253ef09b50a8257f393a3da02c3ded06d856cad
+          test "$(git hash-object review-handoff-local.mjs)" = eda50c04974a6ebbb5831ba2a35d762a6a497318
+          for file in synthetic-release-commitment.mjs synthetic-fastpublish-e2e.test.mjs; do
+            curl -fsS --max-time 20 "https://raw.githubusercontent.com/dusandvorak-byte/ai-advocate-evidence-lab/$HEAD_COMMIT/cannainsider3/$file" -o "$file"
+          done
+          test "$(git hash-object synthetic-release-commitment.mjs)" = a679c27531a708e1799680517f066375645f9e87
+          python3 - <<'PY'
+          import sqlite3, json
+          from pathlib import Path
+          stmts=["CREATE TABLE publications (id TEXT PRIMARY KEY,url_path TEXT UNIQUE NOT NULL,object_key TEXT NOT NULL,sha256 TEXT NOT NULL,byte_length INTEGER NOT NULL,timeline_date TEXT NOT NULL,title_cs TEXT NOT NULL,title_en TEXT NOT NULL);"]
+          for name in ['legacy-staging-upgrade.sql','native-public-metadata.sql']:
+              buf=''
+              for line in Path(name).read_text().splitlines():
+                  if line.lstrip().startswith('--'): continue
+                  buf+=line+'\n'
+                  if sqlite3.complete_statement(buf):
+                      stmts.append(buf.strip())
+                      buf=''
+              assert not buf.strip()
+          Path('atomic-schema-statements.json').write_text(json.dumps(stmts))
+          PY
+      - name: Install pinned local runtime only
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          npm install --ignore-scripts --no-audit --no-fund --save-exact miniflare@5.20261208.1
+      - name: Run local integration rehearsal
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          node --test synthetic-fastpublish-e2e.test.mjs
