@@ -19,3 +19,12 @@ A PASS evidence digest is a reported reference, not proof the test was independe
 Output contains only review handoff identity, digests, reported verdict, blocked/failed check IDs, next_step, and publication_authorized:false. An all-PASS report still requires independent authenticated authorization. No network, persistence, uploads, production keys, scanner bypass or state transition.
 
 Test run 49009819764 at commit 3f5fc23e9436db3f1a9710472716aa5a2c72e412: 14/14 pass. Benchmark 1000 tiny synthetic checks in 46ms; not large-file or production latency. No real private document tested. Next: private exchange adapter, actual evidence verification and authorization identities, atomic publication metadata, end-to-end measured release after authorized approval. No paid scanner service activated.
+
+
+## Local private-directory adapter
+
+Use `node cannainsider3/review-handoff-local.mjs <private-directory> <trusted-policy-sha256>` on an access-controlled local filesystem outside any public repository or synced public folder. Fixed filenames: source.pdf, public-copy.pdf, metadata.json, review.json, and AA-01.evidence through AA-14.evidence for each reported PASS. Evidence files are exact bytes, not fabricated digest placeholders. The policy digest must come from a trusted independent policy source. Do not copy the report's claimed policy hash as a trust anchor.
+
+The adapter opens files read-only, rejects symlinks/indirect paths, bounds PDF/JSON/evidence sizes (20 MiB/128 KiB/2 MiB respectively), checks file identity during reading and matches actual evidence SHA-256. It assumes a private directory with no hostile concurrent writers; not an OS sandbox, not evidence authenticity or semantics verification, not a signature verifier. No filesystem writes or network. CLI outputs summary only; exit 0 means structurally consistent reported APPROVED, 2 means BLOCKED or REJECTED, 1 means invalid or incomplete input. None of these statuses authorize publication.
+
+Synthetic CI at 10c054c365a98d2931c3f1315cbf5090f13f38b9, run 49010194855, job 150747232458: 22/22 passed including 8 local adapter cases. Full suite ~183 ms; local blocked fixture test ~26 ms including setup, not real-document end-to-end latency. Tested on Linux runner only. No actual private directory or production integration has been provisioned; no scanner waiver or paid service activation.
