@@ -305,6 +305,42 @@ def windows_locked_pdf(path: Path, expected_sha256: str):
         if k.GetDriveTypeW(p.anchor) != 3:
             raise RuntimeError("snapshot requires a fixed local drive")
 
+        # A substituted DOS drive can still report DRIVE_FIXED. Pin the
+        # actual volume before taking locks, then never reopen by drive letter.
+        import re
+        import uuid
+        query = k.QueryDosDeviceW
+        query.argtypes = [w.LPCWSTR, w.LPWSTR, w.DWORD]
+        query.restype = w.DWORD
+
+        def native_device(name):
+            buf = c.create_unicode_buffer(32768)
+            if not query(name, buf, len(buf)):
+                raise c.WinError(c.get_last_error())
+            return buf.value
+
+        original_device = native_device(p.drive)
+        if not re.fullmatch(r"\\Device\\HarddiskVolume[0-9]+", original_device, re.I):
+            raise RuntimeError("substituted or non-native DOS drive rejected")
+        volume_name = k.GetVolumeNameForVolumeMountPointW
+        volume_name.argtypes = [w.LPCWSTR, w.LPWSTR, w.DWORD]
+        volume_name.restype = w.BOOL
+        volume = c.create_unicode_buffer(1024)
+        if not volume_name(p.anchor, volume, len(volume)):
+            raise c.WinError(c.get_last_error())
+        prefix = "\\\\?\\Volume{"
+        if not volume.value.startswith(prefix) or not volume.value.endswith("}\\"):
+            raise RuntimeError("invalid native volume identifier")
+        try:
+            uuid.UUID(volume.value[len(prefix):-2])
+        except ValueError as exc:
+            raise RuntimeError("invalid native volume GUID") from exc
+        device_name = volume.value[4:-1]
+        if (native_device(device_name).casefold() != original_device.casefold()
+                or native_device(p.drive).casefold() != original_device.casefold()):
+            raise RuntimeError("DOS drive mapping changed before snapshot")
+        p = Path(volume.value).joinpath(*p.parts[1:])
+
         class Info(c.Structure):
             _fields_ = [
                 ("attributes", w.DWORD), ("created", w.FILETIME),
