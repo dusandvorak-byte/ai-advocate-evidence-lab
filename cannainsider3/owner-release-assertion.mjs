@@ -10,6 +10,11 @@ const requestFields = [
  'operation','expected_previous_revision','expected_previous_public_sha256',
  'issued_at','expires_at'
 ];
+// Proposed v2 explicitly records unperformed checks; never treats them as verified.
+// The version must be selected by pinned service policy, not by the request.
+const requestFieldsV2 = requestFields.filter(k=>k!=='scanner_receipt_sha256').concat([
+ 'structure_evidence_sha256','privacy_evidence_sha256','review_mode','malware_scan_status'
+]);
 const assertionFields = [
  'schema_version','environment','request_sha256','request_id','subject',
  'issuer','audience','key_id','assurance','decision','approved_at','expires_at'
@@ -38,7 +43,7 @@ function parse(bytes, fields) {
  require(raw === JSON.stringify(Object.fromEntries(keys.map(k => [k,v[k]]))),'NONCANONICAL_JSON');
  return v;
 }
-const domain = Buffer.from('CannaInsider/FastPublish/owner-assertion/v1\0','utf8');
+const domain = version => Buffer.from('CannaInsider/FastPublish/owner-assertion/v'+version+'\0','utf8');
 
 /**
  * Verify only request shape, exact digest binding and one signed owner assertion.
@@ -52,12 +57,18 @@ export function inspectOwnerAssertion({requestBytes, assertionBytes, signature, 
    positive(trust.maxPdfBytes) && positive(trust.maxAssertionLifetimeMs),'INVALID_TRUST');
  for (const k of ['issuer','audience','subject','keyId','requiredAssurance'])
    require(typeof trust[k] === 'string' && trust[k].length > 0,'INVALID_TRUST');
- const r = parse(requestBytes,requestFields);
- require(r.schema_version === 1 && r.environment === 'production' && r.action === 'publish','INVALID_SCOPE');
+ const version = trust.contractVersion ?? 1;
+ require(version===1 || version===2,'INVALID_CONTRACT_VERSION');
+ const r = parse(requestBytes,version===2?requestFieldsV2:requestFields);
+ require(r.schema_version === version && r.environment === 'production' && r.action === 'publish','INVALID_SCOPE');
  require(typeof r.request_id === 'string' && /^[a-f0-9]{32}$/.test(r.request_id),'INVALID_REQUEST_ID');
  require(typeof r.document_id === 'string' && /^doc-[a-z0-9][a-z0-9-]{0,127}$/.test(r.document_id) && positive(r.revision),'INVALID_DOCUMENT');
- for (const k of ['source_sha256','public_sha256','metadata_sha256','policy_sha256','review_sha256','scanner_receipt_sha256'])
+ for (const k of ['source_sha256','public_sha256','metadata_sha256','policy_sha256','review_sha256',...(version===1?['scanner_receipt_sha256']:['structure_evidence_sha256','privacy_evidence_sha256'])])
    require(digest(r[k]),'INVALID_DIGEST');
+ if(version===2){
+   require(r.review_mode==='owner-with-documented-privacy-checks','INVALID_REVIEW_MODE');
+   require(r.malware_scan_status==='not-performed','INVALID_SCAN_STATUS');
+ }
  require(r.policy_sha256 === trust.policySha256,'WRONG_POLICY');
  for (const k of ['source_byte_length','public_byte_length'])
    require(positive(r[k]) && r[k] <= trust.maxPdfBytes,'INVALID_LENGTH');
@@ -69,7 +80,7 @@ export function inspectOwnerAssertion({requestBytes, assertionBytes, signature, 
  const issued = time(r.issued_at), expiry = time(r.expires_at);
  require(issued <= nowMs && nowMs < expiry && expiry-issued <= trust.maxRequestLifetimeMs,'REQUEST_TIME_WINDOW');
  const a = parse(assertionBytes,assertionFields);
- require(a.schema_version === 1 && a.environment === r.environment && a.decision === 'approve','INVALID_ASSERTION_SCOPE');
+ require(a.schema_version === version && a.environment === r.environment && a.decision === 'approve','INVALID_ASSERTION_SCOPE');
  require(a.request_sha256 === sha(requestBytes) && a.request_id === r.request_id,'REQUEST_BINDING');
  require(a.issuer === trust.issuer && a.audience === trust.audience && a.subject === trust.subject &&
    a.key_id === trust.keyId && a.assurance === trust.requiredAssurance,'IDENTITY_BINDING');
@@ -78,8 +89,9 @@ export function inspectOwnerAssertion({requestBytes, assertionBytes, signature, 
    assertionExpiry <= expiry && assertionExpiry-approved <= trust.maxAssertionLifetimeMs,'ASSERTION_TIME_WINDOW');
  const key = createPublicKey(trust.publicKeyPem);
  require(key.asymmetricKeyType === 'ed25519' && Buffer.isBuffer(signature) && signature.length === 64,'INVALID_SIGNATURE_FORMAT');
- require(verify(null,Buffer.concat([domain,assertionBytes]),key,signature),'BAD_SIGNATURE');
- return Object.freeze({scope:'draft-owner-assertion-only',requestSha256:sha(requestBytes),ownerAssertionValid:true,
+ require(verify(null,Buffer.concat([domain(version),assertionBytes]),key,signature),'BAD_SIGNATURE');
+ return Object.freeze({scope:'draft-owner-assertion-only',contractVersion:version,requestSha256:sha(requestBytes),ownerAssertionValid:true,
+   ...(version===2?{reviewMode:r.review_mode,malwareScanStatus:r.malware_scan_status,privacyEvidenceVerified:false,structureEvidenceVerified:false}:{}),
    independentEvidenceVerified:false,scannerVerified:false,revocationVerified:false,replayProtectionVerified:false,
    publicationAuthorized:false});
 }
