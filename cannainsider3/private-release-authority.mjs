@@ -20,13 +20,19 @@ const copyBytes=(b,max)=>{assert.ok(Buffer.isBuffer(b)&&b.length>0&&b.length<=ma
 // receipts and exact bytes; a local preliminary report or boolean is insufficient.
 export function createPrivateReleaseAuthority({DB,PUBLIC_PDF,loadTrust,loadJwks,lookupRoles,loadRequest,verifyEvidence,signOwnerAssertion,expectedVersion,clock=Date.now,fetchImpl=fetch}){
  for(const fn of [loadTrust,loadJwks,lookupRoles,loadRequest,verifyEvidence,signOwnerAssertion])assert.equal(typeof fn,'function');
- assert.equal(typeof DB?.prepare,'function');
+ assert.equal(typeof DB?.prepare,'function');assert.equal(typeof DB?.batch,'function');
+ const bind=(q,...v)=>DB.prepare(q).bind(...v);
  const currentTrust=async()=>{
   const t=await loadTrust();
   assert.equal(t?.environment,'production');assert.equal(t?.effectiveProduction,true);assert.equal(t?.contractVersion,2);
   assert.match(t.policySha256,digest);assert.equal(t.requiredAssurance,'mfa');
   assert.ok(Number.isSafeInteger(t.maxPdfBytes)&&t.maxPdfBytes>0&&t.maxPdfBytes<=20*1024*1024);
-  return Object.freeze({...t});
+  assert.match(t.authorityEpoch,digest);assert.ok(typeof t.publicKeyPem==='string');
+  const snapshot=Object.freeze({...t});
+  const epoch=await bind("SELECT policy_sha256,signer_sha256,state FROM native_release_authority_epochs WHERE epoch_sha256=?",snapshot.authorityEpoch).first();
+  assert.equal(epoch?.state,'active','Effective authority epoch inactive');
+  assert.equal(epoch.policy_sha256,snapshot.policySha256);assert.equal(epoch.signer_sha256,sha(snapshot.publicKeyPem));
+  return snapshot;
  };
  const authenticate=async(authorization,t)=>{
   const nowSeconds=Math.floor(clock()/1000);
@@ -39,7 +45,6 @@ export function createPrivateReleaseAuthority({DB,PUBLIC_PDF,loadTrust,loadJwks,
    }});
   assert.equal(requireRole(identity,'publisher'),t.issuer+'|'+t.subject,'Only configured owner may approve');
  };
- const bind=(q,...v)=>DB.prepare(q).bind(...v);
  async function loadExact(id,h,t){
   const raw=await loadRequest(id);
   const requestBytes=copyBytes(raw.requestBytes,16384);
@@ -56,7 +61,7 @@ export function createPrivateReleaseAuthority({DB,PUBLIC_PDF,loadTrust,loadJwks,
   const snapshot={requestBytes,sourceBytes,publicBytes,metadataBytes};
   const e=await verifyEvidence({requestId:id,requestSha256:h,policySha256:t.policySha256,requestBytes:Buffer.from(requestBytes),sourceBytes:Buffer.from(sourceBytes),publicBytes:Buffer.from(publicBytes),metadataBytes:Buffer.from(metadataBytes)});
   // A trusted verifier returns scope and receipt identity, never request JSON flags.
-  assert.equal(e?.status,'verified-effective-v2');assert.equal(e.requestSha256,h);
+  assert.equal(e?.status,'verified-effective-v2');assert.equal(e.authorityEpoch,t.authorityEpoch);assert.equal(e.requestSha256,h);
   assert.equal(e.policySha256,t.policySha256);assert.equal(e.sourceSha256,r.source_sha256);assert.equal(e.publicSha256,r.public_sha256);assert.equal(e.metadataSha256,r.metadata_sha256);
   assert.equal(e.reviewSha256,r.review_sha256);assert.equal(e.privacyEvidenceSha256,r.privacy_evidence_sha256);assert.equal(e.structureEvidenceSha256,r.structure_evidence_sha256);
   assert.equal(e.malwareScanStatus,'not-performed');assert.equal(e.unresolvedFindings,0);
@@ -76,13 +81,21 @@ export function createPrivateReleaseAuthority({DB,PUBLIC_PDF,loadTrust,loadJwks,
    assert.equal(inspect(s,t).ownerAssertionValid,true);
    const fence=sha(randomBytes(32)),expires=Math.floor(Date.parse(JSON.parse(assertionBytes).expires_at)/1000);
    // Exact one-time insert; no OR REPLACE, no upsert, no fallback after ambiguity.
-   const result=await bind("INSERT INTO native_release_authorizations (request_id,request_sha256,document_id,public_sha256,metadata_sha256,fence_sha256,expires_at_s,state) VALUES (?,?,?,?,?,?,?,'reserved')",id,h,s.r.document_id,s.r.public_sha256,s.r.metadata_sha256,fence,expires).run();
-   assert.equal(result.success,true);assert.equal(result.meta.changes,1);
-   const publisher=createProductionAtomicPublisher({DB,PUBLIC_PDF,expectedVersion,clock,fetchImpl,resolveAuthorizedRelease:async requestId=>{
-    assert.equal(requestId,id);
+   const result=await DB.batch([
+    bind("INSERT INTO native_release_authorizations (request_id,request_sha256,document_id,public_sha256,metadata_sha256,fence_sha256,expires_at_s,state) VALUES (?,?,?,?,?,?,?,'reserved')",id,h,s.r.document_id,s.r.public_sha256,s.r.metadata_sha256,fence,expires),
+    bind("INSERT INTO native_release_authority_fences (request_id,request_sha256,epoch_sha256) VALUES (?,?,?)",id,h,t.authorityEpoch)
+   ]);
+   assert.equal(result.length,2);assert.ok(result.every(x=>x.success===true&&x.meta.changes===1));
+   const checkedSnapshot=async()=>{
     const latest=await currentTrust();
+    assert.equal(latest.authorityEpoch,t.authorityEpoch,'Authority epoch changed');
     const snapshot=await loadExact(id,h,latest);
     assert.equal(inspect(snapshot,latest).ownerAssertionValid,true);
+    return snapshot;
+   };
+   const publisher=createProductionAtomicPublisher({DB,PUBLIC_PDF,expectedVersion,clock,fetchImpl,assertCurrentAuthorization:checkedSnapshot,resolveAuthorizedRelease:async requestId=>{
+    assert.equal(requestId,id);
+    const snapshot=await checkedSnapshot();
     return {request_id:id,environment:'production',contract_version:2,operation:'create',request_sha256:h,document_id:snapshot.r.document_id,public_sha256:snapshot.r.public_sha256,metadata_sha256:snapshot.r.metadata_sha256,fence_sha256:fence,expires_at_s:expires,metadataBytes:snapshot.metadataBytes,publicBytes:snapshot.publicBytes};
    }});
    // Any ambiguous outcome requires reconciliation using the retained ledger.
@@ -99,4 +112,16 @@ export function createPrivateReleaseAuthority({DB,PUBLIC_PDF,loadTrust,loadJwks,
    return {status:'revoked',requestId:id};
   }
  });
+}
+
+// Trusted private control-plane operation, never exposed as a caller-supplied
+// callback or public route. The authority epoch is the authoritative validity
+// boundary: retire it BEFORE invalidating any covered trust or evidence. The
+// DB commit guard linearizes retirement against publication in the same D1.
+// A provider unable to enforce this ordering must leave production disabled.
+export async function retireReleaseAuthorityEpoch({DB,epochSha256}){
+ assert.match(epochSha256,digest);
+ const result=await DB.prepare("UPDATE native_release_authority_epochs SET state='retired' WHERE epoch_sha256=? AND state='active'").bind(epochSha256).run();
+ assert.equal(result.success,true);assert.equal(result.meta.changes,1,'Authority epoch not active; reconcile');
+ return Object.freeze({status:'retired',epochSha256});
 }
