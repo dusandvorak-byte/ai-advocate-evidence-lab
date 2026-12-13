@@ -25,6 +25,10 @@ on:
       - 'cannainsider3/native-public-metadata-dates.sql'
       - 'cannainsider3/native-release-authorization.sql'
       - 'cannainsider3/production-atomic-publication.test.mjs'
+      - 'cannainsider3/private-release-authority*.mjs'
+      - 'cannainsider3/owner-release-assertion*.mjs'
+      - 'prototype/evidence-admin/phase3/identity.mjs'
+      - 'prototype/evidence-admin/phase3/oidc-jwks.mjs'
       - 'cannainsider3/seed-advent-public-metadata.sql'
       - 'cannainsider3/tests/test_native_public_metadata.py'
       - 'cannainsider3/archive-registry-baseline.json'
@@ -33,6 +37,17 @@ on:
       - 'cannainsider3/tests/test_sql_url_guards.py'
       - 'cannainsider3/tests/verify_live_pdf.py'
       - 'cannainsider3/tests/test_verify_live_pdf.py'
+      - '.github/workflows/cannainsider3-sql-regression.yml'
+  pull_request:
+    branches: [cannainsider-3-staging]
+    paths:
+      - 'cannainsider3/private-release-authority*.mjs'
+      - 'cannainsider3/owner-release-assertion*.mjs'
+      - 'cannainsider3/private-publication-bridge*.mjs'
+      - 'cannainsider3/production-atomic-publication.test.mjs'
+      - 'cannainsider3/native-release-authorization.sql'
+      - 'prototype/evidence-admin/phase3/identity.mjs'
+      - 'prototype/evidence-admin/phase3/oidc-jwks.mjs'
       - '.github/workflows/cannainsider3-sql-regression.yml'
 permissions:
   contents: read
@@ -52,4 +67,4 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: node --test cannainsider3/publish-approved-staging.test.mjs cannainsider3/public-worker.test.mjs cannainsider3/approved-copy-receipt.test.mjs cannainsider3/private-publication-bridge.test.mjs cannainsider3/authenticated-private-intake.test.mjs cannainsider3/scanner-evidence.test.mjs cannainsider3/archive-preview-worker.test.mjs cannainsider3/unified-preview-worker.test.mjs cannainsider3/native-slalom.test.mjs cannainsider3/canonical-live.test.mjs cannainsider3/versioned-preview-worker.test.mjs cannainsider3/legacy-link-rewrite.test.mjs cannainsider3/production-indexing.test.mjs cannainsider3/production-readback.test.mjs cannainsider3/production-atomic-publication.test.mjs
+      - run: node --test cannainsider3/publish-approved-staging.test.mjs cannainsider3/public-worker.test.mjs cannainsider3/approved-copy-receipt.test.mjs cannainsider3/private-publication-bridge.test.mjs cannainsider3/authenticated-private-intake.test.mjs cannainsider3/scanner-evidence.test.mjs cannainsider3/archive-preview-worker.test.mjs cannainsider3/unified-preview-worker.test.mjs cannainsider3/native-slalom.test.mjs cannainsider3/canonical-live.test.mjs cannainsider3/versioned-preview-worker.test.mjs cannainsider3/legacy-link-rewrite.test.mjs cannainsider3/production-indexing.test.mjs cannainsider3/production-readback.test.mjs cannainsider3/production-atomic-publication.test.mjs cannainsider3/owner-release-assertion.test.mjs cannainsider3/private-release-authority.test.mjs
