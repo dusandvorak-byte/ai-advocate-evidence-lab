@@ -77,3 +77,32 @@ test('last recipient failure rolls back every prior statement and preserves rese
  for(const table of ['publications','native_document_metadata','native_filing_recipients','native_release_commits'])assert.equal(f.count(table),0);
  assert.equal(f.state(),'reserved');
 });
+
+test('revoked authorization cannot be resurrected with INSERT OR REPLACE even without recursive triggers',async t=>{
+ const f=fixture(t);f.db.exec('PRAGMA recursive_triggers=OFF');f.reserve();
+ f.db.prepare("UPDATE native_release_authorizations SET state='revoked' WHERE request_id=?").run(f.grant.request_id);
+ const replace=f.db.prepare('INSERT OR REPLACE INTO native_release_authorizations VALUES (?,?,?,?,?,?,?,?)');
+ const g=f.grant,values=[g.request_id,g.request_sha256,g.document_id,g.public_sha256,g.metadata_sha256,g.fence_sha256,g.expires_at_s,'reserved'];
+ assert.throws(()=>replace.run(...values),/fresh reservation required/);
+ for(const [index,other] of [[0,'b'.repeat(32)],[1,sha('other request')],[5,sha('other fence')]]){
+  const copy=[...values];copy[index]=other;
+  assert.throws(()=>replace.run(...copy),/fresh reservation required/);
+ }
+ assert.equal(f.state(),'revoked');await assert.rejects(f.run);assert.equal(f.count('publications'),0);assert.deepEqual(f.events,[]);
+});
+test('replacement cannot evict an active reservation for the same document',t=>{
+ const f=fixture(t);f.db.exec('PRAGMA recursive_triggers=OFF');f.reserve();const g=f.grant;
+ assert.throws(()=>f.db.prepare('INSERT OR REPLACE INTO native_release_authorizations VALUES (?,?,?,?,?,?,?,?)').run('b'.repeat(32),sha('other request'),g.document_id,g.public_sha256,g.metadata_sha256,sha('other fence'),g.expires_at_s,'reserved'),/fresh reservation required/);
+ assert.equal(f.state(),'reserved');assert.equal(f.count('native_release_authorizations'),1);
+});
+test('revoked document may receive a new reservation with genuinely new identities',t=>{
+ const f=fixture(t);f.reserve();const g=f.grant;
+ f.db.prepare("UPDATE native_release_authorizations SET state='revoked' WHERE request_id=?").run(g.request_id);
+ f.db.prepare('INSERT INTO native_release_authorizations VALUES (?,?,?,?,?,?,?,?)').run('b'.repeat(32),sha('other request'),g.document_id,g.public_sha256,g.metadata_sha256,sha('other fence'),g.expires_at_s,'reserved');
+ assert.equal(f.state(),'revoked');assert.equal(f.count('native_release_authorizations'),2);
+});
+test('commit replacement cannot rewrite immutable history',async t=>{
+ const f=fixture(t);f.db.exec('PRAGMA recursive_triggers=OFF');f.reserve();await f.run();
+ assert.throws(()=>f.db.exec('INSERT OR REPLACE INTO native_release_commits SELECT * FROM native_release_commits'),/current exact reservation/);
+ assert.equal(f.count('native_release_commits'),1);assert.equal(f.state(),'consumed');
+});
