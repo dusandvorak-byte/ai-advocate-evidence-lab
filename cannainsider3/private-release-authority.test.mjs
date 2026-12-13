@@ -99,3 +99,8 @@ test('revocation request is snapshotted before asynchronous owner authentication
  };
  await assert.rejects(f.run,/current exact reservation/);assert.equal(f.state(),'revoked');assert.equal(f.count('publications'),0);
 });
+
+test('owner role removed during object staging is rechecked before publication',async t=>{
+ const f=fixture(t);f.beforePut=()=>{f.roles=['viewer'];};
+ await assert.rejects(f.run);assert.equal(f.count('publications'),0);assert.equal(f.count('native_release_commits'),0);
+});
