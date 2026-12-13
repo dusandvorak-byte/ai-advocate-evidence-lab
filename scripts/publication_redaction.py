@@ -103,8 +103,7 @@ def authenticated_private_policy_document() -> tuple[dict, dict, str]:
     return contract, data, authenticated_identity
 
 
-def load_private_policy() -> tuple[dict, list[tuple[str, re.Pattern[str], str]], list[re.Pattern[str]], str]:
-    contract, data, authenticated_identity = authenticated_private_policy_document()
+def _compile_policy_text_matchers(data: dict):
     rules = [_compile_rule(rule) for rule in data.get("rules") or []]
     if not rules:
         raise RedactionPolicyError("private redaction policy has no rules")
@@ -120,6 +119,12 @@ def load_private_policy() -> tuple[dict, list[tuple[str, re.Pattern[str], str]],
         forbidden.append(re.compile(re.escape(value), flags) if mode == "literal" else re.compile(value, flags))
     if not forbidden:
         raise RedactionPolicyError("private redaction policy has no forbidden matchers")
+    return rules, forbidden
+
+
+def load_private_policy() -> tuple[dict, list[tuple[str, re.Pattern[str], str]], list[re.Pattern[str]], str]:
+    contract, data, authenticated_identity = authenticated_private_policy_document()
+    rules, forbidden = _compile_policy_text_matchers(data)
     return contract, rules, forbidden, authenticated_identity
 
 
@@ -275,8 +280,7 @@ def _pdf_decoded_string_payloads(raw: bytes) -> list[bytes]:
     return list(_iter_pdf_decoded_string_payloads(raw))
 
 
-def prepared_private_byte_matchers() -> tuple[tuple[str, re.Pattern[str]], ...]:
-    _, data, _ = authenticated_private_policy_document()
+def _prepare_private_byte_matchers(data: dict) -> tuple[tuple[str, re.Pattern[str]], ...]:
     items = list(data.get("rules") or []) + list(data.get("forbidden") or [])
     compiled = []
     for index, item in enumerate(items, start=1):
@@ -293,6 +297,11 @@ def prepared_private_byte_matchers() -> tuple[tuple[str, re.Pattern[str]], ...]:
             continue
         compiled.append((f"private_raw_match_{index}", pattern))
     return tuple(compiled)
+
+
+def prepared_private_byte_matchers() -> tuple[tuple[str, re.Pattern[str]], ...]:
+    _, data, _ = authenticated_private_policy_document()
+    return _prepare_private_byte_matchers(data)
 
 
 def forbidden_public_identifier_byte_hits(
@@ -328,8 +337,7 @@ def forbidden_public_identifier_byte_hits(
     return [opaque for opaque, _ in matchers if opaque in matched]
 
 
-def forbidden_public_identifiers(text: str) -> list[str]:
-    _, rules, forbidden, _ = load_private_policy()
+def _policy_text_hits(text: str, rules, forbidden) -> list[str]:
     combined = []
     seen = set()
     for _, pattern, _ in rules:
@@ -343,6 +351,60 @@ def forbidden_public_identifiers(text: str) -> list[str]:
             seen.add(key)
             combined.append(pattern)
     return [f"private_match_{index + 1}" for index, pattern in enumerate(combined) if pattern.search(text)]
+
+
+
+def forbidden_public_identifiers(text: str) -> list[str]:
+    _, rules, forbidden, _ = load_private_policy()
+    return _policy_text_hits(text, rules, forbidden)
+
+
+def identity_proof_candidate_matchers(
+    *,
+    policy_bytes: bytes,
+    receipt_bytes: bytes,
+    trusted_receipt_sha256: str,
+    trusted_contract_sha256: str,
+):
+    """Reuse a previously authenticated exact-policy identity for a PRIVATE
+    Windows candidate check only. Pins must originate in the independently
+    verified historical control-plane record, never in request data.
+    This is deliberately separate from the mandatory HMAC runtime and cannot
+    authorize publication, certify a PDF or set production authentication.
+    """
+    contract_bytes = CONTRACT_PATH.read_bytes()
+    for raw, pin in ((receipt_bytes, trusted_receipt_sha256),
+                     (contract_bytes, trusted_contract_sha256)):
+        if (not isinstance(raw, bytes) or not 0 < len(raw) <= 1024 * 1024
+                or not isinstance(pin, str) or not re.fullmatch(r"[0-9a-f]{64}", pin)
+                or not hmac.compare_digest(hashlib.sha256(raw).hexdigest(), pin)):
+            raise RedactionPolicyError("untrusted candidate identity evidence")
+    if not isinstance(policy_bytes, bytes) or not 0 < len(policy_bytes) <= 1024 * 1024:
+        raise RedactionPolicyError("invalid candidate policy bytes")
+    contract, receipt, data = (json.loads(x) for x in
+                               (contract_bytes, receipt_bytes, policy_bytes))
+    if (not all(isinstance(x, dict) for x in (contract, receipt, data))
+            or contract.get("status") != "binding"
+            or contract.get("hmac_algorithm") != "sha256"
+            or not re.fullmatch(r"[0-9a-f]{64}", str(contract.get("approved_policy_hmac", "")))
+            or receipt.get("schema") != "policy-identity-comparison-v1"
+            or receipt.get("local_canonical_policy_matches_authenticated_ci") is not True
+            or receipt.get("policy_identity_match_proof_only") is not True
+            or receipt.get("local_hmac_key_provisioned") is not False
+            or receipt.get("publication_authorized") is not False):
+        raise RedactionPolicyError("invalid candidate identity evidence")
+    expected = receipt.get("local_policy_file_sha256")
+    if not isinstance(expected, str) or not hmac.compare_digest(
+            hashlib.sha256(policy_bytes).hexdigest(), expected):
+        raise RedactionPolicyError("candidate policy changed since authenticated identity proof")
+    for key in ("policy_id", "revision", "revision_token"):
+        if not contract.get(key) or data.get(key) != contract[key]:
+            raise RedactionPolicyError("candidate policy contract mismatch")
+    rules, forbidden = _compile_policy_text_matchers(data)
+    byte_matchers = _prepare_private_byte_matchers(data)
+    if len(byte_matchers) != len(rules) + len(forbidden):
+        raise RedactionPolicyError("incomplete candidate matcher compilation")
+    return rules, forbidden, byte_matchers
 
 
 if __name__ == "__main__":
