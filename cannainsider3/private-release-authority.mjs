@@ -59,7 +59,7 @@ export function createPrivateReleaseAuthority({DB,PUBLIC_PDF,loadTrust,loadJwks,
   assert.equal(metadata.document_id,r.document_id);assert.equal(metadata.revision,r.revision);
   assert.equal(metadata.source_sha256,r.source_sha256);assert.equal(metadata.public_sha256,r.public_sha256);assert.equal(metadata.byte_length,r.public_byte_length);
   const snapshot={requestBytes,sourceBytes,publicBytes,metadataBytes};
-  const e=await verifyEvidence({requestId:id,requestSha256:h,policySha256:t.policySha256,requestBytes:Buffer.from(requestBytes),sourceBytes:Buffer.from(sourceBytes),publicBytes:Buffer.from(publicBytes),metadataBytes:Buffer.from(metadataBytes)});
+  const e=await verifyEvidence({requestId:id,requestSha256:h,authorityEpoch:t.authorityEpoch,policySha256:t.policySha256,requestBytes:Buffer.from(requestBytes),sourceBytes:Buffer.from(sourceBytes),publicBytes:Buffer.from(publicBytes),metadataBytes:Buffer.from(metadataBytes)});
   // A trusted verifier returns scope and receipt identity, never request JSON flags.
   assert.equal(e?.status,'verified-effective-v2');assert.equal(e.authorityEpoch,t.authorityEpoch);assert.equal(e.requestSha256,h);
   assert.equal(e.policySha256,t.policySha256);assert.equal(e.sourceSha256,r.source_sha256);assert.equal(e.publicSha256,r.public_sha256);assert.equal(e.metadataSha256,r.metadata_sha256);
