@@ -1,5 +1,5 @@
 // Read-only unified migration preview. Original frozen bytes remain under /snapshot/.
-import {loadCanonical,godotAdditions,attachGodot} from './canonical-live.mjs';
+import {loadCanonical,godotAdditions,attachGodot,correctArchiveRegistryRow} from './canonical-live.mjs';
 import {loadSlalom,attachSlalom} from './native-slalom.mjs';
 import frozen,{archivePath} from './archive-preview-worker.mjs';
 import baseline from './archive-registry-baseline.json' with { type: 'json' };
@@ -17,7 +17,7 @@ export function mergeRegistry(base,native,archivePaths){
  const byId=new Map(),byPath=new Map();
  for(const d of base.documents){
    if(!safeId.test(d.id)||byId.has(d.id)||!day.test(d.date)||!nonempty(d.title_cs))throw Error('Baseline identity');
-   byId.set(d.id,{...d,origin:'archive'});
+   byId.set(d.id,{...correctArchiveRegistryRow(d,base.baseline_commit),origin:'archive'});
    if(d.pdf){if(!safePdf.test(d.pdf)||byPath.has(d.pdf)||!sha.test(d.sha256))throw Error('Baseline PDF identity');byPath.set(d.pdf,d.id);}
  }
  const seen=new Set(),newRows=[];
