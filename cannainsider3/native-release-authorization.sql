@@ -16,6 +16,9 @@ CREATE UNIQUE INDEX native_release_one_active_create ON native_release_authoriza
  WHERE state IN ('reserved','consumed');
 CREATE TRIGGER native_release_initial BEFORE INSERT ON native_release_authorizations
  WHEN NEW.state<>'reserved' OR NEW.expires_at_s<=unixepoch('now')
+ OR EXISTS(SELECT 1 FROM native_release_authorizations a WHERE a.request_id=NEW.request_id
+  OR a.request_sha256=NEW.request_sha256 OR a.fence_sha256=NEW.fence_sha256
+  OR (a.document_id=NEW.document_id AND a.state IN ('reserved','consumed')))
  BEGIN SELECT RAISE(ABORT,'fresh reservation required'); END;
 CREATE TABLE native_release_commits (
  request_id TEXT PRIMARY KEY NOT NULL REFERENCES native_release_authorizations(request_id),
@@ -39,7 +42,9 @@ CREATE TRIGGER native_release_transition BEFORE UPDATE ON native_release_authori
     AND c.fence_sha256=OLD.fence_sha256))))
  BEGIN SELECT RAISE(ABORT,'invalid authorization transition'); END;
 CREATE TRIGGER native_release_commit_guard BEFORE INSERT ON native_release_commits
- WHEN NEW.committed_at_s<>unixepoch('now') OR NOT EXISTS(
+ WHEN NEW.committed_at_s<>unixepoch('now')
+ OR EXISTS(SELECT 1 FROM native_release_commits c WHERE c.request_id=NEW.request_id OR c.document_id=NEW.document_id)
+ OR NOT EXISTS(
   SELECT 1 FROM native_release_authorizations a
    JOIN publications p ON p.id=a.document_id AND p.sha256=a.public_sha256
    JOIN native_document_metadata m ON m.document_id=p.id AND m.public_sha256=p.sha256
