@@ -7,6 +7,7 @@ const sides=['outgoing_from_user_or_alliance','incoming_from_state_or_public_ins
 const id=/^CZ-[A-Z0-9-]+$/;
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const day=/^\d{4}-\d{2}-\d{2}$/;
+const validDay=v=>typeof v==='string'&&day.test(v)&&!v.startsWith('0000-')&&Number.isFinite(Date.parse(v+'T00:00:00Z'))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;
 function one(rows,predicate,label){
  assert.ok(Array.isArray(rows),label+' shape');
  const a=rows.filter(predicate);assert.equal(a.length,1,label+' identity');return a[0];
@@ -18,7 +19,7 @@ export function validateReleaseMetadata(d,m){
  if(m.document_type==='user_submission')assert.equal(m.submission_side,sides[0]);
  if(m.document_type==='state_record')assert.equal(m.submission_side,sides[1]);
  assert.match(m.institution_id,id);assert.equal(typeof m.reference,'string');
- assert.ok(m.issue_date===null||day.test(m.issue_date));
+ for(const k of ['issue_date','received_date'])assert.ok(m[k]===null||validDay(m[k]),'Invalid or missing explicit '+k);
  assert.ok(Array.isArray(m.recipients));
  if(m.archive_number!==null){
   assert.equal(m.submission_side,sides[0]);
@@ -57,7 +58,7 @@ export function createProductionReadback({fetchImpl=fetch,timeoutMs=30000}={}){
    assert.equal(r.pdf,d.url_path);assert.equal(r.sha256,d.sha256);assert.equal(r.date,d.timeline_date);assert.equal(r.title_cs,d.title_cs);assert.equal(r.title_en,d.title_en);
    assert.equal(r.side,m.submission_side);assert.equal(r.document_type,m.document_type);assert.equal(r.institution_id,m.institution_id);assert.equal(r.issue_date,m.issue_date);
    const c=one(canon.documents,x=>x.id===d.id,'Canonical registry');
-   assert.equal('/'+c.public.pdf,d.url_path);assert.equal(c.public.sha256,d.sha256);assert.equal(c.issue_date,m.issue_date);assert.equal(c.timeline_date,d.timeline_date);
+   assert.equal('/'+c.public.pdf,d.url_path);assert.equal(c.public.sha256,d.sha256);assert.equal(c.issue_date,m.issue_date);assert.equal(c.received_date,m.received_date);assert.equal(c.timeline_date,d.timeline_date);
    assert.equal(c.submission_side,m.submission_side);assert.equal(c.institution_id,m.institution_id);assert.equal(c.document_type,m.document_type);assert.equal(c.reference,m.reference);
    assert.equal(c.user_title,d.title_cs);assert.equal(c.title_en,d.title_en);assert.equal(reg.counts.total,canon.documents.length);
    const rows=filings.rows.filter(x=>x.document_id===d.id);assert.equal(rows.length,m.recipients.length);
