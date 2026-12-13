@@ -4,6 +4,28 @@ const sha=/^[a-f0-9]{64}$/,id=/^doc-[a-z0-9-]+$/,day=/^\d{4}-\d{2}-\d{2}$/;
 const path=/^\/documents\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.pdf$/;
 const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;");
 const nonempty=s=>typeof s==='string'&&s.trim();
+// Exact metadata-only repair: reviewed legacy release eae8910, trusted audit
+// 49115648727, issue #293 comment 7673954833. Frozen bytes stay immutable.
+const kpr=Object.freeze({
+ id:'doc-cz-kpr-2026-08-07-kpr-5772-2026-2',
+ baseline:'69a15a580ad403ad425ac23cf13986e3224a87b5',
+ pdf:'/documents/report-04082026-010/15-kpr-5772-2026-2-2026-08-07.pdf',
+ sha:'1446e41acf36b0117f2b1c46a2e4ac63d0f80b196b94b6442230e5aa17f5b743'
+});
+export function correctArchiveRegistryRow(row,baselineCommit){
+ if(row.id!==kpr.id)return row;
+ if(baselineCommit!==kpr.baseline||row.pdf!==kpr.pdf||row.sha256!==kpr.sha)throw Error('KPR archive identity mismatch');
+ if(row.registry_sha256===kpr.sha&&row.integrity==='registry_hash_match')return row;
+ if(row.registry_sha256!==null||row.integrity!=='registry_hash_missing')throw Error('KPR existing registry identity mismatch');
+ return {...row,registry_sha256:kpr.sha,integrity:'registry_hash_match'};
+}
+function correctCanonicalRow(row,unified){
+ if(row.id!==kpr.id)return row;
+ const n=unified.documents.find(d=>d.id===kpr.id);
+ if(!n||n.origin!=='archive'||correctArchiveRegistryRow(n,unified.baseline_commit)!==n||
+   row.public?.pdf!==kpr.pdf.slice(1)||![null,kpr.sha].includes(row.public?.sha256))throw Error('KPR canonical identity mismatch');
+ return row.public.sha256===kpr.sha?row:{...row,public:{...row.public,sha256:kpr.sha}};
+}
 export function projectCanonical(base,unified,metadata,institutions){
  if(!Array.isArray(base?.documents)||!Array.isArray(unified?.documents)||!Array.isArray(metadata)||!Array.isArray(institutions))throw Error('Canonical shape');
  const original=new Map(base.documents.map(d=>[d.id,d])), meta=new Map(), people=new Map(institutions.map(i=>[i.id,i]));
@@ -13,7 +35,7 @@ export function projectCanonical(base,unified,metadata,institutions){
   if((m.document_type==='user_submission'&&m.submission_side!==outgoing)||(m.document_type==='state_record'&&m.submission_side!==incoming))throw Error('Direction mismatch');
   meta.set(m.document_id,m);
  }
- const docs=[...base.documents],seen=new Set(),newDocs=[];
+ const docs=base.documents.map(d=>correctCanonicalRow(d,unified)),seen=new Set(),newDocs=[];
  for(const n of unified.documents){
   if(seen.has(n.id))throw Error('Duplicate unified ID');seen.add(n.id);
   if(original.has(n.id)){if(n.origin!=='archive')throw Error('Archive collision');continue;}
