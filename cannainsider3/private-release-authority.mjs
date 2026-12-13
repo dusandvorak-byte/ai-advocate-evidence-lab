@@ -89,6 +89,7 @@ export function createPrivateReleaseAuthority({DB,PUBLIC_PDF,loadTrust,loadJwks,
    const checkedSnapshot=async()=>{
     const latest=await currentTrust();
     assert.equal(latest.authorityEpoch,t.authorityEpoch,'Authority epoch changed');
+    await authenticate(authorization,latest);
     const snapshot=await loadExact(id,h,latest);
     assert.equal(inspect(snapshot,latest).ownerAssertionValid,true);
     return snapshot;
