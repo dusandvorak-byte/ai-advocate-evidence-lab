@@ -435,6 +435,30 @@ class WindowsQpdfCandidateTest(unittest.TestCase):
             self.assertEqual(r.stdout.decode().strip(), self.sha)
         self.assertEqual(self.path.read_bytes(), self.raw)
 
+    def test_stable_volume_path_and_substituted_alias(self):
+        import ctypes
+        with self.lock(self.path, self.sha) as stable:
+            self.assertTrue(str(stable).startswith("\\\\?\\Volume{"))
+            self.assertEqual(stable.read_bytes(), self.raw)
+        drives = ctypes.windll.kernel32.GetLogicalDrives()
+        letter = next((chr(i + 65) + ":" for i in range(25, 3, -1)
+                       if not drives & (1 << i)), None)
+        if letter is None:
+            self.skipTest("no unused DOS drive letter")
+        exe = str(Path(os.environ["SystemRoot"]) / "System32" / "subst.exe")
+        created = subprocess.run([exe, letter, str(self.path.parent)],
+                                 capture_output=True, timeout=10)
+        if created.returncode != 0:
+            self.skipTest("temporary substituted drive unavailable")
+        try:
+            alias = Path(letter + "\\") / self.path.name
+            self.assertEqual(alias.read_bytes(), self.raw)
+            with self.assertRaises((RuntimeError, OSError)):
+                self.decode(alias, self.sha)
+        finally:
+            subprocess.run([exe, letter, "/D"], check=True,
+                           capture_output=True, timeout=10)
+
     def test_hardlink_rejected(self):
         alias = self.path.with_suffix(".link")
         os.link(self.path, alias)
