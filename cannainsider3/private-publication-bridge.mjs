@@ -1,5 +1,7 @@
 // Private server-side bridge. Never import into the public Worker or expose as an HTTP handler.
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {validateReleaseMetadata,createProductionReadback} from './production-readback.mjs';
 import {verifyApprovedCopy} from './approved-copy-receipt.mjs';
 import {checkBytes,validateReceipt} from './publish-approved-staging.mjs';
 
@@ -141,5 +143,80 @@ export function createStagingLiveVerifier({fetchImpl=fetch, timeoutMs=15000}={})
       assert.equal(m.url_path,row.url_path);assert.equal(m.sha256,row.sha256);
       assert.equal(m.timeline_date,row.timeline_date);assert.equal(m.title,row['title_'+lang]);
     }
+  };
+}
+
+// Production-targeted CREATE transaction, private runtime only. No issuer, public
+// HTTP route, deployment config or reservation writer here. A separately
+// provisioned authenticated authority must issue the reservation and resolve
+// the exact approved request; this module cannot enable or replace that gate.
+// Both reviewed migrations must be present. Never bind to the public Worker.
+export function createProductionAtomicPublisher({DB,PUBLIC_PDF,resolveAuthorizedRelease,expectedVersion,clock=Date.now,fetchImpl=fetch}){
+  assert.equal(typeof DB?.batch,'function');
+  assert.equal(typeof resolveAuthorizedRelease,'function');
+  assert.match(expectedVersion,UUID);
+  const objects=createCloudflarePublicStore({DB,PUBLIC_PDF});
+  const readback=createProductionReadback({fetchImpl});
+  const digest=b=>createHash('sha256').update(b).digest('hex');
+  const hash=/^[a-f0-9]{64}$/;
+  const eqKeys=(v,ks)=>{assert.ok(v&&typeof v==='object'&&!Array.isArray(v));assert.deepEqual(Object.keys(v).sort(),[...ks].sort());};
+  const metadataKeys=['document_id','revision','source_sha256','public_sha256','url_path','byte_length','timeline_date','title_cs','title_en','issue_date','received_date','institution_id','reference','document_type','submission_side','archive_number','recipients'];
+  const day=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&!v.startsWith('0000-')&&Number.isFinite(Date.parse(v+'T00:00:00Z'))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;
+  const bind=(q,...v)=>DB.prepare(q).bind(...v);
+  const reserved=async a=>{
+    const row=await bind('SELECT request_sha256,document_id,public_sha256,metadata_sha256,fence_sha256,expires_at_s,state FROM native_release_authorizations WHERE request_id=?',a.request_id).first();
+    assert.ok(row,'Production reservation missing');
+    for(const k of ['request_sha256','document_id','public_sha256','metadata_sha256','fence_sha256','expires_at_s'])assert.equal(row[k],a[k],'Reservation binding mismatch: '+k);
+    assert.equal(row.state,'reserved');
+    assert.ok(a.expires_at_s>Math.floor(clock()/1000),'Production reservation expired');
+  };
+  return async requestId=>{
+    assert.match(requestId,/^[a-f0-9]{32}$/);
+    // resolveAuthorizedRelease is a trusted service boundary, NOT user input.
+    // It must authenticate current owner consent, effective policy and evidence,
+    // verify the signature, revocation and expiry, and return immutable bytes.
+    // Failure/missing implementation stops publication, never falls back to staging.
+    const a=await resolveAuthorizedRelease(requestId);
+    assert.equal(a?.request_id,requestId);
+    assert.equal(a.environment,'production');
+    assert.equal(a.contract_version,2);
+    assert.equal(a.operation,'create');
+    for(const k of ['request_sha256','public_sha256','metadata_sha256','fence_sha256'])assert.match(a[k],hash);
+    assert.ok(Number.isSafeInteger(a.expires_at_s));
+    assert.ok(Buffer.isBuffer(a.metadataBytes)&&a.metadataBytes.length>0&&a.metadataBytes.length<=128*1024);
+    assert.equal(digest(a.metadataBytes),a.metadata_sha256);
+    // Copy bytes before any await. The resolved metadata hash is the authorized one.
+    const m=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(a.metadataBytes));
+    eqKeys(m,metadataKeys);
+    assert.equal(m.document_id,a.document_id);assert.equal(m.revision,1);
+    assert.match(m.source_sha256,hash);assert.equal(m.public_sha256,a.public_sha256);
+    assert.ok(day(m.timeline_date));
+    const d={id:m.document_id,url_path:m.url_path,sha256:m.public_sha256,byte_length:m.byte_length,timeline_date:m.timeline_date,title_cs:m.title_cs,title_en:m.title_en,approval_ref:'owner-v2:'+a.request_id+':'+a.request_sha256};
+    validateReleaseMetadata(d,m);
+    for(const r of m.recipients)eqKeys(r,['recipient_id','recipient_order','recipient_cs','recipient_en','role','reference']);
+    assert.ok(Buffer.isBuffer(a.publicBytes));
+    const bytes=Buffer.from(a.publicBytes);
+    checkBytes(bytes,d);
+    await reserved(a);
+    const row=rowFor(d);
+    assert.equal((await objects.findConflicts(row)).length,0,'Existing identity: reconcile, never overwrite');
+    // No original or evidence goes to R2. Only exact approved derivative.
+    await objects.putIfAbsent(row.object_key,bytes);
+    checkBytes(await objects.read(row.object_key),d);
+    await reserved(a);
+    const publishedAt=new Date(clock()).toISOString();
+    const statements=[
+      bind('INSERT INTO publications (id,url_path,sha256,object_key,byte_length,timeline_date,title_cs,title_en,approval_ref,published_at) VALUES (?,?,?,?,?,?,?,?,?,?)',d.id,d.url_path,d.sha256,row.object_key,d.byte_length,d.timeline_date,d.title_cs,d.title_en,d.approval_ref,publishedAt),
+      bind('INSERT INTO native_document_metadata (document_id,public_sha256,document_type,submission_side,institution_id,reference,archive_number,issue_date,received_date) VALUES (?,?,?,?,?,?,?,?,?)',d.id,d.sha256,m.document_type,m.submission_side,m.institution_id,m.reference,m.archive_number,m.issue_date,m.received_date),
+      ...m.recipients.map(r=>bind('INSERT INTO native_filing_recipients (document_id,recipient_id,recipient_order,recipient_cs,recipient_en,role,reference) VALUES (?,?,?,?,?,?,?)',d.id,r.recipient_id,r.recipient_order,r.recipient_cs,r.recipient_en,r.role,r.reference)),
+      // The final statement aborts the entire D1 batch if the reservation is
+      // revoked/expired or mismatched at the actual database transaction point.
+      bind("INSERT INTO native_release_commits (request_id,request_sha256,document_id,public_sha256,metadata_sha256,fence_sha256,committed_at_s) VALUES (?,?,?,?,?,?,unixepoch('now'))",a.request_id,a.request_sha256,d.id,d.sha256,a.metadata_sha256,a.fence_sha256)
+    ];
+    const result=await DB.batch(statements);
+    assert.equal(result.length,statements.length);assert.ok(result.every(x=>x.success===true),'Atomic D1 commit not confirmed');
+    // An ambiguous commit or failed HTTP readback must be reconciled by request
+    // identity, not retried blindly. No automatic R2 delete or rollback.
+    return readback(d,m,{expectedVersion});
   };
 }
