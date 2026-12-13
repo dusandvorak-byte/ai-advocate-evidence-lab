@@ -34,6 +34,7 @@ export function createPrivateReleaseAuthority({DB,PUBLIC_PDF,loadTrust,loadJwks,
    verifyJwt:async(token,opts)=>{
     const claims=await verifyOidcJwt(token,{...opts,jwks:await loadJwks(),nowSeconds});
     assert.ok(nowSeconds-claims.iat<=300&&claims.exp-claims.iat<=600,'Fresh owner identity required');
+    assert.ok(Number.isSafeInteger(claims.auth_time)&&claims.auth_time<=claims.iat&&claims.auth_time<=nowSeconds&&nowSeconds-claims.auth_time<=300,'Fresh authenticated MFA session required');
     return claims;
    }});
   assert.equal(requireRole(identity,'publisher'),t.issuer+'|'+t.subject,'Only configured owner may approve');
@@ -89,12 +90,13 @@ export function createPrivateReleaseAuthority({DB,PUBLIC_PDF,loadTrust,loadJwks,
   },
   async revoke({authorization,request}){
    exact(request,['requestId','requestSha256']);assert.match(request.requestId,reqId);assert.match(request.requestSha256,digest);
+   const id=request.requestId,h=request.requestSha256;
    await authenticate(authorization,await currentTrust());
    // Revocation and commit contend on the same ledger transaction point.
    // Unreserved or already consumed requests cannot be called revoked.
-   const r=await bind("UPDATE native_release_authorizations SET state='revoked' WHERE request_id=? AND request_sha256=? AND state='reserved'",request.requestId,request.requestSha256).run();
+   const r=await bind("UPDATE native_release_authorizations SET state='revoked' WHERE request_id=? AND request_sha256=? AND state='reserved'",id,h).run();
    assert.equal(r.success,true);assert.equal(r.meta.changes,1,'No current reservation to revoke; reconcile');
-   return {status:'revoked',requestId:request.requestId};
+   return {status:'revoked',requestId:id};
   }
  });
 }
