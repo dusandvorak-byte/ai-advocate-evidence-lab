@@ -27,7 +27,7 @@ function fixture(t){
   if(p.pathname==='/api/chronology')obj=[{id:d.document_id,url_path:d.url_path,sha256:d.public_sha256,timeline_date:d.timeline_date,title:d[p.searchParams.get('lang')==='en'?'title_en':'title_cs']}];
   else if(p.pathname==='/api/registry')obj={counts:{total:1},documents:[{id:d.document_id,pdf:d.url_path,sha256:d.public_sha256,date:d.timeline_date,title_cs:d.title_cs,title_en:d.title_en,side:d.submission_side,document_type:d.document_type,institution_id:d.institution_id,issue_date:d.issue_date}]};
   else if(p.pathname==='/data/documents-2026.json')obj={documents:[{id:d.document_id,public:{pdf:d.url_path.slice(1),sha256:d.public_sha256},issue_date:d.issue_date,received_date:d.received_date,timeline_date:d.timeline_date,submission_side:d.submission_side,institution_id:d.institution_id,document_type:d.document_type,reference:d.reference,user_title:d.title_cs,title_en:d.title_en}]};
-  else if(p.pathname==='/data/justice-slalom.json')obj={filings:0,rows:[]};
+  else if(p.pathname==='/data/justice-slalom.json')obj={filings:d.archive_number===null?0:1,rows:d.recipients.map(r=>({...r,document_id:d.document_id,archive_number:d.archive_number,pdf:d.url_path.slice(1),pdf_sha256:d.public_sha256}))};
   else if(p.pathname==='/private/x.pdf')status=404;
   else if(p.pathname==='/index.html')status=405;
   return new Response(obj===undefined?null:JSON.stringify(obj),{status,headers:h});
@@ -62,4 +62,18 @@ test('postcommit network failure retains exact committed row, refuses blind retr
 test('noncanonical duplicate metadata and unsupported replacement rejected',async t=>{
  const f=fixture(t);f.grant.metadataBytes=Buffer.from(f.grant.metadataBytes.toString().replace('{','{"revision":1,'));f.grant.metadata_sha256=sha(f.grant.metadataBytes);await assert.rejects(f.run,/Canonical approved metadata required/);
  f.grant.operation='replace';await assert.rejects(f.run);assert.deepEqual(f.events,[]);
+});
+
+function outgoing(f){
+ Object.assign(f.d,{document_type:'user_submission',submission_side:'outgoing_from_user_or_alliance',archive_number:167,recipients:[{recipient_id:'CZ-MS-PHA',recipient_order:0,recipient_cs:'Soud',recipient_en:'Court',role:'primary',reference:'Test'},{recipient_id:'CZ-CAK',recipient_order:1,recipient_cs:'Komora',recipient_en:'Bar',role:'copy',reference:'Test'}]});
+ f.grant.metadataBytes=enc(f.d);f.grant.metadata_sha256=sha(f.grant.metadataBytes);
+}
+test('outgoing publication commits all recipients and verifies both domains',async t=>{
+ const f=fixture(t);outgoing(f);f.reserve();assert.equal((await f.run()).status,'live_readback_verified');assert.equal(f.count('native_filing_recipients'),2);assert.equal(f.state(),'consumed');
+});
+test('last recipient failure rolls back every prior statement and preserves reservation',async t=>{
+ const f=fixture(t);outgoing(f);f.reserve();f.db.exec("CREATE TRIGGER test_recipient_failure BEFORE INSERT ON native_filing_recipients WHEN NEW.recipient_order=1 BEGIN SELECT RAISE(ABORT,'test last recipient failure'); END");
+ await assert.rejects(f.run,/test last recipient failure/);
+ for(const table of ['publications','native_document_metadata','native_filing_recipients','native_release_commits'])assert.equal(f.count(table),0);
+ assert.equal(f.state(),'reserved');
 });
