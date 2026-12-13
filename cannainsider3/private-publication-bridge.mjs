@@ -151,9 +151,10 @@ export function createStagingLiveVerifier({fetchImpl=fetch, timeoutMs=15000}={})
 // provisioned authenticated authority must issue the reservation and resolve
 // the exact approved request; this module cannot enable or replace that gate.
 // Both reviewed migrations must be present. Never bind to the public Worker.
-export function createProductionAtomicPublisher({DB,PUBLIC_PDF,resolveAuthorizedRelease,expectedVersion,clock=Date.now,fetchImpl=fetch}){
+export function createProductionAtomicPublisher({DB,PUBLIC_PDF,resolveAuthorizedRelease,assertCurrentAuthorization,expectedVersion,clock=Date.now,fetchImpl=fetch}){
   assert.equal(typeof DB?.batch,'function');
   assert.equal(typeof resolveAuthorizedRelease,'function');
+  assert.ok(assertCurrentAuthorization===undefined||typeof assertCurrentAuthorization==='function');
   assert.match(expectedVersion,UUID);
   const objects=createCloudflarePublicStore({DB,PUBLIC_PDF});
   const readback=createProductionReadback({fetchImpl});
@@ -208,6 +209,9 @@ export function createProductionAtomicPublisher({DB,PUBLIC_PDF,resolveAuthorized
     // No original or evidence goes to R2. Only exact approved derivative.
     await objects.putIfAbsent(row.object_key,bytes);
     checkBytes(await objects.read(row.object_key),d);
+    // Recheck live service inputs after R2; the D1 authority epoch fence is
+    // additionally required at commit once the authority migration is applied.
+    if(assertCurrentAuthorization)await assertCurrentAuthorization();
     await reserved(a);
     const publishedAt=new Date(clock()).toISOString();
     const statements=[
