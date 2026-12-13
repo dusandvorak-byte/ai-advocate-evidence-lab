@@ -20,9 +20,9 @@ function fixture({revision=1,id='a'.repeat(32),previous=null,blocked=false,issue
  const signature=sign(null,Buffer.concat([Buffer.from('CannaInsider/FastPublish/owner-assertion/v1\0'),assertionBytes]),kp.privateKey);
  return {sourceBytes,publicBytes,metadataBytes,evidence,reportBytes,scannerReceiptBytes,requestBytes,assertionBytes,signature};
 }
-function env(t){
+function env(t,contractVersion=1){
  let now=Date.parse('2026-12-12T20:02:00Z');
- const e=createOwnerExecutorRehearsal({trust,clock:()=>now});t.after(()=>e.close());
+ const e=createOwnerExecutorRehearsal({trust:{...trust,contractVersion},clock:()=>now});t.after(()=>e.close());
  return {e,setTime:x=>now=Date.parse(x)};
 }
 test('exact signed bundle reaches atomic local commit, never publication',t=>{
@@ -85,4 +85,39 @@ test('issue date may be unknown but not fabricated invalid date',t=>{
 test('reject nonfixture trust and document',t=>{
  assert.throws(()=>createOwnerExecutorRehearsal({trust:{...trust,issuer:'real-issuer'}}),/SYNTHETIC_TRUST_ONLY/);
  const {e}=env(t);assert.throws(()=>e.reserve(fixture({documentId:'doc-real'})),/SYNTHETIC_DOCUMENT_ONLY/);
+});
+
+function v2fixture(opts={}){
+ const b=fixture(opts);
+ const r=JSON.parse(b.requestBytes.toString('utf8')),a=JSON.parse(b.assertionBytes.toString('utf8'));
+ delete r.scanner_receipt_sha256;
+ delete b.scannerReceiptBytes;
+ b.privacyEvidenceBytes=Buffer.from('synthetic privacy evidence only');
+ b.structureEvidenceBytes=Buffer.from('synthetic structure evidence only');
+ b.requestBytes=enc({...r,schema_version:2,review_mode:'owner-with-documented-privacy-checks',malware_scan_status:'not-performed',privacy_evidence_sha256:sha(b.privacyEvidenceBytes),structure_evidence_sha256:sha(b.structureEvidenceBytes)});
+ b.assertionBytes=enc({...a,schema_version:2,request_sha256:sha(b.requestBytes)});
+ b.signature=sign(null,Buffer.concat([Buffer.from('CannaInsider/FastPublish/owner-assertion/v2\0'),b.assertionBytes]),kp.privateKey);
+ return b;
+}
+test('v2 synthetic owner transaction commits without scanner receipt, never authorizes release',t=>{
+ const {e}=env(t,2),b=v2fixture(),r=e.reserve(b),v=e.commit(b,r);
+ assert.equal(v.localCommit,true);assert.equal(v.publicationAuthorized,false);
+ assert.equal(v.independentEvidenceVerified,false);assert.equal(v.scannerVerified,false);
+ assert.throws(()=>e.commit(b,r),/NOT_RESERVED/);
+});
+for(const k of ['privacyEvidenceBytes','structureEvidenceBytes']){
+ test('v2 missing '+k+' fails before reservation',t=>{
+  const {e}=env(t,2),b=v2fixture();delete b[k];assert.throws(()=>e.reserve(b),/ARTIFACT_MISMATCH/);
+ });
+ test('v2 altered '+k+' fails at commit boundary',t=>{
+  const {e}=env(t,2),b=v2fixture(),r=e.reserve(b);b[k]=Buffer.from('changed');
+  assert.throws(()=>e.commit(b,r),/ARTIFACT_MISMATCH/);assert.equal(e.status(r.requestId).localCommit,false);
+ });
+}
+test('v2 expiry and revocation remain effective',t=>{
+ const {e,setTime}=env(t,2),b=v2fixture(),r=e.reserve(b);assert.equal(e.revoke(r.requestId),true);assert.throws(()=>e.commit(b,r),/NOT_RESERVED/);
+ const b2=v2fixture({id:'b'.repeat(32)}),r2=e.reserve(b2);setTime('2026-12-12T20:04:00Z');assert.throws(()=>e.commit(b2,r2),/ASSERTION_TIME_WINDOW/);
+});
+test('v2 cannot consume legacy assertion and vice versa',t=>{
+ const a=env(t,1),b=env(t,2);assert.throws(()=>a.e.reserve(v2fixture()));assert.throws(()=>b.e.reserve(fixture()));
 });
