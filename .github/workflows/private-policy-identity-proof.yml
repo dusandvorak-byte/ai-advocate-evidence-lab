@@ -1,0 +1,74 @@
+name: One-time encrypted policy identity proof
+on:
+  push:
+    branches: [techagent/private-policy-identity-proof-20261213]
+    paths: ['.github/policy-identity-proof-request.json']
+permissions:
+  contents: read
+jobs:
+  compare:
+    if: github.ref == 'refs/heads/techagent/private-policy-identity-proof-20261213' && github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 8cc67eb094f779eee13b232629c3bdf6e311c809
+          persist-credentials: false
+      - name: Verify existing private policy and return encrypted commitment only
+        shell: bash
+        env:
+          PRIVATE_POLICY_B64: ${{ secrets.EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_B64 }}
+          EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_HMAC_KEY: ${{ secrets.EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_HMAC_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          dir="$(mktemp -d "$RUNNER_TEMP/policy-proof.XXXXXXXX")"
+          trap 'rm -rf "$dir"' EXIT
+          export PROOF_DIR="$dir"
+          export EVIDENCE_LAB_PRIVATE_REDACTION_POLICY="$dir/policy.json"
+          test -n "$PRIVATE_POLICY_B64"
+          test -n "$EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_HMAC_KEY"
+          printf '%s' "$PRIVATE_POLICY_B64" | base64 --decode > "$EVIDENCE_LAB_PRIVATE_REDACTION_POLICY"
+          unset PRIVATE_POLICY_B64
+          export PYTHONPATH="$PWD/scripts"
+          cat > "$dir/public.pem" <<'PEM'
+          -----BEGIN PUBLIC KEY-----
+          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAslmGpkfIRRcBV3kUpk5T
+          7WAnHHqyOPqwUxUlbIpuTvPxMxEQ/Ox6CsQ7XC+PdkCPGadUdLhbaGUT+v1ue2cv
+          upEIjc/c0axF/U+We4eWWAPVAwaE5JQ3L7AzVaF431GYboRC+WXacHPGC5QFervw
+          HdxbPjcgsa7yUiAkSmCfOIvaElJK/3n5HR3yy9NftJaSvCZlFWrdhgspa14+mdEN
+          8HuscNLQQbhqZRgNkKDjIIWOZTyMkZnqffvzxgyhg9/KDSCEjA50SifHQkDK/VtQ
+          bfT0eANE6LOfVgZFF2cDhoaSvtRYQAPSs7UxkgwYSo/6c+BzqAR74/urSHfitS0v
+          Xeber+DZqEKZWTdi/KRDvSOoH++RpZ+AzEOzjeAJmb4p6Siwhp58km9w1DpnFoYR
+          zPaMoY8QXIdt40u5z6hCbhZgWyLfdqVDB37aK1oKino7fLwBlyGdTVSKNQBiChqU
+          RsynziMxCl1LWRVB8oV5dCyjCAfncamQC+J6udTCREnvAgMBAAE=
+          -----END PUBLIC KEY-----
+          PEM
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, sys
+          from publication_redaction import authenticated_private_policy_document, verified_private_policy_identity, _canonical_private_policy_bytes
+          try:
+              verified_private_policy_identity()
+              _, policy, _ = authenticated_private_policy_document()
+              proof = {
+                  "v": 1,
+                  "n": "baf48d05052b885707f987727462c8230a73b720c68d3a568ceada4092b9a84f",
+                  "d": hashlib.sha256(_canonical_private_policy_bytes(policy)).hexdigest(),
+                  "c": os.environ["GITHUB_SHA"],
+                  "r": os.environ["GITHUB_RUN_ID"],
+                  "a": os.environ["GITHUB_RUN_ATTEMPT"],
+              }
+              data = json.dumps(proof, separators=(",", ":"), sort_keys=True).encode("ascii")
+              assert len(data) <= 318
+              pathlib.Path(os.environ["PROOF_DIR"], "commitment.json").write_bytes(data)
+          except Exception:
+              sys.exit("Policy authentication or commitment creation failed")
+          PY
+          unset EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_HMAC_KEY
+          openssl pkeyutl -encrypt -pubin -inkey "$dir/public.pem" -in "$dir/commitment.json" -out "$dir/commitment.enc" -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -pkeyopt rsa_mgf1_md:sha256
+          test "$(wc -c < "$dir/commitment.enc")" -eq 384
+          printf 'ENCRYPTED_POLICY_COMMITMENT_V1='
+          base64 -w0 "$dir/commitment.enc"
+          printf '\n'
+          echo 'Authenticated existing policy commitment encrypted; no document or release authorization.'
