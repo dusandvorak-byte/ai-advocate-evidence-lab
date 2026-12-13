@@ -41,3 +41,10 @@ CREATE TRIGGER native_release_effective_authority_guard BEFORE INSERT ON native_
  JOIN native_release_authority_epochs e ON e.epoch_sha256=f.epoch_sha256
  WHERE f.request_id=NEW.request_id AND f.request_sha256=NEW.request_sha256 AND e.state='active')
  BEGIN SELECT RAISE(ABORT,'current effective authority epoch required'); END;
+-- Release noncommitted reservations atomically on epoch retirement. A new
+-- exact request under a new epoch may reserve the same document, never reuse
+-- the retired request or fence.
+CREATE TRIGGER native_release_epoch_revoke_reservations AFTER UPDATE ON native_release_authority_epochs
+ WHEN NEW.state='retired'
+ BEGIN UPDATE native_release_authorizations SET state='revoked' WHERE state='reserved'
+ AND request_id IN (SELECT request_id FROM native_release_authority_fences WHERE epoch_sha256=NEW.epoch_sha256); END;
