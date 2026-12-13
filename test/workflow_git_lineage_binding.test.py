@@ -33,8 +33,17 @@ class GitHubEventBindingsTests(unittest.TestCase):
     def test_single_authoritative_build_and_contracts(self):
         source = read(SHARD)
         legacy = read(VALIDATE)
-        self.assertEqual(source.count("node scripts/build-site.mjs"), 1)
-        self.assertNotIn("node scripts/build-site.mjs", legacy)
+        # Metadata-only preflight is not a full build. Match every invocation
+        # including its argument tail; no unexpected build mode is allowed.
+        def build_calls(text):
+            return [x.strip() for x in re.findall(
+                r"(?m)^[^\n]*?\bnode scripts/build-site\.mjs([^\n]*)$", text)]
+        self.assertCountEqual(build_calls(source),
+                              ["", "--check-recent-record-metadata"])
+        self.assertEqual(build_calls(legacy), ["--check-recent-record-metadata"])
+        for workflow in (source, legacy):
+            self.assertNotIn("node scripts/normalize-canonical-data.mjs", workflow)
+        self.assertIn("run_timed node scripts/build-site.mjs\n", source)
         self.assertLess(source.index("bash scripts/validate-final-web-contracts.sh"),
                         source.index("name: Upload prepared public tree and hardening report"))
         self.assertIn('data.get("revision_token") != "2026-11-17-v1"', source)
