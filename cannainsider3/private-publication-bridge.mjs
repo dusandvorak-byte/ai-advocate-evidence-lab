@@ -176,17 +176,24 @@ export function createProductionAtomicPublisher({DB,PUBLIC_PDF,resolveAuthorized
     // It must authenticate current owner consent, effective policy and evidence,
     // verify the signature, revocation and expiry, and return immutable bytes.
     // Failure/missing implementation stops publication, never falls back to staging.
-    const a=await resolveAuthorizedRelease(requestId);
-    assert.equal(a?.request_id,requestId);
+    const grant=await resolveAuthorizedRelease(requestId);
+    assert.ok(grant&&typeof grant==='object','Authenticated release unavailable');
+    assert.ok(Buffer.isBuffer(grant.metadataBytes)&&Buffer.isBuffer(grant.publicBytes));
+    const a=Object.freeze(Object.fromEntries(['request_id','environment','contract_version','operation','request_sha256','document_id','public_sha256','metadata_sha256','fence_sha256','expires_at_s'].map(k=>[k,grant[k]])));
+    const metadataBytes=Buffer.from(grant.metadataBytes),bytes=Buffer.from(grant.publicBytes);
+    assert.equal(a.request_id,requestId);
     assert.equal(a.environment,'production');
     assert.equal(a.contract_version,2);
     assert.equal(a.operation,'create');
     for(const k of ['request_sha256','public_sha256','metadata_sha256','fence_sha256'])assert.match(a[k],hash);
     assert.ok(Number.isSafeInteger(a.expires_at_s));
-    assert.ok(Buffer.isBuffer(a.metadataBytes)&&a.metadataBytes.length>0&&a.metadataBytes.length<=128*1024);
-    assert.equal(digest(a.metadataBytes),a.metadata_sha256);
+    assert.ok(metadataBytes.length>0&&metadataBytes.length<=128*1024);
+    assert.equal(digest(metadataBytes),a.metadata_sha256);
     // Copy bytes before any await. The resolved metadata hash is the authorized one.
-    const m=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(a.metadataBytes));
+    const raw=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(metadataBytes);
+    const m=JSON.parse(raw);
+    const canonical=v=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v;
+    assert.equal(raw,JSON.stringify(canonical(m)),'Canonical approved metadata required');
     eqKeys(m,metadataKeys);
     assert.equal(m.document_id,a.document_id);assert.equal(m.revision,1);
     assert.match(m.source_sha256,hash);assert.equal(m.public_sha256,a.public_sha256);
@@ -194,8 +201,6 @@ export function createProductionAtomicPublisher({DB,PUBLIC_PDF,resolveAuthorized
     const d={id:m.document_id,url_path:m.url_path,sha256:m.public_sha256,byte_length:m.byte_length,timeline_date:m.timeline_date,title_cs:m.title_cs,title_en:m.title_en,approval_ref:'owner-v2:'+a.request_id+':'+a.request_sha256};
     validateReleaseMetadata(d,m);
     for(const r of m.recipients)eqKeys(r,['recipient_id','recipient_order','recipient_cs','recipient_en','role','reference']);
-    assert.ok(Buffer.isBuffer(a.publicBytes));
-    const bytes=Buffer.from(a.publicBytes);
     checkBytes(bytes,d);
     await reserved(a);
     const row=rowFor(d);
