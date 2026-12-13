@@ -4,6 +4,7 @@ const sha=/^[a-f0-9]{64}$/,id=/^doc-[a-z0-9-]+$/,day=/^\d{4}-\d{2}-\d{2}$/;
 const path=/^\/documents\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.pdf$/;
 const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;");
 const nonempty=s=>typeof s==='string'&&s.trim();
+const validDay=v=>typeof v==='string'&&day.test(v)&&!v.startsWith('0000-')&&Number.isFinite(Date.parse(v+'T00:00:00Z'))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;
 // Exact metadata-only repair: reviewed legacy release eae8910, trusted audit
 // 49115648727, issue #293 comment 7673954833. Frozen bytes stay immutable.
 const kpr=Object.freeze({
@@ -33,6 +34,7 @@ export function projectCanonical(base,unified,metadata,institutions){
  for(const m of metadata){
   if(meta.has(m.document_id)||!id.test(m.document_id)||!sha.test(m.public_sha256)||!people.has(m.institution_id)||!['user_submission','state_record','other'].includes(m.document_type)||![incoming,outgoing,'unclassified'].includes(m.submission_side))throw Error('Metadata identity');
   if((m.document_type==='user_submission'&&m.submission_side!==outgoing)||(m.document_type==='state_record'&&m.submission_side!==incoming))throw Error('Direction mismatch');
+  for(const key of ['issue_date','received_date'])if(m[key]!=null&&!validDay(m[key]))throw Error('Invalid explicit metadata date');
   meta.set(m.document_id,m);
  }
  const docs=base.documents.map(d=>correctCanonicalRow(d,unified)),seen=new Set(),newDocs=[];
@@ -42,8 +44,10 @@ export function projectCanonical(base,unified,metadata,institutions){
   if(n.origin!=='fastpublish'||!id.test(n.id)||!path.test(n.pdf)||!sha.test(n.sha256)||!day.test(n.date)||!nonempty(n.title_cs)||!nonempty(n.title_en))throw Error('New public identity');
   const m=meta.get(n.id);if(m&&m.public_sha256!==n.sha256)throw Error('Metadata digest mismatch');
   // Explicitly documented date for the audited first publication only.
-  const issue=n.id==='doc-cz-ucc-2026-12-03-ms-praha-spravni-zaloba-mk-66428'&&n.sha256==='73f24feb719541b2ef466e72b37debe3cfbf7f427dc1c690af8fe008133cc548'&&n.date==='2026-12-03'?n.date:null;
-  const doc={id:n.id,user_title:n.title_cs,title_en:n.title_en,issue_date:issue,received_date:null,timeline_date:n.date,institution_id:m?.institution_id??null,reference:m?.reference??null,case_ids:[],document_type:m?.document_type??'other',topics:[],public:{html:null,pdf:n.pdf.slice(1),sha256:n.sha256,verification_status:'native_publication_registry'},relations:[],submission_side:m?.submission_side??'unclassified',submission_side_basis:m?'explicit_reviewed_public_metadata':'metadata_not_available',publication_origin:'fastpublish'};
+  const legacyIssue=n.id==='doc-cz-ucc-2026-12-03-ms-praha-spravni-zaloba-mk-66428'&&n.sha256==='73f24feb719541b2ef466e72b37debe3cfbf7f427dc1c690af8fe008133cc548'&&n.date==='2026-12-03'?n.date:null;
+  if(legacyIssue&&m?.issue_date!=null&&m.issue_date!==legacyIssue)throw Error('Historical issue date mismatch');
+  const issue=m?.issue_date??legacyIssue;
+  const doc={id:n.id,user_title:n.title_cs,title_en:n.title_en,issue_date:issue,received_date:m?.received_date??null,timeline_date:n.date,institution_id:m?.institution_id??null,reference:m?.reference??null,case_ids:[],document_type:m?.document_type??'other',topics:[],public:{html:null,pdf:n.pdf.slice(1),sha256:n.sha256,verification_status:'native_publication_registry'},relations:[],submission_side:m?.submission_side??'unclassified',submission_side_basis:m?'explicit_reviewed_public_metadata':'metadata_not_available',publication_origin:'fastpublish'};
   newDocs.push(doc);docs.push(doc);
  }
  for(const k of original.keys())if(!seen.has(k))throw Error('Historical ID lost');
@@ -53,7 +57,7 @@ export function projectCanonical(base,unified,metadata,institutions){
 }
 export async function loadCanonical(env,origin,unified){
  const read=async p=>{const r=await env.ASSETS.fetch(new Request(new URL(p,origin)));if(!r.ok)throw Error('Frozen data unavailable');return r.json();};
- const [base,inst,q]=await Promise.all([read('/data/documents-2026.json'),read('/data/institutions.json'),env.DB.prepare('SELECT document_id,public_sha256,document_type,submission_side,institution_id,reference,archive_number FROM native_document_metadata').all()]);
+ const [base,inst,q]=await Promise.all([read('/data/documents-2026.json'),read('/data/institutions.json'),env.DB.prepare('SELECT document_id,public_sha256,document_type,submission_side,institution_id,reference,archive_number,issue_date,received_date FROM native_document_metadata').all()]);
  return {canonical:projectCanonical(base,unified,q.results,inst.institutions),institutions:inst.institutions};
 }
 // Godot uses ONLY explicitly classified incoming documents with an actual issue date.
