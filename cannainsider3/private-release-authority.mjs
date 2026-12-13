@@ -24,7 +24,7 @@ export function createPrivateReleaseAuthority({DB,PUBLIC_PDF,loadTrust,loadJwks,
  const currentTrust=async()=>{
   const t=await loadTrust();
   assert.equal(t?.environment,'production');assert.equal(t?.effectiveProduction,true);assert.equal(t?.contractVersion,2);
-  assert.match(t.policySha256,digest);
+  assert.match(t.policySha256,digest);assert.equal(t.requiredAssurance,'mfa');
   assert.ok(Number.isSafeInteger(t.maxPdfBytes)&&t.maxPdfBytes>0&&t.maxPdfBytes<=20*1024*1024);
   return Object.freeze({...t});
  };
@@ -49,6 +49,9 @@ export function createPrivateReleaseAuthority({DB,PUBLIC_PDF,loadTrust,loadJwks,
   assert.equal(sha(sourceBytes),r.source_sha256);assert.equal(sourceBytes.length,r.source_byte_length);
   assert.equal(sha(publicBytes),r.public_sha256);assert.equal(publicBytes.length,r.public_byte_length);
   assert.equal(sha(metadataBytes),r.metadata_sha256);
+  const metadata=JSON.parse(new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(metadataBytes));
+  assert.equal(metadata.document_id,r.document_id);assert.equal(metadata.revision,r.revision);
+  assert.equal(metadata.source_sha256,r.source_sha256);assert.equal(metadata.public_sha256,r.public_sha256);assert.equal(metadata.byte_length,r.public_byte_length);
   const snapshot={requestBytes,sourceBytes,publicBytes,metadataBytes};
   const e=await verifyEvidence({requestId:id,requestSha256:h,policySha256:t.policySha256,requestBytes:Buffer.from(requestBytes),sourceBytes:Buffer.from(sourceBytes),publicBytes:Buffer.from(publicBytes),metadataBytes:Buffer.from(metadataBytes)});
   // A trusted verifier returns scope and receipt identity, never request JSON flags.
