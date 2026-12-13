@@ -363,5 +363,116 @@ class QpdfSealedOutputRegressionTest(unittest.TestCase):
 
 
 
+@unittest.skipUnless(os.name == "nt", "native Windows candidate only")
+class WindowsQpdfCandidateTest(unittest.TestCase):
+    def setUp(self):
+        import zlib
+        from provenance_hardening_bridge import (
+            windows_locked_pdf, qpdf_decoded_bytes_windows_candidate,
+        )
+        self.lock = windows_locked_pdf
+        self.decode = qpdf_decoded_bytes_windows_candidate
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.path = Path(self.tmp.name).resolve() / "synthetic.pdf"
+        self.marker = b"TECHAGENT-SYNTHETIC-ORPHAN-1357"
+        compressed = zlib.compress(self.marker)
+        objects = [
+            b"<< /Type /Catalog /Pages 2 0 R >>",
+            b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Resources << >> >>",
+            b"<< /Filter /FlateDecode /Length " + str(len(compressed)).encode()
+            + b" >>\nstream\n" + compressed + b"\nendstream",
+        ]
+        raw = b"%PDF-1.4\n"
+        offsets = []
+        for i, obj in enumerate(objects, 1):
+            offsets.append(len(raw))
+            raw += str(i).encode() + b" 0 obj\n" + obj + b"\nendobj\n"
+        xref = len(raw)
+        raw += (b"xref\n0 5\n0000000000 65535 f \n"
+                + b"".join(f"{v:010d} 00000 n \n".encode() for v in offsets)
+                + b"trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n"
+                + str(xref).encode() + b"\n%%EOF\n")
+        self.raw = raw
+        self.path.write_bytes(raw)
+        self.sha = digest(raw)
+
+    def test_orphan_decoding(self):
+        self.assertNotIn(self.marker, self.raw)
+        self.assertIn(self.marker, self.decode(self.path, self.sha))
+        self.assertEqual(self.path.read_bytes(), self.raw)
+
+    def test_invalid_digest(self):
+        with self.assertRaises(RuntimeError):
+            self.decode(self.path, "0" * 64)
+
+    def test_output_budget(self):
+        with self.assertRaises(RuntimeError):
+            self.decode(self.path, self.sha, max_bytes=64)
+
+    def test_relative_path(self):
+        with self.assertRaises(RuntimeError):
+            self.decode(Path("synthetic.pdf"), self.sha)
+
+    def test_writes_deletes_and_renames_denied(self):
+        actions = [
+            lambda: self.path.write_bytes(b"changed"),
+            lambda: self.path.unlink(),
+            lambda: self.path.rename(self.path.with_suffix(".bak")),
+            lambda: self.path.parent.rename(self.path.parent.with_name(self.path.parent.name + "x")),
+        ]
+        with self.lock(self.path, self.sha):
+            for action in actions:
+                with self.subTest(action=action), self.assertRaises(OSError):
+                    action()
+            r = subprocess.run(
+                [sys.executable, "-c",
+                 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())',
+                 str(self.path)], capture_output=True, timeout=10,
+            )
+            self.assertEqual(r.returncode, 0)
+            self.assertEqual(r.stdout.decode().strip(), self.sha)
+        self.assertEqual(self.path.read_bytes(), self.raw)
+
+    def test_stable_volume_path_and_substituted_alias(self):
+        import ctypes
+        with self.lock(self.path, self.sha) as stable:
+            self.assertTrue(str(stable).startswith("\\\\?\\Volume{"))
+            self.assertEqual(stable.read_bytes(), self.raw)
+        drives = ctypes.windll.kernel32.GetLogicalDrives()
+        letter = next((chr(i + 65) + ":" for i in range(25, 3, -1)
+                       if not drives & (1 << i)), None)
+        if letter is None:
+            self.skipTest("no unused DOS drive letter")
+        exe = str(Path(os.environ["SystemRoot"]) / "System32" / "subst.exe")
+        created = subprocess.run([exe, letter, str(self.path.parent)],
+                                 capture_output=True, timeout=10)
+        if created.returncode != 0:
+            self.skipTest("temporary substituted drive unavailable")
+        try:
+            alias = Path(letter + "\\") / self.path.name
+            self.assertEqual(alias.read_bytes(), self.raw)
+            with self.assertRaises((RuntimeError, OSError)):
+                self.decode(alias, self.sha)
+        finally:
+            subprocess.run([exe, letter, "/D"], check=True,
+                           capture_output=True, timeout=10)
+
+    def test_hardlink_rejected(self):
+        alias = self.path.with_suffix(".link")
+        os.link(self.path, alias)
+        try:
+            with self.assertRaises(RuntimeError):
+                self.decode(self.path, self.sha)
+        finally:
+            alias.unlink()
+
+    def test_malformed_pdf_rejected(self):
+        self.path.write_bytes(b"%PDF-1.4\nbroken")
+        with self.assertRaises(RuntimeError):
+            self.decode(self.path, digest(self.path.read_bytes()))
+
+
 if __name__ == "__main__":
     unittest.main()

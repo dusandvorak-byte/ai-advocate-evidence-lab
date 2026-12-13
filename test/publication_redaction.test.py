@@ -981,5 +981,60 @@ private.person@example.invalid
         self.assertRegex(identity, r"^[0-9a-f]{64}$")
 
 
+    def test_identity_proof_candidate_reuses_exact_matchers_without_hmac_bypass(self):
+        self.write_policy_and_contract()
+        policy_bytes = self.policy_path.read_bytes()
+        contract_bytes = self.contract_path.read_bytes()
+        digest = lambda b: hashlib.sha256(b).hexdigest()
+        receipt = {
+            "schema": "policy-identity-comparison-v1",
+            "local_policy_file_sha256": digest(policy_bytes),
+            "local_canonical_policy_matches_authenticated_ci": True,
+            "policy_identity_match_proof_only": True,
+            "local_hmac_key_provisioned": False,
+            "publication_authorized": False,
+        }
+        receipt_bytes = json.dumps(receipt).encode()
+        args = {
+            "policy_bytes": policy_bytes,
+            "receipt_bytes": receipt_bytes,
+            "trusted_receipt_sha256": digest(receipt_bytes),
+            "trusted_contract_sha256": digest(contract_bytes),
+        }
+        marker = "private.person@example.invalid"
+        expected_text = redaction.forbidden_public_identifiers(marker)
+        expected_raw = redaction.forbidden_public_identifier_byte_hits(marker.encode())
+        self.assertTrue(expected_text)
+        self.assertTrue(expected_raw)
+        os.environ.pop("EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_HMAC_KEY")
+        with self.assertRaises(RedactionPolicyError):
+            redaction.verified_private_policy_identity()
+        rules, forbidden, byte_matchers = redaction.identity_proof_candidate_matchers(**args)
+        self.assertEqual(redaction._policy_text_hits(marker, rules, forbidden), expected_text)
+        self.assertEqual(redaction.forbidden_public_identifier_byte_hits(
+            marker.encode(), byte_matchers), expected_raw)
+        for changes in (
+            {"policy_bytes": policy_bytes + b" "},
+            {"receipt_bytes": receipt_bytes + b" "},
+            {"trusted_contract_sha256": "0" * 64},
+            {"trusted_receipt_sha256": "0" * 64},
+        ):
+            with self.subTest(changes=list(changes)), self.assertRaises(RedactionPolicyError):
+                redaction.identity_proof_candidate_matchers(**(args | changes))
+        for flag, value in (
+            ("publication_authorized", True),
+            ("local_canonical_policy_matches_authenticated_ci", False),
+            ("policy_identity_match_proof_only", False),
+        ):
+            changed = json.dumps(receipt | {flag: value}).encode()
+            with self.subTest(flag=flag), self.assertRaises(RedactionPolicyError):
+                redaction.identity_proof_candidate_matchers(**(args | {
+                    "receipt_bytes": changed, "trusted_receipt_sha256": digest(changed),
+                }))
+        with self.assertRaises(RedactionPolicyError):
+            redaction.verified_private_policy_identity()
+
+
+
 if __name__ == "__main__":
     unittest.main()

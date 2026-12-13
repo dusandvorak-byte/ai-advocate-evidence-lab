@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 import hashlib
-import fcntl
+try:
+    import fcntl
+except ImportError:
+    fcntl = None  # Linux certification still fails closed without seals.
 import os
 import subprocess
 import stat
@@ -270,3 +273,181 @@ def certify_four_record_public_copy(
         if sealed_fd >= 0:
             os.close(sealed_fd)
         os.close(source_fd)
+
+
+def windows_locked_pdf(path: Path, expected_sha256: str):
+    """Read-only Windows candidate: deny writes/deletes of the file and
+    its path components while independent readers inspect it.
+
+    This is not a production certificate or a replacement for the existing
+    Linux gate. Refuse remote drives, reparse points, aliases and hard links.
+    """
+    from contextlib import contextmanager, ExitStack
+    import ctypes as c
+    from ctypes import wintypes as w
+
+    @contextmanager
+    def locked():
+        if os.name != "nt":
+            raise RuntimeError("Windows snapshot unavailable")
+        p = Path(path)
+        if (
+            not p.is_absolute() or len(p.drive) != 2 or p.drive[1] != ":"
+            or any(part in (".", "..") or ":" in part or part.endswith((" ", "."))
+                   for part in p.parts[1:])
+            or len(expected_sha256) != 64
+            or any(x not in "0123456789abcdef" for x in expected_sha256)
+        ):
+            raise RuntimeError("invalid Windows snapshot path or digest")
+        k = c.WinDLL("kernel32", use_last_error=True)
+        k.GetDriveTypeW.argtypes = [w.LPCWSTR]
+        k.GetDriveTypeW.restype = w.UINT
+        if k.GetDriveTypeW(p.anchor) != 3:
+            raise RuntimeError("snapshot requires a fixed local drive")
+
+        # A substituted DOS drive can still report DRIVE_FIXED. Pin the
+        # actual volume before taking locks, then never reopen by drive letter.
+        import re
+        import uuid
+        query = k.QueryDosDeviceW
+        query.argtypes = [w.LPCWSTR, w.LPWSTR, w.DWORD]
+        query.restype = w.DWORD
+
+        def native_device(name):
+            buf = c.create_unicode_buffer(32768)
+            if not query(name, buf, len(buf)):
+                raise c.WinError(c.get_last_error())
+            return buf.value
+
+        original_device = native_device(p.drive)
+        if not re.fullmatch(r"\\Device\\HarddiskVolume[0-9]+", original_device, re.I):
+            raise RuntimeError("substituted or non-native DOS drive rejected")
+        volume_name = k.GetVolumeNameForVolumeMountPointW
+        volume_name.argtypes = [w.LPCWSTR, w.LPWSTR, w.DWORD]
+        volume_name.restype = w.BOOL
+        volume = c.create_unicode_buffer(1024)
+        if not volume_name(p.anchor, volume, len(volume)):
+            raise c.WinError(c.get_last_error())
+        prefix = "\\\\?\\Volume{"
+        if not volume.value.startswith(prefix) or not volume.value.endswith("}\\"):
+            raise RuntimeError("invalid native volume identifier")
+        try:
+            uuid.UUID(volume.value[len(prefix):-2])
+        except ValueError as exc:
+            raise RuntimeError("invalid native volume GUID") from exc
+        device_name = volume.value[4:-1]
+        if (native_device(device_name).casefold() != original_device.casefold()
+                or native_device(p.drive).casefold() != original_device.casefold()):
+            raise RuntimeError("DOS drive mapping changed before snapshot")
+        p = Path(volume.value).joinpath(*p.parts[1:])
+
+        class Info(c.Structure):
+            _fields_ = [
+                ("attributes", w.DWORD), ("created", w.FILETIME),
+                ("accessed", w.FILETIME), ("written", w.FILETIME),
+                ("volume", w.DWORD), ("size_high", w.DWORD),
+                ("size_low", w.DWORD), ("links", w.DWORD),
+                ("index_high", w.DWORD), ("index_low", w.DWORD),
+            ]
+
+        create = k.CreateFileW
+        create.argtypes = [w.LPCWSTR, w.DWORD, w.DWORD, w.LPVOID,
+                           w.DWORD, w.DWORD, w.HANDLE]
+        create.restype = w.HANDLE
+        close = k.CloseHandle
+        close.argtypes = [w.HANDLE]
+        close.restype = w.BOOL
+        info = k.GetFileInformationByHandle
+        info.argtypes = [w.HANDLE, c.POINTER(Info)]
+        info.restype = w.BOOL
+        with ExitStack() as stack:
+            for component in [*reversed(p.parents), p]:
+                directory = component != p
+                handle = create(
+                    str(component), 0x80 if directory else 0x80000000,
+                    1, None, 3, 0x02200000 if directory else 0x00200000, None,
+                )
+                if handle == c.c_void_p(-1).value:
+                    raise c.WinError(c.get_last_error())
+                stack.callback(close, handle)
+                facts = Info()
+                if not info(handle, c.byref(facts)):
+                    raise c.WinError(c.get_last_error())
+                if (facts.attributes & 0x400 or
+                    bool(facts.attributes & 0x10) != directory or
+                    (not directory and facts.links != 1)):
+                    raise RuntimeError("unsafe Windows snapshot object")
+            if sha256_file(p) != expected_sha256:
+                raise RuntimeError("Windows snapshot hash mismatch")
+            try:
+                yield p
+            finally:
+                if sha256_file(p) != expected_sha256:
+                    raise RuntimeError("Windows snapshot changed")
+
+    return locked()
+
+
+def qpdf_decoded_bytes_windows_candidate(
+    path: Path, expected_sha256: str, *, max_bytes: int = 128 * 1024 * 1024
+) -> bytes:
+    """Candidate native Windows QDF channel using the installed libqpdf.
+
+    Keep the file locked; capture QDF through an anonymous pipe, never a
+    writable output pathname. Do not silently substitute for production CI.
+    """
+    import sys
+    import threading
+    import pikepdf
+
+    if not isinstance(max_bytes, int) or not 0 < max_bytes <= 128 * 1024 * 1024:
+        raise ValueError("invalid decoded output limit")
+    package_root = Path(pikepdf.__file__).resolve().parent.parent
+    worker = (
+        "import sys; sys.path.insert(0,sys.argv[1]); import pikepdf; "
+        "job=pikepdf.Job(['qpdf',sys.argv[2],'--qdf','--preserve-unreferenced',"
+        "'--object-streams=disable','--stream-data=uncompress','-']); "
+        "job.run(); sys.exit(job.exit_code)"
+    )
+    with windows_locked_pdf(path, expected_sha256) as locked:
+        proc = subprocess.Popen(
+            [sys.executable, "-I", "-c", worker, str(package_root), str(locked)],
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+        )
+        expired = threading.Event()
+
+        def terminate():
+            expired.set()
+            try:
+                proc.kill()
+            except OSError:
+                pass
+
+        timer = threading.Timer(120, terminate)
+        timer.daemon = True
+        timer.start()
+        chunks = []
+        size = 0
+        try:
+            with proc.stdout:
+                while True:
+                    chunk = proc.stdout.read1(min(1024 * 1024, max_bytes + 1 - size))
+                    if not chunk:
+                        break
+                    size += len(chunk)
+                    if size > max_bytes:
+                        raise RuntimeError("Windows QDF output exceeds limit")
+                    chunks.append(chunk)
+            status = proc.wait(timeout=5)
+            if expired.is_set() or status != 0 or size == 0:
+                raise RuntimeError("Windows QDF extraction failed")
+            decoded = b"".join(chunks)
+            if not decoded.startswith(b"%PDF-"):
+                raise RuntimeError("Windows QDF output is not PDF")
+            return decoded
+        finally:
+            timer.cancel()
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
