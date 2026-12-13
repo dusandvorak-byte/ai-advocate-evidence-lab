@@ -357,6 +357,84 @@ def inspect_pdf_deep(path: Path, matchers) -> dict:
     }
 
 
+def inspect_windows_identity_candidate(
+    path: Path, expected_sha256: str, *, policy_bytes: bytes,
+    receipt_bytes: bytes, trusted_receipt_sha256: str,
+    trusted_contract_sha256: str, xpdf_executable: Path,
+) -> dict:
+    """Private, exact-byte Windows candidate assessment. Not a substitute
+    for the existing authenticated Linux certificate or release authority.
+    Reuses the production matcher implementation and previously verified
+    policy identity. Never publishes or mutates a candidate.
+    """
+    import io
+    import pikepdf
+    from publication_redaction import identity_proof_candidate_matchers, _policy_text_hits
+    from provenance_hardening_bridge import windows_locked_pdf, qpdf_decoded_bytes_windows_candidate
+
+    rules, forbidden, matchers = identity_proof_candidate_matchers(
+        policy_bytes=policy_bytes, receipt_bytes=receipt_bytes,
+        trusted_receipt_sha256=trusted_receipt_sha256,
+        trusted_contract_sha256=trusted_contract_sha256,
+    )
+    if not xpdf_executable.is_absolute() or not xpdf_executable.is_file():
+        raise RuntimeError("explicit existing Xpdf executable required")
+    with windows_locked_pdf(path, expected_sha256) as locked:
+        raw = locked.read_bytes()
+        if sha256_bytes(raw) != expected_sha256:
+            raise RuntimeError("candidate snapshot SHA mismatch")
+        if not raw.startswith(b"%PDF-") or len(raw) > 128 * 1024 * 1024:
+            raise RuntimeError("candidate PDF input invalid or over budget")
+        envelope = pdf_revision_envelope(raw)
+        xpdf = subprocess.run(
+            [str(xpdf_executable), "-enc", "UTF-8", "-eol", "unix", str(locked), "-"],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30,
+        )
+        if xpdf.returncode != 0 or xpdf.stderr or len(xpdf.stdout) > 16 * 1024 * 1024:
+            raise RuntimeError("candidate Xpdf extraction failed or warned")
+        independent_text = xpdf.stdout.decode("utf-8", errors="strict")
+        with fitz.open(stream=raw, filetype="pdf") as doc:
+            if doc.is_repaired or doc.needs_pass or doc.page_count <= 0:
+                raise RuntimeError("candidate MuPDF structure rejected")
+            page_count = doc.page_count
+            mupdf_text = "\n".join(page.get_text("text") for page in doc)
+            metadata = "\n".join(str(v) for v in (doc.metadata or {}).values() if v)
+            xmp = doc.get_xml_metadata() or ""
+            embedded = doc.embfile_count()
+        with pikepdf.Pdf.open(io.BytesIO(raw), attempt_recovery=False) as pdf:
+            if pdf.is_encrypted or len(pdf.pages) != page_count:
+                raise RuntimeError("candidate libqpdf structure rejected")
+            if pdf.check_pdf_syntax() or pdf.get_warnings():
+                raise RuntimeError("candidate libqpdf structure warned")
+        qdf = qpdf_decoded_bytes_windows_candidate(path, expected_sha256)
+        raw_hits = forbidden_public_identifier_byte_hits(raw, matchers)
+        decoded_hits = forbidden_public_identifier_byte_hits(qdf, matchers)
+        text_hits = set(_policy_text_hits(mupdf_text + "\n" + independent_text, rules, forbidden))
+        text_hits.update(forbidden_public_identifier_byte_hits(
+            xpdf.stdout, matchers, scan_pdf_strings=False))
+        metadata_hits = _policy_text_hits(metadata + "\n" + xmp, rules, forbidden)
+        # Match the existing structure/metadata gates; active content and
+        # exact owner approval still require their separately scoped evidence.
+        candidate_clear = bool(
+            envelope["pdf_revision_markers_bound"]
+            and envelope["pdf_single_revision_only"]
+            and not raw_hits and not decoded_hits and not text_hits
+            and not metadata_hits and not embedded
+            and not SUSPICIOUS_METADATA.search(metadata + "\n" + xmp)
+        )
+        return {
+            "sha256": expected_sha256, "pages": page_count,
+            "raw_hit_count": len(raw_hits), "decoded_hit_count": len(decoded_hits),
+            "text_hit_count": len(text_hits), "metadata_hit_count": len(metadata_hits),
+            "embedded_count": embedded, **envelope,
+            "candidate_privacy_and_structure_clear": candidate_clear,
+            "xpdf_text_scan_completed": True, "libqpdf_strict_check_completed": True,
+            "historical_authenticated_policy_identity_matched": True,
+            "poppler_check": False, "existing_production_audit_satisfied": False,
+            "publication_authorized": False,
+        }
+
+
 def forbidden_hits(path: Path) -> list[str]:
     doc = fitz.open(path)
     try:
