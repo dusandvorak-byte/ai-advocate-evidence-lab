@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 import sys
 
@@ -54,6 +55,33 @@ class EvidencePrefilterTests(unittest.TestCase):
         self.write(extra=True)
         with self.assertRaises(ValueError):
             module.inspect_evidence(self.archive, self.origin, self.engine)
+
+class ImmutablePlatformTests(unittest.TestCase):
+    def identity(self, release, machine="x86_64", image=None, image_os="immutable-pdf-runtime"):
+        from pdf_audit_engine_fingerprint import platform_identity
+        image = image or "ghcr.io/dusandvorak-byte/ai-advocate-evidence-lab/pdf-runtime@sha256:" + "a" * 64
+        with patch("sys.platform", "linux"), \
+             patch("platform.system", return_value="Linux"), \
+             patch("platform.machine", return_value=machine), \
+             patch("platform.release", return_value=release), \
+             patch("platform.platform", return_value="exact-" + release):
+            return platform_identity(image_os, image)
+    def test_pinned_runtime_ignores_only_kernel_patch_build(self):
+        self.assertEqual(self.identity("6.14.0-1017-azure"), self.identity("6.14.9-1022-azure"))
+    def test_kernel_abi_flavor_and_architecture_remain_bound(self):
+        a = self.identity("6.14.0-1017-azure")
+        self.assertNotEqual(a, self.identity("6.15.0-1017-azure"))
+        self.assertNotEqual(a, self.identity("6.14.0-1017-generic"))
+        self.assertNotEqual(a, self.identity("6.14.0-1017-azure", "aarch64"))
+    def test_unknown_kernel_retains_exact_identity(self):
+        self.assertEqual(self.identity("unknown-kernel"), "exact-unknown-kernel")
+    def test_non_pinned_host_keeps_exact_release(self):
+        self.assertNotEqual(self.identity("6.14.0-1017-azure", image_os="ubuntu24"),
+                            self.identity("6.14.0-1018-azure", image_os="ubuntu24"))
+    def test_mutable_image_rejected(self):
+        with self.assertRaises(ValueError):
+            self.identity("6.14.0-1017-azure", image="pdf-runtime:latest")
+
 
 if __name__ == "__main__":
     unittest.main()
