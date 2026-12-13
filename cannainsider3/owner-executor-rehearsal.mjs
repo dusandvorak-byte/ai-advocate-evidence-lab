@@ -35,10 +35,17 @@ export function createOwnerExecutorRehearsal({trust,clock=Date.now}){
    check(a.ownerAssertionValid&&!a.publicationAuthorized,'OWNER_ASSERTION_REQUIRED');
    const r=decode(b.requestBytes), assertion=decode(b.assertionBytes);
    check(r.document_id.startsWith('doc-test-only-'),'SYNTHETIC_DOCUMENT_ONLY');
-   // Bound scanner receipt bytes, not actual scanner evidence/authenticity.
-   for(const [field,bytes] of [['source_sha256',b.sourceBytes],['public_sha256',b.publicBytes],['metadata_sha256',b.metadataBytes],['review_sha256',b.reportBytes],['scanner_receipt_sha256',b.scannerReceiptBytes]])
+   // The existing rehearsal remains synthetic and cannot grant publication.
+   // For v2 bind both actual evidence inputs instead of a fictitious scan receipt.
+   const version=pinned.contractVersion??1;
+   const versionArtifacts=version===2?
+     [['structure_evidence_sha256',b.structureEvidenceBytes],['privacy_evidence_sha256',b.privacyEvidenceBytes]]:
+     [['scanner_receipt_sha256',b.scannerReceiptBytes]];
+   for(const [field,bytes] of [['source_sha256',b.sourceBytes],['public_sha256',b.publicBytes],['metadata_sha256',b.metadataBytes],['review_sha256',b.reportBytes],...versionArtifacts])
      check(Buffer.isBuffer(bytes)&&sha(bytes)===r[field],'ARTIFACT_MISMATCH:'+field);
    check(b.sourceBytes.length===r.source_byte_length&&b.publicBytes.length===r.public_byte_length,'LENGTH_MISMATCH');
+   // Do not change AA-01..14 semantics in the existing rehearsal or claim
+   // independent evidence. These are synthetic inputs, not production checks.
    const handoff=inspectReviewHandoff({reportBytes:b.reportBytes,metadataBytes:b.metadataBytes,sourceBytes:b.sourceBytes,publicBytes:b.publicBytes,expectedPolicySha:pinned.policySha256});
    check(handoff.document_id===r.document_id&&handoff.reported_verdict==='APPROVED','REVIEW_NOT_READY');
    const report=decode(b.reportBytes), m=decode(b.metadataBytes);
