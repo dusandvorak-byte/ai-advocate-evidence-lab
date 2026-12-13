@@ -29,3 +29,24 @@ test('canonical projection changes exactly the KPR SHA, not immutable source',()
  assert.throws(()=>projectCanonical({documents:[{...old,public:{...old.public,sha256:'f'.repeat(64)}},a]},u,[],inst));
  assert.throws(()=>projectCanonical(b,{...u,documents:[kprRow,{id:a.id,origin:'archive'}]},[],inst));
 });
+
+test('native explicit issue and receipt dates preserved, chronology date independent',()=>{
+ const incoming={...m,document_type:'state_record',submission_side:'incoming_from_state_or_public_institution',issue_date:'2026-11-29',received_date:null};
+ const p=projectCanonical(base,unified,[incoming],inst),d=p.documents[1];
+ assert.equal(d.issue_date,'2026-11-29');assert.equal(d.received_date,null);assert.equal(d.timeline_date,'2026-12-03');
+ assert.equal(godotAdditions(p,inst)[0].issue_date,'2026-11-29');
+ const q=projectCanonical(base,unified,[{...incoming,received_date:'2026-12-01'}],inst);
+ assert.equal(q.documents[1].received_date,'2026-12-01');
+});
+test('invalid calendar dates rejected rather than normalized',()=>{
+ for(const bad of ['2026-02-29','2026-02-30','2026-13-01','0000-01-01','2026-1-01',42]){
+  for(const key of ['issue_date','received_date'])assert.throws(()=>projectCanonical(base,unified,[{...m,[key]:bad}],inst),/Invalid explicit metadata date/);
+ }
+ assert.equal(projectCanonical(base,unified,[{...m,issue_date:'2024-02-29'}],inst).documents[1].issue_date,'2024-02-29');
+});
+test('known historical native date cannot be overwritten by contradictory metadata',()=>{
+ const row={...n,id:'doc-cz-ucc-2026-12-03-ms-praha-spravni-zaloba-mk-66428',sha256:'73f24feb719541b2ef466e72b37debe3cfbf7f427dc1c690af8fe008133cc548'};
+ const u={...unified,documents:[unified.documents[0],row]},meta={...m,document_id:row.id,public_sha256:row.sha256,issue_date:null};
+ assert.equal(projectCanonical(base,u,[meta],inst).documents[1].issue_date,'2026-12-03');
+ assert.throws(()=>projectCanonical(base,u,[{...meta,issue_date:'2026-12-04'}],inst),/Historical issue date mismatch/);
+});
