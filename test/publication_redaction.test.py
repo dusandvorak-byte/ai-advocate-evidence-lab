@@ -94,6 +94,72 @@ class PublicationRedactionTests(unittest.TestCase):
         self.policy_path.write_text(json.dumps(payload), "utf-8")
         os.environ["EVIDENCE_LAB_PRIVATE_REDACTION_POLICY"] = str(self.policy_path)
 
+    def private_drive_pair(self):
+        pdf = self.tmpdir / "synthetic.pdf"
+        with fitz.open() as doc:
+            doc.new_page().insert_text((72, 72), "Synthetic public test document")
+            doc.save(pdf)
+        raw = pdf.read_bytes()
+        manifest = self.tmpdir / "intake.json"
+        payload = {
+            "schema": "evidence-lab-document-publication-scope-proposal-v1",
+            "document_id": "doc-synthetic-intake",
+            "public_candidate": {
+                "filename": pdf.name,
+                "sha256": hashlib.sha256(raw).hexdigest(),
+                "size_bytes": len(raw),
+                "page_count": 1,
+            },
+            "authorization": {"publication_authorized": True},
+        }
+        manifest.write_text(json.dumps(payload), "utf-8")
+        check = runpy.run_path(str(ROOT / "scripts/harden-public-pdf-privacy.py"))["inspect_private_drive_intake"]
+        return check, manifest, pdf, payload
+
+    def test_private_drive_intake_missing_policy_stays_blocked(self):
+        check, manifest, pdf, payload = self.private_drive_pair()
+        with mock.patch.dict(os.environ, {"EVIDENCE_LAB_PRIVATE_REDACTION_POLICY": ""}):
+            receipt = check(manifest, pdf)
+        self.assertTrue(receipt["intake_integrity_verified"])
+        self.assertEqual(receipt["candidate_sha256"], payload["public_candidate"]["sha256"])
+        self.assertEqual(receipt["status"], "blocked")
+        self.assertFalse(receipt["authenticated_policy_inspection_completed"])
+        self.assertFalse(receipt["publication_authorized"])
+
+    def test_private_drive_intake_rejects_changed_bytes_and_duplicate_fields(self):
+        check, manifest, pdf, payload = self.private_drive_pair()
+        pdf.write_bytes(pdf.read_bytes() + b"x")
+        with self.assertRaises(ValueError):
+            check(manifest, pdf)
+        manifest.write_text('{"schema":"one","schema":"two"}', "utf-8")
+        with self.assertRaises(ValueError):
+            check(manifest, pdf)
+
+    def test_private_drive_intake_clean_machine_check_is_not_release(self):
+        check, manifest, pdf, payload = self.private_drive_pair()
+        self.write_policy_and_contract()
+        original = pdf.read_bytes()
+        def fake_deep_inspection(snapshot, matchers):
+            self.assertNotEqual(snapshot, pdf)
+            self.assertFalse(snapshot.is_relative_to(ROOT))
+            self.assertEqual(snapshot.read_bytes(), original)
+            self.assertTrue(matchers)
+            return {
+                "source_sha256": hashlib.sha256(original).hexdigest(),
+                "page_count": 1, "reasons": [], "decoded_scan_ok": True,
+                "text_scan_ok": True, "qpdf_structurally_valid": True,
+                "pdf_single_revision_only": True, "pdf_revision_markers_bound": True,
+                "embedded_file_count": 0,
+            }
+        with mock.patch.dict(check.__globals__, {"inspect_pdf_deep": fake_deep_inspection}):
+            receipt = check(manifest, pdf)
+        self.assertEqual(receipt["status"], "inspection_completed")
+        self.assertTrue(receipt["machine_inspection_clean"])
+        self.assertFalse(receipt["visual_review_completed"])
+        self.assertFalse(receipt["publication_authorized"])
+        self.assertFalse(receipt["published"])
+        self.assertEqual(pdf.read_bytes(), original)
+
     def test_rrku_exact_original_preflight_refuses_mutation_and_sanitizes_failures(self):
         import contextlib
         import io
