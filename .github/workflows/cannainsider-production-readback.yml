@@ -1,0 +1,82 @@
+name: CannaInsider.eu - final production document verification
+
+on:
+  workflow_run:
+    workflows: ['Publikovat ověřený Evidence Lab do gh-pages']
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: cannainsider-production-readback
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify CannaInsider.eu exact changed documents
+    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.head_branch == 'main'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Test the independent production gate
+        run: node --test test/verify-cannainsider-production.test.mjs
+      - name: Verify exact new and repaired PDFs on the authoritative production domain
+        id: verify
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          mkdir -p "$work/prior"
+          # Bootstrap records already present before rule #437; not a new whole-archive audit.
+          baseline=58154c90eb0f9d6950eac8f780b14056e7191808
+          target="$(git ls-remote origin refs/heads/gh-pages | cut -f1)"
+          [[ "$target" =~ ^[0-9a-f]{40}$ ]]
+          # Advance baseline only from a prior successful run of THIS trusted main workflow.
+          # Failed attempts never advance it. Missing/expired artifacts replay from bootstrap.
+          runs="$(gh run list --workflow cannainsider-production-readback.yml --branch main --status success --limit 30 --json databaseId --jq '.[].databaseId')"
+          for run in $runs; do
+            if gh run download "$run" -n cannainsider-production-receipt -D "$work/prior" 2>/dev/null; then
+              baseline="$(jq -er 'select(.status=="live_readback_verified" and (.hosts|length)==2 and .hosts[0].host=="https://cannainsider.eu" and .hosts[1].host=="https://www.cannainsider.eu") | .target_sha' "$work/prior/receipt.json")"
+              [[ "$baseline" =~ ^[0-9a-f]{40}$ ]]
+              break
+            fi
+          done
+          # GitHub is the exact audited input, not a production verification endpoint.
+          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/data/documents-2026.json?ref=$baseline" > "$work/previous.json"
+          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/data/documents-2026.json?ref=$target" > "$work/target.json"
+          node scripts/verify-cannainsider-production.mjs "$work/previous.json" "$work/target.json" "$baseline" "$target" "$work/receipt.json"
+          test "$(git ls-remote origin refs/heads/gh-pages | cut -f1)" = "$target"
+          if test -f "$work/receipt.json"; then
+            cp "$work/receipt.json" cannainsider-production-receipt.json
+            mkdir -p production-readback
+            cp "$work/receipt.json" production-readback/receipt.json
+            echo "verified=true" >> "$GITHUB_OUTPUT"
+            echo 'CannaInsider.eu: changed public documents verified on apex and www.' >> "$GITHUB_STEP_SUMMARY"
+            jq -r '"Exact release: " + .target_sha + " | verified changed records: " + (.changed_documents|tostring)' "$work/receipt.json" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "verified=false" >> "$GITHUB_OUTPUT"
+            echo 'No document delta. No new production publication claimed and no new receipt issued.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.verify.outputs.verified == 'true'
+        with:
+          name: cannainsider-production-receipt
+          path: production-readback/receipt.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Report production verification failure
+        if: failure()
+        run: echo 'CannaInsider.eu production publication is pending or failed; GitHub Pages success is not a production receipt. Re-run after Cloudflare synchronization.' >> "$GITHUB_STEP_SUMMARY"
