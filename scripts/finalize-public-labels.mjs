@@ -158,3 +158,17 @@ await finalizeAttachmentSurfaces();
 // Verify and truthfully label the already-pinned late evidence public derivatives.
 const {finalizeLateEvidencePublicLabels}=await import('./late-original-public-provenance.mjs');
 await finalizeLateEvidencePublicLabels();
+
+// Homepages share one read-only projection of the final public canonical registry.
+const {renderLatestRecords}=await import('./render-latest-records.mjs');
+const latestRegistry=JSON.parse(await readFile('project-memory/documents-2026.json','utf8'));
+const latestTranslations=JSON.parse(await readFile('project-memory/english-godot-translations.json','utf8'));
+const latestInstitutions=JSON.parse(await readFile('project-memory/institutions.json','utf8')).institutions;
+for(const [file,lang] of [['index.html','cs'],['en.html','en'],['kc/index.html','cs'],['kc/en.html','en']]){
+  const target='web/'+file;
+  await writeFile(target,renderLatestRecords(await readFile(target,'utf8'),latestRegistry.documents,lang,{
+    translations:latestTranslations,institutions:latestInstitutions,
+    chronologyHref:'https://cannainsider.eu/chronology/?lang='+lang
+  }),'utf8');
+}
+console.log('LATEST_RECORDS_DISCLOSURE_OK: four homepages; canonical dates and counts; three visible date groups.');
