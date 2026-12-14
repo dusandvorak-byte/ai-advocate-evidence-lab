@@ -12,6 +12,10 @@ const size = 1306798;
 const candidate = 'c5939f8db8e6acdc91a91e1c707414420ca063b1c39b466588844accc09d2f84';
 const candidateSize = 1508981;
 const decision = 'https://github.com/dusandvorak-byte/ai-advocate-evidence-lab/issues/293#issuecomment-7683876983';
+const reviewEvidence = 'https://github.com/dusandvorak-byte/ai-advocate-evidence-lab/issues/293#issuecomment-7684099900';
+const reviewDigest = '63429f4d9da8ed98e946d0686fb271cacc6729e1f25ed15315c5312394451f76';
+const reviewPath = '.release/pending/ct-pilot-context-review-attestation.json';
+const policyDigest = 'fda64aabb78e1d1b29cda70bd7fc9e9cd15c98b8b78f1b5d796c900cb0232f18';
 const archive = '3384f9ea02b4f061629af22329368e40ddf58689';
 const reason = 'technical_privacy_hold_2026-11-24_pending_reapproval';
 const status = 'APPROVED_BINARY_HELD_PRIVACY_REPROCESSING_REQUIRED';
@@ -80,15 +84,33 @@ async function verifyReleasedReceipt(receipt,args) {
       scope.document_id !== id || scope.public_candidate_sha256 !== candidate ||
       scope.size_bytes !== candidateSize || scope.page_count !== 10 ||
       scope.public_path !== pdf || scope.source_original_sha256 !== sourceOriginal ||
-      scope.final_owner_decision_reference !== decision || scope.review_evidence_reference !== decision ||
+      scope.final_owner_decision_reference !== decision || scope.review_evidence_reference !== reviewEvidence ||
+      scope.private_review_receipt_sha256 !== reviewDigest || scope.context_review_attestation_path !== reviewPath ||
+      contract.approved_file_sha256 !== policyDigest ||
       receipt.status !== 'APPROVED_EXACT_SCOPED_V2_RELEASE' ||
       receipt.document_id !== id || receipt.source_original_sha256 !== sourceOriginal ||
       receipt.public_sha256 !== candidate || receipt.public_size_bytes !== candidateSize ||
       receipt.page_count !== 10 || receipt.policy_revision !== 2 ||
-      receipt.approval_receipt !== decision || receipt.review_evidence_reference !== decision ||
+      receipt.approval_receipt !== decision || receipt.review_evidence_reference !== reviewEvidence ||
+      receipt.private_review_receipt_sha256 !== reviewDigest ||
       receipt.proposed_public_path !== pdf || receipt.staged_pdf_path !== 'web/'+pdf ||
       receipt.archived_approved_commit !== archive || receipt.archived_approved_path !== 'web/'+pdf)
     fail('exact release receipt or scoped policy mismatch');
+  const review = await readJson(reviewPath);
+  const expectedReview = {
+    schema:'evidence-lab-exact-context-review-attestation-v1',
+    document_id:id,candidate_sha256:candidate,candidate_size_bytes:candidateSize,page_count:10,
+    policy_revision:2,policy_file_sha256:policyDigest,private_review_receipt_sha256:reviewDigest,
+    review_evidence_reference:reviewEvidence,owner_decision_reference:decision,
+    context_review_completed:true,reviewer_type:'assistant_document_specific_contextual_review',
+    prior_third_party_redactions_retained:true,additional_redaction_required_not_observed:true,
+    local_hmac_authentication_performed:false,independent_human_review_claimed:false,
+    production_audit_required:true,publication_authorized:false,published:false
+  };
+  if (Object.entries(expectedReview).some(([key,value])=>review[key]!==value) ||
+      JSON.stringify(review.native_text_pages_reviewed)!==JSON.stringify([1,2,3,4,5,6,7,8,9]) ||
+      JSON.stringify(review.image_pages_reviewed)!==JSON.stringify([7,8,9,10]))
+    fail('separate completed private contextual review missing or changed');
   const registries = args.length ? ['release-site/data/documents-2026.json','release-site/web/data/documents-2026.json']
     : ['project-memory/documents-2026.json','web/data/documents-2026.json'];
   for (const path of [supplementPath,...registries]) {
