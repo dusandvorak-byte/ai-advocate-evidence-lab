@@ -59,6 +59,220 @@
         "evidence_note": "Doplnění datované 23. 11. 2026 před prvním jednáním ve věci 10 C 69/2026. Podání obsahuje repliku na vyjádření ČT z 11. 11. 2026, přehled policejních vyřízení a opakované pozvání ČT k veřejným zasedáním OS Prostějov. Jde o tvrzení a návrhy žalobce, nikoli rozhodnutí soudu; doručení tohoto podání není samostatně doloženo.",
         "title_en": "Supplement to the claim against Czech Television before the first hearing on 24 November 2026"
       }
+    },
+    {
+      "object_key": "legacy-public-mirror/ebbeb5b0d235fb06865639414b473900c360f1754860ec3ae5edc58d4bdf9b37.pdf",
+      "size": 192054,
+      "source_gh_pages_commit": "c9a84fe01a3b9200fb1ade82d56a59f1bd17f4b9",
+      "source_main_commit": "d1e6963b6b51e0d848cd6cd7d1d24519b77cadff",
+      "publication_workflow_run": 49214773641,
+      "canonical": {
+        "id": "doc-cz-2026-12-11-os-pro-3104-nutna-obhajoba",
+        "user_title": "Okresní soud v Prostějově - výzva ke zvolení obhájce – 15 Nt 3104/2026",
+        "issue_date": "2026-12-11",
+        "received_date": null,
+        "institution_id": "CZ-OS-PRO",
+        "reference": "15 Nt 3104/2026",
+        "case_ids": [
+          "case-cz-os-pro-2t104-2010-obnova"
+        ],
+        "document_type": "state_record",
+        "submission_side": "incoming_from_state_or_public_institution",
+        "submission_side_basis": "inspected source; date of receipt not established",
+        "topics": [
+          "procesní evidence",
+          "2026"
+        ],
+        "relations": [],
+        "public": {
+          "html": null,
+          "pdf": "documents/2026-12-11/os-pro-3104-nutna-obhajoba-verejna-kopie.pdf",
+          "intended_pdf": "documents/2026-12-11/os-pro-3104-nutna-obhajoba-verejna-kopie.pdf",
+          "sha256": "ebbeb5b0d235fb06865639414b473900c360f1754860ec3ae5edc58d4bdf9b37",
+          "source_original_sha256": "9941bdccac4f975316d999150ee4d837b3b604d959125829925fad8a1123d5f1",
+          "source_original_size_bytes": 222039,
+          "source_original_page_count": 1,
+          "source_public_size_bytes": 192054,
+          "public_copy_note": "Redigovaná veřejná kopie, originál zachován; elektronický podpis originálu se na upravenou kopii nevztahuje.",
+          "source_public_page_count": 1,
+          "verification_status": "published",
+          "approval_receipt": "https://github.com/dusandvorak-byte/ai-advocate-evidence-lab/issues/293#issuecomment-7670159766",
+          "source_manifest": "project-memory/documents-2026-supplement-2026-12-14-approved-five.json"
+        },
+        "evidence_note": "Soud konstatuje důvod nutné obhajoby podle § 36a odst. 2 písm. b) trestního řádu s odkazem na usnesení KS Brno 5 To 324/2026-590. Vyzývá ke zvolení obhájce do sedmi kalendářních dnů od doručení; jinak jej ustanoví soud. Listina sama obhájce nejmenuje.",
+        "title_en": "District Court in Prostejov - notice to select defence counsel, 15 Nt 3104/2026"
+      }
+    },
+    {
+      "object_key": "legacy-public-mirror/ceb0c0d13e0c0d3c6da8f0bee83fc036e0d7c355e208c1ff2400648cf17e41ce.pdf",
+      "size": 191695,
+      "source_gh_pages_commit": "c9a84fe01a3b9200fb1ade82d56a59f1bd17f4b9",
+      "source_main_commit": "d1e6963b6b51e0d848cd6cd7d1d24519b77cadff",
+      "publication_workflow_run": 49214773641,
+      "canonical": {
+        "id": "doc-cz-2026-12-11-os-pro-3106-nutna-obhajoba",
+        "user_title": "Okresní soud v Prostějově - výzva ke zvolení obhájce – 15 Nt 3106/2026",
+        "issue_date": "2026-12-11",
+        "received_date": null,
+        "institution_id": "CZ-OS-PRO",
+        "reference": "15 Nt 3106/2026",
+        "case_ids": [
+          "case-cz-os-pro-2t65-2011-obnova"
+        ],
+        "document_type": "state_record",
+        "submission_side": "incoming_from_state_or_public_institution",
+        "submission_side_basis": "inspected source; date of receipt not established",
+        "topics": [
+          "procesní evidence",
+          "2026"
+        ],
+        "relations": [],
+        "public": {
+          "html": null,
+          "pdf": "documents/2026-12-11/os-pro-3106-nutna-obhajoba-verejna-kopie.pdf",
+          "intended_pdf": "documents/2026-12-11/os-pro-3106-nutna-obhajoba-verejna-kopie.pdf",
+          "sha256": "ceb0c0d13e0c0d3c6da8f0bee83fc036e0d7c355e208c1ff2400648cf17e41ce",
+          "source_original_sha256": "d673e6c10be9a53c642aa08a14e5b1deba5eb413c5b1bbcedfb3afc03e55fca4",
+          "source_original_size_bytes": 221724,
+          "source_original_page_count": 1,
+          "source_public_size_bytes": 191695,
+          "public_copy_note": "Redigovaná veřejná kopie, originál zachován; elektronický podpis originálu se na upravenou kopii nevztahuje.",
+          "source_public_page_count": 1,
+          "verification_status": "published",
+          "approval_receipt": "https://github.com/dusandvorak-byte/ai-advocate-evidence-lab/issues/293#issuecomment-7670159766",
+          "source_manifest": "project-memory/documents-2026-supplement-2026-12-14-approved-five.json"
+        },
+        "evidence_note": "Soud konstatuje důvod nutné obhajoby podle § 36a odst. 2 písm. b) trestního řádu s odkazem na usnesení KS Brno 5 To 324/2026-590. Vyzývá ke zvolení obhájce do sedmi kalendářních dnů od doručení; jinak jej ustanoví soud. Listina sama obhájce nejmenuje.",
+        "title_en": "District Court in Prostejov - notice to select defence counsel, 15 Nt 3106/2026"
+      }
+    },
+    {
+      "object_key": "legacy-public-mirror/594d920bbddd379ce438ef5be0a06166f6db293fd1300529b1bf32c0970158e1.pdf",
+      "size": 153855,
+      "source_gh_pages_commit": "c9a84fe01a3b9200fb1ade82d56a59f1bd17f4b9",
+      "source_main_commit": "d1e6963b6b51e0d848cd6cd7d1d24519b77cadff",
+      "publication_workflow_run": 49214773641,
+      "canonical": {
+        "id": "doc-cz-2026-12-09-mk-78516-sdeleni",
+        "user_title": "Ministerstvo kultury - sdělení k podnětu – MK 78516/2026 SOCNS",
+        "issue_date": "2026-12-09",
+        "received_date": null,
+        "institution_id": "CZ-MK",
+        "reference": "MK 78516/2026 SOCNS",
+        "case_ids": [],
+        "document_type": "state_record",
+        "submission_side": "incoming_from_state_or_public_institution",
+        "submission_side_basis": "inspected source; date of receipt not established",
+        "topics": [
+          "procesní evidence",
+          "2026"
+        ],
+        "relations": [],
+        "public": {
+          "html": null,
+          "pdf": "documents/2026-12-09/mk-78516-sdeleni-verejna-kopie.pdf",
+          "intended_pdf": "documents/2026-12-09/mk-78516-sdeleni-verejna-kopie.pdf",
+          "sha256": "594d920bbddd379ce438ef5be0a06166f6db293fd1300529b1bf32c0970158e1",
+          "source_original_sha256": "564b71dd9f9c543b5eca1778a2a345092721dfc26bc9013addaac6cfd67d2b29",
+          "source_original_size_bytes": 204496,
+          "source_original_page_count": 1,
+          "source_public_size_bytes": 153855,
+          "public_copy_note": "Redigovaná veřejná kopie, originál zachován; elektronický podpis originálu se na upravenou kopii nevztahuje.",
+          "source_public_page_count": 1,
+          "verification_status": "published",
+          "approval_receipt": "https://github.com/dusandvorak-byte/ai-advocate-evidence-lab/issues/293#issuecomment-7670159766",
+          "source_manifest": "project-memory/documents-2026-supplement-2026-12-14-approved-five.json"
+        },
+        "evidence_note": "Ministerstvo kultury reaguje na podnět z 11. 11. 2026 vedený pod MK 67010/2026 POD. Sdělilo, že neshledalo důvod k úkonu z moci úřední vůči žádné registrované církvi či náboženské společnosti.",
+        "title_en": "Ministry of Culture - response to submission, MK 78516/2026 SOCNS"
+      }
+    },
+    {
+      "object_key": "legacy-public-mirror/a411cc7fab5b1d3218198fe1469c8d8a6eafafc7de3c43f76da3d3c463eceb5c.pdf",
+      "size": 231681,
+      "source_gh_pages_commit": "c9a84fe01a3b9200fb1ade82d56a59f1bd17f4b9",
+      "source_main_commit": "d1e6963b6b51e0d848cd6cd7d1d24519b77cadff",
+      "publication_workflow_run": 49214773641,
+      "canonical": {
+        "id": "doc-cz-2026-12-02-cak-0014-vyzva",
+        "user_title": "Česká advokátní komora - opakovaná výzva k doplnění žádosti – 10.01-000800/26-0014",
+        "issue_date": "2026-12-02",
+        "received_date": null,
+        "institution_id": "CZ-CAK",
+        "reference": "10.01-000800/26-0014",
+        "case_ids": [],
+        "document_type": "state_record",
+        "submission_side": "incoming_from_state_or_public_institution",
+        "submission_side_basis": "inspected source; date of receipt not established",
+        "topics": [
+          "procesní evidence",
+          "2026"
+        ],
+        "relations": [],
+        "public": {
+          "html": null,
+          "pdf": "documents/2026-12-02/cak-0014-vyzva-verejna-kopie.pdf",
+          "intended_pdf": "documents/2026-12-02/cak-0014-vyzva-verejna-kopie.pdf",
+          "sha256": "a411cc7fab5b1d3218198fe1469c8d8a6eafafc7de3c43f76da3d3c463eceb5c",
+          "source_original_sha256": "e361efc6f808f9b9aa3214729c814819aeeb0044ff4b6af71b5834b6ddcd7a01",
+          "source_original_size_bytes": 243866,
+          "source_original_page_count": 2,
+          "source_public_size_bytes": 231681,
+          "public_copy_note": "Redigovaná veřejná kopie, originál zachován; elektronický podpis originálu se na upravenou kopii nevztahuje.",
+          "source_public_page_count": 2,
+          "verification_status": "published",
+          "approval_receipt": "https://github.com/dusandvorak-byte/ai-advocate-evidence-lab/issues/293#issuecomment-7670159766",
+          "source_manifest": "project-memory/documents-2026-supplement-2026-12-14-approved-five.json"
+        },
+        "evidence_note": "ČAK požaduje konkretizaci jedné právní služby podle § 18c zákona o advokacii a doložení odmítnutí nejméně dvěma advokáty. Jde o opakovanou výzvu, nikoli rozhodnutí o ustanovení advokáta.",
+        "title_en": "Czech Bar Association - repeated request to supplement application, 10.01-000800/26-0014"
+      }
+    },
+    {
+      "object_key": "legacy-public-mirror/01367cfb7ea8c968543a81413bfbe392af8a407f897d7caa87f8e34fc12ff08e.pdf",
+      "size": 51727,
+      "source_gh_pages_commit": "c9a84fe01a3b9200fb1ade82d56a59f1bd17f4b9",
+      "source_main_commit": "d1e6963b6b51e0d848cd6cd7d1d24519b77cadff",
+      "publication_workflow_run": 49214773641,
+      "canonical": {
+        "id": "doc-cz-2026-11-29-soudy-cak-dukazni-dodatek",
+        "user_title": "Společný důkazní dodatek soudu a ČAK k řízením o obnově – 15 Nt 3103/2026; 15 Nt 3104/2026; 15 Nt 3105/2026; 15 Nt 3106/2026",
+        "issue_date": "2026-11-29",
+        "received_date": null,
+        "institution_id": "CZ-DD",
+        "reference": "15 Nt 3103/2026; 15 Nt 3104/2026; 15 Nt 3105/2026; 15 Nt 3106/2026",
+        "case_ids": [
+          "case-cz-ks-brno-9to315-2026",
+          "case-cz-os-pro-2t104-2010-obnova",
+          "case-cz-ks-brno-9to316-2026",
+          "case-cz-os-pro-2t65-2011-obnova"
+        ],
+        "document_type": "user_submission",
+        "submission_side": "outgoing_from_user_or_alliance",
+        "submission_side_basis": "inspected source; date of receipt not established",
+        "topics": [
+          "procesní evidence",
+          "2026"
+        ],
+        "relations": [],
+        "public": {
+          "html": null,
+          "pdf": "documents/2026-11-29/soudy-cak-dukazni-dodatek-verejna-kopie.pdf",
+          "intended_pdf": "documents/2026-11-29/soudy-cak-dukazni-dodatek-verejna-kopie.pdf",
+          "sha256": "01367cfb7ea8c968543a81413bfbe392af8a407f897d7caa87f8e34fc12ff08e",
+          "source_original_sha256": "f9f7d5ff6161667f98f144796a90c1630eb39485b2cfb29c6df022fed6db8300",
+          "source_original_size_bytes": 53945,
+          "source_original_page_count": 1,
+          "source_public_size_bytes": 51727,
+          "public_copy_note": "Redigovaná veřejná kopie; archivní číslo a příjemci ke kontrole dle dokladů doručení.",
+          "source_public_page_count": 1,
+          "verification_status": "published",
+          "approval_receipt": "https://github.com/dusandvorak-byte/ai-advocate-evidence-lab/issues/293#issuecomment-7670159766",
+          "source_manifest": "project-memory/documents-2026-supplement-2026-12-14-approved-five.json"
+        },
+        "evidence_note": "Společný důkazní dodatek stížnosti adresovaný soudu a ČAK odkazuje na usnesení NSS 10 As 210/2026-25 ze dne 27. 11. 2026. Podatel jej předkládá na podporu žádostí o bezplatnou obhajobu. Jde o důkazní doplnění, nikoli nově podaný opravný prostředek; datum odeslání ani doručení není doloženo.",
+        "title_en": "Joint evidentiary supplement to the court and Czech Bar Association concerning four renewal proceedings"
+      }
     }
   ]
 }

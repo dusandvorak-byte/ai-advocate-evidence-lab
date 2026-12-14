@@ -60,16 +60,33 @@ export function projectCanonical(base,unified,metadata,institutions){
  const counts={total:docs.length,incoming:docs.filter(d=>d.submission_side===incoming).length,outgoing:docs.filter(d=>d.submission_side===outgoing).length,unclassified:docs.filter(d=>![incoming,outgoing].includes(d.submission_side)).length};
  return {...base,documents:docs,live_projection:{baseline_commit:unified.baseline_commit,baseline_documents:base.documents.length,native_documents:newDocs.filter(d=>d.publication_origin==='fastpublish').length,legacy_public_mirrors:newDocs.filter(d=>d.publication_origin==='legacy_verified_publication').length,counts,note:'Historical reconciliation and normalization describe the frozen source, not a new whole-archive audit.'}};
 }
+// Read-only compatibility with the deployed seven-column schema. Do not
+// migrate production or infer dates from timeline_date. Unexpected database
+// failures and partially migrated schemas remain fail-closed.
+export async function readNativeMetadata(db){
+ const common='document_id,public_sha256,document_type,submission_side,institution_id,reference,archive_number';
+ try{return await db.prepare('SELECT '+common+',issue_date,received_date FROM native_document_metadata').all();}
+ catch(e){
+  if(!/no such column:\s*(?:issue_date|received_date)\b/i.test(String(e?.message??e)))throw e;
+  const schema=await db.prepare('PRAGMA table_info(native_document_metadata)').all();
+  if(!Array.isArray(schema.results))throw Error('Native metadata schema unavailable');
+  const cols=new Set(schema.results.map(r=>r.name));
+  if(common.split(',').some(k=>!cols.has(k))||cols.has('issue_date')||cols.has('received_date'))throw e;
+  const old=await db.prepare('SELECT '+common+' FROM native_document_metadata').all();
+  if(!Array.isArray(old.results))throw Error('Legacy native metadata unavailable');
+  return {...old,results:old.results.map(r=>({...r,issue_date:null,received_date:null}))};
+ }
+}
 export async function loadCanonical(env,origin,unified){
  const read=async p=>{const r=await env.ASSETS.fetch(new Request(new URL(p,origin)));if(!r.ok)throw Error('Frozen data unavailable');return r.json();};
- const [base,inst,q]=await Promise.all([read('/data/documents-2026.json'),read('/data/institutions.json'),env.DB.prepare('SELECT document_id,public_sha256,document_type,submission_side,institution_id,reference,archive_number,issue_date,received_date FROM native_document_metadata').all()]);
+ const [base,inst,q]=await Promise.all([read('/data/documents-2026.json'),read('/data/institutions.json'),readNativeMetadata(env.DB)]);
  return {canonical:projectCanonical(base,unified,q.results,inst.institutions),institutions:inst.institutions};
 }
 // Godot uses ONLY explicitly classified incoming documents with an actual issue date.
 // Historical subset is retained as-is. A native timeline date alone is not an issue date.
 export function godotAdditions(canonical,institutions){
  const names=new Map(institutions.map(i=>[i.id,i]));
- return canonical.documents.filter(d=>d.publication_origin==='fastpublish'&&d.submission_side===incoming&&d.document_type==='state_record'&&day.test(d.issue_date||'')&&d.issue_date>='2026-11-24').map(d=>{
+ return canonical.documents.filter(d=>['fastpublish','legacy_verified_publication'].includes(d.publication_origin)&&d.submission_side===incoming&&d.document_type==='state_record'&&day.test(d.issue_date||'')&&d.issue_date>='2026-11-24').map(d=>{
   const i=names.get(d.institution_id);if(!i||!nonempty(i.name)||!nonempty(d.title_en)||!path.test('/'+d.public.pdf)||!sha.test(d.public.sha256))throw Error('Godot source identity');
   return {...d,authority:i.name};
  }).sort((a,b)=>a.issue_date.localeCompare(b.issue_date)||a.id.localeCompare(b.id));

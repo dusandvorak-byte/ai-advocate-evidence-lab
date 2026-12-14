@@ -18,7 +18,7 @@ function objectMatches(obj,item){
  if(!obj||obj.size!==item.size)return false;
  const md=obj.customMetadata||{};
  return (md.sha256===undefined||md.sha256===item.canonical.public.sha256)
-  &&(md.source_commit===undefined||md.source_commit===manifest.source_gh_pages_commit);
+  &&(md.source_commit===undefined||md.source_commit===(item.source_gh_pages_commit??manifest.source_gh_pages_commit));
 }
 export async function readVerifiedMirror(env,item){
  // Wrangler uploads ordinary public objects without custom metadata. The
