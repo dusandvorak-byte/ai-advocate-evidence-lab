@@ -99,6 +99,25 @@ PUBLISH_SUMMARY_DELTA = {
     ("M", ".github/workflows/publish-gh-pages-branch.yml"): ("cedb015e6576c8dee4f9f9d4258eaa589e8f3a45", "bf1ab44b4a73283634747480a96a968c0180107f"),
 }
 
+
+# Exact reporting/readback-only migration from PR #439. The source audit
+# must remain independent of live Cloudflare synchronization.
+PRODUCTION_READBACK_DELTA = {
+    ("M", ".github/workflows/publish-gh-pages-branch.yml"): ("bf1ab44b4a73283634747480a96a968c0180107f", "8a10a295dabd492b4f13e402f9b35567110f8cf9"),
+    ("A", ".github/workflows/cannainsider-production-readback.yml"): (None, "418e25ec4839c4049158a0afbcf7680c8d5d4ea1"),
+    ("A", "docs/authoritative-production-readback.md"): (None, "a712fecdfa0f87cd3916504f09844a078a5901e2"),
+    ("A", "scripts/verify-cannainsider-production.mjs"): (None, "22f97754cf7f4a8730f66054ceb23b32af50da71"),
+    ("A", "test/verify-cannainsider-production.test.mjs"): (None, "1f76f1a8312d0e89cfcf2c282d3ab9c800973fc2"),
+}
+# Older compatible baselines may predate the earlier reporting-only migration.
+CUMULATIVE_PRODUCTION_READBACK_DELTA = {
+    **PRODUCTION_READBACK_DELTA,
+    ("M", ".github/workflows/publish-gh-pages-branch.yml"): (
+        PUBLISH_SUMMARY_DELTA[("M", ".github/workflows/publish-gh-pages-branch.yml")][0],
+        PRODUCTION_READBACK_DELTA[("M", ".github/workflows/publish-gh-pages-branch.yml")][1]),
+}
+
+
 def projection_assets(modified):
     paths={rel for _,rel in PROJECTION_RELEASE_DELTA}
     found=paths & set(modified)
@@ -227,7 +246,7 @@ def is_repair_reconciliation_migration(before,after):
     b=b"  return (status.includes('verified_byte_identical_original') &&\n      doc.public.sha256 === doc.public.source_original_sha256 &&\n      /^[a-f0-9]{64}$/.test(doc.public.sha256 || ''))\n    || status.includes('publication_policy_hardened')"
     return before.count(a)==1 and before.replace(a,b,1)==after
 
-def classify_delta(changes, *, experimental_cleanup=False, reviewed_presentation=False, repair_build_migration=False, repair_reconciliation_migration=False, reviewed_cache_preflight=False, reviewed_attachment_dates=False, reviewed_signed_original_audit=False, reviewed_projection_release=False, reviewed_publish_summary=False, reviewed_multi_context_cache=False, reviewed_cumulative_multi_context_cache=False):
+def classify_delta(changes, *, experimental_cleanup=False, reviewed_presentation=False, repair_build_migration=False, repair_reconciliation_migration=False, reviewed_cache_preflight=False, reviewed_attachment_dates=False, reviewed_signed_original_audit=False, reviewed_projection_release=False, reviewed_publish_summary=False, reviewed_multi_context_cache=False, reviewed_cumulative_multi_context_cache=False, reviewed_production_readback=False, reviewed_cumulative_production_readback=False):
     supplements,pdfs,modified=set(),set(),set()
     seen=set()
     for status,rel in changes:
@@ -258,6 +277,10 @@ def classify_delta(changes, *, experimental_cleanup=False, reviewed_presentation
         elif (status,rel) in MULTI_CONTEXT_CACHE_DELTA and reviewed_multi_context_cache:
             modified.add(rel)
         elif (status,rel) in CUMULATIVE_MULTI_CONTEXT_CACHE_DELTA and reviewed_cumulative_multi_context_cache:
+            modified.add(rel)
+        elif (status,rel) in PRODUCTION_READBACK_DELTA and reviewed_production_readback:
+            modified.add(rel)
+        elif (status,rel) in CUMULATIVE_PRODUCTION_READBACK_DELTA and reviewed_cumulative_production_readback:
             modified.add(rel)
         elif (status,rel) in AUDIT_ONLY_DELTA:
             modified.add(rel)
@@ -394,7 +417,9 @@ def find_baseline(root,current):
                 reviewed_projection_release=exact_reviewed_delta(base,current["source_commit"],delta,PROJECTION_RELEASE_DELTA),
                 reviewed_publish_summary=exact_reviewed_delta(base,current["source_commit"],delta,PUBLISH_SUMMARY_DELTA),
                 reviewed_multi_context_cache=exact_reviewed_delta(base,current["source_commit"],delta,MULTI_CONTEXT_CACHE_DELTA),
-                reviewed_cumulative_multi_context_cache=exact_reviewed_delta(base,current["source_commit"],delta,CUMULATIVE_MULTI_CONTEXT_CACHE_DELTA))
+                reviewed_cumulative_multi_context_cache=exact_reviewed_delta(base,current["source_commit"],delta,CUMULATIVE_MULTI_CONTEXT_CACHE_DELTA),
+                reviewed_production_readback=exact_reviewed_delta(base,current["source_commit"],delta,PRODUCTION_READBACK_DELTA),
+                reviewed_cumulative_production_readback=exact_reviewed_delta(base,current["source_commit"],delta,CUMULATIVE_PRODUCTION_READBACK_DELTA))
         except ValueError:
             continue
         listing=helper.api(f"actions/runs/{rid}/artifacts?per_page=100")

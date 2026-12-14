@@ -145,6 +145,36 @@ class RoutineTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 r.route_delta(delta+repair_delta+[("A",self.s),("A","web/documents/2026-12-15/extra.pdf"),("M",r.TRANSLATIONS)],**{flag:True})
 
+    def test_production_readback_migration_exact_and_both_lanes(self):
+        for pins,flag in ((r.PRODUCTION_READBACK_DELTA,"reviewed_production_readback"),
+                          (r.CUMULATIVE_PRODUCTION_READBACK_DELTA,"reviewed_cumulative_production_readback")):
+            delta=list(pins)
+            def blobs(*args):
+                _,commit,_,path=args
+                before,after=next(v for k,v in pins.items() if k[1]==path)
+                digest=before if commit=="base" else after
+                return f"100644 blob {digest}\t{path}\n".encode() if digest else b""
+            with patch.object(r,"git",side_effect=blobs):
+                self.assertTrue(r.exact_reviewed_delta("base","head",delta,pins))
+                self.assertFalse(r.exact_reviewed_delta("base","head",delta[:-1],pins))
+            with patch.object(r,"git",return_value=b"unexpected"):
+                self.assertFalse(r.exact_reviewed_delta("base","head",delta,pins))
+            with self.assertRaises(ValueError):
+                r.route_delta(delta+self.delta)
+            lane,plan=r.route_delta(delta+self.delta,**{flag:True})
+            self.assertEqual(lane,"new")
+            self.assertEqual(plan[:2],({self.s},{self.p}))
+            repair_batch="project-memory/documents-2026-supplement-repair-2026-12-15-test.json"
+            self.assertTrue(r.repair.BATCH.fullmatch(repair_batch))
+            repair_delta=[("A",repair_batch),("M",self.p),("M",r.MANIFEST)]
+            self.assertEqual(r.route_delta(delta+repair_delta,**{flag:True})[0],"repair")
+            self.assertEqual(r.route_delta(delta,**{flag:True})[1][:2],(set(),set()))
+            for extra in [("M","scripts/publication_redaction.py"),("A","scripts/unreviewed.mjs"),("M","web/unreviewed.js")]:
+                with self.assertRaises(ValueError):
+                    r.route_delta(delta+[extra],**{flag:True})
+            with self.assertRaises(ValueError):
+                r.route_delta(delta+repair_delta+[("A",self.s),("A","web/documents/2026-12-15/extra.pdf"),("M",r.TRANSLATIONS)],**{flag:True})
+
     def test_exact_cache_preflight_upgrade(self):
         delta=list(r.CACHE_PREFLIGHT_DELTA)
         with self.assertRaises(ValueError):
