@@ -59,11 +59,13 @@ def platform_identity(image_os, image_version):
     }
 
 
-def engine_payload(root=ROOT):
+def engine_payload(root=ROOT, *, script_paths=None):
     root = Path(root)
-    # Deliberately conservative: all repository Python scripts, rather than
-    # assuming a manually listed import closure is complete.
-    scripts = {p.relative_to(root).as_posix(): sha_file(p) for p in sorted((root / "scripts").rglob("*.py"))}
+    # Existing transform and shadow callers retain the conservative full scope.
+    # Only the reviewed final-audit dependency resolver supplies explicit paths.
+    paths = (sorted((root / "scripts").rglob("*.py")) if script_paths is None
+             else [root / p for p in script_paths])
+    scripts = {p.relative_to(root).as_posix(): sha_file(p) for p in paths}
     if not scripts or not (root / "project-memory/private-redaction-policy-contract.json").is_file():
         raise ValueError("missing dependency closure")
     tools = {}
