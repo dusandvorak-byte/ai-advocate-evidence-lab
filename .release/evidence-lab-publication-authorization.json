@@ -1,7 +1,7 @@
 {
-  "schema_version": 1,
-  "authorization_scope": "publish-evidence-lab-gh-pages",
-  "authorized": true,
-  "authorized_target_sha": "0fd22dbae8a1a5348bdfa8b74504d15314165c4c",
-  "note": "Owner directs production release of second December batch: exactly five reviewed legislative text reproductions from MSP-898/2026-OP-OSV/16, approval #293 comments 7693670260 and 7693927336; source PDFs are disclosed text copies, not facsimiles. Includes previously authorized bilingual chronology. Trusted incremental audit 49258367514 completed successfully, hard failures 0. Exact artifact scope comparison: all 858 historical PDF paths unchanged, 10 added alias paths for five exact approved hashes, excluded ID69 absent. Preserve 399 historical records, 404 target, all existing integrity/privacy gates. No archive repair or other new records authorized."
+    "schema_version":  1,
+    "authorization_scope":  "publish-evidence-lab-gh-pages",
+    "authorized":  true,
+    "authorized_target_sha":  "714484ca2898112bdff7238a5e5de1053b1be8c2",
+    "note":  "Owner explicitly approves three exact XMP-free structural copies in issue #293 comment 7695563731; MMR 31415/2011-31 eb7a1b21398abc3b860423a4e30c04b3acdf7feb2d0513b4d1cb944139f4d3b3; MSP-674/2024-ODKA-SPZ/35 40efeb9b72c545acd45708da34db4ca5ff981399f6c2e0652867a6e7f293f0ef; MSP-162/2026-ODKA-SPZ/4 707a58399824b13cf6823e1c4524eed0f0b83710b233fc3b0c9e9595a7982e81. Local registry 407, exact +3 IDs versus 404 live; no historical PDF changed. Private receipt 699189f8050eafd3de8a8321ab1acd5eced33ee1a64133071e173ad0d95f46b4. Authorization is conditional on successful trusted audit 49265896371 of this exact parent and all existing integrity/privacy gates, not a claim of audit success or live publication. Existing source originals and authority redactions preserved; no archive repair authorized."
 }
