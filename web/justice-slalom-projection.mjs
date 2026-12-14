@@ -1,4 +1,24 @@
 // Read-only consumer of the already published canonical snapshot. Never called by the publisher.
+// Fallback translations for previously published records without public English metadata.
+// Canonical translations always take precedence; future unknown titles remain marked as Czech.
+const titleEn = Object.freeze({
+  "doc-cz-dd-2026-10-30-kasacni-msp-18a23": "Cassation appeal to the Supreme Administrative Court against the rejection of the action against interference and the alternative action against administrative inaction, case 18 A 23/2026",
+  "doc-cz-dd-2026-10-30-kasacni-ncoz-pp-18a17": "Cassation appeal against the rejection of the action against interference by the National Centre against Organised Crime and the Police Presidium",
+  "doc-cz-dd-2026-11-01-os-prostejov-dukazni-doplneni": "Prostějov District Court – urgent supplementary evidence, preliminary inquiry and proposed witnesses before hearings on 30 November 2026",
+  "doc-cz-dd-2026-10-28-nsz-kratke-shrnuti-trestniho-podnetu": "Supreme Public Prosecutor’s Office – two-page summary of the filing and response to requests concerning the criminal complaint of 10 October 2026",
+  "doc-cz-dd-2026-11-23-os-praha4-10-c-69-2026-ct-doplneni": "Supplement to the claim against Czech Television before the first hearing on 24 November 2026",
+  "doc-cz-batch-2026-11-24-11-trestni-stiznost-a-tabulka-okte": "Complaint about Police Presidium procedure and OKTE evidence table",
+  "doc-cz-batch-2026-11-24-30-us-nalehavost-kolize-terminu": "Constitutional Court filing on urgency and scheduling conflict"
+});
+const institutionEn = Object.freeze({
+  "CZ-NSZ": "Supreme Public Prosecutor’s Office",
+  "CZ-OS-PRO": "Prostějov District Court",
+  "CZ-OS-PHA4": "Prague 4 District Court",
+  "CZ-PCR-PP": "Police Presidium of the Czech Republic",
+  "CZ-CT": "Czech Television",
+  "CZ-NSS": "Supreme Administrative Court",
+  "CZ-US": "Constitutional Court"
+});
 export function projectSlalom(registry, baseline, manifest, institutionRegistry) {
   const fail = m => { throw Error("Slalom projection: "+m); };
   const require = (ok,m) => {if(!ok)fail(m);};
@@ -34,7 +54,7 @@ export function projectSlalom(registry, baseline, manifest, institutionRegistry)
     const newRows=recipients.map((r,i)=>{
       const institution=names.get(r.institution_id);
       const oldName=old.find(x=>x.recipient_id===r.institution_id);
-      return {id:d.id+"--"+r.institution_id,document_id:d.id,archive_number:d.justice_slalom?.archive_number??null,recipient_order:i,date:d.issue_date,recipient_id:r.institution_id,recipient_cs:institution.name_cs||institution.name,recipient_en:institution.name_en||oldName?.recipient_en||institution.name,role:r.role,reference:r.reference||"","subject_cs":r.subject_cs||d.user_title,subject_en:r.subject_en||d.title_en||null,pdf:d.public.pdf,pdf_sha256:d.public.sha256,pdf_kind:kind,projection_only:true,date_basis:"issue_date"};
+      return {id:d.id+"--"+r.institution_id,document_id:d.id,archive_number:d.justice_slalom?.archive_number??null,recipient_order:i,date:d.issue_date,recipient_id:r.institution_id,recipient_cs:institution.name_cs||institution.name,recipient_en:institution.name_en||institutionEn[r.institution_id]||oldName?.recipient_en||institution.name,role:r.role,reference:r.reference||"","subject_cs":r.subject_cs||d.user_title,subject_en:r.subject_en||d.title_en||titleEn[d.id]||null,pdf:d.public.pdf,pdf_sha256:d.public.sha256,pdf_kind:kind,projection_only:true,date_basis:"issue_date"};
     });
     require(newRows.every(r=>!rowIds.has(r.id)),"duplicate addressee row");
     for(const r of newRows){rowIds.add(r.id);rows.push(r);}
