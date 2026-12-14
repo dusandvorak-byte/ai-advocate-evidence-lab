@@ -21,12 +21,15 @@ class MissingFact(Exception):
 
 
 def strict_mode(receipt, source, changed, dependencies):
-    if (receipt.get("scope") != "trusted-append-only-web-v1"
+    if (receipt.get("scope") not in {"trusted-append-only-web-v1", "trusted-archive-repair-web-v1"}
             or receipt.get("source_sha") != source
             or type(receipt.get("new_pdf_count")) is not int
             or receipt["new_pdf_count"] < 0):
         raise ValueError("invalid trusted routine receipt")
-    return receipt["new_pdf_count"] == 0 and not set(changed) & set(dependencies)
+    repairs = receipt.get("repair_pdf_count", 0)
+    if type(repairs) is not int or repairs < 0 or (receipt["scope"] == "trusted-archive-repair-web-v1") != (repairs > 0):
+        raise ValueError("invalid trusted repair receipt")
+    return receipt["new_pdf_count"] == 0 and repairs == 0 and not set(changed) & set(dependencies)
 
 
 def coverage(paths, cache, scoped, v1, roots, registry):

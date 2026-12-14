@@ -25,6 +25,7 @@ class CoverageTests(unittest.TestCase):
         self.assertTrue(m.strict_mode(receipt, "head", ["web/index.html"], ["scanner.py"]))
         self.assertFalse(m.strict_mode(receipt, "head", ["scanner.py"], ["scanner.py"]))
         self.assertFalse(m.strict_mode(receipt | {"new_pdf_count": 1}, "head", [], []))
+        self.assertFalse(m.strict_mode(receipt | {"scope": "trusted-archive-repair-web-v1", "repair_pdf_count": 1}, "head", [], []))
         for bad in [{"new_pdf_count": -1}, {"new_pdf_count": True}, {"source_sha": "other"}, {"scope": "other"}]:
             with self.assertRaises(ValueError):
                 m.strict_mode(receipt | bad, "head", [], [])
