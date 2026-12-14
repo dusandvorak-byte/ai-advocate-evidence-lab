@@ -118,6 +118,7 @@ class IncrementalAudit:
                     path.unlink()
                 else:
                     raise ValueError("unexpected ledger entry")
+        (self.ledger.root / "cache-ready").write_text(self.origin["source_commit"] + "\n", encoding="ascii")
         print(json.dumps({"event": "incremental-final-pdf-audit", **self.stats,
                           "human_review_waived": False, "release_authorized": False}), flush=True)
 
