@@ -36,8 +36,8 @@ TEMPLATES = ("index.html","en.html","kc/index.html","kc/en.html",
 
 # Two exact known audited source commits differ only in reviewed guard/audit
 # implementation, not public content. Permit this initial migration once.
-MIGRATION_BASE = "bd57b6cb86d219ab035005c391bf0ef180f8febb"
-LEGACY_BASELINES = {MIGRATION_BASE,"627413c8cb8ecd0b680e13bfe177dc496889760e"}
+MIGRATION_BASE = "d234c552a9a9c59f24081f045f7712dae1f2faca"
+LEGACY_BASELINES = {MIGRATION_BASE,"bd57b6cb86d219ab035005c391bf0ef180f8febb","627413c8cb8ecd0b680e13bfe177dc496889760e"}
 MIGRATION_FILES = frozenset([".github/workflows/trusted-pdf-shard-diagnostic.yml","scripts/build-site.mjs","scripts/fetch-benchmark-release.py","test/pdf-transform-evidence.test.py","ops/cache-activation-readiness/test_pilot_gate.py","ops/whole-tree-reuse/test_routine_publication.py","scripts/routine_publication.py"])
 
 def require(ok, message):

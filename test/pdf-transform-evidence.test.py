@@ -201,6 +201,35 @@ class OfflineFragmentIdentityTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     exact_checkout_sha(root)
 
+    def test_incremental_requires_exact_trusted_detached_head_and_mode(self):
+        import os
+        from unittest.mock import patch
+        from fragment_checkout_identity import exact_checkout_sha
+        repo = "dusandvorak-byte/ai-advocate-evidence-lab"
+        env = dict(EVIDENCE_LAB_OFFLINE_FRAGMENT="1", EVIDENCE_LAB_INCREMENTAL_FINAL_AUDIT="1",
+                   GITHUB_ACTIONS="true", GITHUB_EVENT_NAME="push", GITHUB_REF="refs/heads/main",
+                   GITHUB_REPOSITORY=repo, GITHUB_RUN_ID="1", GITHUB_SHA="a"*40,
+                   GITHUB_WORKFLOW_REF=repo+"/.github/workflows/trusted-pdf-shard-diagnostic.yml@refs/heads/main")
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, env, clear=True):
+            root = Path(tmp)
+            (root / ".git").mkdir()
+            head = root / ".git/HEAD"
+            head.write_text("a"*40+"\n")
+            with patch.object(sys, "argv", ["sliced.py", "incremental"]):
+                self.assertEqual(exact_checkout_sha(root), "a"*40)
+                for changes in ({"EVIDENCE_LAB_INCREMENTAL_FINAL_AUDIT": "0"},
+                                {"GITHUB_REF": "refs/heads/untrusted"},
+                                {"GITHUB_SHA": "b"*40}):
+                    with patch.dict(os.environ, changes), self.assertRaises(ValueError):
+                        exact_checkout_sha(root)
+                head.write_text("ref: refs/heads/main\n")
+                with self.assertRaises(ValueError):
+                    exact_checkout_sha(root)
+            head.write_text("a"*40+"\n")
+            for args in (["incremental", "extra"], ["assemble", "1"]):
+                with patch.object(sys, "argv", ["sliced.py", *args]), self.assertRaises(ValueError):
+                    exact_checkout_sha(root)
+
 
 class WorkflowOptInTests(unittest.TestCase):
     def test_routine_has_no_automatic_full_reconstruction(self):

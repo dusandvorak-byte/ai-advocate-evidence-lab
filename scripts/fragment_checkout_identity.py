@@ -13,7 +13,9 @@ def exact_checkout_sha(root):
         return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
     require_trusted_registry_reuse(os.environ)
     args = sys.argv[1:]
-    if args != ["generated"] and not (len(args) == 3 and args[0] == "pdf-shard"
+    incremental = (args == ["incremental"]
+                   and os.environ.get("EVIDENCE_LAB_INCREMENTAL_FINAL_AUDIT") == "1")
+    if args != ["generated"] and not incremental and not (len(args) == 3 and args[0] == "pdf-shard"
             and re.fullmatch(r"[0-9]|1[0-5]", args[1]) and args[2] == "16"):
         raise ValueError("offline checkout identity is restricted to fragment commands")
     sha = os.environ.get("GITHUB_SHA", "")
