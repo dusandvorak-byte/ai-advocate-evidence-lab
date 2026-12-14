@@ -627,10 +627,24 @@ jobs:
           test "$(sha256sum /tmp/live-euda-1001.pdf | cut -d' ' -f1)" = "$(sha256sum web/documents/report-04082026-010/109-euda-comparability-thc-access-documents-2026-10-01-verejna-kopie.pdf | cut -d' ' -f1)"
           echo "Živá produkce ověřena: orgány jsou hlavní řádky Godota; vlastní podání 6. a 8. 10. jsou v Justičním slalomu a v Godotu pouze vztahově; výstupy PDF mají auditované SHA-256."
 
-      - name: Souhrn
+      - name: Souhrn ověřené publikace
+        if: success() && env.RELEASE_MODE == 'publish'
         shell: bash
         run: |
-          state_count="$(jq -r '.counts.state_public_submissions' web/data/build-manifest.json)"
-          pdf_count="$(jq -r '.linked_pdf_count' web/data/pdf-reconciliation-report.json)"
-          echo "Evidence Lab 2.0 publikován po kanonickém buildu, PDF auditu a jazykové kontrole: ${state_count} státních/veřejných listin, ${pdf_count} ověřených veřejných PDF."
+          set -euo pipefail
+          state_count="$(jq -er '.counts.state_public_submissions' web/data/build-manifest.json)"
+          pdf_count="$(jq -er '.linked_pdf_count' web/data/pdf-reconciliation-report.json)"
+          printf 'Evidence Lab 2.0 publikován a živě ověřen: %s státních/veřejných listin, %s ověřených veřejných PDF.\n' "$state_count" "$pdf_count" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Souhrn bez publikace
+        if: success() && env.RELEASE_MODE == 'skip'
+        shell: bash
+        run: |
+          printf '%s\n' 'V tomto běhu nebylo provedeno nasazení ani ověření živé produkce. Výběr vydání skončil v režimu skip. Zveřejněná verze se tímto během nemění.' | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Souhrn neúspěšného ověření
+        if: failure()
+        shell: bash
+        run: |
+          printf '%s\n' 'Běh skončil chybou. Úspěšnou publikaci ani ověření živé produkce nelze potvrdit; podrobnosti jsou v neúspěšném kroku.' | tee -a "$GITHUB_STEP_SUMMARY"
 
