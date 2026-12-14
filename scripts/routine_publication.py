@@ -25,6 +25,10 @@ TRANSLATIONS = "project-memory/english-godot-translations.json"
 HARDENING = "project-memory/privacy-hardening-report.json"
 RECONCILIATION = "project-memory/pdf-reconciliation-report.json"
 DECEMBER = ".release/pending/december-five-exact-review.json"
+TRUSTED_WORKFLOW = ".github/workflows/trusted-pdf-shard-diagnostic.yml"
+# Permit only the exact deletion of the unused experimental artifact steps.
+# All other changes to the authoritative workflow remain recovery-only.
+EXPERIMENTAL_BASELINE_BLOCK = b"      # Optional evidence for the incremental experiment; absence is never\n      # permission to skip the authoritative audit or publication checks.\n      - name: Create baseline byte evidence (experimental)\n        id: incremental_baseline\n        continue-on-error: true\n        run: |\n          set -euo pipefail\n          node scripts/baseline-release-evidence.mjs --create release-site review-artifacts/release-evidence-audit.json review-artifacts/incremental-baseline.json review-artifacts/audited-registry-index.json\n      - name: Upload baseline byte evidence (experimental)\n        if: steps.incremental_baseline.outcome == 'success'\n        continue-on-error: true\n        uses: actions/upload-artifact@v4\n        with:\n          name: incremental-baseline-${{ github.sha }}\n          path: |\n            review-artifacts/incremental-baseline.json\n            review-artifacts/audited-registry-index.json\n          if-no-files-found: error\n          retention-days: 7\n"
 OPERATIONAL = {".release/evidence-lab-publication-authorization.json",
                "ops/whole-tree-reuse/refresh-request.json"}
 # Auditing implementation and isolated test changes do not modify the
@@ -112,7 +116,11 @@ def comparison_base(source,head):
             return commit
     raise ValueError("complete integrated migration missing")
 
-def classify_delta(changes):
+def is_experimental_cleanup(before,after):
+    return (before.count(EXPERIMENTAL_BASELINE_BLOCK)==1 and
+            before.replace(EXPERIMENTAL_BASELINE_BLOCK,b'',1)==after)
+
+def classify_delta(changes, *, experimental_cleanup=False):
     supplements,pdfs,modified=set(),set(),set()
     seen=set()
     for status,rel in changes:
@@ -122,6 +130,8 @@ def classify_delta(changes):
             supplements.add(rel)
         elif status=="A" and PDF_PATH.fullmatch(rel):
             pdfs.add(rel)
+        elif status=="M" and rel==TRUSTED_WORKFLOW and experimental_cleanup:
+            modified.add(rel)
         elif (status,rel) in AUDIT_ONLY_DELTA:
             modified.add(rel)
         elif status=="M" and rel in OPERATIONAL|{MANIFEST,TRANSLATIONS,DECEMBER}:
@@ -218,7 +228,12 @@ def find_baseline(root,current):
             continue
         try:
             base=comparison_base(source,current["source_commit"])
-            plan=classify_delta(changes_between(base,current["source_commit"]))
+            delta=changes_between(base,current["source_commit"])
+            cleanup=False
+            if ("M",TRUSTED_WORKFLOW) in delta:
+                cleanup=is_experimental_cleanup(git("show",base+":"+TRUSTED_WORKFLOW),
+                    git("show",current["source_commit"]+":"+TRUSTED_WORKFLOW))
+            plan=classify_delta(delta,experimental_cleanup=cleanup)
         except ValueError:
             continue
         listing=helper.api(f"actions/runs/{rid}/artifacts?per_page=100")
