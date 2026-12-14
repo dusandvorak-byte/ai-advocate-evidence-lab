@@ -132,6 +132,7 @@ jobs:
         run: |
           node --check scripts/verify-approved-ct-pilot.mjs
           node --test test/verify-held-ct-pilot.test.mjs
+          node --test test/verify-approved-december-batch.test.mjs
 
       - name: Regress standalone generated PDF preflight (synthetic fixtures)
         run: |
@@ -333,7 +334,9 @@ jobs:
           python3 scripts/validate-canonical-pdf-sha-provenance.py
 
       - name: Enforce exact approved CT digest on both staged trees
-        run: node scripts/verify-approved-ct-pilot.mjs --staged
+        run: |
+          node scripts/verify-approved-ct-pilot.mjs --staged
+          node scripts/verify-approved-december-batch.mjs --staged
 
       - name: Verify reused tree date boundary before audit upload
         if: steps.tree_reuse.outputs.mode == 'reuse'
