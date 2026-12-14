@@ -8,8 +8,8 @@ import fitz
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from publication_redaction import forbidden_public_identifiers, forbidden_public_identifier_byte_hits, prepared_private_byte_matchers
-from provenance_hardening_bridge import is_okte_structural_repair, verify_hardening_bridge
+from publication_redaction import forbidden_public_identifiers, forbidden_public_identifier_byte_hits, prepared_private_byte_matchers, scoped_v2_release_matchers, sealed_v2_pdf_snapshot
+from provenance_hardening_bridge import is_okte_structural_repair, verify_hardening_bridge, qpdf_decoded_bytes_sealed
 from live_release_sha import accepted_live_public_sha
 WEB = ROOT / "web"
 PUBLICATION_ROOT = Path(os.environ.get("EVIDENCE_LAB_PUBLICATION_ROOT", str(WEB))).resolve()
@@ -285,7 +285,7 @@ def parallel_fitz_text(path: Path, page_count: int) -> str:
     return "\n".join(parts[start] for start in sorted(parts))
 
 
-def _pdf_facts_uncached(path: Path) -> dict:
+def _pdf_facts_uncached(path: Path, *, scoped=None) -> dict:
     header_offset = pdf_header_offset(path)
     raw = path.read_bytes()
     prefix_non_whitespace = False
@@ -295,7 +295,8 @@ def _pdf_facts_uncached(path: Path) -> dict:
     envelope = pdf_revision_envelope(raw)
     eof_present = envelope["pdf_eof_present"]
     suffix_non_whitespace = envelope["non_whitespace_suffix_after_pdf_eof"]
-    prepared_matchers = prepared_private_byte_matchers()
+    text_hits = forbidden_public_identifiers if scoped is None else scoped[2]
+    prepared_matchers = prepared_private_byte_matchers() if scoped is None else scoped[1]
     raw_private_hits = forbidden_public_identifier_byte_hits(raw, prepared_matchers)
     qpdf_valid, qpdf_output = qpdf_structural_check(path)
 
@@ -341,7 +342,14 @@ def _pdf_facts_uncached(path: Path) -> dict:
 
     doc = fitz.open(path)
     page_count = doc.page_count
-    decoded_object_hits, decoded_stream_scan_ok = decoded_pdf_object_private_hits(path, prepared_matchers)
+    if scoped is None:
+        decoded_object_hits, decoded_stream_scan_ok = decoded_pdf_object_private_hits(path, prepared_matchers)
+    else:
+        try:
+            decoded_object_hits = forbidden_public_identifier_byte_hits(qpdf_decoded_bytes_sealed(path), prepared_matchers)
+            decoded_stream_scan_ok = True
+        except (OSError, RuntimeError, subprocess.TimeoutExpired, ValueError):
+            decoded_object_hits, decoded_stream_scan_ok = ["__decoded_stream_scan_failed__"], False
     inline_image_stream_count = page_inline_image_stream_count(doc)
 
     # If authenticated private data exists in any decoded object/stream, fail
@@ -416,7 +424,7 @@ def _pdf_facts_uncached(path: Path) -> dict:
 
     metadata_text = "\n".join(str(v) for v in meta.values())
     combined_private_scan = page_text + "\n" + metadata_text + "\n" + xmp
-    private_hits = sorted(set(forbidden_public_identifiers(combined_private_scan) + raw_private_hits + decoded_object_hits))
+    private_hits = sorted(set(text_hits(combined_private_scan) + raw_private_hits + decoded_object_hits))
 
     suspicious_re = re.compile(r"(?i)([\w.+-]+@[\w.-]+\.[A-Za-z]{2,}|/Users/|/home/|[A-Z]:\\\\Users\\\\)")
     suspicious_metadata_keys = sorted(k for k, v in meta.items() if suspicious_re.search(str(v)))
@@ -452,7 +460,7 @@ def _pdf_facts_uncached(path: Path) -> dict:
         "suspicious_metadata_keys": suspicious_metadata_keys,
         "xmp_present": bool(xmp),
         "xmp_suspicious": xmp_suspicious,
-        "xmp_known_private_identifier_hits": forbidden_public_identifiers(xmp),
+        "xmp_known_private_identifier_hits": text_hits(xmp),
         "content_privacy_signals": signals,
         "machine_privacy_status": (
             "FAIL_PRIVATE_OR_METADATA_CHANNEL" if machine_failure
@@ -496,7 +504,16 @@ def pdf_facts(path: Path) -> dict:
     bytes. Expensive qpdf / PyMuPDF / pdftotext analysis is therefore performed
     once per SHA-256 payload, while callers still receive independent result data.
     """
-    digest = sha256_file(path)
+    raw = path.read_bytes()
+    digest = sha256_bytes(raw)
+    scoped = scoped_v2_release_matchers(path, digest, len(raw), roots=(PUBLICATION_ROOT, WEB), registry_path=CANONICAL_REGISTRY)
+    if scoped is not None:
+        # Do not reuse global-v1 cache/shadow evidence for a new policy scope.
+        with sealed_v2_pdf_snapshot(raw, digest) as snapshot:
+            facts = _pdf_facts_uncached(snapshot, scoped=scoped)
+        if sha256_file(path) != digest:
+            raise RuntimeError("CT exact staged PDF changed during v2 audit")
+        return facts
     cached = _PDF_FACTS_BY_SHA.get(digest)
     if cached is None:
         shadow = shadow_ledger()
