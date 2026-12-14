@@ -37,9 +37,9 @@ TEMPLATES = ("index.html","en.html","kc/index.html","kc/en.html",
 
 # Two exact known audited source commits differ only in reviewed guard/audit
 # implementation, not public content. Permit this initial migration once.
-MIGRATION_BASE = "72fdd461f0582086bb0218025541348280a0410e"
-LEGACY_BASELINES = {MIGRATION_BASE,"d234c552a9a9c59f24081f045f7712dae1f2faca","bd57b6cb86d219ab035005c391bf0ef180f8febb","627413c8cb8ecd0b680e13bfe177dc496889760e"}
-MIGRATION_DELTA = frozenset({("M","scripts/routine_publication.py"), ("A","scripts/historical_validation_metadata.py"), ("A","ops/whole-tree-reuse/test_historical_validation_metadata.py"), ("M","ops/whole-tree-reuse/test_routine_publication.py")})
+MIGRATION_BASE = "cfa0c0b636ffd8fc7fcdebdfb8ca3de036cd3f95"
+LEGACY_BASELINES = {MIGRATION_BASE,"72fdd461f0582086bb0218025541348280a0410e","d234c552a9a9c59f24081f045f7712dae1f2faca","bd57b6cb86d219ab035005c391bf0ef180f8febb","627413c8cb8ecd0b680e13bfe177dc496889760e"}
+MIGRATION_DELTA = frozenset({("M",".github/workflows/publish-gh-pages-branch.yml"), ("M",".github/workflows/validate-evidence-lab-2.yml"), ("M","test/release-audit-poll.test.py"), ("M","test/workflow_git_lineage_binding.test.py"), ("M","scripts/routine_publication.py"), ("A","ops/release-pipeline/select_release.py")})
 
 def require(ok, message):
     if not ok:
