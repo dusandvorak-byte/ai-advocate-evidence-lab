@@ -80,6 +80,24 @@ class RoutineTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 r.classify_delta(delta+[invalid],reviewed_cache_preflight=True)
 
+    def test_exact_attachment_date_delta(self):
+        delta=list(r.ATTACHMENT_DATE_DELTA)
+        with self.assertRaises(ValueError):
+            r.classify_delta(delta)
+        def blobs(*args):
+            _,commit,_,path=args
+            before,after=next(v for k,v in r.ATTACHMENT_DATE_DELTA.items() if k[1]==path)
+            digest=before if commit=="base" else after
+            return f"100644 blob {digest}\t{path}\n".encode() if digest else b""
+        with patch.object(r,"git",side_effect=blobs):
+            self.assertTrue(r.exact_reviewed_delta("base","head",delta,r.ATTACHMENT_DATE_DELTA))
+            self.assertFalse(r.exact_reviewed_delta("base","head",delta[:-1],r.ATTACHMENT_DATE_DELTA))
+        with patch.object(r,"git",return_value=b"unexpected"):
+            self.assertFalse(r.exact_reviewed_delta("base","head",delta,r.ATTACHMENT_DATE_DELTA))
+        self.assertEqual(r.classify_delta(delta+self.delta,reviewed_attachment_dates=True)[:2],({self.s},{self.p}))
+        with self.assertRaises(ValueError):
+            r.classify_delta(delta+[("M",self.p)],reviewed_attachment_dates=True)
+
     def test_exact_experimental_workflow_cleanup_only(self):
         before=b"prefix\n"+r.EXPERIMENTAL_BASELINE_BLOCK+b"suffix\n"
         after=b"prefix\nsuffix\n"

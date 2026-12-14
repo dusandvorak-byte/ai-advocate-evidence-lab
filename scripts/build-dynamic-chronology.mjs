@@ -1,3 +1,4 @@
+import {validDocumentIssueDate} from './attachment-record-date.mjs';
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { publicPdfIsDerivative } from './justice-slalom-pdf-provenance.mjs';
 
@@ -99,7 +100,7 @@ const ids = new Set();
 const documents = [...registry.documents].sort(compareDocuments);
 
 for (const item of documents) {
-  if (!item.id || !item.issue_date || !item.institution_id) throw new Error(`Neúplný dokument: ${JSON.stringify(item)}`);
+  if (!item.id || !validDocumentIssueDate(item) || !item.institution_id) throw new Error(`Neúplný dokument: ${JSON.stringify(item)}`);
   if (!String(item.user_title || '').trim()) throw new Error(`Dokument ${item.id} nemá popis toho, co se stalo (user_title). Povinný formát: kdo · datum · č. j./sp. zn. · co se stalo.`);
   if (!institutionMap.has(item.institution_id)) throw new Error(`Dokument ${item.id} odkazuje na neznámou instituci ${item.institution_id}`);
   if (ids.has(item.id)) throw new Error(`Duplicitní stabilní ID dokumentu: ${item.id}`);

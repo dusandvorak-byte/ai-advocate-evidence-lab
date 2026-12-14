@@ -76,6 +76,14 @@ CACHE_PREFLIGHT_DELTA = {
     ('A', 'ops/release-pipeline/check-cached-pdf-coverage.sh'): (None, 'dda84adf361274d8bef4e59be5d1e183ae748417'),
     ('A', 'ops/release-pipeline/test_cache_coverage.py'): (None, '3256458cf95606f512e0886a7b16c20de85cecbe'),
 }
+# Exact reviewed date-semantics changes; never a general renderer exemption.
+ATTACHMENT_DATE_DELTA = {
+    ("M", "scripts/build-dynamic-chronology.mjs"): ("8f31b028ff1c7e75a1f47960c225be2f29922749", "d4cdd72002cd785545e4829c8d69e4c9c791649a"),
+    ("M", "scripts/finalize-state-attachment-surfaces.mjs"): ("a858921d7dbc5a57b62ac42b18ee8077a1fbd885", "3664d8ff5f94f6f1e8e7962a9820705dcd063aaa"),
+    ("M", "test/recent-record-metadata.test.mjs"): ("734be417f057891d56551bef9cc4c96986b6f090", "eec859459141a485d777e15647a8b8b27e2debc3"),
+    ("M", "project-memory/document-schema.json"): ("112068552daad75ee1c9c2073257c6aebadee65b", "9020c6d5b5172fdb83fcc1372e04dbfec52bc943"),
+    ("A", "scripts/attachment-record-date.mjs"): (None, "7d23b77b18e138ef0c98a7dbae1236363f22ce12"),
+}
 SUPPLEMENT = re.compile(r"project-memory/documents-2026-supplement-[a-zA-Z0-9-]+\.json")
 PDF_PATH = re.compile(r"web/documents/\d{4}-\d{2}-\d{2}/[a-zA-Z0-9_-]+\.pdf")
 HEX = re.compile(r"[0-9a-f]{64}")
@@ -180,7 +188,7 @@ def is_repair_reconciliation_migration(before,after):
     b=b"  return (status.includes('verified_byte_identical_original') &&\n      doc.public.sha256 === doc.public.source_original_sha256 &&\n      /^[a-f0-9]{64}$/.test(doc.public.sha256 || ''))\n    || status.includes('publication_policy_hardened')"
     return before.count(a)==1 and before.replace(a,b,1)==after
 
-def classify_delta(changes, *, experimental_cleanup=False, reviewed_presentation=False, repair_build_migration=False, repair_reconciliation_migration=False, reviewed_cache_preflight=False):
+def classify_delta(changes, *, experimental_cleanup=False, reviewed_presentation=False, repair_build_migration=False, repair_reconciliation_migration=False, reviewed_cache_preflight=False, reviewed_attachment_dates=False):
     supplements,pdfs,modified=set(),set(),set()
     seen=set()
     for status,rel in changes:
@@ -193,6 +201,8 @@ def classify_delta(changes, *, experimental_cleanup=False, reviewed_presentation
         elif status=="M" and rel==TRUSTED_WORKFLOW and experimental_cleanup:
             modified.add(rel)
         elif (status,rel) in PRESENTATION_DELTA and reviewed_presentation:
+            modified.add(rel)
+        elif (status,rel) in ATTACHMENT_DATE_DELTA and reviewed_attachment_dates:
             modified.add(rel)
         elif (status,rel) in CACHE_PREFLIGHT_DELTA and reviewed_cache_preflight:
             modified.add(rel)
@@ -328,6 +338,7 @@ def find_baseline(root,current):
                     git("show",base+":"+rel),git("show",current["source_commit"]+":"+rel))
             plan=route_delta(delta,experimental_cleanup=cleanup,
                 reviewed_presentation=is_reviewed_presentation(base,current["source_commit"],delta),
+                reviewed_attachment_dates=exact_reviewed_delta(base,current["source_commit"],delta,ATTACHMENT_DATE_DELTA),
                 repair_build_migration=build_migration,repair_reconciliation_migration=reconciliation_migration,
                 reviewed_cache_preflight=exact_reviewed_delta(base,current["source_commit"],delta,CACHE_PREFLIGHT_DELTA))
         except ValueError:
