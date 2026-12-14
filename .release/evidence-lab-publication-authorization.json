@@ -1,7 +1,7 @@
 {
-  "schema_version": 1,
-  "authorization_scope": "publish-evidence-lab-gh-pages",
-  "authorized": false,
-  "authorized_target_sha": "",
-  "note": "Exact replacement candidates approved in issue #293 comment 7696507021; retain previously approved MMR. Await successful trusted audit of the exact corrected source before production authorization."
+    "schema_version":  1,
+    "authorization_scope":  "publish-evidence-lab-gh-pages",
+    "authorized":  true,
+    "authorized_target_sha":  "3ea2a6cd90917fc831867661bd8aa0ae0f1c73e4",
+    "note":  "Owner-approved exact three-copy release, #293 comments 7695563731 and 7696507021. MMR eb7a1b21398abc3b860423a4e30c04b3acdf7feb2d0513b4d1cb944139f4d3b3; MSP-674/2024-ODKA-SPZ/35 15fc658ada04b91d64d154064ebc912532b223e6892d91134fdb7989bd9dbaba; MSP-162/2026-ODKA-SPZ/4 33c14b9a0623fd44db18b6e2276d15b562ab42d23ff6910133645a0f9206b5f3. Exact cumulative routing from last verified 404-record release passes: 3 new PDFs, no archive replacements, 407 target records. Includes reviewed merged code #431-434. Local final-gate rehearsal 51/51, receipt b8430224a08d000c35c8870b661e3341368c24dd96f9ac24089637e181bd6ff9. Authorization remains conditional on successful trusted audit 49272871525 of exact parent and all existing integrity/privacy gates; no claim of current production success."
 }
