@@ -50,3 +50,19 @@ test('known historical native date cannot be overwritten by contradictory metada
  assert.equal(projectCanonical(base,u,[meta],inst).documents[1].issue_date,'2026-12-03');
  assert.throws(()=>projectCanonical(base,u,[{...meta,issue_date:'2026-12-04'}],inst),/Historical issue date mismatch/);
 });
+
+test('production legacy seven-column schema reads without inventing dates; partial schema and other errors fail closed',async()=>{
+ const {readNativeMetadata}=await import('./canonical-live.mjs');
+ const names=['document_id','public_sha256','document_type','submission_side','institution_id','reference','archive_number'];
+ const row={document_id:'doc-legacy',public_sha256:'a'.repeat(64),document_type:'state_record',submission_side:'incoming_from_state_or_public_institution'};
+ const make=(columns,error='D1_ERROR: no such column: issue_date: SQLITE_ERROR')=>({prepare(sql){return {async all(){
+  if(sql.startsWith('PRAGMA'))return {results:columns.map(name=>({name}))};
+  if(sql.includes('issue_date'))throw Error(error);
+  return {results:[row]};
+ }}}});
+ assert.deepEqual((await readNativeMetadata(make(names))).results,[{...row,issue_date:null,received_date:null}]);
+ await assert.rejects(readNativeMetadata(make([...names,'received_date'])),/no such column/);
+ await assert.rejects(readNativeMetadata(make(names,'database unavailable')),/database unavailable/);
+ const modern={prepare(){return {async all(){return {results:[{...row,issue_date:'2026-12-11',received_date:null}]}}}}};
+ assert.equal((await readNativeMetadata(modern)).results[0].issue_date,'2026-12-11');
+});

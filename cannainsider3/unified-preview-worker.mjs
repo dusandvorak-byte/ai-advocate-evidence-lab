@@ -54,7 +54,7 @@ function entry(d,lang){
 }
 function panel(reg,lang){
  const en=lang==='en',newest=reg.documents.filter(d=>d.origin==='fastpublish'||d.origin==='legacy_verified_publication').slice(0,20);
- return '<section id="canna3-live-publications" style="margin:1rem auto;padding:1rem;border:1px solid currentColor;max-width:96%"><h2>'+(en?'Live publications':'Živá publikace')+'</h2><p>'+(en?'Unified chronology: ':'Společná chronologie: ')+reg.counts.total+(en?' records · ':' položek · ')+reg.counts.native_new+(en?' new native records':' nových nativních položek')+'. <a href="/chronology/?lang='+lang+'">'+(en?'Open full chronology':'Otevřít úplnou chronologii')+'</a></p>'+(newest.length?'<ol>'+newest.map(d=>entry(d,lang)).join('')+'</ol>':'')+'</section>';
+ return '<section id="canna3-live-publications" style="margin:1rem auto;padding:1rem;border:1px solid currentColor;max-width:96%"><h2>'+(en?'Live publications':'Živá publikace')+'</h2><p>'+(en?'Unified chronology: ':'Společná chronologie: ')+reg.counts.total+(en?' records · ':' položek · ')+reg.counts.native_new+(en?' new native records':' nových nativních položek')+' · '+(reg.counts.legacy_public_mirrors??0)+(en?' verified mirrored records':' ověřených synchronizovaných položek')+'. <a href="/chronology/?lang='+lang+'">'+(en?'Open full chronology':'Otevřít úplnou chronologii')+'</a></p>'+(newest.length?'<ol>'+newest.map(d=>entry(d,lang)).join('')+'</ol>':'')+'</section>';
 }
 export function attachPanel(html,reg,lang){
  const marker='<section id="latest-records"';

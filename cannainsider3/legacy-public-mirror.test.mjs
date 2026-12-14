@@ -66,3 +66,14 @@ test('only exact public path and compatibility alias; no raw snapshot or unrelat
  assert.equal(response.status,503); // exact size and metadata alone cannot authorize bytes
  assert.equal((await serveLegacyMirror(new Request(req,{method:'HEAD'}),{PUBLIC_PDF:{get:async()=>null}},m)).status,503);
 });
+
+test('six published descriptors are unique and keep per-release provenance',()=>{
+ assert.equal(mirrors.length,6);
+ assert.equal(new Set(mirrors.map(m=>m.canonical.id)).size,6);
+ assert.equal(new Set(mirrors.map(m=>m.path)).size,6);
+ assert.equal(new Set(mirrors.map(m=>m.object_key)).size,6);
+ assert.equal(mirrors.filter(m=>m.canonical.submission_side==='incoming_from_state_or_public_institution').length,4);
+ const merged=mergeLegacyMirrors(reg,mirrors,paths);
+ assert.equal(merged.counts.total,reg.counts.total+6);
+ for(const item of mirrors){const row=merged.documents.find(n=>n.id===item.canonical.id);assert.equal(legacyCanonical(row).public.sha256,item.canonical.public.sha256);}
+});
