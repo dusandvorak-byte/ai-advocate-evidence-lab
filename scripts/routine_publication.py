@@ -1,0 +1,363 @@
+"""Routine append: authenticated prior public tree, exact new copies, shared surfaces.
+
+Not a private-intake or publication-authorization mechanism. No implicit
+full reconstruction. Unsupported source changes require explicit recovery.
+"""
+import hashlib
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+
+from pdf_audit_incremental import trusted_origin
+from publication_redaction import verified_private_policy_identity
+from pdf_transform_snapshot import audit_index
+
+ROOT = Path(__file__).resolve().parents[1]
+MANIFEST = "project-memory/document-sources.json"
+REGISTRY = "project-memory/documents-2026.json"
+TRANSLATIONS = "project-memory/english-godot-translations.json"
+HARDENING = "project-memory/privacy-hardening-report.json"
+RECONCILIATION = "project-memory/pdf-reconciliation-report.json"
+DECEMBER = ".release/pending/december-five-exact-review.json"
+OPERATIONAL = {".release/evidence-lab-publication-authorization.json",
+               "ops/whole-tree-reuse/refresh-request.json"}
+SUPPLEMENT = re.compile(r"project-memory/documents-2026-supplement-[a-zA-Z0-9-]+\.json")
+PDF_PATH = re.compile(r"web/documents/\d{4}-\d{2}-\d{2}/[a-zA-Z0-9_-]+\.pdf")
+HEX = re.compile(r"[0-9a-f]{64}")
+SHA = re.compile(r"[0-9a-f]{40}")
+TEMPLATES = ("index.html","en.html","kc/index.html","kc/en.html",
+             "zpravy/04082026-010.html","news/04082026-010.html",
+             "zpravy/index.html","news/index.html","zpravy/07082026-011.html")
+
+# Two exact known audited source commits differ only in reviewed guard/audit
+# implementation, not public content. Permit this initial migration once.
+MIGRATION_BASE = "bd57b6cb86d219ab035005c391bf0ef180f8febb"
+LEGACY_BASELINES = {MIGRATION_BASE,"627413c8cb8ecd0b680e13bfe177dc496889760e"}
+MIGRATION_FILES = frozenset([".github/workflows/trusted-pdf-shard-diagnostic.yml","scripts/build-site.mjs","scripts/fetch-benchmark-release.py","test/pdf-transform-evidence.test.py","ops/cache-activation-readiness/test_pilot_gate.py","ops/whole-tree-reuse/test_routine_publication.py","scripts/routine_publication.py"])
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+def file_sha(p):
+    with p.open("rb") as f:
+        return hashlib.file_digest(f,"sha256").hexdigest()
+
+def load(p):
+    return json.loads(p.read_bytes())
+
+def dump(p,value):
+    p.write_text(json.dumps(value,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+
+def git(*args):
+    return subprocess.check_output(["git","-C",str(ROOT),*args],timeout=60)
+
+def git_json(commit,rel):
+    return json.loads(git("show",commit+":"+rel))
+
+def changes_between(base,head):
+    parts=git("diff","--name-status","-z","--no-renames",base,head).split(b"\0")
+    require(parts[-1]==b"" and len(parts)%2==1,"invalid source delta")
+    return [(parts[i].decode("ascii"),parts[i+1].decode("utf-8")) for i in range(0,len(parts)-1,2)]
+
+def comparison_base(source,head):
+    if source not in LEGACY_BASELINES:
+        return source
+    commits=git("rev-list","--first-parent","--reverse",MIGRATION_BASE+".."+head).decode().splitlines()
+    require(commits,"initial migration missing")
+    changes=changes_between(MIGRATION_BASE,commits[0])
+    require(set(p for _,p in changes)==MIGRATION_FILES and
+            all(s in ("A","M") for s,_ in changes) and
+            ("A","scripts/routine_publication.py") in changes,"unexpected migration scope")
+    return commits[0]
+
+def classify_delta(changes):
+    supplements,pdfs,modified=set(),set(),set()
+    seen=set()
+    for status,rel in changes:
+        require(rel not in seen,"duplicate delta path")
+        seen.add(rel)
+        if status=="A" and SUPPLEMENT.fullmatch(rel):
+            supplements.add(rel)
+        elif status=="A" and PDF_PATH.fullmatch(rel):
+            pdfs.add(rel)
+        elif status=="M" and rel in OPERATIONAL|{MANIFEST,TRANSLATIONS,DECEMBER}:
+            modified.add(rel)
+        else:
+            raise ValueError("non-append source change")
+    require(bool(supplements)==bool(pdfs)==(MANIFEST in modified)==(TRANSLATIONS in modified),
+            "append needs PDFs, supplement, manifest and English metadata")
+    require(DECEMBER not in modified or bool(supplements),"held batch cannot be enabled alone")
+    return supplements,pdfs,modified
+
+def source_paths(manifest):
+    rows=manifest.get("sources")
+    require(manifest.get("status")=="binding" and isinstance(rows,list) and rows,"invalid manifest")
+    paths=[r["path"] for r in rows]
+    require(len(paths)==len(set(paths)),"duplicate manifest path")
+    return paths
+
+def appended_sources(old,new,expected):
+    a,b=old["sources"],new["sources"]
+    require({k:v for k,v in old.items() if k!="sources"}==
+            {k:v for k,v in new.items() if k!="sources"} and b[:len(a)]==a,"historical manifest changed")
+    source_paths(old)
+    source_paths(new)
+    extra=b[len(a):]
+    require({r["path"] for r in extra}==expected and all(r.get("role")=="batch" for r in extra),
+            "unbound supplement")
+    return extra
+
+def verify_translations(old,new,ids):
+    require({k:v for k,v in old.items() if k!="documents"}==
+            {k:v for k,v in new.items() if k!="documents"},"historical translations changed")
+    a,b=old["documents"],new["documents"]
+    require(all(b.get(k)==v for k,v in a.items()) and set(b)-set(a)==ids and all(b[k] for k in ids),
+            "English translations must be exact additions")
+
+def by_id(registry):
+    rows=registry.get("documents")
+    require(isinstance(rows,list),"invalid registry")
+    out={}
+    for row in rows:
+        key=row.get("id")
+        require(isinstance(key,str) and key and key not in out,"duplicate or missing ID")
+        out[key]=row
+    return out
+
+def candidate_identity(doc):
+    p=doc.get("public") or {}
+    rel="web/"+str(p.get("pdf") or "")
+    digest=p.get("sha256")
+    size=p.get("source_public_size_bytes")
+    pages=p.get("source_public_page_count",p.get("source_original_page_count"))
+    require(doc.get("release_excluded") is not True and PDF_PATH.fullmatch(rel)
+            and isinstance(digest,str) and HEX.fullmatch(digest)
+            and isinstance(p.get("source_original_sha256"),str) and HEX.fullmatch(p["source_original_sha256"])
+            and type(size) is int and 0<size<=64*1024*1024 and type(pages) is int and 0<pages<=10000
+            and isinstance(p.get("approval_receipt"),str) and p["approval_receipt"].strip(),
+            "new PDF lacks exact-copy metadata or approval reference")
+    return rel,digest,size,pages
+
+def verify_history(before,after,ids):
+    a,b=by_id(before),by_id(after)
+    require(set(b)==set(a)|ids and not set(a)&ids,"unexpected registry membership")
+    require(all(b[k]==v for k,v in a.items()),"historical registry record changed")
+
+def pdf_inventory(root):
+    require(root.is_dir() and not root.is_symlink(),"invalid public tree")
+    rows={}
+    for p in root.rglob("*"):
+        require(not p.is_symlink() and (p.is_dir() or p.is_file()),"nonregular public entry")
+        if p.is_file():
+            with p.open("rb") as f:
+                prefix=f.read(1024)
+            if p.suffix.lower()==".pdf" or b"%PDF-" in prefix:
+                rows[p.relative_to(root).as_posix()]=file_sha(p)
+    return rows
+
+def import_at(name,path):
+    spec=importlib.util.spec_from_file_location(name,path)
+    module=importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+def find_baseline(root,current):
+    helper=import_at("routine_artifact_fetch",ROOT/"scripts/fetch-benchmark-release.py")
+    listing=helper.api("actions/workflows/trusted-pdf-shard-diagnostic.yml/runs?branch=main&status=success&per_page=20")
+    for run in listing.get("workflow_runs",[]):
+        source,rid=run.get("head_sha",""),run.get("id")
+        if (type(rid) is not int or rid<=0 or rid==current["run_id"] or not SHA.fullmatch(source)
+                or run.get("run_attempt")!=1 or run.get("event") not in ("push","workflow_dispatch")):
+            continue
+        if subprocess.run(["git","-C",str(ROOT),"merge-base","--is-ancestor",source,current["source_commit"]],
+                          stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=30).returncode:
+            continue
+        try:
+            base=comparison_base(source,current["source_commit"])
+            plan=classify_delta(changes_between(base,current["source_commit"]))
+        except ValueError:
+            continue
+        listing=helper.api(f"actions/runs/{rid}/artifacts?per_page=100")
+        artifacts={}
+        for kind,prefix in (("tree","trusted-public-tree-"),("report","evidence-lab-pdf-shard-diagnostic-")):
+            matches=[a for a in listing.get("artifacts",[]) if a.get("name")==prefix+source and a.get("expired") is False]
+            if len(matches)==1:
+                a=matches[0]
+                value=a.get("digest","")
+                if type(a.get("id")) is int and a["id"]>0 and isinstance(value,str) and re.fullmatch(r"sha256:[0-9a-f]{64}",value):
+                    artifacts[kind]=(a["id"],value[7:])
+        if len(artifacts)!=2:
+            continue
+        helper.fetch(root,"prior",rid,source,artifacts,allowed_events=("push","workflow_dispatch"))
+        return root/"prior",source,base,plan
+    raise ValueError("no compatible verified ancestor tree; explicit recovery required")
+
+def verify_baseline(prior,source):
+    tree=prior/"tree"
+    report=load(prior/"report/release-evidence-audit.json")
+    final,_=audit_index(report,source,file_sha(ROOT/"scripts/publication_redaction.py"),
+                        verified_private_policy_identity())
+    expected={p:r["sha256"] for p,r in final.items()}
+    roots={p:h for p,h in expected.items() if not p.startswith("web/")}
+    require(roots and expected==(roots|{"web/"+p:h for p,h in roots.items()}),"prior mirror coverage mismatch")
+    require(pdf_inventory(tree/"web")==roots and pdf_inventory(tree/"release-site")==expected,
+            "prior audited PDF inventory or bytes differ")
+    for rel in (".source-commit","web/.source-commit"):
+        require((tree/"release-site"/rel).read_text().strip()==source,"prior source mismatch")
+    registry=(tree/REGISTRY).read_bytes()
+    require(all((tree/p).read_bytes()==registry for p in ("web/data/documents-2026.json",
+                "release-site/data/documents-2026.json","release-site/web/data/documents-2026.json")),
+            "prior canonical registry differs")
+    hard=load(tree/HARDENING)
+    require(hard==report["privacy_hardening"],"prior hardening differs")
+    return tree,json.loads(registry),hard,roots
+
+def read_additions(base,plan,before):
+    supplements,pdfs,modified=plan
+    old_manifest,new_manifest=git_json(base,MANIFEST),load(ROOT/MANIFEST)
+    extra=appended_sources(old_manifest,new_manifest,supplements)
+    require(before.get("canonical_sources")==source_paths(old_manifest),"prior source manifest differs")
+    raw={}
+    for item in extra:
+        rel=item["path"]
+        require(git("ls-tree","HEAD","--",rel).startswith(b"100644 blob "),"nonregular supplement")
+        for key,row in by_id(load(ROOT/rel)).items():
+            require(key not in raw,"duplicate new ID")
+            raw[key]=row
+    ids=set(raw)
+    require(not ids&set(by_id(before)),"existing document cannot be replaced")
+    for rel in source_paths(old_manifest):
+        require(not ids&{r["id"] for r in git_json(base,rel)["documents"]},"new ID aliases historical or held source")
+    if ids:
+        verify_translations(git_json(base,TRANSLATIONS),load(ROOT/TRANSLATIONS),ids)
+    require({candidate_identity(d)[0] for d in raw.values()}==pdfs and len(raw)==len(pdfs),"new PDF ownership mismatch")
+    if DECEMBER in modified:
+        old,new=git_json(base,DECEMBER),load(ROOT/DECEMBER)
+        require(old.get("stage_approved_copies") is False and new==(old|{"stage_approved_copies":True}),
+                "unexpected December receipt change")
+        pins={r["id"]:("web/"+r["path"],r["sha"],r["size"],r["pages"]) for r in new["rows"]}
+        require(set(pins)<=ids and all(candidate_identity(raw[k])==v for k,v in pins.items()),"December exact batch mismatch")
+    if not ids:
+        return [],{},new_manifest
+    # Canonical normalization for new IDs only. Historical public provenance
+    # comes from the authenticated audited baseline, not a second raw rebuild.
+    source=ROOT/REGISTRY
+    saved=source.read_bytes()
+    try:
+        subprocess.run(["node","scripts/normalize-canonical-data.mjs"],cwd=ROOT,check=True,timeout=60)
+        normalized=by_id(load(source))
+    finally:
+        source.write_bytes(saved)
+    scanner=import_at("routine_new_scan",ROOT/"scripts/harden-public-pdf-privacy.py")
+    from publication_redaction import sealed_v2_pdf_snapshot,prepared_private_byte_matchers
+    matchers=prepared_private_byte_matchers()
+    identity=verified_private_policy_identity()
+    rows,payloads=[],{}
+    for key in sorted(ids):
+        row=normalized[key]
+        rel,digest,size,pages=candidate_identity(row)
+        require(candidate_identity(raw[key])==(rel,digest,size,pages),"normalization changed exact candidate")
+        p=ROOT/rel
+        require(not p.is_symlink() and p.is_file() and git("ls-tree","HEAD","--",rel).startswith(b"100644 blob "),
+                "new PDF is not a regular committed source")
+        data=p.read_bytes()
+        require(len(data)==size and sha(data)==digest,"new candidate byte identity mismatch")
+        with sealed_v2_pdf_snapshot(data,digest) as snapshot:
+            result=scanner.inspect_pdf_deep(snapshot,matchers)
+        require(result.get("source_sha256")==digest and result.get("page_count")==pages
+                and result.get("reasons")==[] and result.get("text_scan_ok") is True
+                and result.get("decoded_scan_ok") is True and result.get("qpdf_structurally_valid") is True
+                and result.get("pdf_revision_markers_bound") is True and result.get("pdf_single_revision_only") is True
+                and result.get("embedded_file_count")==0 and result.get("xmp_present") is False
+                and verified_private_policy_identity()==identity,"new PDF requires private remediation")
+        payloads[rel[4:]]=data
+        rows.append(row)
+    return rows,payloads,new_manifest
+
+def merge_registry(before,rows,manifest):
+    result=json.loads(json.dumps(before))
+    result["documents"].extend(rows)
+    result["canonical_sources"]=source_paths(manifest)
+    if rows:
+        from datetime import datetime,timezone
+        n=result["normalization"]
+        n["source_count"]=len(manifest["sources"])
+        n["discovered_supplement_count"]=sum(bool(SUPPLEMENT.fullmatch(x)) for x in result["canonical_sources"])
+        n["source_documents_before_deduplication"]+=len(rows)
+        n["merged_document_count"]=len(result["documents"])
+        n["filled_user_titles_from_existing_title"]+=sum(x.get("user_title_basis")=="deterministic_copy_from_existing_title" for x in rows)
+        for side in ("incoming_from_state_or_public_institution","outgoing_from_user_or_alliance"):
+            n[side]=sum(x.get("submission_side")==side for x in result["documents"])
+        n["unclassified"]=len(result["documents"])-n["incoming_from_state_or_public_institution"]-n["outgoing_from_user_or_alliance"]
+        n["updated_at"]=datetime.now(timezone.utc).isoformat()
+    verify_history(before,result,{r["id"] for r in rows})
+    return result
+
+def main():
+    current=trusted_origin(os.environ)
+    require(git("rev-parse","HEAD").decode().strip()==current["source_commit"]
+            and not git("status","--porcelain","--untracked-files=no"),"not a clean exact trusted checkout")
+    temp=Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)
+    require(not temp.is_relative_to(ROOT),"unsafe runner directory")
+    with tempfile.TemporaryDirectory(prefix="routine-publication-",dir=temp) as work:
+        prior,source,base,plan=find_baseline(Path(work),current)
+        tree,before,hard,historic=verify_baseline(prior,source)
+        rows,payloads,manifest=read_additions(base,plan,before)
+        require(not set(payloads)&set(historic),"historical PDF overwrite forbidden")
+        registry=merge_registry(before,rows,manifest)
+        templates={rel:(ROOT/"web"/rel).read_bytes() for rel in TEMPLATES}
+        old_reconciliation=(tree/"web/data/pdf-reconciliation-report.json").read_bytes()
+        import_at("routine_restore",ROOT/"ops/whole-tree-reuse/prepared_tree.py").restore(tree)
+        for rel,data in templates.items():
+            (ROOT/"web"/rel).write_bytes(data)
+        for rel,data in payloads.items():
+            target=ROOT/"web"/rel
+            target.parent.mkdir(parents=True,exist_ok=True)
+            with target.open("xb") as f:
+                f.write(data)
+        dump(ROOT/REGISTRY,registry)
+        if rows:
+            hard["physical_pdf_count"]=len(historic)+len(payloads)
+            hard["incremental_append"]={"prior_source":source,"new_exact_copies_inspected":len(rows),
+                                        "historical_pdfs_rebuilt":0}
+            dump(ROOT/HARDENING,hard)
+            subprocess.run(["node","scripts/reconcile-public-pdfs.mjs"],cwd=ROOT,check=True,timeout=180)
+        else:
+            (ROOT/RECONCILIATION).write_bytes(old_reconciliation)
+        ids={r["id"] for r in rows}
+        expected=historic|{rel:sha(data) for rel,data in payloads.items()}
+        def verify_current():
+            now=load(ROOT/REGISTRY)
+            verify_history(before,now,ids)
+            current_docs=by_id(now)
+            require(all(candidate_identity(current_docs[r["id"]])==candidate_identity(r) for r in rows),"new exact record changed")
+            require(pdf_inventory(ROOT/"web")==expected,"surface update changed PDF bytes or inventory")
+        verify_current()
+        shutil.copyfile(ROOT/RECONCILIATION,ROOT/"web/data/pdf-reconciliation-report.json")
+        for script in ("apply-justice-slalom-2026-10-12-case-links.mjs","prepare-md-english-build.mjs"):
+            subprocess.run(["node","scripts/"+script],cwd=ROOT,check=True,timeout=60)
+        with (temp/"routine-publication-prepared.json").open("x",encoding="utf-8") as f:
+            json.dump({"scope":"trusted-append-only-web-v1","source_sha":current["source_commit"],
+                       "prior_source":source,"new_pdf_count":len(rows)},f)
+        subprocess.run(["node","scripts/build-site.mjs","--trusted-incremental-surfaces"],cwd=ROOT,check=True,timeout=600)
+        verify_current()
+        print(json.dumps({"event":"trusted-incremental-public-tree","prior_source":source,
+                          "retained_pdf_count":len(historic),"new_pdf_count":len(rows),
+                          "historical_pdfs_materialized":0,"publication_authorized":False}),flush=True)
+
+if __name__=="__main__":
+    try:
+        main()
+    except Exception as exc:
+        # Never log private scanner values or invoke a full-build fallback.
+        raise SystemExit("Routine publication blocked: "+type(exc).__name__+
+                         ". Check reviewed append inputs and retained audit; explicit recovery only.") from None
