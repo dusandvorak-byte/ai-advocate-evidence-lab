@@ -3,6 +3,8 @@ import importlib.util
 from pathlib import Path
 import tempfile
 import unittest
+import json
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location("cache_coverage", Path(__file__).with_name("cache_coverage.py"))
 m = importlib.util.module_from_spec(spec)
@@ -29,6 +31,31 @@ class CoverageTests(unittest.TestCase):
         for bad in [{"new_pdf_count": -1}, {"new_pdf_count": True}, {"source_sha": "other"}, {"scope": "other"}]:
             with self.assertRaises(ValueError):
                 m.strict_mode(receipt | bad, "head", [], [])
+
+    def test_offline_context_does_not_invoke_git_and_binds_sources(self):
+        context = {"source": "a"*40, "prior": "b"*40, "changed": ["web/index.html", ""]}
+        with patch.dict(m.os.environ, {"EVIDENCE_LAB_OFFLINE_FRAGMENT": "1",
+                                      "EVIDENCE_LAB_CACHE_GIT_CONTEXT": json.dumps(context)}):
+            with patch.object(m, "host_git_context", side_effect=AssertionError("Git unavailable")):
+                self.assertEqual(m.git_context(context["source"], context["prior"]), context)
+                with self.assertRaises(ValueError):
+                    m.git_context("c"*40, context["prior"])
+                with self.assertRaises(ValueError):
+                    m.git_context(context["source"], "c"*40)
+        for invalid in [[], {"source": "a"*40, "prior": "b"*40, "changed": [123]}]:
+            with patch.dict(m.os.environ, {"EVIDENCE_LAB_OFFLINE_FRAGMENT": "1",
+                                          "EVIDENCE_LAB_CACHE_GIT_CONTEXT": json.dumps(invalid)}):
+                with self.assertRaises(ValueError):
+                    m.git_context("a"*40, "b"*40)
+
+    def test_host_context_verifies_head_and_ancestry(self):
+        source, prior = "a"*40, "b"*40
+        with patch.object(m.subprocess, "check_output", side_effect=[source+"\\n", b"web/index.html\\x00"]):
+            with patch.object(m.subprocess, "run") as verify:
+                self.assertEqual(m.host_git_context(source, prior),
+                                 {"source": source, "prior": prior, "changed": ["web/index.html", ""]})
+                verify.assert_called_once_with(["git", "merge-base", "--is-ancestor", prior, source],
+                                               cwd=m.ROOT, check=True)
 
     def test_exact_cache_only_never_scans_on_miss(self):
         with tempfile.TemporaryDirectory() as tmp:
