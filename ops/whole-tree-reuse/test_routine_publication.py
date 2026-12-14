@@ -42,6 +42,25 @@ class RoutineTests(unittest.TestCase):
             with self.subTest(invalid=invalid),self.assertRaises(ValueError):
                 r.classify_delta(delta+[invalid])
 
+    def test_exact_reviewed_private_intake_transport_only(self):
+        delta=list(r.PRIVATE_INTAKE_DELTA)
+        with self.assertRaises(ValueError):
+            r.classify_delta(delta)
+        def blobs(*args):
+            _,commit,_,path=args
+            before,after=next(v for k,v in r.PRIVATE_INTAKE_DELTA.items() if k[1]==path)
+            digest=before if commit=="base" else after
+            return f"100644 blob {digest}\t{path}\n".encode() if digest else b""
+        with patch.object(r,"git",side_effect=blobs):
+            self.assertTrue(r.exact_reviewed_delta("base","head",delta,r.PRIVATE_INTAKE_DELTA))
+        with patch.object(r,"git",return_value=b"unexpected"):
+            self.assertFalse(r.exact_reviewed_delta("base","head",delta,r.PRIVATE_INTAKE_DELTA))
+        self.assertEqual(r.classify_delta(delta,reviewed_private_intake=True)[:2],(set(),set()))
+        self.assertEqual(r.classify_delta(delta+self.delta,reviewed_private_intake=True)[:2],({self.s},{self.p}))
+        for invalid in [("M",delta[0][1]),("D",delta[0][1]),("A","scripts/unreviewed.py"),("M","project-memory/private-redaction-policy-contract.json")]:
+            with self.subTest(invalid=invalid),self.assertRaises(ValueError):
+                r.classify_delta([invalid],reviewed_private_intake=True)
+
     def test_exact_reviewed_presentation_only(self):
         delta=list(r.PRESENTATION_DELTA)
         with self.assertRaises(ValueError):
