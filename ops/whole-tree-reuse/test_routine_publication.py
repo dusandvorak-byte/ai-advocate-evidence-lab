@@ -3,6 +3,8 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+import subprocess
+from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"scripts"))
 import routine_publication as r
 
@@ -55,3 +57,48 @@ class RoutineTests(unittest.TestCase):
         doc["public"]["approval_receipt"]=""
         with self.assertRaises(ValueError):
             r.candidate_identity(doc)
+
+
+    def test_migration_with_second_parent_baseline_and_later_changes(self):
+        # Reproduce #403's actual topology: branch starts on older main,
+        # corrected main enters via second parent, then routine commits.
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            def git(*args):
+                return subprocess.check_output(["git","-C",d,*args],stderr=subprocess.STDOUT).decode().strip()
+            def put(rel,value):
+                p=root/rel
+                p.parent.mkdir(parents=True,exist_ok=True)
+                p.write_text(value)
+            def commit(label):
+                git("add",".")
+                git("commit","-m",label)
+                return git("rev-parse","HEAD")
+            git("init","-b","main")
+            git("config","user.email","synthetic@example.invalid")
+            git("config","user.name","Synthetic test")
+            put("baseline.txt","old")
+            old=commit("old main")
+            git("checkout","-b","routine")
+            put("scripts/routine_publication.py","migration")
+            preintegration=commit("initial migration")
+            git("checkout","main")
+            put("baseline.txt","corrected")
+            corrected=commit("main correction")
+            git("checkout","routine")
+            git("merge","--no-ff","--no-edit","main")
+            boundary=git("rev-parse","HEAD")
+            with patch.object(r,"ROOT",root),patch.object(r,"MIGRATION_BASE",corrected),patch.object(r,"LEGACY_BASELINES",{old,corrected}),patch.object(r,"MIGRATION_FILES",frozenset({"scripts/routine_publication.py"})):
+                for source in (old,corrected):
+                    self.assertEqual(r.comparison_base(source,boundary),boundary)
+                    with self.assertRaises(ValueError):
+                        r.comparison_base(source,preintegration)
+                put("later.txt","not part of migration")
+                later=commit("later source change")
+                self.assertEqual(r.comparison_base(old,later),boundary)
+                with self.assertRaises(ValueError):
+                    r.classify_delta(r.changes_between(boundary,later))
+                git("checkout","main")
+                git("merge","--no-ff","--no-edit",boundary)
+                main_boundary=git("rev-parse","HEAD")
+                self.assertEqual(r.comparison_base(old,main_boundary),main_boundary)
