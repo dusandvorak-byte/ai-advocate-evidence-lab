@@ -2,6 +2,6 @@
   "schema_version": 1,
   "authorization_scope": "publish-evidence-lab-gh-pages",
   "authorized": true,
-  "authorized_target_sha": "d1e6963b6b51e0d848cd6cd7d1d24519b77cadff",
-  "note": "Owner explicitly directs publication of the five exact approved December derivatives in PR #413, with updated batch-specific decision #293 comment 7687554498 and reviewed evidence acceptance #412 / #293 comment 7687622803. Trusted incremental audit 49214514273 must complete successfully before any deployment. Existing authenticated production policy, exact-byte validation, artifact and live verification gates remain mandatory. No originals or held 9 A 84/2026-16."
+  "authorized_target_sha": "6cb230c5dad34307d03cea430cdf162d9e2ef057",
+  "note": "Owner explicitly directs deployment of unified bilingual canonical chronology and native disclosure (PRs #416, #418) on all domains and GitHub Pages. Presentation-only change; retain all 399 documents, all existing PDF bytes and checksums, and existing security gates. Trusted incremental audit 49249163664 must succeed before deployment; no new originals or previously held records authorized."
 }
