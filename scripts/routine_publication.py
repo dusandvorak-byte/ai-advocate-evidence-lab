@@ -84,6 +84,8 @@ ATTACHMENT_DATE_DELTA = {
     ("M", "project-memory/document-schema.json"): ("112068552daad75ee1c9c2073257c6aebadee65b", "9020c6d5b5172fdb83fcc1372e04dbfec52bc943"),
     ("A", "scripts/attachment-record-date.mjs"): (None, "7d23b77b18e138ef0c98a7dbae1236363f22ce12"),
 }
+# Reviewed signed-original audit migration, exact old/new blobs.
+SIGNED_ORIGINAL_AUDIT_DELTA = {('M', 'scripts/audit-release-evidence-2026-11-13.py'): ('2933d24a47621a7c0cef502a4ec371ad1a88f309', '20840930c467572a5922b944e7752ad1538332a0'), ('M', 'scripts/audit-release-evidence-sliced.py'): ('1d6f5ef930553abd6b8f9925fbbf0b0ecb59aca8', 'fec32548179f07e05671c29db48ebe996bc369ac'), ('M', 'scripts/pdf_transform_snapshot.py'): ('4ba05db99ade40f9a93bb6498e35801dab830eaf', 'ddc188dc1aa0095dc3d580e75c5b0e8f1352552e'), ('A', 'scripts/signed_original_revisions.py'): (None, 'e6b38bbab2a68bee411a26173e0dacd33ba64a38'), ('A', 'test/signed_original_revisions.test.py'): (None, '55754e99bf577324e602dc3ab2e7a8e5d231a9d6')}
 SUPPLEMENT = re.compile(r"project-memory/documents-2026-supplement-[a-zA-Z0-9-]+\.json")
 PDF_PATH = re.compile(r"web/documents/\d{4}-\d{2}-\d{2}/[a-zA-Z0-9_-]+\.pdf")
 HEX = re.compile(r"[0-9a-f]{64}")
@@ -188,7 +190,7 @@ def is_repair_reconciliation_migration(before,after):
     b=b"  return (status.includes('verified_byte_identical_original') &&\n      doc.public.sha256 === doc.public.source_original_sha256 &&\n      /^[a-f0-9]{64}$/.test(doc.public.sha256 || ''))\n    || status.includes('publication_policy_hardened')"
     return before.count(a)==1 and before.replace(a,b,1)==after
 
-def classify_delta(changes, *, experimental_cleanup=False, reviewed_presentation=False, repair_build_migration=False, repair_reconciliation_migration=False, reviewed_cache_preflight=False, reviewed_attachment_dates=False):
+def classify_delta(changes, *, experimental_cleanup=False, reviewed_presentation=False, repair_build_migration=False, repair_reconciliation_migration=False, reviewed_cache_preflight=False, reviewed_attachment_dates=False, reviewed_signed_original_audit=False):
     supplements,pdfs,modified=set(),set(),set()
     seen=set()
     for status,rel in changes:
@@ -209,6 +211,8 @@ def classify_delta(changes, *, experimental_cleanup=False, reviewed_presentation
         elif status=="M" and rel=="scripts/build-site.mjs" and repair_build_migration:
             modified.add(rel)
         elif status=="M" and rel=="scripts/reconcile-public-pdfs.mjs" and repair_reconciliation_migration:
+            modified.add(rel)
+        elif (status,rel) in SIGNED_ORIGINAL_AUDIT_DELTA and reviewed_signed_original_audit:
             modified.add(rel)
         elif (status,rel) in AUDIT_ONLY_DELTA:
             modified.add(rel)
@@ -340,7 +344,8 @@ def find_baseline(root,current):
                 reviewed_presentation=is_reviewed_presentation(base,current["source_commit"],delta),
                 reviewed_attachment_dates=exact_reviewed_delta(base,current["source_commit"],delta,ATTACHMENT_DATE_DELTA),
                 repair_build_migration=build_migration,repair_reconciliation_migration=reconciliation_migration,
-                reviewed_cache_preflight=exact_reviewed_delta(base,current["source_commit"],delta,CACHE_PREFLIGHT_DELTA))
+                reviewed_cache_preflight=exact_reviewed_delta(base,current["source_commit"],delta,CACHE_PREFLIGHT_DELTA),
+                reviewed_signed_original_audit=exact_reviewed_delta(base,current["source_commit"],delta,SIGNED_ORIGINAL_AUDIT_DELTA))
         except ValueError:
             continue
         listing=helper.api(f"actions/runs/{rid}/artifacts?per_page=100")
@@ -376,7 +381,23 @@ def verify_baseline(prior,source):
             "prior canonical registry differs")
     hard=load(tree/HARDENING)
     require(hard==report["privacy_hardening"],"prior hardening differs")
-    return tree,json.loads(registry),hard,roots
+    registry_data=json.loads(registry)
+    exceptional=[row for row in final.values() if row["checks"].get("pdf_signed_original_revisions_verified") is True]
+    if exceptional:
+        import signed_original_revisions as signed_original
+        require({row["published_path"] for row in exceptional}==
+                {signed_original.PATH,"web/"+signed_original.PATH},
+                "incomplete signed original baseline aliases")
+        matches=[row for row in registry_data["documents"] if row.get("id")==signed_original.ID]
+        require(len(matches)==1 and signed_original.exact_candidate(matches[0],signed_original.SHA),
+                "signed original baseline registry mismatch")
+        history=matches[0]["public"].get("repair_history")
+        require(isinstance(history,list) and bool(history),"missing signed repair history")
+        receipt=repair.validate_receipt(history[-1])
+        require((receipt["id"],receipt["path"],receipt["new_sha256"],receipt["fidelity"])==
+                (signed_original.ID,signed_original.PATH,signed_original.SHA,"byte_identical"),
+                "signed repair history mismatch")
+    return tree,registry_data,hard,roots
 
 def candidate_metadata_acceptable(item,result,actual_sha):
     """Preserve inspected XMP only on a byte-identical source document.

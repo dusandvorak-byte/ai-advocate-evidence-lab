@@ -138,3 +138,32 @@ def scan(raw,inspect):
     return {**result,"pdf_signed_original_revisions_verified":True,
             "pdf_signed_original_revision_count":len(prefixes),
             "pdf_full_signature_math_valid":True,"pdf_certificate_trust_verified":False}
+
+
+def report_evidence(facts, checks):
+    """Report the actual revision facts, not a fictional single-revision pass."""
+    if checks.get("pdf_signed_original_revisions_verified") is not True:
+        return {}
+    return {"pdf_single_revision_only": facts["pdf_single_revision_only"],
+            "pdf_signed_original_revision_count": facts["pdf_signed_original_revision_count"],
+            "pdf_full_signature_math_valid": facts["pdf_full_signature_math_valid"],
+            "pdf_certificate_trust_verified": facts["pdf_certificate_trust_verified"]}
+
+
+def exceptional_report_row(row):
+    """Only the exact signed original and its canonical compatibility alias."""
+    alias = row.get("compatibility_copy")
+    return (type(alias) is bool
+            and row.get("published_path") == ("web/" if alias else "") + PATH
+            and row.get("source_web_path") == PATH
+            and row.get("registered") is True
+            and row.get("registry_ids") == [ID]
+            and row.get("verification_statuses") == ["verified_byte_identical_original"]
+            and row.get("derivative") is False
+            and row.get("sha256") == SHA
+            and type(row.get("page_count")) is int and row["page_count"] == PAGES
+            and row.get("pdf_single_revision_only") is False
+            and type(row.get("pdf_signed_original_revision_count")) is int
+            and row["pdf_signed_original_revision_count"] == 5
+            and row.get("pdf_full_signature_math_valid") is True
+            and row.get("pdf_certificate_trust_verified") is False)

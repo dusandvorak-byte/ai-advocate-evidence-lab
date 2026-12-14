@@ -257,6 +257,7 @@ def cmd_pdf_shard(index, count):
                 "known_private_identifier_hits": facts["known_private_identifier_hits"],
                 "content_privacy_signals": facts["content_privacy_signals"],
                 "checks": checks,
+                **audit.signed_original.report_evidence(facts,checks),
             })
         return local_rows, local_failures, {
             "sha256": file_sha, "size_bytes": representative.stat().st_size,

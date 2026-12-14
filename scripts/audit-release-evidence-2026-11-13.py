@@ -859,6 +859,7 @@ def audit_all_web_pdfs(root: Path = PUBLICATION_ROOT):
             "embedded_file_object_count": facts["embedded_file_object_count"],
             "machine_privacy_status": facts["machine_privacy_status"],
             "checks": checks,
+            **signed_original.report_evidence(facts,checks),
         })
 
     return rows, failures

@@ -61,6 +61,27 @@ class RoutineTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 r.classify_delta(delta+[invalid],reviewed_presentation=True)
 
+    def test_complete_signed_original_audit_migration(self):
+        delta=list(r.SIGNED_ORIGINAL_AUDIT_DELTA)
+        complete=delta+[("M","scripts/routine_publication.py"),
+                        ("M","ops/whole-tree-reuse/test_routine_publication.py")]
+        with self.assertRaises(ValueError):r.route_delta(complete)
+        def blobs(*args):
+            _,commit,_,path=args
+            before,after=next(v for k,v in r.SIGNED_ORIGINAL_AUDIT_DELTA.items() if k[1]==path)
+            digest=before if commit=="base" else after
+            return f"100644 blob {digest}\t{path}\n".encode() if digest else b""
+        with patch.object(r,"git",side_effect=blobs):
+            self.assertTrue(r.exact_reviewed_delta("base","head",complete,r.SIGNED_ORIGINAL_AUDIT_DELTA))
+            self.assertFalse(r.exact_reviewed_delta("base","head",delta[:-1],r.SIGNED_ORIGINAL_AUDIT_DELTA))
+        with patch.object(r,"git",return_value=b"unexpected"):
+            self.assertFalse(r.exact_reviewed_delta("base","head",complete,r.SIGNED_ORIGINAL_AUDIT_DELTA))
+        lane,plan=r.route_delta(complete+self.delta,reviewed_signed_original_audit=True)
+        self.assertEqual(lane,"new")
+        self.assertEqual(plan[:2],({self.s},{self.p}))
+        with self.assertRaises(ValueError):
+            r.route_delta(complete+[("M","scripts/publication_redaction.py")],reviewed_signed_original_audit=True)
+
     def test_exact_cache_preflight_upgrade(self):
         delta=list(r.CACHE_PREFLIGHT_DELTA)
         with self.assertRaises(ValueError):

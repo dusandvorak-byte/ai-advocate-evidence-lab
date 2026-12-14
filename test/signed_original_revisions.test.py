@@ -112,4 +112,43 @@ class SignedRevisions(unittest.TestCase):
                 reg.write_text(json.dumps({"documents":[r]}))
                 self.assertTrue(audit.signed_original_allowed(f,refs,s.PATH,s.SHA,False))
 
+    def test_baseline_accepts_only_exact_exceptional_evidence(self):
+        import pdf_transform_snapshot as snap
+        from copy import deepcopy
+        source="a"*40; policy="b"*64; identity="c"*64
+        checks={k:True for k in snap.CHECKS-{"pdf_single_revision_only"}}
+        checks["pdf_signed_original_revisions_verified"]=True
+        def row(alias):
+            return {"published_path":("web/" if alias else "")+s.PATH,
+                "source_web_path":s.PATH,"compatibility_copy":alias,"registered":True,
+                "registry_ids":[s.ID],"verification_statuses":["verified_byte_identical_original"],
+                "sha256":s.SHA,"page_count":s.PAGES,"derivative":False,"xmp_present":False,
+                "pdf_single_revision_only":False,"pdf_signed_original_revision_count":5,
+                "pdf_full_signature_math_valid":True,"pdf_certificate_trust_verified":False,
+                "checks":checks}
+        report={"schema_version":"1.1-sliced","checkout_commit":source,"github_event_sha":source,
+            "expected_pr_head_commit":source,"base_is_ancestor":True,
+            "summary":{"hard_failure_count":0,"hard_failures":[],
+                "human_content_privacy_review_still_required":True,"all_final_staged_pdf_count":2},
+            "registry_web_stage_reconciliation":{"staged_set_exact_match":True,
+                "id69_absent_from_final_release_state":True},
+            "privacy_hardening":{"schema_version":"1.2","policy_sha256":policy,
+                "authenticated_private_policy_identity":identity,"hard_failure_count":0,
+                "hard_failures":[],"documents":[]},
+            "all_final_web_pdfs":[row(False),row(True)]}
+        final,_=snap.audit_index(report,source,policy,identity)
+        self.assertEqual(set(final),{s.PATH,"web/"+s.PATH})
+        for key,value in [("sha256","f"*64),("registry_ids",["doc-other"]),
+                ("published_path","documents/foreign.pdf"),("source_web_path","documents/foreign.pdf"),
+                ("pdf_single_revision_only",True),("pdf_signed_original_revision_count",4),
+                ("pdf_full_signature_math_valid",False),("pdf_certificate_trust_verified",True),
+                ("derivative",True),("compatibility_copy",True)]:
+            bad=deepcopy(report);bad["all_final_web_pdfs"][0][key]=value
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                snap.audit_index(bad,source,policy,identity)
+        bad=deepcopy(report);bad["all_final_web_pdfs"][0]["checks"]["pdf_trailing_payload_absent"]=False
+        with self.assertRaises(ValueError):snap.audit_index(bad,source,policy,identity)
+        from pdf_audit_ledger import clean_projection
+        self.assertIsNone(clean_projection(facts()|{"pdf_signed_original_revisions_verified":True}))
+
 if __name__=="__main__":unittest.main()
