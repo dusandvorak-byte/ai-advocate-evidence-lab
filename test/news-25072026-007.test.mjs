@@ -5,8 +5,10 @@ const article = await readFile('web/zpravy/25072026-007.html', 'utf8');
 const home = await readFile('web/index.html', 'utf8');
 const church = await readFile('web/kc/index.html', 'utf8');
 const feed = await readFile('web/news-feed.js', 'utf8');
+assert.match(church, /data-shared-news-feed/);
+assert.match(church, /news-feed\.js/);
 
-for (const page of [article, home, church, feed]) {
+for (const page of [article, home, feed]) {
   assert.match(page, /25072026-007/, 'Report 25072026-007 must be present in every shared-news surface');
   assert.match(page, /Lence Bradáčové s láskou/, 'The approved Czech headline must be preserved');
 }

@@ -41,13 +41,13 @@ const canonicalLatestStateIds = builtCanonicalDocuments
   .slice(0,3)
   .map(item => item.id);
 if (canonicalLatestStateIds.length !== 3) throw new Error('Nelze odvodit tři nejnovější kanonické státní/veřejné listiny');
-for (const [label, page] of [['CZ home', home], ['EN home', englishHome], ['CZ church', churchCzPage], ['EN church', churchEnPage]]) {
+for (const [label, page] of [['CZ home', home], ['EN home', englishHome]]) {
   const ids = latestCardIds(page);
   if (ids.length !== 3 || ids.join('|') !== canonicalLatestStateIds.join('|')) {
     throw new Error(`${label}: nejnovější listiny nejsou dynamicky synchronizované; očekáváno ${canonicalLatestStateIds.join(', ')}, nalezeno ${ids.join(', ')}`);
   }
 }
-for (const [label, page, lang] of [['CZ home',home,'cs'],['EN home',englishHome,'en'],['CZ church',churchCzPage,'cs'],['EN church',churchEnPage,'en']]) {
+for (const [label, page, lang] of [['CZ home',home,'cs'],['EN home',englishHome,'en']]) {
   if (!page.includes('justice-slalom-shell state-love-shell') || !page.includes('home-rollup justice-slalom state-love-panel')) {
     throw new Error(`${label}: chybí rozbalovací Godot/State Love panel`);
   }

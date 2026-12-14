@@ -56,7 +56,6 @@ if (published.rows.at(-1)?.number !== 1 || published.rows[0]?.number !== expecte
 
 const pages = [
   ['web/index.html','cs'], ['web/en.html','en'],
-  ['web/kc/index.html','cs'], ['web/kc/en.html','en'],
   ['web/zpravy/04082026-010.html','cs'], ['web/news/04082026-010.html','en']
 ];
 const expectedIds = published.rows.map(row => row.id);

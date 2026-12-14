@@ -159,7 +159,7 @@ const stateLovePanels = new Map([
   ['cs', extractStateLovePanel(await readFile('web/zpravy/04082026-010.html','utf8'),'CZ')],
   ['en', extractStateLovePanel(await readFile('web/news/04082026-010.html','utf8'),'EN')]
 ]);
-const stateLoveClonePages = new Set(['web/index.html','web/en.html','web/kc/index.html','web/kc/en.html']);
+const stateLoveClonePages = new Set(['web/index.html','web/en.html']);
 
 async function walk(dir) {
   const found = [];
@@ -172,7 +172,6 @@ async function walk(dir) {
 }
 const primaryPages = new Map([
   ['web/index.html','cs'], ['web/en.html','en'],
-  ['web/kc/index.html','cs'], ['web/kc/en.html','en'],
   ['web/zpravy/04082026-010.html','cs'], ['web/news/04082026-010.html','en']
 ]);
 for (const file of await walk('web')) {

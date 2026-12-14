@@ -70,7 +70,7 @@ export function validateNavigationPages({ cz, en, churchEn, englishChronology = 
   if (!byId.has(historicalId) || !historicalRow.includes('Supreme Court forwards complaint about its information response to the data protection authority')) {
     errors.push('Missing historical NS Zin 208 English chronology translation');
   }
-  for (const [name, text] of [['EN homepage', en], ['EN church homepage', churchEn]]) {
+  for (const [name, text] of [['EN homepage', en]]) {
     const cards = [...text.matchAll(/<article class="latest-record-card" data-document-id="([^"]+)">([\s\S]*?)<\/article>/g)];
     if (JSON.stringify(cards.map(m=>m[1])) !== JSON.stringify(expected)) errors.push(name+' latest card IDs/order mismatch');
     for (const [,id,body] of cards) {
@@ -86,6 +86,7 @@ export function validateNavigationPages({ cz, en, churchEn, englishChronology = 
 }
 
 async function main() {
+  await import('./validate-church-rendered.mjs');
   const details = Object.fromEntries(await Promise.all(ANCHORED_FILINGS.map(async id =>
     [id, await readFile(`web/listiny/${id}.html`, 'utf8')])
   ));

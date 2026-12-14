@@ -79,7 +79,7 @@ test('historical translated record may leave latest three when newer records arr
 });
 test('reject stale latest card order and broken English target',()=>{
   const data=fixture();
-  data.churchEn=data.churchEn.replace('hreflang="en"','hreflang="cs"');
+  data.en=data.en.replace('hreflang="en"','hreflang="cs"');
   data.documents.push({id:'doc-new',issue_date:'2026-11-24',document_type:'state_record'});
   const errors=validateNavigationPages(data);
   assert.ok(errors.some(e=>e.includes('latest card IDs/order mismatch')));

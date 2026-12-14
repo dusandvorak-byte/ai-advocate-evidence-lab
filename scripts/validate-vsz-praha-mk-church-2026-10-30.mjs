@@ -40,12 +40,7 @@ check(mk.submission_side==='outgoing_from_user_or_alliance'&&mk.justice_slalom.a
 check(!cz.includes('<tr id="'+mk.id+'"')&&!en.includes('<tr id="en-'+mk.id+'"'),'own filing improperly inserted as incoming Godot item');
 const sl=JSON.parse(await readFile('web/data/justice-slalom.json','utf8'));
 check(sl.rows.some(x=>x.document_id===mk.id&&x.date==='2026-10-28'&&x.recipient_id==='CZ-MK'&&x.pdf===mk.public.pdf),'Church MK appeal not published in Justicni slalom');
-for(const [page,language] of [[churchCz,'CZ'],[churchEn,'EN']]){
- check(page.includes(mk.public.pdf),'Church '+language+' does not link actual source PDF');
- check(page.includes('Universal Church of Cannabis'),'Church '+language+' missing notified name');
- check(page.includes('MK-S 6893/2026'),'Church '+language+' missing original proceeding reference');
- check(page.includes('MK 53547/2026 SOCNS')&&page.includes('MK 53559/2026 SOCNS'),'Church '+language+' lost historic Ministry decisions');
-}
+await import('./validate-church-rendered.mjs');
 check(timers.timers.find(x=>x.id==='timer-admin-mk-2026-07-22')?.latest_related_filing_id===mk.id,'church remonstrance process not updated');
 const ns=JSON.parse(await readFile('web/data/nsz-prelitigation-timeline.json','utf8'));
 check(ns.counts.total===ns.groups.reduce((n,g)=>n+g.items.length,0)&&ns.counts.incoming>=5&&ns.counts.outgoing>=21&&ns.counts.archival===4,'historic NSZ records missing or current count inconsistent');

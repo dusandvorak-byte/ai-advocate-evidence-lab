@@ -161,3 +161,9 @@ test -f web/documents/report-04082026-010/82-ms-praha-8-ad-9-2026-85-2026-08-28.
 test "$(head -c 5 web/documents/report-04082026-010/82-ms-praha-8-ad-9-2026-85-2026-08-28.pdf)" = '%PDF-'
 require_pattern_absent 'AI Advocate for the Poor — final English project submission' web/zpravy/04082026-010.html
 require_pattern_absent 'Výroční zpráva 2025 aliance Cannabis is The Cure' web/zpravy/04082026-010.html
+
+# Independent church projection after shared archive contracts.
+node scripts/build-church-pages.mjs
+node --test test/church-per-document-release.test.mjs
+node scripts/validate-church-selection.mjs
+node scripts/validate-church-rendered.mjs
