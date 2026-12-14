@@ -30,7 +30,18 @@ exact sync staging base. Any movement requires a fresh plan, not blind retry.
   are overlaid on that tree. Never deploy the unrelated staging runtime,
   including the unconfirmed Slalom changes. A future intentional runtime
   upgrade must independently establish a new production anchor before using
-  the helper again.
+  the helper again. The exact reviewed Slalom candidate uses code
+  `0cc6a6b56df70d70a0f21c39a02911bedf6917fd`, version
+  `e96784ce-64f0-4681-add0-27442adac4ff`, tag `slalom-409-0cc6a6b56df7`.
+  The helper recognizes both anchors; it migrates the persisted 409 state
+  only when its exact prior version, manifest, config, source and count
+  match the pinned transition and the candidate is actually active. A
+  candidate upload or merge alone never changes the active anchor. Subsequent
+  append uploads retain the selected runtime, including Slalom. Before the
+  runtime-only deployment, verify the live registries and all twelve Slalom
+  surfaces, the previous receipt and exact provider metadata, and keep the
+  old version available for verified rollback. The original document receipt
+  remains evidence for its exact document target, not a new document release.
 - Verify the original archive byte identities, exact source transport and
   audit receipt, previous production receipt, current live registries and R2
   readback coverage. Require a completed review by the existing Codex bot for
