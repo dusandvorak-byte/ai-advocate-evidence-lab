@@ -1,5 +1,7 @@
 """Regression tests for the incremental mirror planner and exact R2 staging."""
 import importlib.util
+import base64
+import hashlib
 import pathlib
 import tempfile
 import unittest
@@ -44,6 +46,16 @@ class SyncTests(unittest.TestCase):
         c=doc("c");_,added,_,deferred,_=run(reg(a),reg(a,b,c),manifest(),reg(a),uni(a))
         self.assertEqual([x["canonical"] for x in added],[c])
         self.assertEqual(deferred,[{"id":b["id"],"reason":"new_document_requires_exact_public_identity"}])
+    def test_exact_binary_blob_avoids_raw_cli_transcoding(self):
+        b=b"%PDF-1.4\x00\xff\xfe\r\n"
+        h=hashlib.sha1(b"blob "+str(len(b)).encode()+b"\x00"+b).hexdigest()
+        tree={"documents/a.pdf":{"type":"blob","mode":"100644","sha":h,"size":len(b)}}
+        obj={"sha":h,"size":len(b),"encoding":"base64","content":base64.b64encode(b).decode()}
+        with patch.object(s,"api",return_value=obj) as api,patch.object(s.transport,"live",return_value=b):
+            self.assertEqual(s.public_blob("documents/a.pdf","a"*40,tree),b)
+            api.assert_called_once_with("git/blobs/"+h)
+        with patch.object(s,"api",return_value={**obj,"content":base64.b64encode(b"wrong").decode()}),patch.object(s.transport,"live",return_value=b):
+            with self.assertRaises(ValueError):s.public_blob("documents/a.pdf","a"*40,tree)
     def test_r2_retains_exact_existing_and_rejects_mismatch(self):
         d=doc("a");b=b"%PDF-1.4 a";m=s.descriptor(d,"a"*40,"b"*40,123)
         for actual in [b,b"wrong"]:
