@@ -7,6 +7,7 @@ import json
 import os
 import re
 from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -193,6 +194,35 @@ def authenticated_v2_intake_matchers(document_id: str, candidate_sha256: str,
     if len(matchers) != len(rules) + len(forbidden):
         raise RedactionPolicyError("incomplete v2 matcher compilation")
     return actual, matchers, lambda text: _policy_text_hits(text, rules, forbidden)
+
+
+@contextmanager
+def sealed_v2_pdf_snapshot(raw: bytes, expected_sha: str):
+    """Reuse the existing kernel-sealed-input model for scoped production PDF scans."""
+    import fcntl
+    if hashlib.sha256(raw).hexdigest() != expected_sha:
+        raise RedactionPolicyError("v2 snapshot digest mismatch")
+    seals = (fcntl.F_SEAL_WRITE | fcntl.F_SEAL_GROW |
+             fcntl.F_SEAL_SHRINK | fcntl.F_SEAL_SEAL)
+    fd = os.memfd_create("evidence-v2-exact-pdf", os.MFD_ALLOW_SEALING | getattr(os, "MFD_CLOEXEC", 0))
+    try:
+        offset = 0
+        while offset < len(raw):
+            count = os.write(fd, raw[offset:offset + 1024 * 1024])
+            if count <= 0:
+                raise RedactionPolicyError("v2 snapshot write failed")
+            offset += count
+        fcntl.fcntl(fd, fcntl.F_ADD_SEALS, seals)
+        if fcntl.fcntl(fd, fcntl.F_GET_SEALS) & seals != seals:
+            raise RedactionPolicyError("v2 snapshot sealing failed")
+        snapshot = Path(f"/proc/{os.getpid()}/fd/{fd}")
+        if hashlib.sha256(snapshot.read_bytes()).hexdigest() != expected_sha:
+            raise RedactionPolicyError("v2 sealed snapshot digest mismatch")
+        yield snapshot
+        if hashlib.sha256(snapshot.read_bytes()).hexdigest() != expected_sha:
+            raise RedactionPolicyError("v2 snapshot changed during inspection")
+    finally:
+        os.close(fd)
 
 
 def scoped_v2_release_matchers(path: Path, candidate_sha256: str, size_bytes: int,
