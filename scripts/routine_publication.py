@@ -16,6 +16,7 @@ import tempfile
 from pdf_audit_incremental import trusted_origin
 from publication_redaction import verified_private_policy_identity
 from pdf_transform_snapshot import audit_index
+from historical_validation_metadata import restore as restore_historical_validation_metadata
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = "project-memory/document-sources.json"
@@ -36,9 +37,9 @@ TEMPLATES = ("index.html","en.html","kc/index.html","kc/en.html",
 
 # Two exact known audited source commits differ only in reviewed guard/audit
 # implementation, not public content. Permit this initial migration once.
-MIGRATION_BASE = "d234c552a9a9c59f24081f045f7712dae1f2faca"
-LEGACY_BASELINES = {MIGRATION_BASE,"bd57b6cb86d219ab035005c391bf0ef180f8febb","627413c8cb8ecd0b680e13bfe177dc496889760e"}
-MIGRATION_FILES = frozenset([".github/workflows/trusted-pdf-shard-diagnostic.yml","scripts/build-site.mjs","scripts/fetch-benchmark-release.py","test/pdf-transform-evidence.test.py","ops/cache-activation-readiness/test_pilot_gate.py","ops/whole-tree-reuse/test_routine_publication.py","scripts/routine_publication.py"])
+MIGRATION_BASE = "72fdd461f0582086bb0218025541348280a0410e"
+LEGACY_BASELINES = {MIGRATION_BASE,"d234c552a9a9c59f24081f045f7712dae1f2faca","bd57b6cb86d219ab035005c391bf0ef180f8febb","627413c8cb8ecd0b680e13bfe177dc496889760e"}
+MIGRATION_DELTA = frozenset({("M","scripts/routine_publication.py"), ("A","scripts/historical_validation_metadata.py"), ("A","ops/whole-tree-reuse/test_historical_validation_metadata.py"), ("M","ops/whole-tree-reuse/test_routine_publication.py")})
 
 def require(ok, message):
     if not ok:
@@ -75,20 +76,23 @@ def comparison_base(source,head):
     # parent. Earlier first-parent commits are not descendants of the
     # corrected baseline and cannot be the reviewed migration boundary.
     commits=git("rev-list","--first-parent","--reverse",MIGRATION_BASE+".."+head).decode().splitlines()
-    integrated=[]
     for commit in commits:
         status=subprocess.run(["git","-C",str(ROOT),"merge-base","--is-ancestor",MIGRATION_BASE,commit],
                               stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=30).returncode
         require(status in (0,1),"cannot establish migration ancestry")
-        if status==0:
-            integrated.append(commit)
-            break
-    require(integrated,"initial integrated migration missing")
-    changes=changes_between(MIGRATION_BASE,integrated[0])
-    require(set(p for _,p in changes)==MIGRATION_FILES and
-            all(s in ("A","M") for s,_ in changes) and
-            ("A","scripts/routine_publication.py") in changes,"unexpected migration scope")
-    return integrated[0]
+        if status!=0:
+            continue
+        # A reviewed PR may add its migration files over several commits.
+        # Accept only prefixes of the exact reviewed delta, and select the
+        # earliest complete boundary. Never absorb an unrelated change or
+        # a later update into the migration exemption.
+        changes=changes_between(MIGRATION_BASE,commit)
+        delta=set(changes)
+        require(len(changes)==len(delta) and delta<=MIGRATION_DELTA,
+                "unexpected migration scope")
+        if delta==MIGRATION_DELTA:
+            return commit
+    raise ValueError("complete integrated migration missing")
 
 def classify_delta(changes):
     supplements,pdfs,modified=set(),set(),set()
@@ -336,6 +340,8 @@ def main():
             with target.open("xb") as f:
                 f.write(data)
         dump(ROOT/REGISTRY,registry)
+        restored=restore_historical_validation_metadata(ROOT,before,hard,historic)
+        print(json.dumps({"event":"historical-validation-receipts-restored","count":restored}),flush=True)
         if rows:
             hard["physical_pdf_count"]=len(historic)+len(payloads)
             hard["incremental_append"]={"prior_source":source,"new_exact_copies_inspected":len(rows),

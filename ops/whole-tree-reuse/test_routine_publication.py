@@ -88,7 +88,7 @@ class RoutineTests(unittest.TestCase):
             git("checkout","routine")
             git("merge","--no-ff","--no-edit","main")
             boundary=git("rev-parse","HEAD")
-            with patch.object(r,"ROOT",root),patch.object(r,"MIGRATION_BASE",corrected),patch.object(r,"LEGACY_BASELINES",{old,corrected}),patch.object(r,"MIGRATION_FILES",frozenset({"scripts/routine_publication.py"})):
+            with patch.object(r,"ROOT",root),patch.object(r,"MIGRATION_BASE",corrected),patch.object(r,"LEGACY_BASELINES",{old,corrected}),patch.object(r,"MIGRATION_DELTA",frozenset({("A","scripts/routine_publication.py")})):
                 for source in (old,corrected):
                     self.assertEqual(r.comparison_base(source,boundary),boundary)
                     with self.assertRaises(ValueError):
@@ -102,3 +102,50 @@ class RoutineTests(unittest.TestCase):
                 git("merge","--no-ff","--no-edit",boundary)
                 main_boundary=git("rev-parse","HEAD")
                 self.assertEqual(r.comparison_base(old,main_boundary),main_boundary)
+
+
+    def test_receipt_migration_modifies_existing_routine(self):
+        # The second migration changes an existing routine, not adds it.
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            def git(*args):
+                return subprocess.check_output(["git","-C",d,*args],stderr=subprocess.STDOUT).decode().strip()
+            def put(rel,value):
+                p=root/rel
+                p.parent.mkdir(parents=True,exist_ok=True)
+                p.write_text(value)
+            def commit(label):
+                git("add",".")
+                git("commit","-m",label)
+                return git("rev-parse","HEAD")
+            git("init","-b","main")
+            git("config","user.email","synthetic@example.invalid")
+            git("config","user.name","Synthetic test")
+            for status,rel in r.MIGRATION_DELTA:
+                if status=="M":
+                    put(rel,"before")
+            baseline=commit("existing routine")
+            paths=sorted(r.MIGRATION_DELTA)
+            for status,rel in paths[:-1]:
+                put(rel,"restored receipt")
+            partial=commit("partial receipt migration")
+            status,rel=paths[-1]
+            put(rel,"restored receipt")
+            migrated=commit("complete receipt migration")
+            with patch.object(r,"ROOT",root),patch.object(r,"MIGRATION_BASE",baseline),patch.object(r,"LEGACY_BASELINES",{baseline}):
+                with self.assertRaises(ValueError):
+                    r.comparison_base(baseline,partial)
+                self.assertEqual(r.comparison_base(baseline,migrated),migrated)
+                git("checkout","-b","bad",partial)
+                put("unapproved.txt","unexpected during migration")
+                commit("unsupported migration prefix")
+                put(rel,"restored receipt")
+                invalid=commit("complete with unsupported change")
+                with self.assertRaises(ValueError):
+                    r.comparison_base(baseline,invalid)
+                git("checkout","main")
+                put("unapproved.txt","later")
+                later=commit("unexpected later change")
+                self.assertEqual(r.comparison_base(baseline,later),migrated)
+                with self.assertRaises(ValueError):
+                    r.classify_delta(r.changes_between(migrated,later))
