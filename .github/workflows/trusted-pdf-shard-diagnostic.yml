@@ -191,9 +191,10 @@ jobs:
           chmod 600 "$POLICY_PATH"
           echo "EVIDENCE_LAB_PRIVATE_REDACTION_POLICY=$POLICY_PATH" >> "$GITHUB_ENV"
           echo "EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_HMAC_KEY=$PRIVATE_POLICY_HMAC_KEY" >> "$GITHUB_ENV"
-          # Only provision the new policy when the exact reviewed receipt opts
-          # in. Held builds and unrelated archive PDFs still use v1.
-          if python3 -c 'import json,sys; sys.exit(0 if json.load(open(".release/pending/ct-pilot-2026-11-23.json"))["publish"] is True else 1)'; then
+          # Provision v2 for the legacy approved pilot or a nonempty exact
+          # document scope index. This does not select or authorize any PDF.
+          # The runtime separately checks the immutable scope and review.
+          if python3 -c 'import json,sys; from pathlib import Path; p=Path("project-memory/private-redaction-policy-v2-scopes.json"); scopes=json.loads(p.read_bytes())["scopes"] if p.exists() else []; sys.exit(0 if json.load(open(".release/pending/ct-pilot-2026-11-23.json"))["publish"] is True or bool(scopes) else 1)'; then
             test -n "$PRIVATE_POLICY_V2_B64"
             test -n "$PRIVATE_POLICY_V2_HMAC_KEY"
             V2_PATH="$RUNNER_TEMP/evidence-lab-private-redaction-policy-v2.json"
