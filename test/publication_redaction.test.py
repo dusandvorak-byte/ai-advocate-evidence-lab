@@ -244,6 +244,58 @@ class PublicationRedactionTests(unittest.TestCase):
             self.assertFalse(receipt["visual_review_completed"])
             self.assertEqual(check(manifest, pdf)["status"], "blocked")
 
+    def test_scoped_v2_release_requires_exact_activated_receipt_path_and_registry(self):
+        check, manifest, pdf, payload, policy_file, contract_file, key, contract = self.v2_intake_fixture()
+        root = self.tmpdir / "repo"
+        web = root / "web"
+        rel = "documents/exact-candidate.pdf"
+        path = web / rel
+        path.parent.mkdir(parents=True)
+        path.write_bytes(pdf.read_bytes())
+        candidate = payload["public_candidate"]
+        sha, size = candidate["sha256"], candidate["size_bytes"]
+        source_sha = "b" * 64
+        decision = "https://example.invalid/owner-decision"
+        contract.update(status="binding_private_intake_and_exact_public_audit",
+                        production_audit_scope_enabled=True)
+        contract["scope"].update(public_path=rel, source_original_sha256=source_sha,
+                                 final_owner_decision_reference=decision,
+                                 review_evidence_reference=decision)
+        contract_file.write_text(json.dumps(contract), "utf-8")
+        receipt_path = root / ".release/pending/ct-pilot-2026-11-23.json"
+        receipt_path.parent.mkdir(parents=True)
+        receipt = {"status":"APPROVED_EXACT_SCOPED_V2_RELEASE", "publish":False,
+                   "document_id":payload["document_id"], "public_sha256":sha,
+                   "public_size_bytes":size, "page_count":1, "source_original_sha256":source_sha,
+                   "proposed_public_path":rel, "approval_receipt":decision,
+                   "review_evidence_reference":decision, "policy_revision":2}
+        receipt_path.write_text(json.dumps(receipt), "utf-8")
+        registry_path = root / "registry.json"
+        item = {"id":payload["document_id"], "issue_date":"2026-11-23", "reference":"10 C 69/2026",
+                "public":{"pdf":rel,"sha256":sha,"source_original_sha256":source_sha,"source_public_size_bytes":size}}
+        registry_path.write_text(json.dumps({"documents":[item]}), "utf-8")
+        env = {"EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_V2":str(policy_file),
+               "EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_V2_HMAC_KEY":key}
+        with mock.patch.object(redaction,"ROOT",root), mock.patch.object(redaction,"V2_INTAKE_CONTRACT_PATH",contract_file), mock.patch.dict(os.environ,env):
+            def select(p=path,digest=sha,n=size):
+                return redaction.scoped_v2_release_matchers(p,digest,n,roots=(web,),registry_path=registry_path)
+            with self.assertRaises(RedactionPolicyError):
+                select()
+            receipt["publish"] = True
+            receipt_path.write_text(json.dumps(receipt), "utf-8")
+            self.assertEqual(select()[0],contract["approved_policy_hmac"])
+            unrelated = web / "unrelated.pdf"
+            unrelated.write_bytes(b"unrelated")
+            self.assertIsNone(select(unrelated,"a"*64,9))
+            with self.assertRaises(RedactionPolicyError):
+                select(unrelated)
+            with self.assertRaises(RedactionPolicyError):
+                select(digest="a"*64)
+            item["release_excluded"] = True
+            registry_path.write_text(json.dumps({"documents":[item]}), "utf-8")
+            with self.assertRaises(RedactionPolicyError):
+                select()
+
     def test_rrku_exact_original_preflight_refuses_mutation_and_sanitizes_failures(self):
         import contextlib
         import io
