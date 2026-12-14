@@ -175,6 +175,8 @@ jobs:
         env:
           PRIVATE_POLICY_B64: ${{ secrets.EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_B64 }}
           PRIVATE_POLICY_HMAC_KEY: ${{ secrets.EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_HMAC_KEY }}
+          PRIVATE_POLICY_V2_B64: ${{ secrets.EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_V2_B64 }}
+          PRIVATE_POLICY_V2_HMAC_KEY: ${{ secrets.EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_V2_HMAC_KEY }}
         run: |
           set -euo pipefail
           test -n "$PRIVATE_POLICY_B64"
@@ -184,6 +186,17 @@ jobs:
           chmod 600 "$POLICY_PATH"
           echo "EVIDENCE_LAB_PRIVATE_REDACTION_POLICY=$POLICY_PATH" >> "$GITHUB_ENV"
           echo "EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_HMAC_KEY=$PRIVATE_POLICY_HMAC_KEY" >> "$GITHUB_ENV"
+          # Only provision the new policy when the exact reviewed receipt opts
+          # in. Held builds and unrelated archive PDFs still use v1.
+          if python3 -c 'import json,sys; sys.exit(0 if json.load(open(".release/pending/ct-pilot-2026-11-23.json"))["publish"] is True else 1)'; then
+            test -n "$PRIVATE_POLICY_V2_B64"
+            test -n "$PRIVATE_POLICY_V2_HMAC_KEY"
+            V2_PATH="$RUNNER_TEMP/evidence-lab-private-redaction-policy-v2.json"
+            (umask 077; printf '%s' "$PRIVATE_POLICY_V2_B64" | base64 --decode > "$V2_PATH")
+            chmod 600 "$V2_PATH"
+            echo "EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_V2=$V2_PATH" >> "$GITHUB_ENV"
+            echo "EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_V2_HMAC_KEY=$PRIVATE_POLICY_V2_HMAC_KEY" >> "$GITHUB_ENV"
+          fi
           python3 - <<'PY'
           import json, os
           from pathlib import Path
@@ -562,6 +575,8 @@ jobs:
         env:
           PRIVATE_POLICY_B64: ${{ secrets.EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_B64 }}
           PRIVATE_POLICY_HMAC_KEY: ${{ secrets.EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_HMAC_KEY }}
+          PRIVATE_POLICY_V2_B64: ${{ secrets.EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_V2_B64 }}
+          PRIVATE_POLICY_V2_HMAC_KEY: ${{ secrets.EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_V2_HMAC_KEY }}
         run: |
           set -euo pipefail
           POLICY_PATH="$RUNNER_TEMP/evidence-lab-private-redaction-policy.json"
@@ -569,6 +584,17 @@ jobs:
           chmod 600 "$POLICY_PATH"
           echo "EVIDENCE_LAB_PRIVATE_REDACTION_POLICY=$POLICY_PATH" >> "$GITHUB_ENV"
           echo "EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_HMAC_KEY=$PRIVATE_POLICY_HMAC_KEY" >> "$GITHUB_ENV"
+          # Only provision the new policy when the exact reviewed receipt opts
+          # in. Held builds and unrelated archive PDFs still use v1.
+          if python3 -c 'import json,sys; sys.exit(0 if json.load(open(".release/pending/ct-pilot-2026-11-23.json"))["publish"] is True else 1)'; then
+            test -n "$PRIVATE_POLICY_V2_B64"
+            test -n "$PRIVATE_POLICY_V2_HMAC_KEY"
+            V2_PATH="$RUNNER_TEMP/evidence-lab-private-redaction-policy-v2.json"
+            (umask 077; printf '%s' "$PRIVATE_POLICY_V2_B64" | base64 --decode > "$V2_PATH")
+            chmod 600 "$V2_PATH"
+            echo "EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_V2=$V2_PATH" >> "$GITHUB_ENV"
+            echo "EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_V2_HMAC_KEY=$PRIVATE_POLICY_V2_HMAC_KEY" >> "$GITHUB_ENV"
+          fi
       - uses: actions/download-artifact@v4
         with:
           name: compact-pdf-${{ matrix.shard }}-${{ github.sha }}
@@ -640,6 +666,8 @@ jobs:
         env:
           PRIVATE_POLICY_B64: ${{ secrets.EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_B64 }}
           PRIVATE_POLICY_HMAC_KEY: ${{ secrets.EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_HMAC_KEY }}
+          PRIVATE_POLICY_V2_B64: ${{ secrets.EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_V2_B64 }}
+          PRIVATE_POLICY_V2_HMAC_KEY: ${{ secrets.EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_V2_HMAC_KEY }}
         run: |
           set -euo pipefail
           POLICY_PATH="$RUNNER_TEMP/evidence-lab-private-redaction-policy.json"
@@ -647,6 +675,17 @@ jobs:
           chmod 600 "$POLICY_PATH"
           echo "EVIDENCE_LAB_PRIVATE_REDACTION_POLICY=$POLICY_PATH" >> "$GITHUB_ENV"
           echo "EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_HMAC_KEY=$PRIVATE_POLICY_HMAC_KEY" >> "$GITHUB_ENV"
+          # Only provision the new policy when the exact reviewed receipt opts
+          # in. Held builds and unrelated archive PDFs still use v1.
+          if python3 -c 'import json,sys; sys.exit(0 if json.load(open(".release/pending/ct-pilot-2026-11-23.json"))["publish"] is True else 1)'; then
+            test -n "$PRIVATE_POLICY_V2_B64"
+            test -n "$PRIVATE_POLICY_V2_HMAC_KEY"
+            V2_PATH="$RUNNER_TEMP/evidence-lab-private-redaction-policy-v2.json"
+            (umask 077; printf '%s' "$PRIVATE_POLICY_V2_B64" | base64 --decode > "$V2_PATH")
+            chmod 600 "$V2_PATH"
+            echo "EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_V2=$V2_PATH" >> "$GITHUB_ENV"
+            echo "EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_V2_HMAC_KEY=$PRIVATE_POLICY_V2_HMAC_KEY" >> "$GITHUB_ENV"
+          fi
       - uses: actions/download-artifact@v4
         with:
           name: trusted-public-tree-${{ github.sha }}
