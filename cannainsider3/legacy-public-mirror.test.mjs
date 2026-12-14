@@ -67,14 +67,14 @@ test('only exact public path and compatibility alias; no raw snapshot or unrelat
  assert.equal((await serveLegacyMirror(new Request(req,{method:'HEAD'}),{PUBLIC_PDF:{get:async()=>null}},m)).status,503);
 });
 
-test('eleven published descriptors are unique and keep per-release provenance',()=>{
- assert.equal(mirrors.length,11);
- assert.equal(new Set(mirrors.map(m=>m.canonical.id)).size,11);
- assert.equal(new Set(mirrors.map(m=>m.path)).size,11);
- assert.equal(new Set(mirrors.map(m=>m.object_key)).size,11);
- assert.equal(mirrors.filter(m=>m.canonical.submission_side==='incoming_from_state_or_public_institution').length,9);
+test('fourteen published descriptors are unique and keep per-release provenance',()=>{
+ assert.equal(mirrors.length,14);
+ assert.equal(new Set(mirrors.map(m=>m.canonical.id)).size,14);
+ assert.equal(new Set(mirrors.map(m=>m.path)).size,14);
+ assert.equal(new Set(mirrors.map(m=>m.object_key)).size,14);
+ assert.equal(mirrors.filter(m=>m.canonical.submission_side==='incoming_from_state_or_public_institution').length,12);
  const merged=mergeLegacyMirrors(reg,mirrors,paths);
- assert.equal(merged.counts.total,reg.counts.total+11);
+ assert.equal(merged.counts.total,reg.counts.total+14);
  for(const item of mirrors){const row=merged.documents.find(n=>n.id===item.canonical.id);assert.equal(legacyCanonical(row).public.sha256,item.canonical.public.sha256);}
 });
 
@@ -89,4 +89,31 @@ test('documented covering date admits only valid incoming attachments; original 
   assert.throws(()=>checkedMirror({...m,canonical:{...d1,...bad}}));
  }
  assert.throws(()=>mergeLegacyMirrors(mergeRegistry(baseline,[{id:d1.id,url_path:x.path,sha256:d1.public.sha256,timeline_date:'2011-09-20',title_cs:d1.user_title,title_en:d1.title_en}],paths),[x],paths));
+});
+
+ test('three exact published structural PDF copies retain release and document dates',()=>{
+ const expected=[
+  {
+    "id": "doc-cz-msp-2025-07-09-674-2024-35",
+    "sha": "15fc658ada04b91d64d154064ebc912532b223e6892d91134fdb7989bd9dbaba",
+    "size": 183630,
+    "issue": "2025-07-09",
+    "date": "2026-12-04"
+  },
+  {
+    "id": "doc-cz-msp-2026-04-28-162-2026-4",
+    "sha": "33c14b9a0623fd44db18b6e2276d15b562ab42d23ff6910133645a0f9206b5f3",
+    "size": 194193,
+    "issue": "2026-04-28",
+    "date": "2026-12-04"
+  },
+  {
+    "id": "doc-cz-msp-2026-12-09-898-16-mmr-31415-2011-31",
+    "sha": "eb7a1b21398abc3b860423a4e30c04b3acdf7feb2d0513b4d1cb944139f4d3b3",
+    "size": 395388,
+    "issue": null,
+    "date": "2026-12-09"
+  }
+];
+ for(const x of expected){const m=mirrors.find(m=>m.canonical.id===x.id);assert.ok(m);assert.equal(m.canonical.public.sha256,x.sha);assert.equal(m.size,x.size);assert.equal(m.source_gh_pages_commit,'7b91b53719e07c1b46ae2bbd2d99e31514019e60');assert.equal(m.publication_workflow_run,49277356506);assert.equal(m.canonical.issue_date,x.issue);assert.equal(mirrorTimelineDate(m.canonical),x.date);}
 });
