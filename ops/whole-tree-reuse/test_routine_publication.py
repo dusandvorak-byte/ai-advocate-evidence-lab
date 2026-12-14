@@ -125,11 +125,25 @@ class RoutineTests(unittest.TestCase):
                 if status=="M":
                     put(rel,"before")
             baseline=commit("existing routine")
-            for status,rel in r.MIGRATION_DELTA:
+            paths=sorted(r.MIGRATION_DELTA)
+            for status,rel in paths[:-1]:
                 put(rel,"restored receipt")
-            migrated=commit("exact receipt migration")
+            partial=commit("partial receipt migration")
+            status,rel=paths[-1]
+            put(rel,"restored receipt")
+            migrated=commit("complete receipt migration")
             with patch.object(r,"ROOT",root),patch.object(r,"MIGRATION_BASE",baseline),patch.object(r,"LEGACY_BASELINES",{baseline}):
+                with self.assertRaises(ValueError):
+                    r.comparison_base(baseline,partial)
                 self.assertEqual(r.comparison_base(baseline,migrated),migrated)
+                git("checkout","-b","bad",partial)
+                put("unapproved.txt","unexpected during migration")
+                commit("unsupported migration prefix")
+                put(rel,"restored receipt")
+                invalid=commit("complete with unsupported change")
+                with self.assertRaises(ValueError):
+                    r.comparison_base(baseline,invalid)
+                git("checkout","main")
                 put("unapproved.txt","later")
                 later=commit("unexpected later change")
                 self.assertEqual(r.comparison_base(baseline,later),migrated)
