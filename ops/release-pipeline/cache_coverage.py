@@ -89,6 +89,41 @@ def representative_paths(paths, generators):
     return list(dict.fromkeys([*generators, *selected.values()]))
 
 
+def read_receipt(source):
+    receipt_path = Path(os.environ["RUNNER_TEMP"]) / "routine-publication-prepared.json"
+    if receipt_path.is_symlink() or not receipt_path.is_file():
+        raise ValueError("missing trusted routine receipt")
+    receipt = json.loads(receipt_path.read_text("utf-8"))
+    import re
+    prior = receipt.get("prior_source", "")
+    if (receipt.get("source_sha") != source
+            or not isinstance(prior, str) or not re.fullmatch(r"[a-f0-9]{40}", prior)):
+        raise ValueError("invalid routine receipt source")
+    return receipt, prior
+
+
+def host_git_context(source, prior):
+    if subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip() != source:
+        raise ValueError("checkout mismatch")
+    subprocess.run(["git", "merge-base", "--is-ancestor", prior, source], cwd=ROOT, check=True)
+    changed = subprocess.check_output(["git", "diff", "--name-only", "-z", prior, source], cwd=ROOT).decode().split("\\0")
+    return {"source": source, "prior": prior, "changed": changed}
+
+
+def git_context(source, prior):
+    if os.environ.get("EVIDENCE_LAB_OFFLINE_FRAGMENT") != "1":
+        return host_git_context(source, prior)
+    # The pinned offline PDF image intentionally has no Git. The trusted
+    # runner checks ancestry and computes the exact diff before launching it.
+    context = json.loads(os.environ["EVIDENCE_LAB_CACHE_GIT_CONTEXT"])
+    if (not isinstance(context, dict) or set(context) != {"source", "prior", "changed"}
+            or context["source"] != source or context["prior"] != prior
+            or not isinstance(context["changed"], list)
+            or not all(isinstance(p, str) for p in context["changed"])):
+        raise ValueError("invalid host Git context")
+    return context
+
+
 def main():
     from pdf_audit_incremental import trusted_origin, from_environment
     from pdf_final_audit_identity import dependency_paths
@@ -97,18 +132,8 @@ def main():
     if os.environ.get("GITHUB_EVENT_NAME") != "push":
         raise ValueError("cache preflight requires trusted push")
     source = origin["source_commit"]
-    if subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip() != source:
-        raise ValueError("checkout mismatch")
-    receipt_path = Path(os.environ["RUNNER_TEMP"]) / "routine-publication-prepared.json"
-    if receipt_path.is_symlink() or not receipt_path.is_file():
-        raise ValueError("missing trusted routine receipt")
-    receipt = json.loads(receipt_path.read_text("utf-8"))
-    prior = receipt.get("prior_source", "")
-    import re
-    if not isinstance(prior, str) or not re.fullmatch(r"[a-f0-9]{40}", prior):
-        raise ValueError("invalid prior source")
-    subprocess.run(["git", "merge-base", "--is-ancestor", prior, source], cwd=ROOT, check=True)
-    changed = subprocess.check_output(["git", "diff", "--name-only", "-z", prior, source], cwd=ROOT).decode().split("\0")
+    receipt, prior = read_receipt(source)
+    changed = git_context(source, prior)["changed"]
     deps = [*dependency_paths(ROOT), "project-memory/private-redaction-policy-contract.json",
             "project-memory/private-redaction-policy-v2-contract.json"]
     strict = strict_mode(receipt, source, changed, deps)
@@ -136,6 +161,13 @@ def main():
 
 if __name__ == "__main__":
     try:
-        main()
+        if sys.argv[1:] == ["--host-git-context"]:
+            source = os.environ["GITHUB_SHA"]
+            _, prior = read_receipt(source)
+            print(json.dumps(host_git_context(source, prior), ensure_ascii=True))
+        elif not sys.argv[1:]:
+            main()
+        else:
+            raise ValueError("unknown preflight argument")
     except Exception as exc:
         raise SystemExit("PDF cache preflight failed: " + type(exc).__name__) from None
