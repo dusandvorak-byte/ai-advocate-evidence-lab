@@ -108,9 +108,9 @@ def projection_assets(modified):
 # Reviewed bounded restore orchestration: exact code and workflow bytes.
 # No change to machine-fact identity, MAC validation or authoritative scan.
 MULTI_CONTEXT_CACHE_DELTA = {
-    ("M", ".github/workflows/trusted-pdf-shard-diagnostic.yml"): ("70fd275f66c5c062e3ecf55bd187da4402e80034", "32211b63cbd8bc3d224b0518a5a66e99f5b81eaf"),
-    ("A", "ops/release-pipeline/restore_machine_facts.py"): (None, "745e3147419c78bfdc3fbcb8b617c86a8b0d7051"),
-    ("A", "ops/release-pipeline/test_restore_machine_facts.py"): (None, "4f8d741d924600b87ab0a8268193eb5473c5c0b7"),
+    ("M", ".github/workflows/trusted-pdf-shard-diagnostic.yml"): ("70fd275f66c5c062e3ecf55bd187da4402e80034", "f7bacb12879eb5535b6e870dce1f6fd13925d08c"),
+    ("A", "ops/release-pipeline/restore_machine_facts.py"): (None, "ba26d6437120532e5442218473c5cc67c93261f2"),
+    ("A", "ops/release-pipeline/test_restore_machine_facts.py"): (None, "9d4783d95363c073468a1c1cad8855e70a06d3d9"),
 }
 # The prior exact cache preflight migration may still be part of a cumulative
 # delta from an older verified baseline. Bind its original workflow blob to
