@@ -67,14 +67,14 @@ test('only exact public path and compatibility alias; no raw snapshot or unrelat
  assert.equal((await serveLegacyMirror(new Request(req,{method:'HEAD'}),{PUBLIC_PDF:{get:async()=>null}},m)).status,503);
 });
 
-test('fourteen published descriptors are unique and keep per-release provenance',()=>{
- assert.equal(mirrors.length,14);
- assert.equal(new Set(mirrors.map(m=>m.canonical.id)).size,14);
- assert.equal(new Set(mirrors.map(m=>m.path)).size,14);
- assert.equal(new Set(mirrors.map(m=>m.object_key)).size,14);
- assert.equal(mirrors.filter(m=>m.canonical.submission_side==='incoming_from_state_or_public_institution').length,12);
+test('published descriptors are append-only, unique and retain per-release provenance',()=>{
+ assert.ok(mirrors.length>=14);
+ assert.equal(new Set(mirrors.map(m=>m.canonical.id)).size,mirrors.length);
+ assert.equal(new Set(mirrors.map(m=>m.path)).size,mirrors.length);
+ assert.equal(new Set(mirrors.map(m=>m.object_key)).size,mirrors.length);
+ assert.ok(mirrors.filter(m=>m.canonical.submission_side==='incoming_from_state_or_public_institution').length>=12);
  const merged=mergeLegacyMirrors(reg,mirrors,paths);
- assert.equal(merged.counts.total,reg.counts.total+14);
+ assert.equal(merged.counts.total,reg.counts.total+mirrors.length);
  for(const item of mirrors){const row=merged.documents.find(n=>n.id===item.canonical.id);assert.equal(legacyCanonical(row).public.sha256,item.canonical.public.sha256);}
 });
 
