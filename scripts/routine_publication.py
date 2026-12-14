@@ -105,6 +105,24 @@ def projection_assets(modified):
     require(not found or found==paths,"incomplete reviewed projection delta")
     return tuple(sorted(rel[4:] for rel in found if rel.startswith("web/")))
 
+# Reviewed bounded restore orchestration: exact code and workflow bytes.
+# No change to machine-fact identity, MAC validation or authoritative scan.
+MULTI_CONTEXT_CACHE_DELTA = {
+    ("M", ".github/workflows/trusted-pdf-shard-diagnostic.yml"): ("70fd275f66c5c062e3ecf55bd187da4402e80034", "f7bacb12879eb5535b6e870dce1f6fd13925d08c"),
+    ("A", "ops/release-pipeline/restore_machine_facts.py"): (None, "ba26d6437120532e5442218473c5cc67c93261f2"),
+    ("A", "ops/release-pipeline/test_restore_machine_facts.py"): (None, "9d4783d95363c073468a1c1cad8855e70a06d3d9"),
+}
+# The prior exact cache preflight migration may still be part of a cumulative
+# delta from an older verified baseline. Bind its original workflow blob to
+# the new exact final blob, and require every old/new migration file.
+CUMULATIVE_MULTI_CONTEXT_CACHE_DELTA = {
+    **CACHE_PREFLIGHT_DELTA,
+    **MULTI_CONTEXT_CACHE_DELTA,
+    ("M", ".github/workflows/trusted-pdf-shard-diagnostic.yml"): (
+        CACHE_PREFLIGHT_DELTA[("M", ".github/workflows/trusted-pdf-shard-diagnostic.yml")][0],
+        MULTI_CONTEXT_CACHE_DELTA[("M", ".github/workflows/trusted-pdf-shard-diagnostic.yml")][1]),
+}
+
 SUPPLEMENT = re.compile(r"project-memory/documents-2026-supplement-[a-zA-Z0-9-]+\.json")
 PDF_PATH = re.compile(r"web/documents/\d{4}-\d{2}-\d{2}/[a-zA-Z0-9_-]+\.pdf")
 HEX = re.compile(r"[0-9a-f]{64}")
@@ -209,7 +227,7 @@ def is_repair_reconciliation_migration(before,after):
     b=b"  return (status.includes('verified_byte_identical_original') &&\n      doc.public.sha256 === doc.public.source_original_sha256 &&\n      /^[a-f0-9]{64}$/.test(doc.public.sha256 || ''))\n    || status.includes('publication_policy_hardened')"
     return before.count(a)==1 and before.replace(a,b,1)==after
 
-def classify_delta(changes, *, experimental_cleanup=False, reviewed_presentation=False, repair_build_migration=False, repair_reconciliation_migration=False, reviewed_cache_preflight=False, reviewed_attachment_dates=False, reviewed_signed_original_audit=False, reviewed_projection_release=False, reviewed_publish_summary=False):
+def classify_delta(changes, *, experimental_cleanup=False, reviewed_presentation=False, repair_build_migration=False, repair_reconciliation_migration=False, reviewed_cache_preflight=False, reviewed_attachment_dates=False, reviewed_signed_original_audit=False, reviewed_projection_release=False, reviewed_publish_summary=False, reviewed_multi_context_cache=False, reviewed_cumulative_multi_context_cache=False):
     supplements,pdfs,modified=set(),set(),set()
     seen=set()
     for status,rel in changes:
@@ -236,6 +254,10 @@ def classify_delta(changes, *, experimental_cleanup=False, reviewed_presentation
         elif (status,rel) in PROJECTION_RELEASE_DELTA and reviewed_projection_release:
             modified.add(rel)
         elif (status,rel) in PUBLISH_SUMMARY_DELTA and reviewed_publish_summary:
+            modified.add(rel)
+        elif (status,rel) in MULTI_CONTEXT_CACHE_DELTA and reviewed_multi_context_cache:
+            modified.add(rel)
+        elif (status,rel) in CUMULATIVE_MULTI_CONTEXT_CACHE_DELTA and reviewed_cumulative_multi_context_cache:
             modified.add(rel)
         elif (status,rel) in AUDIT_ONLY_DELTA:
             modified.add(rel)
@@ -370,7 +392,9 @@ def find_baseline(root,current):
                 reviewed_cache_preflight=exact_reviewed_delta(base,current["source_commit"],delta,CACHE_PREFLIGHT_DELTA),
                 reviewed_signed_original_audit=exact_reviewed_delta(base,current["source_commit"],delta,SIGNED_ORIGINAL_AUDIT_DELTA),
                 reviewed_projection_release=exact_reviewed_delta(base,current["source_commit"],delta,PROJECTION_RELEASE_DELTA),
-                reviewed_publish_summary=exact_reviewed_delta(base,current["source_commit"],delta,PUBLISH_SUMMARY_DELTA))
+                reviewed_publish_summary=exact_reviewed_delta(base,current["source_commit"],delta,PUBLISH_SUMMARY_DELTA),
+                reviewed_multi_context_cache=exact_reviewed_delta(base,current["source_commit"],delta,MULTI_CONTEXT_CACHE_DELTA),
+                reviewed_cumulative_multi_context_cache=exact_reviewed_delta(base,current["source_commit"],delta,CUMULATIVE_MULTI_CONTEXT_CACHE_DELTA))
         except ValueError:
             continue
         listing=helper.api(f"actions/runs/{rid}/artifacts?per_page=100")
