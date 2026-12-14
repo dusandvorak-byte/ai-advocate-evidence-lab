@@ -15,8 +15,9 @@ import pdf_audit_ledger as l
 
 class FakeLedger:
     def __init__(self, path):
-        self.entries = path
-        path.mkdir()
+        self.root = path
+        self.entries = path / 'entries'
+        self.entries.mkdir(parents=True)
     def _mac(self, payload):
         return hmac.new(b"synthetic-key", l.canonical(payload), hashlib.sha256).hexdigest()
 
@@ -79,6 +80,36 @@ class RestoreTests(unittest.TestCase):
             self.assertEqual(m.import_entries(self.source,self.ledger),1)
             self.assertEqual(m.import_entries(self.source,self.ledger),0)
         self.assertEqual(len(list(self.ledger.entries.iterdir())),1)
+
+    def test_retention_survives_actual_finish_and_repeated_context_switches(self):
+        from pdf_audit_incremental import IncrementalAudit
+        a = self.entry("e"*64)
+        b = self.entry("f"*64)
+        self.assertEqual(m.import_entries(self.source, self.ledger), 2)
+        origin = {"source_commit": "d"*40}
+        for i, current in enumerate([a,b,b,b,b,b,a]):
+            retained = FakeLedger(self.root / f"retained-{i}")
+            self.assertEqual(m.preserve_contexts(self.ledger, retained), 2)
+            scan = IncrementalAudit(self.ledger, b"synthetic-key", "b"*64,
+                                    "e"*64 if current == a else "f"*64, origin)
+            scan.used.add(current.stem)
+            scan.finish()
+            self.assertEqual({p.name for p in self.ledger.entries.iterdir()}, {current.name})
+            self.assertEqual(m.rejoin_contexts(self.ledger, retained), 1)
+            self.assertEqual({p.name for p in self.ledger.entries.iterdir()}, {a.name,b.name})
+            self.assertEqual((self.ledger.entries/a.name).read_bytes(),a.read_bytes())
+            self.assertEqual((self.ledger.entries/b.name).read_bytes(),b.read_bytes())
+
+    def test_retention_rejects_tampering_and_prioritizes_current_facts(self):
+        a = self.entry("e"*64)
+        b = self.entry("f"*64)
+        m.import_entries(self.source, self.ledger)
+        retained = FakeLedger(self.root / "retained")
+        m.preserve_contexts(self.ledger, retained)
+        (self.ledger.entries/a.name).unlink()
+        (retained.entries/a.name).write_text("{}")
+        self.assertEqual(m.rejoin_contexts(self.ledger, retained), 0)
+        self.assertEqual((self.ledger.entries/b.name).read_bytes(), b.read_bytes())
 
     def test_byte_budget(self):
         self.entry("e"*64)
