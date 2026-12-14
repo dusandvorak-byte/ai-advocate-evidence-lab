@@ -106,7 +106,7 @@ def host_git_context(source, prior):
     if subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip() != source:
         raise ValueError("checkout mismatch")
     subprocess.run(["git", "merge-base", "--is-ancestor", prior, source], cwd=ROOT, check=True)
-    changed = subprocess.check_output(["git", "diff", "--name-only", "-z", prior, source], cwd=ROOT).decode().split("\\0")
+    changed = subprocess.check_output(["git", "diff", "--name-only", "-z", prior, source], cwd=ROOT).decode().split("\0")
     return {"source": source, "prior": prior, "changed": changed}
 
 
