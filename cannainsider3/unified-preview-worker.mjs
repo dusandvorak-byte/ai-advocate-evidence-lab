@@ -1,6 +1,7 @@
 // Read-only unified migration preview. Original frozen bytes remain under /snapshot/.
 import {loadCanonical,godotAdditions,attachGodot,correctArchiveRegistryRow} from './canonical-live.mjs';
 import {loadSlalom,attachSlalom} from './native-slalom.mjs';
+import {renderLatestRecords,recordIssueDate} from '../scripts/render-latest-records.mjs';
 import frozen,{archivePath} from './archive-preview-worker.mjs';
 import baseline from './archive-registry-baseline.json' with { type: 'json' };
 import {availableMirrors,mergeLegacyMirrors,findMirror,serveLegacyMirror} from './legacy-public-mirror.mjs';
@@ -53,21 +54,13 @@ function entry(d,lang){
  const title=label(d,lang),path=d.pdf||d.html;
  const link=path?'<a href="'+esc(path)+'">'+title+'</a>':title;
  const warning=d.integrity==='registry_hash_missing'?(lang==='en'?' — historical registry hash not recorded':' — historický hash v registru chybí'):d.integrity==='no_pdf'?(lang==='en'?' — no PDF in archive':' — bez PDF v archivu'):'';
- return '<li><time datetime="'+esc(d.date)+'">'+esc(d.date)+'</time> — '+link+esc(warning)+'</li>';
+ return '<li>'+(d.date?'<time datetime="'+esc(d.date)+'">'+esc(d.date)+'</time>':(lang==='en'?'Issue date unknown':'Datum listiny neznámé'))+' — '+link+esc(warning)+'</li>';
 }
-function panel(reg,lang){
- const en=lang==='en',newest=reg.documents.filter(d=>d.origin==='fastpublish'||d.origin==='legacy_verified_publication').slice(0,20);
- return '<section id="canna3-live-publications" style="margin:1rem auto;padding:1rem;border:1px solid currentColor;max-width:96%"><h2>'+(en?'Live publications':'Živá publikace')+'</h2><p>'+(en?'Unified chronology: ':'Společná chronologie: ')+reg.counts.total+(en?' records · ':' položek · ')+reg.counts.native_new+(en?' new native records':' nových nativních položek')+' · '+(reg.counts.legacy_public_mirrors??0)+(en?' verified mirrored records':' ověřených synchronizovaných položek')+'. <a href="/chronology/?lang='+lang+'">'+(en?'Open full chronology':'Otevřít úplnou chronologii')+'</a></p>'+(newest.length?'<ol>'+newest.map(d=>entry(d,lang)).join('')+'</ol>':'')+'</section>';
-}
-export function attachPanel(html,reg,lang){
- const marker='<section id="latest-records"';
- const idx=html.indexOf(marker);
- if(idx<0||html.indexOf(marker,idx+marker.length)>=0)throw Error('Homepage anchor mismatch');
- return html.slice(0,idx)+panel(reg,lang)+html.slice(idx);
-}
-function timeline(reg,lang){
+function timeline(reg,canonical,lang){
+ const dates=new Map(canonical.documents.map(d=>[d.id,recordIssueDate(d)]));
+ const records=reg.documents.map(d=>({...d,date:dates.get(d.id)})).sort((a,b)=>(b.date??'').localeCompare(a.date??'')||a.id.localeCompare(b.id));
  const en=lang==='en';
- return '<!doctype html><html lang="'+lang+'"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CannaInsider 3.0 – '+(en?'Chronology':'Chronologie')+'</title><style>body{font:16px system-ui;max-width:64rem;margin:2rem auto;padding:0 1rem;line-height:1.55}li{margin:.65rem 0}a{color:inherit}</style><main><h1>CannaInsider 3.0 – '+(en?'Chronology':'Chronologie')+'</h1><p>'+reg.counts.total+(en?' records; newest first.':' položek; nejnovější nahoře.')+'</p><p><a href="'+(en?'/en.html':'/')+'">'+(en?'Home':'Úvodní stránka')+'</a> · <a href="/chronology/?lang='+(en?'cs':'en')+'">'+(en?'Česky':'English')+'</a></p><ol>'+reg.documents.map(d=>entry(d,lang)).join('')+'</ol></main></html>';
+ return '<!doctype html><html lang="'+lang+'"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CannaInsider 3.0 – '+(en?'Chronology':'Chronologie')+'</title><style>body{font:16px system-ui;max-width:64rem;margin:2rem auto;padding:0 1rem;line-height:1.55}li{margin:.65rem 0}a{color:inherit}</style><main><h1>CannaInsider 3.0 – '+(en?'Chronology':'Chronologie')+'</h1><p>'+reg.counts.total+(en?' records; newest first.':' položek; nejnovější nahoře.')+'</p><p><a href="'+(en?'/en.html':'/')+'">'+(en?'Home':'Úvodní stránka')+'</a> · <a href="/chronology/?lang='+(en?'cs':'en')+'">'+(en?'Česky':'English')+'</a></p><ol>'+records.map(d=>entry(d,lang)).join('')+'</ol></main></html>';
 }
 function homePath(path){
  if(/^\/(?:web\/)?(?:kc\/)?(?:index\.html)?$/.test(path))return 'cs';
@@ -96,7 +89,8 @@ export default {async fetch(request,env){
    return send(JSON.stringify(await loadSlalom(env,url)),method,'application/json; charset=utf-8');
   }
   if(path==='/chronology'||path==='/chronology/'){
-   return send(timeline(await load(env),url.searchParams.get('lang')==='en'?'en':'cs'),method,'text/html; charset=utf-8');
+   const reg=await load(env);const {canonical}=await loadCanonical(env,url,reg);
+   return send(timeline(reg,canonical,url.searchParams.get('lang')==='en'?'en':'cs'),method,'text/html; charset=utf-8');
   }
   if(path.startsWith('/snapshot/')){
    const p=path.slice('/snapshot'.length);
@@ -125,8 +119,10 @@ export default {async fetch(request,env){
    if(!response.ok)return response;
    const original=await response.text();
    try{
-    const registry=await load(env);let html=attachPanel(original,registry,lang);
-    if(original.includes('<!-- STATE-LOVE-HOME:BEGIN -->')){try{const {canonical,institutions}=await loadCanonical(env,url,registry);html=attachGodot(html,godotAdditions(canonical,institutions),lang);}catch(e){console.warn('native_godot_unavailable',e?.name||'Error');}}
+    const registry=await load(env);
+    const {canonical,institutions}=await loadCanonical(env,url,registry);
+    let html=renderLatestRecords(original,canonical.documents,lang,{institutions,publicRows:registry.documents,chronologyHref:'/chronology/?lang='+lang});
+    if(original.includes('<!-- STATE-LOVE-HOME:BEGIN -->')){try{html=attachGodot(html,godotAdditions(canonical,institutions),lang);}catch(e){console.warn('native_godot_unavailable',e?.name||'Error');}}
     if(original.includes('<!-- JUSTICE-SLALOM:BEGIN -->')){
      try{html=attachSlalom(html,await loadSlalom(env,url),lang);}catch(e){console.warn('native_slalom_unavailable',e?.name||'Error');const warning=lang==='en'?'Live filing registry temporarily unavailable; archived filings remain accessible.':'Živý registr podání je dočasně nedostupný; archiv podání zůstává dostupný.';html=html.replace('<!-- JUSTICE-SLALOM:BEGIN -->','<p role="status">'+esc(warning)+'</p><!-- JUSTICE-SLALOM:BEGIN -->');}
     }
