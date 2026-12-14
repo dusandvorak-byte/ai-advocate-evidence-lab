@@ -66,6 +66,10 @@ def scope_index(root, contract):
         return []
     require(path.resolve().is_relative_to(root.resolve()), "scope index outside checkout")
     data, _ = read_json(path)
+    return validate_index(data, contract)
+
+
+def validate_index(data, contract):
     require(isinstance(data, dict) and set(data) == {"schema_version", "policy_file_sha256", "scopes"}
             and type(data["schema_version"]) is int and data["schema_version"] == 1
             and valid_sha(data["policy_file_sha256"])
@@ -239,3 +243,59 @@ def scoped_v2_release_matchers(path, candidate_sha256, size_bytes, *, roots, reg
         return authenticated_scope_matchers(contract, additional)
     return legacy.scoped_v2_release_matchers(path, candidate_sha256, size_bytes,
                                              roots=roots, registry_path=registry_path)
+
+
+REVIEW_PATH = re.compile(r"\.release/pending/owner-v2/([a-z0-9][a-z0-9-]{0,159})\.json")
+
+
+def verify_append_index(old, new, contract, changes):
+    """Only add exact scopes and their new review files in the new-PDF lane."""
+    before = validate_index(old, contract) if old is not None else []
+    after = validate_index(new, contract)
+    require(after[:len(before)] == before, "retained exact scopes changed")
+    added = after[len(before):]
+    actual_reviews = {rel for status, rel in changes if REVIEW_PATH.fullmatch(rel)}
+    require(all(status == "A" for status, rel in changes if REVIEW_PATH.fullmatch(rel)),
+            "existing scope review is immutable")
+    expected = {".release/pending/owner-v2/" + s["document_id"] + ".json" for s in added}
+    require(actual_reviews == expected, "unbound exact review files")
+    new_pdfs = {rel for status, rel in changes if status == "A" and rel.startswith("web/documents/") and rel.endswith(".pdf")}
+    require({"web/" + s["public_path"] for s in added} <= new_pdfs,
+            "additional scope requires exact new PDF in the same append")
+    return added
+
+
+def review_identity(contract, scope):
+    # Stable before posting references; bind the exact private review record
+    # and policy commitment, never any actual personal value.
+    fields = {k: v for k, v in scope.items() if k not in
+              ("owner_decision_reference", "review_evidence_reference", "review_attestation_sha256")}
+    fields["policy_file_sha256"] = contract["approved_file_sha256"]
+    return hashlib.sha256(json.dumps(fields, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+def verify_review_authors(contract, scope, api):
+    """Use actual distinct authenticated repository comments at first intake."""
+    digest = review_identity(contract, scope)
+    authors = []
+    for field, marker in (("owner_decision_reference", "APPROVED_OWNER_V2_SCOPE_V1"),
+                          ("review_evidence_reference", "REVIEWED_OWNER_V2_SCOPE_V1")):
+        url = scope[field]
+        require(valid_reference(url), "invalid review reference")
+        number, comment = re.search(r"/issues/(\d+)#issuecomment-(\d+)$", url).groups()
+        record = api("issues/comments/" + comment)
+        author = (record.get("user") or {}).get("login")
+        require(record.get("id") == int(comment) and record.get("html_url") == url
+                and record.get("issue_url") == "https://api.github.com/repos/dusandvorak-byte/ai-advocate-evidence-lab/issues/" + number
+                and isinstance(author, str) and author, "review author or comment identity mismatch")
+        if field == "owner_decision_reference":
+            require(author == "dusandvorak-byte" and record.get("author_association") == "OWNER",
+                    "owner approval author mismatch")
+        else:
+            require(author != "dusandvorak-byte"
+                    and record.get("author_association") in ("OWNER", "MEMBER", "COLLABORATOR"),
+                    "independent qualified reviewer identity mismatch")
+        require(marker + " " + digest in (record.get("body") or "").splitlines(),
+                "exact document review attestation missing")
+        authors.append(author)
+    require(authors[0] != authors[1], "review not independent")
