@@ -2,6 +2,11 @@ name: Trusted incremental PDF audit
 
 on:
   workflow_dispatch:
+    inputs:
+      recovery:
+        description: 'Explicit emergency full reconstruction (never automatic)'
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths-ignore:
@@ -211,6 +216,7 @@ jobs:
           PY
 
       - name: Fetch independently pinned late public copies (read only)
+        if: github.event_name == 'workflow_dispatch' && inputs.recovery
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -233,55 +239,26 @@ jobs:
           python3 test/publication_redaction.test.py
           python3 test/pdf-audit-ledger.test.py
 
-      - name: Select verified prepared tree or canonical materialization
-        id: tree_reuse
-        if: vars.EVIDENCE_LAB_TRUSTED_TREE_REUSE == '1'
+      - name: Select routine append or explicit recovery
+        id: route
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 ops/whole-tree-reuse/prepared_tree.py prepare "$RUNNER_TEMP/whole-tree-reuse"
-
-      - name: Prepare optional transformation measurement or explicit reuse
-        if: vars.EVIDENCE_LAB_PDF_TRANSFORM_SHADOW == '1' && steps.tree_reuse.outputs.mode != 'reuse'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PDF_TRANSFORM_REUSE_OPT_IN: ${{ vars.EVIDENCE_LAB_PDF_TRANSFORM_REUSE }}
+          REQUEST_RECOVERY: ${{ github.event_name == 'workflow_dispatch' && inputs.recovery }}
         run: |
           set -euo pipefail
-          mkdir -m 700 "$RUNNER_TEMP/pdf-transform-capture"
-          # Default remains shadow. Explicit reuse opt-in is necessary but
-          # insufficient: the exact selected prior run must also have a clean,
-          # nonzero fresh shadow comparison. Current engine and all per-path
-          # policy/input/byte checks remain enforced by the runtime.
-          mode=shadow
-          echo "EVIDENCE_LAB_TRANSFORM_CAPTURE=$RUNNER_TEMP/pdf-transform-capture/snapshot.json" >> "$GITHUB_ENV"
-          if python3 scripts/fetch-pdf-transform-evidence.py "$RUNNER_TEMP/prior-transform-evidence"; then
-            prior="$RUNNER_TEMP/prior-transform-evidence/prior"
-            echo "EVIDENCE_LAB_PRIOR_TRANSFORM_ROOT=$prior" >> "$GITHUB_ENV"
-            if [ "${PDF_TRANSFORM_REUSE_OPT_IN:-}" = "1" ]; then
-              prior_sha="$(jq -er '.head_sha' "$prior/run.json")"
-              prior_run="$(jq -er '.id' "$prior/run.json")"
-              if readiness="$(python3 ops/cache-activation-readiness/activation_readiness.py --sha "$prior_sha" --run-id "$prior_run")" &&
-                 jq -e --arg sha "$prior_sha" --argjson run "$prior_run" '
-                   .scope == "shadow-cache-eligibility-diagnostic" and
-                   .source_sha == $sha and .audit_run_id == $run and
-                   .eligible == true and .reuse_authorized == false and
-                   .fresh_final_audit_required == true and
-                   .potential_hits > 0 and .exact_matches == .potential_hits and
-                   .mismatches == 0 and .identity_mismatches == []
-                 ' <<< "$readiness" >/dev/null; then
-                mode=reuse
-              else
-                echo "Prior fresh shadow comparison unavailable or incompatible; retaining full hardening."
-              fi
-            fi
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "$REQUEST_RECOVERY" == "true" ]]; then
+            echo "mode=recovery" >> "$GITHUB_OUTPUT"
           else
-            echo "No trusted compatible previous transform evidence; complete canonical audit still required."
+            echo "mode=incremental" >> "$GITHUB_OUTPUT"
           fi
-          echo "EVIDENCE_LAB_PDF_TRANSFORM_MODE=$mode" >> "$GITHUB_ENV"
-          echo "PDF transformation mode: $mode (fresh final audit required)"
 
-      - name: Materialize trusted public tree
-        if: steps.tree_reuse.outputs.mode != 'reuse'
+      - name: Refresh audited public tree with append-only changes
+        if: steps.route.outputs.mode == 'incremental'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/routine_publication.py
+
+      - name: Emergency full reconstruction (explicit manual recovery only)
+        if: steps.route.outputs.mode == 'recovery'
         run: |
           set -euo pipefail
           TIMEFORMAT='[prepare timing] elapsed=%3R s'
@@ -337,36 +314,6 @@ jobs:
         run: |
           node scripts/verify-approved-ct-pilot.mjs --staged
           node scripts/verify-approved-december-batch.mjs --staged
-
-      - name: Verify reused tree date boundary before audit upload
-        if: steps.tree_reuse.outputs.mode == 'reuse'
-        run: python3 ops/whole-tree-reuse/prepared_tree.py check-date "$RUNNER_TEMP/whole-tree-reuse"
-
-      - name: Seal full materialization input and output evidence (optional)
-        id: whole_tree_stamp
-        if: vars.EVIDENCE_LAB_TRUSTED_TREE_REUSE == '1' && steps.tree_reuse.outputs.mode == 'full'
-        continue-on-error: true
-        run: python3 ops/whole-tree-reuse/prepared_tree.py seal "$RUNNER_TEMP/whole-tree-reuse"
-
-      - name: Upload full materialization identity (optional)
-        if: steps.whole_tree_stamp.outcome == 'success'
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: whole-tree-inputs-${{ github.sha }}
-          path: ${{ runner.temp }}/whole-tree-reuse/stamp.json
-          if-no-files-found: error
-          retention-days: 3
-
-      - name: Upload optional transform input capture (hashes only)
-        if: vars.EVIDENCE_LAB_PDF_TRANSFORM_SHADOW == '1' && steps.tree_reuse.outputs.mode != 'reuse'
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: pdf-transform-capture-${{ github.sha }}
-          path: ${{ runner.temp }}/pdf-transform-capture/snapshot.json
-          if-no-files-found: warn
-          retention-days: 3
 
       - name: Ensure pinned final audit image
         if: vars.EVIDENCE_LAB_PDF_RUNTIME_IMAGE != ''
@@ -455,25 +402,6 @@ jobs:
           path: ${{ runner.temp }}/incremental-pdf-facts/entries/*.json
           if-no-files-found: ignore
           retention-days: 30
-
-      - name: Bind transform input capture to completed exact audit
-        id: transform_plan
-        if: vars.EVIDENCE_LAB_PDF_TRANSFORM_SHADOW == '1' && steps.tree_reuse.outputs.mode != 'reuse'
-        continue-on-error: true
-        run: |
-          test -f "$RUNNER_TEMP/pdf-transform-capture/snapshot.json"
-          python3 scripts/pdf_transform_runtime.py --assemble "$RUNNER_TEMP/pdf-transform-capture/snapshot.json" review-artifacts/release-evidence-audit.json release-site
-      - name: Upload optional verified transform evidence
-        if: steps.transform_plan.outcome == 'success'
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: pdf-transform-evidence-${{ github.sha }}
-          path: |
-            ${{ runner.temp }}/pdf-transform-capture/snapshot.json
-            ${{ runner.temp }}/pdf-transform-capture/plan.json
-          if-no-files-found: error
-          retention-days: 7
 
       # Optional evidence for the incremental experiment; absence is never
       # permission to skip the authoritative audit or publication checks.

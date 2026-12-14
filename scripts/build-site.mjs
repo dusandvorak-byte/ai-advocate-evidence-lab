@@ -67,7 +67,21 @@ if (cli.length === 1 && cli[0] === '--shadow-input-fingerprint') {
 }
 const shadow = cli.length === 2 && cli[0] === '--shadow-surfaces-only';
 const prepareProvenanceOnly = cli.length === 1 && cli[0] === '--prepare-provenance-only';
-if (cli.length && !shadow && !prepareProvenanceOnly) throw Error('Unknown build arguments');
+const incremental = cli.length === 1 && cli[0] === '--trusted-incremental-surfaces';
+if (cli.length && !shadow && !prepareProvenanceOnly && !incremental) throw Error('Unknown build arguments');
+if (incremental) {
+  const env = globalThis.process.env;
+  const repo = 'dusandvorak-byte/ai-advocate-evidence-lab';
+  if (env.GITHUB_ACTIONS !== 'true' || env.GITHUB_REF !== 'refs/heads/main' ||
+      !['push','workflow_dispatch'].includes(env.GITHUB_EVENT_NAME) ||
+      env.GITHUB_REPOSITORY !== repo ||
+      env.GITHUB_WORKFLOW_REF !== repo+'/.github/workflows/trusted-pdf-shard-diagnostic.yml@refs/heads/main' ||
+      !env.RUNNER_TEMP || !/^[a-f0-9]{40}$/.test(env.GITHUB_SHA || ''))
+    throw Error('Trusted incremental preparation required');
+  const prepared = await readJson(env.RUNNER_TEMP+'/routine-publication-prepared.json');
+  if (prepared.scope !== 'trusted-append-only-web-v1' || prepared.source_sha !== env.GITHUB_SHA)
+    throw Error('Incremental prepared input identity mismatch');
+}
 const shadowBefore = shadow ? await requireShadowInputs(globalThis.process.cwd(),cli[1]) : null;
 
 // A checked-out page may contain yesterday's generated archive. Its PDF links
@@ -80,7 +94,7 @@ for (const file of ['web/index.html','web/en.html','web/kc/index.html','web/kc/e
 }
 
 await run('scripts/validate-architecture.mjs');
-if (!shadow) {
+if (!shadow && !incremental) {
 await run('scripts/materialize-binary-sources.mjs');
 await run('scripts/apply-justice-slalom-2026-10-12-case-links.mjs');
 await runPython('scripts/materialize-pdf-release-2026-09-29.py');
@@ -273,7 +287,7 @@ await run('scripts/verify-approved-ct-pilot.mjs');
 await run('scripts/verify-approved-december-batch.mjs');
 console.log(`Evidence Lab 2.0 build: stát/veřejné instituce ${expectedStateCount}; naše podání ${expectedOurCount}; celkem ${expectedTotalCount}; titulní strana = Godot = manifest; ${publicPdfLinks.length} aktivních PDF; ${finalTimerRegistry.timers.length} živých procesních časovačů.`);
 
-if (shadow) {
+if (shadow || incremental) {
   // Match the terminal surface sequence in trusted-pdf-shard-diagnostic.yml.
   // This still is not a trusted release audit or a publish command.
   await run('scripts/cleanup-godot-duplicate-timers.mjs');
@@ -287,6 +301,8 @@ if (shadow) {
   await run('scripts/build-language-access.mjs');
   await run('scripts/validate-release-exclusions.mjs');
   await run('scripts/validate-public-navigation.mjs');
-  await timedChild('bash','scripts/validate-final-web-contracts.sh');
-  console.log(JSON.stringify(await verifyShadowOutputs(globalThis.process.cwd(),shadowBefore)));
+  if (shadow) {
+    await timedChild('bash','scripts/validate-final-web-contracts.sh');
+    console.log(JSON.stringify(await verifyShadowOutputs(globalThis.process.cwd(),shadowBefore)));
+  }
 }

@@ -232,26 +232,13 @@ class OfflineFragmentIdentityTests(unittest.TestCase):
 
 
 class WorkflowOptInTests(unittest.TestCase):
-    def test_default_shadow_and_explicit_reuse_only(self):
-        import importlib.util
-        root = Path(__file__).resolve().parents[1]
-        workflow = (root / ".github/workflows/trusted-pdf-shard-diagnostic.yml").read_text()
-        start = workflow.index("      - name: Prepare optional transformation measurement or explicit reuse")
-        end = workflow.index("      - name: Materialize trusted public tree", start)
-        step = workflow[start:end]
-        self.assertIn("if: vars.EVIDENCE_LAB_PDF_TRANSFORM_SHADOW == '1'", step)
-        self.assertIn("PDF_TRANSFORM_REUSE_OPT_IN: ${{ vars.EVIDENCE_LAB_PDF_TRANSFORM_REUSE }}", step)
-        # Reuse the isolated production-shell harness: no network or private policy.
-        spec = importlib.util.spec_from_file_location("pilot_gate", root / "ops/cache-activation-readiness/test_pilot_gate.py")
-        pilot = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(pilot)
-        harness = pilot.PilotGateTests()
-        for flag, expected in ((None, "shadow"), ("", "shadow"), ("0", "shadow"),
-                               ("true", "shadow"), ("1", "reuse"), ("1; exit 1", "shadow")):
-            with self.subTest(flag=flag):
-                self.assertEqual(harness.exercise(opt_in=flag), expected)
-                self.assertEqual(harness.exercise(opt_in=flag, fetch_ok=False), "shadow")
-                self.assertEqual(harness.exercise(opt_in=flag, diagnostic_ok=False), "shadow")
+    def test_routine_has_no_automatic_full_reconstruction(self):
+        workflow = (Path(__file__).resolve().parents[1] /
+                    ".github/workflows/trusted-pdf-shard-diagnostic.yml").read_text()
+        self.assertIn("github.event_name == 'workflow_dispatch' && inputs.recovery", workflow)
+        self.assertIn("if: steps.route.outputs.mode == 'recovery'", workflow)
+        self.assertIn("python3 scripts/routine_publication.py", workflow)
+        self.assertNotIn("Materialize trusted public tree", workflow)
 
     def test_fresh_final_audit_not_conditional_on_reuse(self):
         workflow = (Path(__file__).resolve().parents[1] /
@@ -260,7 +247,7 @@ class WorkflowOptInTests(unittest.TestCase):
         self.assertNotIn("matrix:\n        shard:", workflow)
         self.assertIn("python3 scripts/audit-release-evidence-sliced.py assemble 1", workflow)
         self.assertIn("node scripts/verify-approved-ct-pilot.mjs --staged", workflow)
-        self.assertEqual(workflow.count("PDF_TRANSFORM_REUSE_OPT_IN"), 2)
+        self.assertNotIn("PDF_TRANSFORM_REUSE_OPT_IN", workflow)
 
 
 class CompatibleBaselineSelectionTests(unittest.TestCase):

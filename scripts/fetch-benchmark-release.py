@@ -64,11 +64,11 @@ def extract(archive, dest):
                     shutil.copyfileobj(source, out)
 
 
-def fetch(root, label, run_id, source, artifacts):
+def fetch(root, label, run_id, source, artifacts, *, allowed_events=("push",)):
     run = api(f"actions/runs/{run_id}")
     require(run.get("id") == run_id and run.get("run_attempt") == 1
             and run.get("head_sha") == source and run.get("head_branch") == "main"
-            and run.get("path") == WORKFLOW and run.get("event") == "push"
+            and run.get("path") == WORKFLOW and run.get("event") in allowed_events
             and run.get("status") == "completed" and run.get("conclusion") == "success"
             and (run.get("repository") or {}).get("full_name") == REPO
             and (run.get("head_repository") or {}).get("full_name") == REPO,
