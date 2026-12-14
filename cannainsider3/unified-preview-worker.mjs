@@ -38,10 +38,13 @@ export function mergeRegistry(base,native,archivePaths){
  return {schema_version:1,baseline_commit:base.baseline_commit,documents:docs,counts:{total:docs.length,archive:base.documents.length,native_new:newRows.length,native_mirrors:native.length-newRows.length}};
 }
 const archivePaths=new Set(baseline.archive_pdf_paths);
-async function load(env){
+async function loadNative(env){
  const r=await env.DB.prepare('SELECT id,url_path,sha256,timeline_date,title_cs,title_en FROM publications ORDER BY timeline_date DESC,id').all();
  if(!Array.isArray(r.results))throw Error('Native query failed');
- return mergeLegacyMirrors(mergeRegistry(baseline,r.results,archivePaths),await availableMirrors(env),archivePaths);
+ return mergeRegistry(baseline,r.results,archivePaths);
+}
+async function load(env){
+ return mergeLegacyMirrors(await loadNative(env),await availableMirrors(env),archivePaths);
 }
 function label(d,lang){
  const en=lang==='en';return en&&d.title_en?esc(d.title_en):esc(d.title_cs)+(en?' <small lang="en">(original Czech title)</small>':'');
@@ -105,10 +108,13 @@ export default {async fetch(request,env){
   }
   const mirror=findMirror(path);
   if(mirror){
-   // If a real native publication owns this ID, keep the established native path.
-   const reg=await load(env),row=reg.documents.find(d=>d.id===mirror.canonical.id);
+   // Validate against the historical/native registry first, without fetching
+   // any unrelated R2 objects. An exact native row still wins. The requested
+   // mirror is independently authenticated once by serveLegacyMirror.
+   const reg=mergeLegacyMirrors(await loadNative(env),[mirror],archivePaths);
+   const row=reg.documents.find(d=>d.id===mirror.canonical.id);
    if(row?.origin==='legacy_verified_publication')return serveLegacyMirror(request,env,mirror);
-   if(!row)return fail(404);
+   if(!row)return fail(503);
   }
   const article=/^\/(?:web\/)?(zpravy|news)\/04082026-010\.html$/.exec(path);
   if(article){const response=await frozen.fetch(new Request(url,{method:'GET',headers:request.headers}),env);if(!response.ok)return response;const original=await response.text();try{const {canonical,institutions}=await loadCanonical(env,url,await load(env));return send(attachGodot(original,godotAdditions(canonical,institutions),article[1]==='news'?'en':'cs'),method,'text/html; charset=utf-8');}catch(e){return send(original,method,'text/html; charset=utf-8');}}
