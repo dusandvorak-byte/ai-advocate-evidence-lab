@@ -167,7 +167,10 @@ def plan(previous,target,manifest,frozen,canonical,unified,commit,source,run_id)
             pending.append(retained[id]);continue
         if not p.get("pdf"):
             deferred.append({"id":id,"reason":"no_public_pdf"});continue
-        m=descriptor(d,commit,source,run_id);rel=p["pdf"]
+        try:m=descriptor(d,commit,source,run_id)
+        except (ValueError,TypeError):
+            deferred.append({"id":id,"reason":"new_document_requires_exact_public_identity"});continue
+        rel=p["pdf"]
         require(rel not in paths and m["object_key"] not in keys and "/"+rel not in livepaths and
                 "/"+rel not in archivepaths and "/web/"+rel not in archivepaths,"new public path or key collision")
         paths.add(rel);keys.add(m["object_key"]);added.append(m)
@@ -244,7 +247,7 @@ def main():
             staged=stage_objects(added+pending,payloads,args.wrangler,output)
         finally:os.close(fd);lock.unlink()
     require(branch("gh-pages")==commit and branch(STAGING)==staging,"release moved; do not activate prepared manifest")
-    report={"status":"staged" if staged else "prepared" if payloads else "no_append_delta",
+    report={"status":"staged" if staged else "prepared" if payloads else "deferred_only" if deferred else "no_append_delta",
             "source_gh_pages_commit":commit,"source_main_commit":source,"staging_commit":staging,
             "publication_workflow_run":args.publication_run,"trusted_audit_run":audit,"prior_receipt_run":rr,
             "prior_receipt_target":receipt["target_sha"],"live_version":version,"live_documents":len(c["documents"]),
