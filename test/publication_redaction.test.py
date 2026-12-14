@@ -1310,6 +1310,103 @@ private.person@example.invalid
             redaction.verified_private_policy_identity()
 
 
+class PrivateDriveAdapterTests(unittest.TestCase):
+    def setUp(self):
+        from types import SimpleNamespace
+        self.adapter = runpy.run_path(str(ROOT / "scripts/private-drive-intake-adapter.py"))
+        self.pdf = b"%PDF-1.7\nsynthetic-only"
+        self.pdf_id = "synthetic_pdf_id"
+        self.manifest_id = "synthetic_manifest_id"
+        self.folder = "synthetic_folder_id"
+        self.manifest = json.dumps({
+            "schema": "evidence-lab-document-publication-scope-proposal-v1",
+            "document_id": "synthetic-test",
+            "public_candidate": {"filename": "test.pdf",
+                "sha256": hashlib.sha256(self.pdf).hexdigest(),
+                "size_bytes": len(self.pdf), "page_count": 1}
+        }).encode()
+        self.args = SimpleNamespace(folder_id=self.folder,
+            manifest_id=self.manifest_id, pdf_id=self.pdf_id,
+            manifest_sha256=hashlib.sha256(self.manifest).hexdigest(),
+            pdf_sha256=hashlib.sha256(self.pdf).hexdigest())
+        self.raw = {self.pdf_id: self.pdf, self.manifest_id: self.manifest}
+        self.meta = {i: {"id": i, "parents": [self.folder], "trashed": False,
+            "version": "1", "name": name, "mimeType": mime,
+            "size": str(len(self.raw[i])),
+            "sha256Checksum": hashlib.sha256(self.raw[i]).hexdigest()}
+            for i, name, mime in ((self.pdf_id, "test.pdf", "application/pdf"),
+                                   (self.manifest_id, "test.json", "application/json"))}
+        self.api = mock.Mock()
+        self.api.metadata.side_effect = lambda i: dict(self.meta[i])
+        self.api.download.side_effect = lambda i, cap: self.raw[i]
+        self.paths = []
+
+    def receipt(self, manifest, pdf):
+        self.paths.extend((manifest, pdf))
+        self.assertEqual(manifest.read_bytes(), self.manifest)
+        self.assertEqual(pdf.read_bytes(), self.pdf)
+        self.assertEqual(pdf.stat().st_mode & 0o777, 0o600)
+        return {"schema": "private-drive-intake-inspection-v1",
+                "manifest_sha256": self.args.manifest_sha256,
+                "candidate_sha256": self.args.pdf_sha256,
+                "publication_authorized": False, "published": False,
+                "status": "inspection_completed"}
+
+    def test_exact_pair_and_private_cleanup(self):
+        result = self.adapter["inspect_pair"](self.api, self.args, self.receipt)
+        self.assertFalse(result["publication_authorized"])
+        self.assertFalse(result["published"])
+        self.assertEqual(self.api.download.call_count, 2)
+        self.assertTrue(all(not p.exists() for p in self.paths))
+
+    def test_reject_wrong_parent_mime_hash_and_unsafe_name(self):
+        for field, value in (("parents", ["different_folder_id"]),
+                             ("mimeType", "application/zip"),
+                             ("sha256Checksum", "0" * 64),
+                             ("name", "../test.pdf"),
+                             ("trashed", True)):
+            original = self.meta[self.pdf_id][field]
+            self.meta[self.pdf_id][field] = value
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                self.adapter["inspect_pair"](self.api, self.args, self.receipt)
+            self.meta[self.pdf_id][field] = original
+
+    def test_changed_bytes_and_metadata_rejected(self):
+        self.raw[self.pdf_id] = self.pdf[:-1] + b"!"
+        with self.assertRaises(ValueError):
+            self.adapter["inspect_pair"](self.api, self.args, self.receipt)
+        self.raw[self.pdf_id] = self.pdf
+        counter = [0]
+        def changed(i):
+            data = dict(self.meta[i])
+            if i == self.pdf_id:
+                counter[0] += 1
+                data["version"] = str(counter[0])
+            return data
+        self.api.metadata.side_effect = changed
+        with self.assertRaises(ValueError):
+            self.adapter["inspect_pair"](self.api, self.args, self.receipt)
+
+    def test_fake_publication_receipt_rejected(self):
+        def fake(manifest, pdf):
+            return dict(self.receipt(manifest, pdf), publication_authorized=True)
+        with self.assertRaises(ValueError):
+            self.adapter["inspect_pair"](self.api, self.args, fake)
+
+    def test_github_actions_refused_before_token_use(self):
+        import contextlib
+        import io
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true",
+                 "EVIDENCE_LAB_PRIVATE_RUNTIME_APPROVED": "1"}), mock.patch.object(
+                 sys, "argv", ["adapter", "--folder-id", self.folder,
+                 "--manifest-id", self.manifest_id, "--manifest-sha256",
+                 self.args.manifest_sha256, "--pdf-id", self.pdf_id,
+                 "--pdf-sha256", self.args.pdf_sha256]), contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(self.adapter["main"](), 2)
+            result = json.loads(out.getvalue())
+            self.assertEqual(result["status"], "blocked")
+            self.assertFalse(result["publication_authorized"])
+
 
 if __name__ == "__main__":
     unittest.main()
