@@ -82,6 +82,14 @@ if (incremental) {
   if (prepared.scope !== 'trusted-append-only-web-v1' || prepared.source_sha !== env.GITHUB_SHA)
     throw Error('Incremental prepared input identity mismatch');
 }
+// A full reconstruction cannot silently roll back an approved archive repair.
+// Until the recovery builder can replay the immutable receipts, fail closed.
+if (!incremental && !shadow) {
+  const { readdir } = await import('node:fs/promises');
+  const pending = await readdir('.release/pending');
+  if (pending.some(name => /^archive-repair-[a-zA-Z0-9-]+[.]json$/.test(name)))
+    throw Error('Archive repair receipts require trusted incremental preparation; recovery replay not implemented');
+}
 const shadowBefore = shadow ? await requireShadowInputs(globalThis.process.cwd(),cli[1]) : null;
 
 // A checked-out page may contain yesterday's generated archive. Its PDF links
