@@ -42,6 +42,25 @@ class RoutineTests(unittest.TestCase):
             with self.subTest(invalid=invalid),self.assertRaises(ValueError):
                 r.classify_delta(delta+[invalid])
 
+    def test_exact_reviewed_presentation_only(self):
+        delta=list(r.PRESENTATION_DELTA)
+        with self.assertRaises(ValueError):
+            r.classify_delta(delta)
+        def blobs(*args):
+            _,commit,_,path=args
+            before,after=next(v for k,v in r.PRESENTATION_DELTA.items() if k[1]==path)
+            digest=before if commit=="base" else after
+            return f"100644 blob {digest}\t{path}\n".encode() if digest else b""
+        with patch.object(r,"git",side_effect=blobs):
+            self.assertTrue(r.is_reviewed_presentation("base","head",delta))
+            self.assertFalse(r.is_reviewed_presentation("base","head",delta[:-1]))
+        with patch.object(r,"git",return_value=b"unexpected"):
+            self.assertFalse(r.is_reviewed_presentation("base","head",delta))
+        self.assertEqual(r.classify_delta(delta,reviewed_presentation=True)[:2],(set(),set()))
+        for invalid in [("M",self.p),("M","scripts/unreviewed.mjs"),("M","scripts/publication_redaction.py")]:
+            with self.assertRaises(ValueError):
+                r.classify_delta(delta+[invalid],reviewed_presentation=True)
+
     def test_exact_experimental_workflow_cleanup_only(self):
         before=b"prefix\n"+r.EXPERIMENTAL_BASELINE_BLOCK+b"suffix\n"
         after=b"prefix\nsuffix\n"
