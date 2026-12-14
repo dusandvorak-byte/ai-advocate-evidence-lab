@@ -297,6 +297,38 @@ def verify_baseline(prior,source):
     require(hard==report["privacy_hardening"],"prior hardening differs")
     return tree,json.loads(registry),hard,roots
 
+def candidate_metadata_acceptable(item,result,actual_sha):
+    """Preserve inspected XMP only on a byte-identical source document.
+
+    No change to derivative requirements. A matching original SHA is a
+    provenance condition, not privacy clearance. The caller still requires
+    every authenticated scanner, structural and release condition.
+    """
+    if result.get("xmp_present") is False:
+        return True
+    if result.get("xmp_present") is not True:
+        return False
+    public=item.get("public") or {}
+    status=" ".join(str(public.get(k) or "") for k in
+                    ("verification_status","public_copy_note","pdf")).lower()
+    return bool(HEX.fullmatch(str(actual_sha)) and
+                public.get("sha256")==actual_sha and
+                public.get("source_original_sha256")==actual_sha and
+                public.get("verification_status")=="verified_byte_identical_original" and
+                not re.search(r"(?i)(verejna|veřejná|textova|textová|redigovan|public[-_ ]?copy|generated|public_copy|text_copy|redacted|not_byte_identical)",status) and
+                result.get("reasons")==[] and
+                result.get("metadata_private_hits")==[] and
+                result.get("raw_private_hits")==[] and
+                result.get("decoded_private_hits")==[] and
+                result.get("visible_private_hits")==[] and
+                result.get("text_scan_ok") is True and
+                result.get("decoded_scan_ok") is True and
+                result.get("qpdf_structurally_valid") is True and
+                result.get("pdf_revision_markers_bound") is True and
+                result.get("pdf_single_revision_only") is True and
+                result.get("embedded_file_count")==0)
+
+
 def read_additions(base,plan,before):
     supplements,pdfs,modified=plan
     old_manifest,new_manifest=git_json(base,MANIFEST),load(ROOT/MANIFEST)
@@ -353,7 +385,7 @@ def read_additions(base,plan,before):
                 and result.get("reasons")==[] and result.get("text_scan_ok") is True
                 and result.get("decoded_scan_ok") is True and result.get("qpdf_structurally_valid") is True
                 and result.get("pdf_revision_markers_bound") is True and result.get("pdf_single_revision_only") is True
-                and result.get("embedded_file_count")==0 and result.get("xmp_present") is False
+                and result.get("embedded_file_count")==0 and candidate_metadata_acceptable(row,result,digest)
                 and verified_private_policy_identity()==identity,"new PDF requires private remediation")
         payloads[rel[4:]]=data
         rows.append(row)
