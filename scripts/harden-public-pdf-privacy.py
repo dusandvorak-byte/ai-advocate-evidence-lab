@@ -18,6 +18,8 @@ import fitz
 from publication_redaction import (
     authenticated_private_policy_document,
     authenticated_v2_intake_matchers,
+    scoped_v2_release_matchers,
+    sealed_v2_pdf_snapshot,
     forbidden_public_identifiers,
     forbidden_public_identifier_byte_hits,
     prepared_private_byte_matchers,
@@ -890,7 +892,19 @@ def inspections_placeholder(rel: str) -> dict:
 
 
 def worker_deep_inspect(rel: str) -> None:
-    result = inspect_pdf_deep(WEB / rel, prepared_private_byte_matchers())
+    path = WEB / rel
+    raw = path.read_bytes()
+    sha = sha256_bytes(raw)
+    scoped = scoped_v2_release_matchers(path, sha, len(raw), roots=(WEB,), registry_path=REGISTRY)
+    if scoped is None:
+        result = inspect_pdf_deep(path, prepared_private_byte_matchers())
+    else:
+        identity, matchers, text_hits = scoped
+        with sealed_v2_pdf_snapshot(raw, sha) as snapshot:
+            result = inspect_pdf_deep(snapshot, matchers, scoped_text_hits=text_hits)
+        if sha256_file(path) != sha:
+            raise RuntimeError("v2 release input changed")
+        result["scoped_v2_policy_identity"] = identity
     print(json.dumps({"inspection": result}, ensure_ascii=False))
 
 
@@ -1147,6 +1161,48 @@ def preflight_rrku_exact_originals(registry: dict) -> dict[str, dict]:
     return inspected
 
 
+def preflight_ct_scoped_release(registry: dict) -> dict:
+    """No automatic rewriting of the owner-approved exact v2 copy."""
+    contract = json.loads((ROOT / "project-memory/private-redaction-policy-v2-contract.json").read_text("utf-8"))
+    scope = contract["scope"]
+    rel = scope["public_path"]
+    path = WEB / rel
+    records = [r for r in registry["documents"] if r.get("id") == scope["document_id"]]
+    if not records and not path.exists():
+        return {}
+    if len(records) != 1 or not path.is_file() or path.is_symlink():
+        raise RuntimeError("CT exact release record or file missing")
+    sha = sha256_file(path)
+    scoped = scoped_v2_release_matchers(path, sha, path.stat().st_size, roots=(WEB,), registry_path=REGISTRY)
+    if scoped is None:
+        raise RuntimeError("CT authenticated v2 scope missing")
+    result = run_isolated_worker("--worker-deep-inspect", rel, timeout=120)
+    scan = result.get("inspection") or {}
+    clean = (
+        not result.get("error")
+        and scan.get("source_sha256") == sha == scope["public_candidate_sha256"]
+        and scan.get("page_count") == scope["page_count"]
+        and scan.get("scoped_v2_policy_identity") == scoped[0]
+        and scan.get("reasons") == []
+        and scan.get("decoded_scan_ok") is True
+        and scan.get("decoded_private_hits") == []
+        and scan.get("visible_private_hits") == []
+        and scan.get("raw_private_hits") == []
+        and scan.get("metadata_private_hits") == []
+        and scan.get("embedded_file_count") == 0
+        and scan.get("text_scan_ok") is True
+        and scan.get("qpdf_structurally_valid") is True
+        and scan.get("pdf_revision_markers_bound") is True
+        and scan.get("pdf_single_revision_only") is True
+        and scan.get("xmp_present") is False
+        and sha256_file(path) == sha
+    )
+    if not clean:
+        raise RuntimeError("CT exact authenticated v2 production preflight failed")
+    print("CT exact authenticated v2 preflight passed; no rewrite", flush=True)
+    return {rel: scan}
+
+
 def main() -> None:
     registry = json.loads(REGISTRY.read_text("utf-8"))
     if not isinstance(registry.get("documents"), list):
@@ -1181,6 +1237,7 @@ def main() -> None:
         except Exception as exc:
             print("::warning::Optional transform capture unavailable: " + type(exc).__name__, flush=True)
     inspections: dict[str, dict] = preflight_rrku_exact_originals(registry)
+    inspections.update(preflight_ct_scoped_release(registry))
     exact_original_paths = set(inspections)
     first_results = []
     reused_paths = set()
