@@ -46,7 +46,7 @@ export function installSlalomProjection(base) {
       const anchored=new Set([...body.rows].filter(tr=>tr.id).map(tr=>tr.dataset.documentId));
       const output=projected.rows.map(row=>{
         if(current.has(row.id))return {row,tr:current.get(row.id)};
-        const anchor=!anchored.has(row.document_id);
+        const anchor=!anchored.has(row.document_id)&&!document.getElementById(row.document_id);
         if(anchor)anchored.add(row.document_id);
         return {row,tr:newRow(row,anchor)};
       });
