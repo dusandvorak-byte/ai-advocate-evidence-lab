@@ -6,6 +6,7 @@ audit, DB write or deployment. Default read-only. --stage-r2 stages only
 missing content-addressed public bytes and verifies fresh readback.
 """
 import argparse
+import base64
 import datetime
 import hashlib
 import importlib.util
@@ -22,7 +23,7 @@ import zipfile
 HERE=Path(__file__).resolve().parent
 spec=importlib.util.spec_from_file_location("public_transport",HERE/"prepare-archive-repairs.py")
 transport=importlib.util.module_from_spec(spec);spec.loader.exec_module(transport)
-api,require,digest,public_blob=transport.api,transport.require,transport.digest,transport.public_blob
+api,require,digest=transport.api,transport.require,transport.digest
 REPO=transport.REPO
 SHA=transport.SHA
 COMMIT=transport.COMMIT
@@ -39,6 +40,18 @@ MAX_BATCH=50
 def branch(name):return api("git/ref/heads/"+name)["object"]["sha"]
 def raw(path,commit):return api("contents/"+path+"?ref="+commit,raw=True)
 def json_raw(path,commit):return json.loads(raw(path,commit))
+def public_blob(rel,commit,tree):
+    # gh.exe raw binary stdout can be transformed by the Windows terminal
+    # encoding layer. Fetch the exact Git blob as JSON/Base64 instead.
+    e=tree.get(rel)
+    require(e and e["type"]=="blob" and e["mode"]=="100644" and
+            type(e["size"]) is int and 0<=e["size"]<=64*1024*1024,"missing or oversized public Git blob")
+    obj=api("git/blobs/"+e["sha"])
+    require(obj["sha"]==e["sha"] and obj["size"]==e["size"] and obj["encoding"]=="base64","Git blob descriptor mismatch")
+    b=base64.b64decode("".join(obj["content"].split()),validate=True)
+    require(len(b)==e["size"] and hashlib.sha1(b"blob "+str(len(b)).encode()+b"\x00"+b).hexdigest()==e["sha"],"Git blob differs")
+    require(transport.live(rel)==b,"live GitHub Pages differs from pinned branch")
+    return b
 def by_id(reg):
     docs=reg["documents"];out={d["id"]:d for d in docs}
     require(len(out)==len(docs) and all(ID.fullmatch(k) for k in out),"invalid or duplicate document ID")
