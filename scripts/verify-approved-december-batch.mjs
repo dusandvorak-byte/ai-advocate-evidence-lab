@@ -1,6 +1,6 @@
 import {readFile,readdir,stat} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
-import {join,relative} from 'node:path';
+import {join,relative,sep} from 'node:path';
 import {pathToFileURL} from 'node:url';
 const digest=b=>createHash('sha256').update(b).digest('hex');
 const fail=m=>{throw new Error('DECEMBER EXACT BATCH: '+m)};
@@ -123,7 +123,7 @@ export async function verifyBatch({root,registryPaths,stage,mirrored=false,items
   async function walk(dir){
     for(const entry of await readdir(dir,{withFileTypes:true})){
       const f=join(dir,entry.name);
-      const rel=relative(root,f).replaceAll('\\\\','/');
+      const rel=relative(root,f).split(sep).join('/');
       if(entry.isDirectory()){await walk(f);continue;}
       if(!entry.isFile())fail('non-regular file in tree');
       const p=paths.get(rel);
