@@ -64,7 +64,10 @@ const requiresPdf = doc => {
 const mayPublishPdf = doc => Boolean(institutionMap.has(doc.institution_id) || isOurSubmission(doc));
 const hasVerifiedPublicCopyStatus = doc => {
   const status = String(doc.public.verification_status || '').split(';').map(part => part.trim());
-  return status.includes('publication_policy_hardened')
+  return (status.includes('verified_byte_identical_original') &&
+      doc.public.sha256 === doc.public.source_original_sha256 &&
+      /^[a-f0-9]{64}$/.test(doc.public.sha256 || ''))
+    || status.includes('publication_policy_hardened')
     || (status.includes('generated_public_copy_from_verified_text') && status.includes('not_byte_identical_original'))
     // Preserve a source-attested deterministic copy through index reconciliation.
     // Privacy certification is performed later by the authenticated PDF scanner.

@@ -52,10 +52,35 @@ class RepairTests(unittest.TestCase):
     def test_build_migration_cannot_hide_other_changes(self):
         before=b"prepared.scope !== 'trusted-append-only-web-v1'\nawait run('scripts/verify-approved-december-batch.mjs');"
         after=b"!['trusted-append-only-web-v1','trusted-archive-repair-web-v1'].includes(prepared.scope)\nawait run('scripts/verify-approved-december-batch.mjs');\nawait timedChild('python3', 'scripts/publication_repair.py', ['--verify-active']);"
+        before+=b"\nif (!shadow && !incremental) {\nawait run('scripts/materialize-binary-sources.mjs');"
+        after+=b"\nif (!shadow && !incremental) {\nawait timedChild('python3', 'scripts/publication_repair.py', ['--verify-recovery-safe']);\nawait run('scripts/materialize-binary-sources.mjs');"
         self.assertTrue(routine.is_repair_build_migration(before,after))
         self.assertFalse(routine.is_repair_build_migration(before,after+b"\nunsafe"))
         with self.assertRaises(ValueError):routine.route_delta([("M","scripts/build-site.mjs")])
         self.assertEqual(routine.route_delta([("M","scripts/build-site.mjs")],repair_build_migration=True)[0],"new")
+    def test_recovery_rejects_new_deleted_or_published_repairs(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);(root/"project-memory").mkdir()
+            (root/"project-memory/document-sources.json").write_text(json.dumps({"sources":[]}))
+            def fake(*args):
+                if args[0]=="rev-parse":return b"false"
+                if args[0]=="log":return b""
+                if args[0]=="fetch":return b""
+                if args[0]=="show":return json.dumps({"documents":[self.other]}).encode()
+                raise AssertionError(args)
+            r.verify_recovery_safe(root,fake)
+            for command,bad in (("rev-parse",b"true"),("log",b"deleted-repair-commit"),
+                                ("show",json.dumps({"documents":[{"public":{"repair_history":[self.r]}}]}).encode()),
+                                ("show",b'{"documents":[]}')):
+                with self.subTest(command=command),self.assertRaises(ValueError):
+                    r.verify_recovery_safe(root,lambda *a:bad if a[0]==command else fake(*a))
+            (root/"project-memory/documents-2026-supplement-repair-bad.json").write_text("{}")
+            with self.assertRaises(ValueError):r.verify_recovery_safe(root,fake)
+    def test_exact_reconciliation_migration(self):
+        before=b"  return status.includes('publication_policy_hardened')"
+        after=b"  return (status.includes('verified_byte_identical_original') &&\n      doc.public.sha256 === doc.public.source_original_sha256 &&\n      /^[a-f0-9]{64}$/.test(doc.public.sha256 || ''))\n    || status.includes('publication_policy_hardened')"
+        self.assertTrue(routine.is_repair_reconciliation_migration(before,after))
+        self.assertFalse(routine.is_repair_reconciliation_migration(before,after+b"unsafe"))
     def test_exact_repair_and_no_mutation(self):
         b=copy.deepcopy(self.before)
         out=r.validate_batch(self.batch(),self.before,self.inventory,set())

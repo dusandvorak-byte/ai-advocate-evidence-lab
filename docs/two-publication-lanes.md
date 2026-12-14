@@ -1,4 +1,4 @@
-﻿# Two publication lanes (CannaInsider Publisher)
+# Two publication lanes (CannaInsider Publisher)
 
 The **new** and **archive repair** queues are separate private preparation
 inventories, not independent deployers. Never place either private inventory,
@@ -45,8 +45,9 @@ audited prior PDF hash, replacement hash/size/page count, unique ownership,
 all unchanged registry records and complete PDF inventory. Specialized
 generator receipts, held IDs, and exact prior batch pins are not eligible
 for the generic lane; they need a separately reviewed path. The full
-existing final audit and exact release approval still run. A recovery build
-must retain every active repair or fail closed.
+existing final audit and exact release approval still run. Generic full recovery is intentionally blocked after any archive repair is
+introduced in source history or published in gh-pages. A dedicated reviewed
+reconstruction path must be implemented before that recovery is allowed.
 
 The production release remains serialized. An unresolved private repair
 does not block a new publication. Do not merge a repair candidate with

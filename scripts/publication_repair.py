@@ -10,6 +10,7 @@ import hashlib
 import json
 import re
 import sys
+import subprocess
 
 BATCH = re.compile(r"project-memory/documents-2026-supplement-repair-[a-zA-Z0-9-]+\.json")
 PATH = re.compile(r"documents/(?:[A-Za-z0-9_-]+/)+[A-Za-z0-9_-]+\.pdf")
@@ -22,7 +23,8 @@ FIELDS = frozenset({"id","path","old_sha256","new_sha256","source_original_sha25
 # No generic override of specialized provenance, attachments, or related PDFs.
 SPECIAL_PUBLIC = frozenset({"source_text","source_sha256","public_copy_manifest",
     "fidelity_class","fidelity_note","public_derivative_page_count","redacted_original_sha256",
-    "approved_prior_public_sha256","response_pdf","response_sha256"})
+    "approved_prior_public_sha256","response_pdf","response_sha256",
+    "sha256_provenance","sha256_provenance_status"})
 NOTE_ORIGINAL = "Public PDF restored from verified source; byte-identical with archived original."
 NOTE_REDACTED = "Public PDF restored from independently reviewed targeted privacy copy; not byte-identical with archived original."
 
@@ -170,6 +172,38 @@ def update_hardening(report,receipts):
         text_fallback_count=sum(bool(x.get("text_fallback")) for x in rows))
     return result
 
+def verify_recovery_safe(root,git=None):
+    """Generic reconstruction is unavailable after the first archive repair.
+
+    Full main history detects even deleted receipts. The published branch
+    independently detects repairs retained in production after source history
+    changes. Any missing evidence is a hard failure, not an empty inventory.
+    No unreviewed repair may enter a generic recovery build.
+    """
+    root=Path(root)
+    if git is None:
+        def git(*args):
+            return subprocess.check_output(["git","-C",str(root),*args],timeout=120)
+    require(git("rev-parse","--is-shallow-repository").strip()==b"false",
+            "recovery requires complete source history")
+    require(not git("log","--full-history","--format=%H","HEAD","--",
+                    ":(glob)project-memory/documents-2026-supplement-repair-*.json").strip(),
+            "archive repair history requires dedicated reviewed recovery")
+    manifest=json.loads((root/"project-memory/document-sources.json").read_bytes())
+    require(not any(BATCH.fullmatch(x["path"]) for x in manifest["sources"]),
+            "recovery cannot admit repairs")
+    require(not list((root/"project-memory").glob("documents-2026-supplement-repair-*.json")),
+            "recovery cannot admit unlisted repair receipts")
+    # Read the actual current published branch, not a local stale registry.
+    git("fetch","--no-tags",
+        "https://github.com/dusandvorak-byte/ai-advocate-evidence-lab.git",
+        "refs/heads/gh-pages")
+    prior=json.loads(git("show","FETCH_HEAD:data/documents-2026.json"))
+    require(isinstance(prior.get("documents"),list) and prior["documents"],
+            "missing published recovery baseline")
+    require(not any("repair_history" in (d.get("public") or {}) for d in prior["documents"]),
+            "published archive repair requires dedicated reviewed recovery")
+
 def verify_active(root):
     """Terminal read-only guard for incremental AND recovery builds.
     A historical generator is never allowed to silently replace a repaired PDF.
@@ -214,7 +248,12 @@ def verify_active(root):
     return len(latest)
 
 if __name__=="__main__":
-    if sys.argv[1:]!=["--verify-active"]:
-        raise SystemExit("Use --verify-active; this is not a publication command.")
-    print("Retained archive repairs verified:",verify_active(Path(__file__).resolve().parents[1]))
+    root=Path(__file__).resolve().parents[1]
+    if sys.argv[1:]==["--verify-recovery-safe"]:
+        verify_recovery_safe(root)
+        print("Generic recovery has no archive repair history")
+    elif sys.argv[1:]==["--verify-active"]:
+        print("Retained archive repairs verified:",verify_active(root))
+    else:
+        raise SystemExit("Use --verify-active or --verify-recovery-safe; not a publication command.")
 

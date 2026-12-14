@@ -95,6 +95,7 @@ for (const file of ['web/index.html','web/en.html','web/kc/index.html','web/kc/e
 
 await run('scripts/validate-architecture.mjs');
 if (!shadow && !incremental) {
+await timedChild('python3', 'scripts/publication_repair.py', ['--verify-recovery-safe']);
 await run('scripts/materialize-binary-sources.mjs');
 await run('scripts/apply-justice-slalom-2026-10-12-case-links.mjs');
 await runPython('scripts/materialize-pdf-release-2026-09-29.py');

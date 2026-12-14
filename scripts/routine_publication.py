@@ -160,9 +160,16 @@ def is_repair_build_migration(before,after):
     b=b"!['trusted-append-only-web-v1','trusted-archive-repair-web-v1'].includes(prepared.scope)"
     c=b"await run('scripts/verify-approved-december-batch.mjs');"
     d=c+b"\nawait timedChild('python3', 'scripts/publication_repair.py', ['--verify-active']);"
-    return before.count(a)==1 and before.count(c)==1 and before.replace(a,b,1).replace(c,d,1)==after
+    e=b"if (!shadow && !incremental) {\nawait run('scripts/materialize-binary-sources.mjs');"
+    f=b"if (!shadow && !incremental) {\nawait timedChild('python3', 'scripts/publication_repair.py', ['--verify-recovery-safe']);\nawait run('scripts/materialize-binary-sources.mjs');"
+    return all(before.count(x)==1 for x in (a,c,e)) and before.replace(a,b,1).replace(c,d,1).replace(e,f,1)==after
 
-def classify_delta(changes, *, experimental_cleanup=False, reviewed_presentation=False, repair_build_migration=False):
+def is_repair_reconciliation_migration(before,after):
+    a=b"  return status.includes('publication_policy_hardened')"
+    b=b"  return (status.includes('verified_byte_identical_original') &&\n      doc.public.sha256 === doc.public.source_original_sha256 &&\n      /^[a-f0-9]{64}$/.test(doc.public.sha256 || ''))\n    || status.includes('publication_policy_hardened')"
+    return before.count(a)==1 and before.replace(a,b,1)==after
+
+def classify_delta(changes, *, experimental_cleanup=False, reviewed_presentation=False, repair_build_migration=False, repair_reconciliation_migration=False):
     supplements,pdfs,modified=set(),set(),set()
     seen=set()
     for status,rel in changes:
@@ -177,6 +184,8 @@ def classify_delta(changes, *, experimental_cleanup=False, reviewed_presentation
         elif (status,rel) in PRESENTATION_DELTA and reviewed_presentation:
             modified.add(rel)
         elif status=="M" and rel=="scripts/build-site.mjs" and repair_build_migration:
+            modified.add(rel)
+        elif status=="M" and rel=="scripts/reconcile-public-pdfs.mjs" and repair_reconciliation_migration:
             modified.add(rel)
         elif (status,rel) in AUDIT_ONLY_DELTA:
             modified.add(rel)
@@ -299,9 +308,14 @@ def find_baseline(root,current):
             if ("M","scripts/build-site.mjs") in delta:
                 build_migration=is_repair_build_migration(git("show",base+":scripts/build-site.mjs"),
                     git("show",current["source_commit"]+":scripts/build-site.mjs"))
+            reconciliation_migration=False
+            if ("M","scripts/reconcile-public-pdfs.mjs") in delta:
+                rel="scripts/reconcile-public-pdfs.mjs"
+                reconciliation_migration=is_repair_reconciliation_migration(
+                    git("show",base+":"+rel),git("show",current["source_commit"]+":"+rel))
             plan=route_delta(delta,experimental_cleanup=cleanup,
                 reviewed_presentation=is_reviewed_presentation(base,current["source_commit"],delta),
-                repair_build_migration=build_migration)
+                repair_build_migration=build_migration,repair_reconciliation_migration=reconciliation_migration)
         except ValueError:
             continue
         listing=helper.api(f"actions/runs/{rid}/artifacts?per_page=100")
