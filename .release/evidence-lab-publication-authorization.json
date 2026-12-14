@@ -2,6 +2,6 @@
   "schema_version": 1,
   "authorization_scope": "publish-evidence-lab-gh-pages",
   "authorized": true,
-  "authorized_target_sha": "15f6a97ba63bcd22ef8b52e2f0b1a4ff961c3312",
-  "note": "Owner explicitly directs deployment of unified bilingual canonical chronology and native disclosure (PRs #416, #418, #419) on all domains and GitHub Pages. Presentation-only change; retain all 399 documents, all existing PDF bytes and checksums, and existing security gates. Trusted incremental audit 49250519082 must succeed before deployment; no new originals or previously held records authorized."
+  "authorized_target_sha": "c6e7bf5369db9a79b66d798056aa5bd19bf5cf11",
+  "note": "Owner explicitly directs deployment of unified bilingual canonical chronology and native disclosure (PRs #416, #418, #419, #422) on all domains and GitHub Pages. Presentation-only change; retain all 399 documents, all existing PDF bytes and checksums, and existing security gates. Trusted incremental audit 49251377750 must succeed before deployment; no new originals or previously held records authorized."
 }
