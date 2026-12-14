@@ -42,6 +42,19 @@ class RoutineTests(unittest.TestCase):
             with self.subTest(invalid=invalid),self.assertRaises(ValueError):
                 r.classify_delta(delta+[invalid])
 
+    def test_exact_experimental_workflow_cleanup_only(self):
+        before=b"prefix\n"+r.EXPERIMENTAL_BASELINE_BLOCK+b"suffix\n"
+        after=b"prefix\nsuffix\n"
+        self.assertTrue(r.is_experimental_cleanup(before,after))
+        for bad in (b"prefix\n",after+b"extra",before,b"prefix\nchanged\n"+after):
+            self.assertFalse(r.is_experimental_cleanup(before,bad))
+        self.assertFalse(r.is_experimental_cleanup(before+r.EXPERIMENTAL_BASELINE_BLOCK,after))
+        delta=[("M",r.TRUSTED_WORKFLOW)]
+        with self.assertRaises(ValueError):
+            r.classify_delta(delta)
+        self.assertEqual(r.classify_delta(delta,experimental_cleanup=True)[:2],(set(),set()))
+        self.assertEqual(r.classify_delta(delta+self.delta,experimental_cleanup=True)[:2],({self.s},{self.p}))
+
     def test_manifest_and_translation_append(self):
         old={"status":"binding","sources":[{"path":r.REGISTRY,"role":"base"}]}
         new={"status":"binding","sources":old["sources"]+[{"path":self.s,"role":"batch"}]}
