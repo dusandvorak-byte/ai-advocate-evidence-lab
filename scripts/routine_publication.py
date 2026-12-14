@@ -16,6 +16,7 @@ import tempfile
 from pdf_audit_incremental import trusted_origin
 from publication_redaction import verified_private_policy_identity
 from pdf_transform_snapshot import audit_index
+import publication_repair as repair
 from historical_validation_metadata import restore as restore_historical_validation_metadata
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -48,6 +49,14 @@ AUDIT_ONLY_DELTA = frozenset({
     ("M", "test/publication_redaction.test.py"),
     ("M", "scripts/routine_publication.py"),
     ("M", "ops/whole-tree-reuse/test_routine_publication.py"),
+    ("A", "scripts/publication_repair.py"),
+    ("M", "scripts/publication_repair.py"),
+    ("A", "ops/whole-tree-reuse/test_publication_repair.py"),
+    ("M", "ops/whole-tree-reuse/test_publication_repair.py"),
+    ("A", "scripts/publication_queue.py"),
+    ("M", "scripts/publication_queue.py"),
+    ("A", "docs/two-publication-lanes.md"),
+    ("M", "docs/two-publication-lanes.md"),
 })
 # Reviewed presentation-only change from PR #416. Exact Git blobs, not a
 # wildcard for renderer or arbitrary source changes. The authenticated tree,
@@ -146,7 +155,14 @@ def is_reviewed_presentation(base,head,changes):
     return True
 
 
-def classify_delta(changes, *, experimental_cleanup=False, reviewed_presentation=False):
+def is_repair_build_migration(before,after):
+    a=b"prepared.scope !== 'trusted-append-only-web-v1'"
+    b=b"!['trusted-append-only-web-v1','trusted-archive-repair-web-v1'].includes(prepared.scope)"
+    c=b"await run('scripts/verify-approved-december-batch.mjs');"
+    d=c+b"\nawait timedChild('python3', 'scripts/publication_repair.py', ['--verify-active']);"
+    return before.count(a)==1 and before.count(c)==1 and before.replace(a,b,1).replace(c,d,1)==after
+
+def classify_delta(changes, *, experimental_cleanup=False, reviewed_presentation=False, repair_build_migration=False):
     supplements,pdfs,modified=set(),set(),set()
     seen=set()
     for status,rel in changes:
@@ -160,6 +176,8 @@ def classify_delta(changes, *, experimental_cleanup=False, reviewed_presentation
             modified.add(rel)
         elif (status,rel) in PRESENTATION_DELTA and reviewed_presentation:
             modified.add(rel)
+        elif status=="M" and rel=="scripts/build-site.mjs" and repair_build_migration:
+            modified.add(rel)
         elif (status,rel) in AUDIT_ONLY_DELTA:
             modified.add(rel)
         elif status=="M" and rel in OPERATIONAL|{MANIFEST,TRANSLATIONS,DECEMBER}:
@@ -170,6 +188,22 @@ def classify_delta(changes, *, experimental_cleanup=False, reviewed_presentation
             "append needs PDFs, supplement, manifest and English metadata")
     require(DECEMBER not in modified or bool(supplements),"held batch cannot be enabled alone")
     return supplements,pdfs,modified
+
+def route_delta(changes, **options):
+    require(len({rel for _,rel in changes})==len(changes),"duplicate delta path")
+    batches={rel for status,rel in changes if status=="A" and repair.BATCH.fullmatch(rel)}
+    if not batches:
+        require(not any(repair.BATCH.fullmatch(rel) for _,rel in changes),"retained repair receipt is immutable")
+        return "new",classify_delta(changes,**options)
+    require(len(batches)==1,"one independent repair batch per release")
+    pdfs={rel for status,rel in changes if status=="M" and rel.startswith("web/") and repair.PATH.fullmatch(rel[4:])}
+    require(pdfs and ("M",MANIFEST) in changes,"repair requires exact replacements and bound supplement")
+    residual=[(status,rel) for status,rel in changes if rel not in batches|pdfs|{MANIFEST}]
+    require(not any(repair.BATCH.fullmatch(rel) for _,rel in residual),"retained repair receipt is immutable")
+    other=classify_delta(residual,**options)
+    require(not other[0] and not other[1] and TRANSLATIONS not in other[2] and DECEMBER not in other[2],
+            "new and repair queues must release separately")
+    return "repair",(batches,pdfs,other[2]|{MANIFEST})
 
 def source_paths(manifest):
     rows=manifest.get("sources")
@@ -261,8 +295,13 @@ def find_baseline(root,current):
             if ("M",TRUSTED_WORKFLOW) in delta:
                 cleanup=is_experimental_cleanup(git("show",base+":"+TRUSTED_WORKFLOW),
                     git("show",current["source_commit"]+":"+TRUSTED_WORKFLOW))
-            plan=classify_delta(delta,experimental_cleanup=cleanup,
-                reviewed_presentation=is_reviewed_presentation(base,current["source_commit"],delta))
+            build_migration=False
+            if ("M","scripts/build-site.mjs") in delta:
+                build_migration=is_repair_build_migration(git("show",base+":scripts/build-site.mjs"),
+                    git("show",current["source_commit"]+":scripts/build-site.mjs"))
+            plan=route_delta(delta,experimental_cleanup=cleanup,
+                reviewed_presentation=is_reviewed_presentation(base,current["source_commit"],delta),
+                repair_build_migration=build_migration)
         except ValueError:
             continue
         listing=helper.api(f"actions/runs/{rid}/artifacts?per_page=100")
@@ -332,6 +371,22 @@ def candidate_metadata_acceptable(item,result,actual_sha):
                 result.get("embedded_file_count")==0)
 
 
+def exact_inspector():
+    scanner=import_at("routine_new_scan",ROOT/"scripts/harden-public-pdf-privacy.py")
+    from publication_redaction import sealed_v2_pdf_snapshot,prepared_private_byte_matchers
+    matchers=prepared_private_byte_matchers()
+    identity=verified_private_policy_identity()
+    def inspect(data,digest,pages,row):
+        with sealed_v2_pdf_snapshot(data,digest) as snapshot:
+            result=scanner.inspect_pdf_deep(snapshot,matchers)
+        require(result.get("source_sha256")==digest and result.get("page_count")==pages
+                and result.get("reasons")==[] and result.get("text_scan_ok") is True
+                and result.get("decoded_scan_ok") is True and result.get("qpdf_structurally_valid") is True
+                and result.get("pdf_revision_markers_bound") is True and result.get("pdf_single_revision_only") is True
+                and result.get("embedded_file_count")==0 and candidate_metadata_acceptable(row,result,digest)
+                and verified_private_policy_identity()==identity,"new PDF requires private remediation")
+    return inspect
+
 def read_additions(base,plan,before):
     supplements,pdfs,modified=plan
     old_manifest,new_manifest=git_json(base,MANIFEST),load(ROOT/MANIFEST)
@@ -368,11 +423,8 @@ def read_additions(base,plan,before):
         normalized=by_id(load(source))
     finally:
         source.write_bytes(saved)
-    scanner=import_at("routine_new_scan",ROOT/"scripts/harden-public-pdf-privacy.py")
-    from publication_redaction import sealed_v2_pdf_snapshot,prepared_private_byte_matchers
-    matchers=prepared_private_byte_matchers()
-    identity=verified_private_policy_identity()
     rows,payloads=[],{}
+    inspect_exact=exact_inspector()
     for key in sorted(ids):
         row=normalized[key]
         rel,digest,size,pages=candidate_identity(row)
@@ -382,17 +434,55 @@ def read_additions(base,plan,before):
                 "new PDF is not a regular committed source")
         data=p.read_bytes()
         require(len(data)==size and sha(data)==digest,"new candidate byte identity mismatch")
-        with sealed_v2_pdf_snapshot(data,digest) as snapshot:
-            result=scanner.inspect_pdf_deep(snapshot,matchers)
-        require(result.get("source_sha256")==digest and result.get("page_count")==pages
-                and result.get("reasons")==[] and result.get("text_scan_ok") is True
-                and result.get("decoded_scan_ok") is True and result.get("qpdf_structurally_valid") is True
-                and result.get("pdf_revision_markers_bound") is True and result.get("pdf_single_revision_only") is True
-                and result.get("embedded_file_count")==0 and candidate_metadata_acceptable(row,result,digest)
-                and verified_private_policy_identity()==identity,"new PDF requires private remediation")
+        inspect_exact(data,digest,pages,row)
         payloads[rel[4:]]=data
         rows.append(row)
     return rows,payloads,new_manifest
+
+def read_repairs(base,plan,before,hard,historic,report):
+    batches,pdfs,_=plan
+    old_manifest,new_manifest=git_json(base,MANIFEST),load(ROOT/MANIFEST)
+    appended_sources(old_manifest,new_manifest,batches)
+    require(before.get("canonical_sources")==source_paths(old_manifest),"prior repair manifest differs")
+    path=next(iter(batches))
+    require(git("ls-tree","HEAD","--",path).startswith(b"100644 blob "),"nonregular repair receipt")
+    data=load(ROOT/path)
+    from historical_validation_metadata import PINS
+    protected={row[1] for row in PINS}
+    protected|={str(x.get("output","")).removeprefix("web/") for x in report.get("generated_public_derivatives",[])}
+    protected|={x.get("id") for x in report.get("okte_originals",{}).get("annexes",[])}
+    for key in ("id68_source_public_fidelity","redacted_okte_analysis"):
+        protected.add(report.get(key,{}).get("id"))
+    protected|={r["id"] for r in load(ROOT/DECEMBER)["rows"]}
+    protected.add("doc-cz-dd-2026-11-23-os-praha4-10-c-69-2026-ct-doplneni")
+    replacements=repair.validate_batch(data,before,historic,protected)
+    require({"web/"+r["path"] for r in data["repairs"]}==pdfs,"unbound replacement path")
+    payloads={}
+    helper=import_at("repair_review_fetch",ROOT/"scripts/fetch-benchmark-release.py")
+    inspect_exact=exact_inspector()
+    for r in data["repairs"]:
+        repair.verify_reviews(r,helper.api)
+        rel="web/"+r["path"]
+        p=ROOT/rel
+        require(p.is_file() and not p.is_symlink() and
+                all(git("ls-tree",c,"--",rel).startswith(b"100644 blob ") for c in (base,"HEAD")),
+                "repair requires a regular existing committed PDF")
+        raw=p.read_bytes()
+        require(len(raw)==r["size"] and sha(raw)==r["new_sha256"],"replacement byte identity mismatch")
+        inspect_exact(raw,r["new_sha256"],r["pages"],replacements[r["id"]])
+        payloads[r["path"]]=raw
+    result=json.loads(json.dumps(before))
+    result["documents"]=[replacements.get(r["id"],r) for r in result["documents"]]
+    result["canonical_sources"]=source_paths(new_manifest)
+    n=result["normalization"]
+    n["source_count"]=len(new_manifest["sources"])
+    n["discovered_supplement_count"]=sum(bool(SUPPLEMENT.fullmatch(x)) for x in result["canonical_sources"])
+    n["source_documents_before_deduplication"]+=len(replacements)
+    n["merged_document_count"]=len(result["documents"])
+    new_hard=repair.update_hardening(hard,data["repairs"])
+    new_hard["incremental_repair"]={"new_exact_copies_inspected":len(replacements),
+                                     "historical_pdfs_rebuilt":0}
+    return result,payloads,new_hard
 
 def merge_registry(before,rows,manifest):
     result=json.loads(json.dumps(before))
@@ -422,9 +512,15 @@ def main():
     with tempfile.TemporaryDirectory(prefix="routine-publication-",dir=temp) as work:
         prior,source,base,plan=find_baseline(Path(work),current)
         tree,before,hard,historic=verify_baseline(prior,source)
-        rows,payloads,manifest=read_additions(base,plan,before)
-        require(not set(payloads)&set(historic),"historical PDF overwrite forbidden")
-        registry=merge_registry(before,rows,manifest)
+        lane,delta=plan
+        rows=[]
+        if lane=="repair":
+            registry,payloads,new_hard=read_repairs(base,delta,before,hard,historic,
+                load(prior/"report/release-evidence-audit.json"))
+        else:
+            rows,payloads,manifest=read_additions(base,delta,before)
+            require(not set(payloads)&set(historic),"historical PDF overwrite forbidden")
+            registry=merge_registry(before,rows,manifest)
         templates={rel:(ROOT/"web"/rel).read_bytes() for rel in TEMPLATES}
         old_reconciliation=(tree/"web/data/pdf-reconciliation-report.json").read_bytes()
         import_at("routine_restore",ROOT/"ops/whole-tree-reuse/prepared_tree.py").restore(tree)
@@ -433,12 +529,20 @@ def main():
         for rel,data in payloads.items():
             target=ROOT/"web"/rel
             target.parent.mkdir(parents=True,exist_ok=True)
-            with target.open("xb") as f:
-                f.write(data)
+            if lane=="repair":
+                require(target.is_file() and not target.is_symlink() and
+                        file_sha(target)==historic[rel],"stale restored replacement target")
+                target.write_bytes(data)
+            else:
+                with target.open("xb") as f:
+                    f.write(data)
         dump(ROOT/REGISTRY,registry)
         restored=restore_historical_validation_metadata(ROOT,before,hard,historic)
         print(json.dumps({"event":"historical-validation-receipts-restored","count":restored}),flush=True)
-        if rows:
+        if lane=="repair":
+            dump(ROOT/HARDENING,new_hard)
+            (ROOT/RECONCILIATION).write_bytes(old_reconciliation)
+        elif rows:
             hard["physical_pdf_count"]=len(historic)+len(payloads)
             hard["incremental_append"]={"prior_source":source,"new_exact_copies_inspected":len(rows),
                                         "historical_pdfs_rebuilt":0}
@@ -450,7 +554,11 @@ def main():
         expected=historic|{rel:sha(data) for rel,data in payloads.items()}
         def verify_current():
             now=load(ROOT/REGISTRY)
-            verify_history(before,now,ids)
+            if lane=="repair":
+                require(by_id(now)==by_id(registry),"repair changed unrelated record or metadata")
+                repair.verify_active(ROOT)
+            else:
+                verify_history(before,now,ids)
             current_docs=by_id(now)
             require(all(candidate_identity(current_docs[r["id"]])==candidate_identity(r) for r in rows),"new exact record changed")
             require(pdf_inventory(ROOT/"web")==expected,"surface update changed PDF bytes or inventory")
@@ -459,12 +567,14 @@ def main():
         for script in ("apply-justice-slalom-2026-10-12-case-links.mjs","prepare-md-english-build.mjs"):
             subprocess.run(["node","scripts/"+script],cwd=ROOT,check=True,timeout=60)
         with (temp/"routine-publication-prepared.json").open("x",encoding="utf-8") as f:
-            json.dump({"scope":"trusted-append-only-web-v1","source_sha":current["source_commit"],
-                       "prior_source":source,"new_pdf_count":len(rows)},f)
+            json.dump({"scope":"trusted-archive-repair-web-v1" if lane=="repair" else "trusted-append-only-web-v1",
+                       "source_sha":current["source_commit"],"prior_source":source,
+                       "new_pdf_count":len(rows),"repair_pdf_count":len(payloads) if lane=="repair" else 0},f)
         subprocess.run(["node","scripts/build-site.mjs","--trusted-incremental-surfaces"],cwd=ROOT,check=True,timeout=600)
         verify_current()
         print(json.dumps({"event":"trusted-incremental-public-tree","prior_source":source,
-                          "retained_pdf_count":len(historic),"new_pdf_count":len(rows),
+                          "retained_pdf_count":len(historic)-(len(payloads) if lane=="repair" else 0),"new_pdf_count":len(rows),
+                          "repair_pdf_count":len(payloads) if lane=="repair" else 0,"lane":lane,
                           "historical_pdfs_materialized":0,"publication_authorized":False}),flush=True)
 
 if __name__=="__main__":
