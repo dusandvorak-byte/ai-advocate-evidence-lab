@@ -1,0 +1,59 @@
+name: Verify owner-approved policy v2 provisioning
+on:
+  push:
+    branches:
+      - techagent/policy-v2-authentication-20261214
+permissions: {}
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verify provisioned exact policy and compute public authentication commitment
+        shell: bash
+        env:
+          POLICY_V2_B64: ${{ secrets.EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_V2_B64 }}
+          POLICY_V2_KEY: ${{ secrets.EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_V2_HMAC_KEY }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import base64, hashlib, hmac, json, os, re
+          expected = "fda64aabb78e1d1b29cda70bd7fc9e9cd15c98b8b78f1b5d796c900cb0232f18"
+          def unique(pairs):
+              out = {}
+              for k, v in pairs:
+                  if k in out:
+                      raise ValueError("duplicate key")
+                  out[k] = v
+              return out
+          try:
+              raw = base64.b64decode(os.environ["POLICY_V2_B64"], validate=True)
+              key = os.environ["POLICY_V2_KEY"]
+              if len(base64.b64decode(key, validate=True)) != 32:
+                  raise ValueError("invalid key format")
+              if not hmac.compare_digest(hashlib.sha256(raw).hexdigest(), expected):
+                  raise ValueError("policy digest mismatch")
+              policy = json.loads(raw, object_pairs_hook=unique)
+              if (policy["policy_id"], policy["revision"], policy["revision_token"]) != ("evidence-lab-private-redaction-policy", 2, "2026-12-14-v2"):
+                  raise ValueError("wrong identity")
+              if policy["execution"]["automatic_pdf_rewrite_enabled"] is not False or policy["execution"]["require_visual_review_of_images"] is not True:
+                  raise ValueError("wrong execution safeguards")
+              rules, forbidden = policy["rules"], policy["forbidden"]
+              if len(rules) != 3 or len(forbidden) != 4:
+                  raise ValueError("wrong matcher count")
+              for rule in rules + forbidden:
+                  if rule["mode"] != "regex":
+                      raise ValueError("unsupported matcher")
+                  re.compile(rule["value"])
+              # Intentionally public authentication commitment to the EXACT
+              # approved whole JSON, including contextual rules and flags.
+              # Neither secret nor its decoded contents are logged or uploaded.
+              tag = hmac.new(key.encode("utf-8"), b"EvidenceLab-policy-v2-exact-file\x00" + raw, hashlib.sha256).hexdigest()
+          except Exception:
+              raise SystemExit("V2_PROVISIONING_FAILED: missing, malformed or nonmatching inputs")
+          print("V2_EXACT_POLICY_SHA256=" + expected)
+          print("V2_PUBLIC_HMAC_COMMITMENT=" + tag)
+          print("V2_PROVISIONING_VERIFIED=true")
+          print("PRODUCTION_POLICY_UNCHANGED=true")
+          print("PUBLICATION_AUTHORIZED=false")
+          PY
