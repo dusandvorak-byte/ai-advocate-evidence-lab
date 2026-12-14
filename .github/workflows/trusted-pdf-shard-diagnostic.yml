@@ -355,7 +355,7 @@ jobs:
             python3 ops/release-pipeline/cache_coverage.py
           fi
 
-      - name: Audit new or changed PDFs and verify retained exact facts
+      - name: Reuse verified PDF facts; scan only missing exact identities
         id: incremental_scan
         env:
           EVIDENCE_LAB_INCREMENTAL_FINAL_AUDIT: '1'
@@ -411,6 +411,14 @@ jobs:
           include-hidden-files: true
           if-no-files-found: error
           retention-days: 3
+
+      # Optional cache maintenance after the authoritative audit has passed.
+      # Never part of the production authorization decision.
+      - name: Preserve compatible facts across runner contexts
+        if: github.event_name == 'push' && steps.incremental_scan.outputs.cache_ready == '1'
+        continue-on-error: true
+        timeout-minutes: 2
+        run: python3 ops/release-pipeline/restore_machine_facts.py --merge-retained "$RUNNER_TEMP/incremental-pdf-facts"
 
       - name: Upload authenticated incremental machine facts
         if: github.event_name == 'push' && steps.incremental_scan.outputs.cache_ready == '1'
