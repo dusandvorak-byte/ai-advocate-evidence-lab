@@ -117,6 +117,7 @@ def require_review(root, contract, scope):
         "context_review_completed": True,
         "owner_identity_preserved": True,
         "third_party_privacy_review_completed": True,
+        "legacy_findings_all_owner_or_remediated": True,
         "necessary_third_party_redactions_verified": True,
         "production_audit_required": True,
         "publication_authorized": False,
