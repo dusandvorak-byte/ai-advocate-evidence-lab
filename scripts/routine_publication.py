@@ -56,6 +56,8 @@ PRESENTATION_DELTA = {
     ("M", "scripts/finalize-public-labels.mjs"): ("ab532d044499afaf8a8335d74574bc561663122e", "31642cec6bef69b866c67c4e86bf3e9b39c41e0a"),
     ("A", "scripts/render-latest-records.mjs"): (None, "695ea5d58360cd57a1a239797eea5d711f66f199"),
     ("A", "scripts/render-latest-records.test.mjs"): (None, "f73d1585958a17ac8f01aa6a4d69315b64f2436b"),
+    ("M", "scripts/validate-public-navigation.mjs"): ("56d7dfe33ffdd72d56d0c418b4db3b1f2f1327fd", "8e465a1b5157184fb013133dc2f65888c6699143"),
+    ("M", "test/validate-public-navigation.test.mjs"): ("34d00b67e27ed4f67304229398d16d99fe3e4491", "4923d2a94ebe6245a4116d3694bc1dc95a482b20"),
 }
 SUPPLEMENT = re.compile(r"project-memory/documents-2026-supplement-[a-zA-Z0-9-]+\.json")
 PDF_PATH = re.compile(r"web/documents/\d{4}-\d{2}-\d{2}/[a-zA-Z0-9_-]+\.pdf")
