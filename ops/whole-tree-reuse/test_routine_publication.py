@@ -82,6 +82,37 @@ class RoutineTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             r.route_delta(complete+[("M","scripts/publication_redaction.py")],reviewed_signed_original_audit=True)
 
+    def test_reviewed_projection_and_summary_exact_delta(self):
+        for pins,flag in ((r.PROJECTION_RELEASE_DELTA,"reviewed_projection_release"),
+                          (r.PUBLISH_SUMMARY_DELTA,"reviewed_publish_summary")):
+            delta=list(pins)
+            def blobs(*args):
+                _,commit,_,path=args
+                before,after=next(v for k,v in pins.items() if k[1]==path)
+                digest=before if commit=="base" else after
+                return f"100644 blob {digest}\t{path}\n".encode() if digest else b""
+            with patch.object(r,"git",side_effect=blobs):
+                self.assertTrue(r.exact_reviewed_delta("base","head",delta,pins))
+                self.assertFalse(r.exact_reviewed_delta("base","head",delta[:-1],pins))
+            with patch.object(r,"git",return_value=b"unexpected"):
+                self.assertFalse(r.exact_reviewed_delta("base","head",delta,pins))
+            with self.assertRaises(ValueError):
+                r.classify_delta(delta)
+            self.assertEqual(r.classify_delta(delta+self.delta,**{flag:True})[:2],({self.s},{self.p}))
+            with self.assertRaises(ValueError):
+                r.classify_delta(delta+[("M","web/unreviewed.js")],**{flag:True})
+            with self.assertRaises(ValueError):
+                r.classify_delta(delta+[("M",self.p)],**{flag:True})
+        both=list(r.PROJECTION_RELEASE_DELTA)+list(r.PUBLISH_SUMMARY_DELTA)+self.delta
+        lane,plan=r.route_delta(both,reviewed_projection_release=True,reviewed_publish_summary=True)
+        self.assertEqual(lane,"new")
+        self.assertEqual(plan[:2],({self.s},{self.p}))
+        self.assertEqual(set(r.projection_assets(plan[2])),
+                         {"justice-slalom-anchor.js","justice-slalom-live.mjs","justice-slalom-projection.mjs","justice-slalom.css"})
+        self.assertEqual(r.projection_assets(set()),())
+        with self.assertRaises(ValueError):
+            r.projection_assets({"web/justice-slalom.css"})
+
     def test_exact_cache_preflight_upgrade(self):
         delta=list(r.CACHE_PREFLIGHT_DELTA)
         with self.assertRaises(ValueError):
