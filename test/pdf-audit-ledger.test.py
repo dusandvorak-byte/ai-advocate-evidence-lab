@@ -163,5 +163,58 @@ class LedgerTests(unittest.TestCase):
         self.assertIsNone(store.lookup(**options))
 
 
+    def test_incremental_reuses_only_authenticated_clean_identical_facts(self):
+        from pdf_audit_incremental import IncrementalAudit
+        inc = IncrementalAudit(self.ledger, self.key, self.identity["policy_sha"],
+                               self.identity["engine_sha"], self.origin)
+        calls = []
+        def scan(path):
+            calls.append(path)
+            return fixture_facts()
+        def inspect(scope="v1", identity="b"*64):
+            return inc.inspect(self.pdf, ledger.file_sha(self.pdf), scope, identity, scan)
+        self.assertEqual(inspect()["page_count"], 2)
+        self.assertEqual(inspect()["page_count"], 2)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(inc.stats["hits"], 1)
+        self.assertTrue(inspect()["human_privacy_review_required"])
+        inspect("v2-exact")
+        inspect(identity="e"*64)
+        self.assertEqual(len(calls), 3)
+        for path in self.ledger.entries.glob("*.json"):
+            path.write_text("{}")
+        inspect()
+        self.assertEqual(len(calls), 4)
+        self.pdf.write_bytes(b"%PDF-1.4 changed")
+        inspect()
+        self.assertEqual(len(calls), 5)
+        inc.finish()
+
+    def test_incremental_manual_audit_never_reuses_cache(self):
+        from pdf_audit_incremental import IncrementalAudit
+        inc = IncrementalAudit(self.ledger, self.key, self.identity["policy_sha"],
+                               self.identity["engine_sha"], self.origin, allow_hits=False)
+        calls = []
+        def scan(path):
+            calls.append(path)
+            return fixture_facts()
+        for _ in range(2):
+            inc.inspect(self.pdf, ledger.file_sha(self.pdf), "v1", "b"*64, scan)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(inc.stats["hits"], 0)
+
+    def test_incremental_changed_engine_misses_and_bad_facts_never_cached(self):
+        from pdf_audit_incremental import IncrementalAudit
+        inc = IncrementalAudit(self.ledger, self.key, "a"*64, "c"*64, self.origin)
+        scan = lambda path: fixture_facts()
+        inc.inspect(self.pdf, ledger.file_sha(self.pdf), "v1", "b"*64, scan)
+        other = IncrementalAudit(self.ledger, self.key, "a"*64, "e"*64, self.origin)
+        for _ in range(2):
+            other.inspect(self.pdf, ledger.file_sha(self.pdf), "v1", "b"*64,
+                          lambda path: fixture_facts() | {"decoded_stream_scan_ok": False})
+        self.assertEqual(other.stats["fresh_scans"], 2)
+        self.assertEqual(other.stats["recorded"], 0)
+
+
 if __name__ == "__main__":
     unittest.main()
