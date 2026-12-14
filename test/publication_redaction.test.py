@@ -135,6 +135,7 @@ class PublicationRedactionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             check(manifest, pdf)
 
+    @unittest.skipUnless(hasattr(os, "memfd_create"), "requires Linux sealed memory files")
     def test_private_drive_intake_clean_machine_check_is_not_release(self):
         check, manifest, pdf, payload = self.private_drive_pair()
         self.write_policy_and_contract()
@@ -142,6 +143,16 @@ class PublicationRedactionTests(unittest.TestCase):
         def fake_deep_inspection(snapshot, matchers):
             self.assertNotEqual(snapshot, pdf)
             self.assertFalse(snapshot.is_relative_to(ROOT))
+            self.assertEqual(snapshot.read_bytes(), original)
+            # Even a same-UID writer with a reopened descriptor cannot
+            # replace bytes during the scanner's multiple pathname reads.
+            with self.assertRaises(OSError):
+                with snapshot.open("r+b") as writer:
+                    writer.write(b"tamper")
+                    writer.flush()
+            with self.assertRaises(OSError):
+                with snapshot.open("wb"):
+                    pass
             self.assertEqual(snapshot.read_bytes(), original)
             self.assertTrue(matchers)
             return {
