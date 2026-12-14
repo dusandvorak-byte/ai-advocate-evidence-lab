@@ -134,6 +134,10 @@ def authenticated_v2_intake_matchers(document_id: str, candidate_sha256: str,
     hold are unchanged. Neither a manifest nor a clean scan authorizes release.
     """
     contract = json.loads(V2_INTAKE_CONTRACT_PATH.read_text("utf-8"))
+    return _authenticated_v2_scope_matchers(contract, document_id, candidate_sha256, size_bytes, page_count)
+
+
+def _authenticated_v2_scope_matchers(contract, document_id, candidate_sha256, size_bytes, page_count):
     scope = contract.get("scope") or {}
     if (contract.get("status") not in {"binding_private_intake_only", "binding_private_intake_and_exact_public_audit"}
             or contract.get("production_release_authorized") is not False
@@ -292,7 +296,10 @@ def scoped_v2_release_matchers(path: Path, candidate_sha256: str, size_bytes: in
                 allowed = True
                 break
     if not allowed and candidate_sha256 != expected:
-        return None
+        from scoped_owner_v2 import resolve_release
+        additional = resolve_release(ROOT, contract, path, candidate_sha256, size_bytes,
+                                     roots=roots, registry_path=registry_path)
+        return _authenticated_additional_v2(contract, additional) if additional is not None else None
     if (not allowed or candidate_sha256 != expected
             or size_bytes != scope.get("size_bytes")
             or contract.get("status") != "binding_private_intake_and_exact_public_audit"
@@ -329,6 +336,30 @@ def scoped_v2_release_matchers(path: Path, candidate_sha256: str, size_bytes: in
             or public.get("source_public_size_bytes") != size_bytes):
         raise RedactionPolicyError("exact v2 registry scope mismatch")
     return authenticated_v2_intake_matchers(scope["document_id"], expected, size_bytes, scope["page_count"])
+
+
+def _authenticated_additional_v2(contract, scope):
+    # The existing policy bytes, secret, HMAC domain and execution conditions
+    # are unchanged. Only a separate, exact reviewed scope may be selected.
+    if (contract.get("status") != "binding_private_intake_and_exact_public_audit"
+            or contract.get("production_audit_scope_enabled") is not True
+            or contract.get("production_release_authorized") is not False):
+        raise RedactionPolicyError("additional v2 scope not enabled")
+    tag, matchers, text_hits = _authenticated_v2_scope_matchers(
+        {**contract, "scope": scope}, scope["document_id"],
+        scope["public_candidate_sha256"], scope["size_bytes"], scope["page_count"])
+    # Cache identity binds exact scope and review evidence as well as policy.
+    identity = hashlib.sha256(b"EvidenceLab-v2-reviewed-scope\\x00" + tag.encode("ascii") +
+        json.dumps(scope, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+    return identity, matchers, text_hits
+
+
+def scoped_v2_candidate_matchers(row, digest, size_bytes, page_count):
+    """Use the same exact scope in routine intake and final audit."""
+    from scoped_owner_v2 import resolve_candidate
+    contract = json.loads(V2_INTAKE_CONTRACT_PATH.read_text("utf-8"))
+    scope = resolve_candidate(ROOT, contract, row, digest, size_bytes, page_count)
+    return _authenticated_additional_v2(contract, scope) if scope is not None else None
 
 
 def load_private_policy() -> tuple[dict, list[tuple[str, re.Pattern[str], str]], list[re.Pattern[str]], str]:
