@@ -19,7 +19,7 @@ import threading
 import zipfile
 
 from pdf_audit_ledger import Ledger, cache_key, file_sha, MAX_ENTRY
-from pdf_audit_engine_fingerprint import engine_fingerprint
+from pdf_final_audit_identity import final_audit_fingerprint
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = "dusandvorak-byte/ai-advocate-evidence-lab"
@@ -132,8 +132,8 @@ def from_environment():
     key = derived_key(os.environ["EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_HMAC_KEY"])
     store = private_store(os.environ["EVIDENCE_LAB_INCREMENTAL_CACHE_DIR"])
     try:
-        engine = engine_fingerprint()
-    except (OSError, ValueError, subprocess.SubprocessError):
+        engine = final_audit_fingerprint()
+    except (OSError, ValueError, SyntaxError, subprocess.SubprocessError):
         print("Incremental cache unavailable: unknown audit engine; fresh scans required.", flush=True)
         return None
     policy_sha = file_sha(ROOT / "scripts/publication_redaction.py")
