@@ -17,6 +17,15 @@ test -f "$receipt" && test ! -L "$receipt"
 test -d "$cache" && test ! -L "$cache" && test "$(stat -c %a "$cache")" = 700
 test "$EVIDENCE_LAB_INCREMENTAL_FINAL_AUDIT" = 1
 test "$EVIDENCE_LAB_INCREMENTAL_CACHE_DIR" = "$cache"
+# Git lineage checks run on the trusted runner, not in the decoder image.
+mode=$(python3 ops/release-pipeline/cache_coverage.py --classify)
+case "$mode" in
+  normal)
+    printf '%s\n' '{"event":"final-pdf-cache-preflight","presentation_only":false,"fresh_scans_performed":0,"release_authorized":false}'
+    exit 0 ;;
+  presentation) ;;
+  *) exit 1 ;;
+esac
 args=(run --rm --pull never --user "$(id -u):$(id -g)" --network none --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:rw,nosuid,nodev,size=2g -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 -e PYTHONUNBUFFERED=1 -e EVIDENCE_LAB_OFFLINE_FRAGMENT=1 -e ImageOS=immutable-pdf-runtime -e "ImageVersion=$image")
 args+=(-v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE:ro" -v "$policy:$policy:ro" -v "$receipt:$receipt:ro" -v "$cache:$cache:ro" -v "$font:/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:ro" -w "$GITHUB_WORKSPACE")
 if [[ -n "${EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_V2:-}" ]]; then
@@ -29,4 +38,4 @@ fi
 for name in GITHUB_ACTIONS GITHUB_EVENT_NAME GITHUB_REF GITHUB_REPOSITORY GITHUB_WORKFLOW_REF GITHUB_RUN_ID GITHUB_RUN_ATTEMPT GITHUB_SHA GITHUB_WORKSPACE RUNNER_TEMP EVIDENCE_LAB_PRIVATE_REDACTION_POLICY EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_HMAC_KEY EVIDENCE_LAB_INCREMENTAL_FINAL_AUDIT EVIDENCE_LAB_INCREMENTAL_CACHE_DIR EVIDENCE_LAB_CANONICAL_REGISTRY EVIDENCE_LAB_PUBLICATION_ROOT; do
   args+=(-e "$name")
 done
-docker "${args[@]}" "$image" python3 ops/release-pipeline/cache_coverage.py
+docker "${args[@]}" "$image" python3 ops/release-pipeline/cache_coverage.py --offline "$mode"

@@ -55,6 +55,23 @@ class CoverageTests(unittest.TestCase):
             c.write_bytes(b"different")
             self.assertEqual(m.representative_paths([c, b, a], [b]), [b, a, c])
 
+    def test_offline_classification_without_git(self):
+        from unittest.mock import patch
+        receipt = {"scope": "trusted-append-only-web-v1", "source_sha": "head", "new_pdf_count": 0}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".git").mkdir()
+            (root / ".git" / "HEAD").write_text("head\n", encoding="ascii")
+            with patch.object(m, "ROOT", root), patch.object(m.subprocess, "check_output", side_effect=AssertionError("no Git")):
+                self.assertTrue(m.offline_classification(receipt, "head", "presentation"))
+                self.assertFalse(m.offline_classification(receipt, "head", "normal"))
+                with self.assertRaises(ValueError):
+                    m.offline_classification(receipt | {"new_pdf_count": 5}, "head", "presentation")
+                with self.assertRaises(ValueError):
+                    m.offline_classification(receipt, "other", "presentation")
+                with self.assertRaises(ValueError):
+                    m.offline_classification(receipt, "head", "bad")
+
     def test_bad_scope_is_not_swallowed(self):
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp)/"a.pdf"
