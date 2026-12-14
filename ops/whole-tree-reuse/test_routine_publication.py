@@ -175,6 +175,30 @@ class RoutineTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 r.route_delta(delta+repair_delta+[("A",self.s),("A","web/documents/2026-12-15/extra.pdf"),("M",r.TRANSLATIONS)],**{flag:True})
 
+    def test_exact_owner_v2_migration_and_scope_append_route(self):
+        delta=list(r.OWNER_V2_MIGRATION_DELTA)
+        review=".release/pending/owner-v2/doc-new-synthetic.json"
+        changes=delta+self.delta+[("A",r.OWNER_V2_INDEX),("A",review)]
+        with self.assertRaises(ValueError): r.route_delta(changes)
+        with self.assertRaises(ValueError): r.route_delta(changes,reviewed_owner_v2_migration=True)
+        with self.assertRaises(ValueError): r.route_delta(changes,reviewed_owner_v2_scope_append=True)
+        lane,plan=r.route_delta(changes,reviewed_owner_v2_migration=True,reviewed_owner_v2_scope_append=True)
+        self.assertEqual(lane,"new")
+        self.assertEqual(plan[:2],({self.s},{self.p}))
+        for invalid in [("M","scripts/publication_redaction.py"),
+                        ("M","project-memory/private-redaction-policy-v2-contract.json"),
+                        ("M",".release/pending/owner-v2/doc-historical.json")]:
+            with self.assertRaises(ValueError):
+                r.route_delta(changes+[invalid],reviewed_owner_v2_migration=True,reviewed_owner_v2_scope_append=True)
+        def blobs(*args):
+            _,commit,_,path=args
+            before,after=next(v for k,v in r.OWNER_V2_MIGRATION_DELTA.items() if k[1]==path)
+            digest=before if commit=="base" else after
+            return f"100644 blob {digest}\t{path}\n".encode() if digest else b""
+        with patch.object(r,"git",side_effect=blobs):
+            self.assertTrue(r.exact_reviewed_delta("base","head",changes,r.OWNER_V2_MIGRATION_DELTA))
+            self.assertFalse(r.exact_reviewed_delta("base","head",changes[1:],r.OWNER_V2_MIGRATION_DELTA))
+
     def test_exact_cache_preflight_upgrade(self):
         delta=list(r.CACHE_PREFLIGHT_DELTA)
         with self.assertRaises(ValueError):
