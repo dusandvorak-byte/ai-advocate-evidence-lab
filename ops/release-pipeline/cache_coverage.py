@@ -89,20 +89,19 @@ def representative_paths(paths, generators):
     return list(dict.fromkeys([*generators, *selected.values()]))
 
 
-def main():
-    from pdf_audit_incremental import trusted_origin, from_environment
-    from pdf_final_audit_identity import dependency_paths
-    from publication_redaction import verified_private_policy_identity, scoped_v2_release_matchers
-    origin = trusted_origin(os.environ)
-    if os.environ.get("GITHUB_EVENT_NAME") != "push":
-        raise ValueError("cache preflight requires trusted push")
-    source = origin["source_commit"]
-    if subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip() != source:
-        raise ValueError("checkout mismatch")
+def read_receipt(source):
     receipt_path = Path(os.environ["RUNNER_TEMP"]) / "routine-publication-prepared.json"
     if receipt_path.is_symlink() or not receipt_path.is_file():
         raise ValueError("missing trusted routine receipt")
     receipt = json.loads(receipt_path.read_text("utf-8"))
+    strict_mode(receipt, source, (), ())  # Always validate the exact receipt.
+    return receipt
+
+
+def host_classification(receipt, source):
+    from pdf_final_audit_identity import dependency_paths
+    if subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip() != source:
+        raise ValueError("checkout mismatch")
     prior = receipt.get("prior_source", "")
     import re
     if not isinstance(prior, str) or not re.fullmatch(r"[a-f0-9]{40}", prior):
@@ -111,7 +110,50 @@ def main():
     changed = subprocess.check_output(["git", "diff", "--name-only", "-z", prior, source], cwd=ROOT).decode().split("\0")
     deps = [*dependency_paths(ROOT), "project-memory/private-redaction-policy-contract.json",
             "project-memory/private-redaction-policy-v2-contract.json"]
-    strict = strict_mode(receipt, source, changed, deps)
+    return strict_mode(receipt, source, changed, deps)
+
+
+def offline_classification(receipt, source, mode):
+    # The reviewed host wrapper calculates ancestry and delta using Git.
+    # The pinned decoder image intentionally has no Git executable. It receives
+    # only a fixed mode and independently checks the exact detached checkout
+    # and receipt. It cannot authorize release or provide scan facts.
+    if mode not in ("presentation", "normal"):
+        raise ValueError("invalid offline classification")
+    head = ROOT / ".git" / "HEAD"
+    if head.is_symlink() or not head.is_file() or head.read_text("ascii").strip() != source:
+        raise ValueError("offline checkout mismatch")
+    if mode == "presentation" and not strict_mode(receipt, source, (), ()):
+        raise ValueError("presentation mode contradicts exact receipt")
+    return mode == "presentation"
+
+
+def main(args=()):
+    from pdf_audit_incremental import trusted_origin, from_environment
+    from publication_redaction import verified_private_policy_identity, scoped_v2_release_matchers
+    origin = trusted_origin(os.environ)
+    if os.environ.get("GITHUB_EVENT_NAME") != "push":
+        raise ValueError("cache preflight requires trusted push")
+    source = origin["source_commit"]
+    receipt = read_receipt(source)
+    if list(args) == ["--classify"]:
+        print("presentation" if host_classification(receipt, source) else "normal")
+        return
+    if list(args) in (["--offline", "presentation"], ["--offline", "normal"]):
+        if os.environ.get("EVIDENCE_LAB_OFFLINE_FRAGMENT") != "1":
+            raise ValueError("offline mode requires isolated runtime")
+        strict = offline_classification(receipt, source, args[1])
+    elif not args:
+        strict = host_classification(receipt, source)
+    else:
+        raise ValueError("invalid preflight arguments")
+    if not strict:
+        # New/repair/engine changes must follow the unchanged authoritative
+        # incremental audit. This optional coverage probe cannot block them.
+        print(json.dumps({"event": "final-pdf-cache-preflight", "presentation_only": False,
+                          "new_pdf_count": receipt["new_pdf_count"],
+                          "fresh_scans_performed": 0, "release_authorized": False}))
+        return
     # A legitimate scanner/policy upgrade or new PDF batch still requires the
     # normal incremental audit; this preflight is diagnostic in that case.
     spec = importlib.util.spec_from_file_location("preflight_audit", ROOT / "scripts/audit-release-evidence-2026-11-13.py")
@@ -136,6 +178,6 @@ def main():
 
 if __name__ == "__main__":
     try:
-        main()
+        main(sys.argv[1:])
     except Exception as exc:
         raise SystemExit("PDF cache preflight failed: " + type(exc).__name__) from None

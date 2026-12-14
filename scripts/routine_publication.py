@@ -72,9 +72,9 @@ PRESENTATION_DELTA = {
 # Exact reviewed cache preflight and concurrency change. No wildcard for workflow changes.
 CACHE_PREFLIGHT_DELTA = {
     ('M', '.github/workflows/trusted-pdf-shard-diagnostic.yml'): ('3c73419aad0a11411a4db577ecff0199aa32ed9a', '70fd275f66c5c062e3ecf55bd187da4402e80034'),
-    ('A', 'ops/release-pipeline/cache_coverage.py'): (None, '74f0ef5e7dc195e616994b1e79f862d94a09d8c2'),
-    ('A', 'ops/release-pipeline/check-cached-pdf-coverage.sh'): (None, 'dda84adf361274d8bef4e59be5d1e183ae748417'),
-    ('A', 'ops/release-pipeline/test_cache_coverage.py'): (None, '3256458cf95606f512e0886a7b16c20de85cecbe'),
+    ('A', 'ops/release-pipeline/cache_coverage.py'): (None, '6fc920cf9c9add2b3d3fe9810d4d52e8c9525015'),
+    ('A', 'ops/release-pipeline/check-cached-pdf-coverage.sh'): (None, 'ffa4e9de5f40d00ea189a357ef8edf048ae692bb'),
+    ('A', 'ops/release-pipeline/test_cache_coverage.py'): (None, 'baa7780e173b95f582a5a23f1cdb16246b2f0cba'),
 }
 # Exact reviewed date-semantics changes; never a general renderer exemption.
 ATTACHMENT_DATE_DELTA = {
