@@ -1579,17 +1579,34 @@ def inspect_private_drive_intake(manifest_path: Path, pdf_path: Path) -> dict:
     try:
         _, policy_identity = private_pdf_rules()
         matchers = prepared_private_byte_matchers()
-        with tempfile.TemporaryDirectory(prefix="evidence-private-intake-") as directory:
-            private_dir = Path(directory).resolve()
-            if private_dir.is_relative_to(ROOT.resolve()):
-                raise ValueError("private snapshot must be outside repository")
-            snapshot = private_dir / "candidate.pdf"
-            snapshot.write_bytes(raw)
+        # Match the existing sealed-input proof used for deterministic public
+        # copies. Every pathname-based scanner reopens the same sealed inode.
+        # Unsupported platforms fail closed; never fall back to a writable file.
+        import fcntl
+        required_seals = (fcntl.F_SEAL_WRITE | fcntl.F_SEAL_GROW |
+                          fcntl.F_SEAL_SHRINK | fcntl.F_SEAL_SEAL)
+        fd = os.memfd_create("evidence-private-intake",
+                             os.MFD_ALLOW_SEALING | getattr(os, "MFD_CLOEXEC", 0))
+        try:
+            offset = 0
+            while offset < len(raw):
+                written = os.write(fd, raw[offset:offset + 1024 * 1024])
+                if written <= 0:
+                    raise RuntimeError("private snapshot write failed")
+                offset += written
+            fcntl.fcntl(fd, fcntl.F_ADD_SEALS, required_seals)
+            if (fcntl.fcntl(fd, fcntl.F_GET_SEALS) & required_seals) != required_seals:
+                raise RuntimeError("private snapshot sealing failed")
+            snapshot = Path(f"/proc/{os.getpid()}/fd/{fd}")
+            if sha256_bytes(snapshot.read_bytes()) != sha:
+                raise ValueError("sealed snapshot identity mismatch")
             inspection = inspect_pdf_deep(snapshot, matchers)
             if (inspection.get("source_sha256") != sha
-                    or sha256_file(snapshot) != sha
+                    or sha256_bytes(snapshot.read_bytes()) != sha
                     or inspection.get("page_count") != pages):
                 raise ValueError("inspection identity mismatch")
+        finally:
+            os.close(fd)
         if private_pdf_rules()[1] != policy_identity:
             raise ValueError("authenticated policy changed during inspection")
     except Exception as exc:
