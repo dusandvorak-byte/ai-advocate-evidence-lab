@@ -198,3 +198,44 @@ def resolve_release(root, contract, path, digest, size, *, roots, registry_path)
     require_row(s, matching[0])
     require_review(root, contract, s)
     return s
+
+
+def _contract():
+    import publication_redaction as legacy
+    return json.loads(legacy.V2_INTAKE_CONTRACT_PATH.read_bytes())
+
+
+def authenticated_scope_matchers(contract, scope):
+    """Authenticate the existing v2 exact policy via its unchanged pilot entrypoint."""
+    import publication_redaction as legacy
+    require(contract.get("status") == "binding_private_intake_and_exact_public_audit"
+            and contract.get("production_audit_scope_enabled") is True
+            and contract.get("production_release_authorized") is False,
+            "additional v2 scope not enabled")
+    pilot = contract["scope"]
+    tag, matchers, text_hits = legacy.authenticated_v2_intake_matchers(
+        pilot["document_id"], pilot["public_candidate_sha256"],
+        pilot["size_bytes"], pilot["page_count"])
+    require(tag == contract["approved_policy_hmac"], "authenticated policy identity differs")
+    # Cache identity binds exact scope and review evidence as well as policy.
+    identity = hashlib.sha256(b"EvidenceLab-v2-reviewed-scope\x00" + tag.encode("ascii") +
+        json.dumps(scope, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+    return identity, matchers, text_hits
+
+
+def scoped_v2_candidate_matchers(row, digest, size_bytes, page_count):
+    import publication_redaction as legacy
+    contract = _contract()
+    scope = resolve_candidate(legacy.ROOT, contract, row, digest, size_bytes, page_count)
+    return authenticated_scope_matchers(contract, scope) if scope is not None else None
+
+
+def scoped_v2_release_matchers(path, candidate_sha256, size_bytes, *, roots, registry_path):
+    import publication_redaction as legacy
+    contract = _contract()
+    additional = resolve_release(legacy.ROOT, contract, path, candidate_sha256, size_bytes,
+                                 roots=roots, registry_path=registry_path)
+    if additional is not None:
+        return authenticated_scope_matchers(contract, additional)
+    return legacy.scoped_v2_release_matchers(path, candidate_sha256, size_bytes,
+                                             roots=roots, registry_path=registry_path)
