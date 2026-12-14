@@ -86,6 +86,25 @@ ATTACHMENT_DATE_DELTA = {
 }
 # Reviewed signed-original audit migration, exact old/new blobs.
 SIGNED_ORIGINAL_AUDIT_DELTA = {('M', 'scripts/audit-release-evidence-2026-11-13.py'): ('2933d24a47621a7c0cef502a4ec371ad1a88f309', '20840930c467572a5922b944e7752ad1538332a0'), ('M', 'scripts/audit-release-evidence-sliced.py'): ('1d6f5ef930553abd6b8f9925fbbf0b0ecb59aca8', 'fec32548179f07e05671c29db48ebe996bc369ac'), ('M', 'scripts/pdf_transform_snapshot.py'): ('4ba05db99ade40f9a93bb6498e35801dab830eaf', 'ddc188dc1aa0095dc3d580e75c5b0e8f1352552e'), ('A', 'scripts/signed_original_revisions.py'): (None, 'fe90296dcd99a03ab1ba316df7d3cefa1e65785f'), ('A', 'test/signed_original_revisions.test.py'): (None, '55754e99bf577324e602dc3ab2e7a8e5d231a9d6')}
+# Exact, independently reviewed presentation assets and reporting-only workflow.
+# Never permit arbitrary JS/CSS or workflow edits through incremental restore.
+PROJECTION_RELEASE_DELTA = {
+    ("A", "tests/justice-slalom-projection.test.mjs"): (None, "a7d723dbb4884a15b8e26dd0dcd23edd56bd0016"),
+    ("M", "web/justice-slalom-anchor.js"): ("22e598a2605c22fc23802493aee9cb8d5bb8b41a", "637fe99c4984af960fe327de20d55887d5a690e2"),
+    ("A", "web/justice-slalom-live.mjs"): (None, "4296d1a3ef34d44d0f61c2003bd603c28343120b"),
+    ("A", "web/justice-slalom-projection.mjs"): (None, "b72902564fd6cd6a6ebce897a6aa037cefca09e7"),
+    ("M", "web/justice-slalom.css"): ("44948a2be800d95dbf11bc5998ff3ab8650e6050", "02afac50c04956a7c2a7c6966ce3ae8d492f7918"),
+}
+PUBLISH_SUMMARY_DELTA = {
+    ("M", ".github/workflows/publish-gh-pages-branch.yml"): ("cedb015e6576c8dee4f9f9d4258eaa589e8f3a45", "bf1ab44b4a73283634747480a96a968c0180107f"),
+}
+
+def projection_assets(modified):
+    paths={rel for _,rel in PROJECTION_RELEASE_DELTA}
+    found=paths & set(modified)
+    require(not found or found==paths,"incomplete reviewed projection delta")
+    return tuple(sorted(rel[4:] for rel in found if rel.startswith("web/")))
+
 SUPPLEMENT = re.compile(r"project-memory/documents-2026-supplement-[a-zA-Z0-9-]+\.json")
 PDF_PATH = re.compile(r"web/documents/\d{4}-\d{2}-\d{2}/[a-zA-Z0-9_-]+\.pdf")
 HEX = re.compile(r"[0-9a-f]{64}")
@@ -190,7 +209,7 @@ def is_repair_reconciliation_migration(before,after):
     b=b"  return (status.includes('verified_byte_identical_original') &&\n      doc.public.sha256 === doc.public.source_original_sha256 &&\n      /^[a-f0-9]{64}$/.test(doc.public.sha256 || ''))\n    || status.includes('publication_policy_hardened')"
     return before.count(a)==1 and before.replace(a,b,1)==after
 
-def classify_delta(changes, *, experimental_cleanup=False, reviewed_presentation=False, repair_build_migration=False, repair_reconciliation_migration=False, reviewed_cache_preflight=False, reviewed_attachment_dates=False, reviewed_signed_original_audit=False):
+def classify_delta(changes, *, experimental_cleanup=False, reviewed_presentation=False, repair_build_migration=False, repair_reconciliation_migration=False, reviewed_cache_preflight=False, reviewed_attachment_dates=False, reviewed_signed_original_audit=False, reviewed_projection_release=False, reviewed_publish_summary=False):
     supplements,pdfs,modified=set(),set(),set()
     seen=set()
     for status,rel in changes:
@@ -213,6 +232,10 @@ def classify_delta(changes, *, experimental_cleanup=False, reviewed_presentation
         elif status=="M" and rel=="scripts/reconcile-public-pdfs.mjs" and repair_reconciliation_migration:
             modified.add(rel)
         elif (status,rel) in SIGNED_ORIGINAL_AUDIT_DELTA and reviewed_signed_original_audit:
+            modified.add(rel)
+        elif (status,rel) in PROJECTION_RELEASE_DELTA and reviewed_projection_release:
+            modified.add(rel)
+        elif (status,rel) in PUBLISH_SUMMARY_DELTA and reviewed_publish_summary:
             modified.add(rel)
         elif (status,rel) in AUDIT_ONLY_DELTA:
             modified.add(rel)
@@ -345,7 +368,9 @@ def find_baseline(root,current):
                 reviewed_attachment_dates=exact_reviewed_delta(base,current["source_commit"],delta,ATTACHMENT_DATE_DELTA),
                 repair_build_migration=build_migration,repair_reconciliation_migration=reconciliation_migration,
                 reviewed_cache_preflight=exact_reviewed_delta(base,current["source_commit"],delta,CACHE_PREFLIGHT_DELTA),
-                reviewed_signed_original_audit=exact_reviewed_delta(base,current["source_commit"],delta,SIGNED_ORIGINAL_AUDIT_DELTA))
+                reviewed_signed_original_audit=exact_reviewed_delta(base,current["source_commit"],delta,SIGNED_ORIGINAL_AUDIT_DELTA),
+                reviewed_projection_release=exact_reviewed_delta(base,current["source_commit"],delta,PROJECTION_RELEASE_DELTA),
+                reviewed_publish_summary=exact_reviewed_delta(base,current["source_commit"],delta,PUBLISH_SUMMARY_DELTA))
         except ValueError:
             continue
         listing=helper.api(f"actions/runs/{rid}/artifacts?per_page=100")
@@ -591,7 +616,11 @@ def main():
             rows,payloads,manifest=read_additions(base,delta,before)
             require(not set(payloads)&set(historic),"historical PDF overwrite forbidden")
             registry=merge_registry(before,rows,manifest)
-        templates={rel:(ROOT/"web"/rel).read_bytes() for rel in TEMPLATES}
+        asset_paths=projection_assets(delta[2])
+        templates={rel:(ROOT/"web"/rel).read_bytes() for rel in (*TEMPLATES,*asset_paths)}
+        for rel in asset_paths:
+            require((ROOT/"web"/rel).is_file() and not (ROOT/"web"/rel).is_symlink(),
+                    "nonregular reviewed projection asset")
         old_reconciliation=(tree/"web/data/pdf-reconciliation-report.json").read_bytes()
         import_at("routine_restore",ROOT/"ops/whole-tree-reuse/prepared_tree.py").restore(tree)
         for rel,data in templates.items():
@@ -632,6 +661,9 @@ def main():
             current_docs=by_id(now)
             require(all(candidate_identity(current_docs[r["id"]])==candidate_identity(r) for r in rows),"new exact record changed")
             require(pdf_inventory(ROOT/"web")==expected,"surface update changed PDF bytes or inventory")
+            require(all((ROOT/"web"/rel).is_file() and not (ROOT/"web"/rel).is_symlink()
+                        and (ROOT/"web"/rel).read_bytes()==templates[rel] for rel in asset_paths),
+                    "reviewed projection asset changed during restoration or build")
         verify_current()
         shutil.copyfile(ROOT/RECONCILIATION,ROOT/"web/data/pdf-reconciliation-report.json")
         for script in ("apply-justice-slalom-2026-10-12-case-links.mjs","prepare-md-english-build.mjs"):
