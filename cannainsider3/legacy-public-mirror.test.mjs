@@ -68,11 +68,11 @@ test('only exact public path and compatibility alias; no raw snapshot or unrelat
 });
 
 test('published descriptors are append-only, unique and retain per-release provenance',()=>{
- assert.ok(mirrors.length>=14);
+ assert.ok(mirrors.length>=16);
  assert.equal(new Set(mirrors.map(m=>m.canonical.id)).size,mirrors.length);
  assert.equal(new Set(mirrors.map(m=>m.path)).size,mirrors.length);
  assert.equal(new Set(mirrors.map(m=>m.object_key)).size,mirrors.length);
- assert.ok(mirrors.filter(m=>m.canonical.submission_side==='incoming_from_state_or_public_institution').length>=12);
+ assert.ok(mirrors.filter(m=>m.canonical.submission_side==='incoming_from_state_or_public_institution').length>=14);
  const merged=mergeLegacyMirrors(reg,mirrors,paths);
  assert.equal(merged.counts.total,reg.counts.total+mirrors.length);
  for(const item of mirrors){const row=merged.documents.find(n=>n.id===item.canonical.id);assert.equal(legacyCanonical(row).public.sha256,item.canonical.public.sha256);}
@@ -116,4 +116,20 @@ test('documented covering date admits only valid incoming attachments; original 
   }
 ];
  for(const x of expected){const m=mirrors.find(m=>m.canonical.id===x.id);assert.ok(m);assert.equal(m.canonical.public.sha256,x.sha);assert.equal(m.size,x.size);assert.equal(m.source_gh_pages_commit,'7b91b53719e07c1b46ae2bbd2d99e31514019e60');assert.equal(m.publication_workflow_run,49277356506);assert.equal(m.canonical.issue_date,x.issue);assert.equal(mirrorTimelineDate(m.canonical),x.date);}
+});
+
+test('two further MSP exact verified copies preserve the December covering date and original issue dates',()=>{
+ const expected=[
+  {id:'doc-cz-msp-2016-03-09-418-2015-12',sha:'84866826846e4f3181d227e227ae4487926c6652d2ebcddbcfad3107cdc1a712',size:144228,issue:'2016-03-09'},
+  {id:'doc-cz-msp-2018-05-25-30-2016-17',sha:'8037bd065c2af86b3f2c1eb25b0cbaa2b4a65e60fcd53aad23dca6c9d053463e',size:142297,issue:'2018-05-25'}
+ ];
+ for(const x of expected){
+  const m=mirrors.find(m=>m.canonical.id===x.id);
+  assert.ok(m);assert.equal(m.canonical.public.sha256,x.sha);
+  assert.equal(m.size,x.size);assert.equal(m.canonical.issue_date,x.issue);
+  assert.equal(mirrorTimelineDate(m.canonical),'2026-12-09');
+  assert.equal(m.source_gh_pages_commit,'b0063618a8d6501308ea4c5f33f48663d5988b98');
+  assert.equal(m.source_main_commit,'fb885e281c61c2d6942232f62e06691c356ac8de');
+  assert.equal(m.publication_workflow_run,49290121179);
+ }
 });
