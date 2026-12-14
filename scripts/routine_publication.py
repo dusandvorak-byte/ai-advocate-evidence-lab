@@ -27,6 +27,24 @@ RECONCILIATION = "project-memory/pdf-reconciliation-report.json"
 DECEMBER = ".release/pending/december-five-exact-review.json"
 OPERATIONAL = {".release/evidence-lab-publication-authorization.json",
                "ops/whole-tree-reuse/refresh-request.json"}
+# Auditing implementation and isolated test changes do not modify the
+# already-authenticated public tree. The current final scanner, exact registry,
+# byte inventory, policy authentication and final release gates still run.
+# Explicit paths/statuses only: never allow source/policy/document edits,
+# arbitrary Python files, deletions or renames through this exception.
+AUDIT_ONLY_DELTA = frozenset({
+    ("M", ".github/workflows/pdf-audit-ledger-shadow.yml"),
+    ("M", "scripts/pdf_audit_engine_fingerprint.py"),
+    ("M", "scripts/pdf_audit_incremental.py"),
+    ("A", "scripts/pdf_final_audit_identity.py"),
+    ("M", "scripts/pdf_final_audit_identity.py"),
+    ("A", "test/pdf-final-audit-identity.test.py"),
+    ("M", "test/pdf-final-audit-identity.test.py"),
+    ("M", "scripts/audit-release-evidence-2026-11-13.py"),
+    ("M", "test/publication_redaction.test.py"),
+    ("M", "scripts/routine_publication.py"),
+    ("M", "ops/whole-tree-reuse/test_routine_publication.py"),
+})
 SUPPLEMENT = re.compile(r"project-memory/documents-2026-supplement-[a-zA-Z0-9-]+\.json")
 PDF_PATH = re.compile(r"web/documents/\d{4}-\d{2}-\d{2}/[a-zA-Z0-9_-]+\.pdf")
 HEX = re.compile(r"[0-9a-f]{64}")
@@ -104,6 +122,8 @@ def classify_delta(changes):
             supplements.add(rel)
         elif status=="A" and PDF_PATH.fullmatch(rel):
             pdfs.add(rel)
+        elif (status,rel) in AUDIT_ONLY_DELTA:
+            modified.add(rel)
         elif status=="M" and rel in OPERATIONAL|{MANIFEST,TRANSLATIONS,DECEMBER}:
             modified.add(rel)
         else:

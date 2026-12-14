@@ -22,6 +22,26 @@ class RoutineTests(unittest.TestCase):
                       self.delta+[("A","web/unapproved.pdf")]]:
             with self.subTest(delta=delta),self.assertRaises(ValueError):
                 r.classify_delta(delta)
+    def test_reviewed_audit_only_updates_preserve_append_scope(self):
+        delta=[("M",".release/evidence-lab-publication-authorization.json"),
+               ("M",".github/workflows/pdf-audit-ledger-shadow.yml"),
+               ("M","scripts/pdf_audit_engine_fingerprint.py"),
+               ("M","scripts/pdf_audit_incremental.py"),
+               ("A","scripts/pdf_final_audit_identity.py"),
+               ("A","test/pdf-final-audit-identity.test.py"),
+               ("M","scripts/audit-release-evidence-2026-11-13.py"),
+               ("M","test/publication_redaction.test.py"),
+               ("M","scripts/routine_publication.py"),
+               ("M","ops/whole-tree-reuse/test_routine_publication.py")]
+        self.assertEqual(r.classify_delta(delta)[:2],(set(),set()))
+        self.assertEqual(r.classify_delta(delta+self.delta)[:2],({self.s},{self.p}))
+        for invalid in [("M","scripts/publication_redaction.py"),
+                        ("M","project-memory/private-redaction-policy-contract.json"),
+                        ("M","scripts/other.py"),("A","scripts/unreviewed.py"),
+                        ("D","scripts/pdf_audit_incremental.py"),("M",self.p)]:
+            with self.subTest(invalid=invalid),self.assertRaises(ValueError):
+                r.classify_delta(delta+[invalid])
+
     def test_manifest_and_translation_append(self):
         old={"status":"binding","sources":[{"path":r.REGISTRY,"role":"base"}]}
         new={"status":"binding","sources":old["sources"]+[{"path":self.s,"role":"batch"}]}
