@@ -335,7 +335,7 @@ jobs:
       - name: Restore authenticated prior machine facts or start cold
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/pdf_audit_incremental.py --restore "$RUNNER_TEMP/incremental-pdf-facts"
+        run: python3 ops/release-pipeline/restore_machine_facts.py "$RUNNER_TEMP/incremental-pdf-facts"
 
       - name: Verify cache coverage before expensive PDF analysis
         if: github.event_name == 'push'
