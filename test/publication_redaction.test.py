@@ -1312,7 +1312,7 @@ private.person@example.invalid
 
 
     def test_additional_v2_scope_same_authenticated_policy_at_intake_and_final(self):
-        from scoped_owner_v2 import INDEX, ScopeError
+        from scoped_owner_v2 import INDEX, ScopeError, scoped_v2_candidate_matchers, scoped_v2_release_matchers
         _, _, pdf, payload, policy_file, contract_file, key, contract = self.v2_intake_fixture()
         root = self.tmpdir / "extra-scope-repo"
         web = root / "web"
@@ -1326,7 +1326,7 @@ private.person@example.invalid
         contract.update(status="binding_private_intake_and_exact_public_audit",
                         production_audit_scope_enabled=True,
                         scope={"document_id":"doc-legacy-synthetic","public_path":"documents/legacy.pdf",
-                               "public_candidate_sha256":"a"*64})
+                               "public_candidate_sha256":"a"*64,"size_bytes":10,"page_count":1})
         contract_file.write_text(json.dumps(contract), "utf-8")
         base_url = "https://github.com/dusandvorak-byte/ai-advocate-evidence-lab/issues/1#issuecomment-"
         scope = {"document_id":"doc-new-synthetic","public_path":rel,
@@ -1368,9 +1368,9 @@ private.person@example.invalid
              "EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_V2_HMAC_KEY":key}
         with mock.patch.object(redaction,"ROOT",root), mock.patch.object(redaction,"V2_INTAKE_CONTRACT_PATH",contract_file), mock.patch.dict(os.environ,env):
             def intake(r=row,h=digest,n=size,pages=1):
-                return redaction.scoped_v2_candidate_matchers(r,h,n,pages)
+                return scoped_v2_candidate_matchers(r,h,n,pages)
             def final(p=path,h=digest,n=size):
-                return redaction.scoped_v2_release_matchers(p,h,n,roots=(web,),registry_path=registry)
+                return scoped_v2_release_matchers(p,h,n,roots=(web,),registry_path=registry)
             self.assertIsNone(intake())
             self.assertIsNone(final())
             set_attestation(attestation)
