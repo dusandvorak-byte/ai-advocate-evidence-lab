@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mirrors,availableMirrors,mergeLegacyMirrors,legacyCanonical,findMirror,serveLegacyMirror} from './legacy-public-mirror.mjs';
+import {mirrors,availableMirrors,mergeLegacyMirrors,legacyCanonical,findMirror,serveLegacyMirror,readVerifiedMirror} from './legacy-public-mirror.mjs';
 import {mergeRegistry} from './unified-preview-worker.mjs';
 import baseline from './archive-registry-baseline.json' with {type:'json'};
 import {projectCanonical} from './canonical-live.mjs';
@@ -8,12 +8,31 @@ const m=mirrors[0],d=m.canonical;
 const paths=new Set(baseline.archive_pdf_paths);
 const reg=mergeRegistry(baseline,[],paths);
 const object={size:m.size,customMetadata:{sha256:d.public.sha256,source_commit:'796eb32a7390ac2da2085f922a258a9b9d44488b'}};
-test('only available digest and release-bound public objects enter the registry',async()=>{
+test('registry rejects missing objects, metadata-only proof and wrong bytes',async()=>{
  assert.deepEqual(await availableMirrors({}),[]);
- assert.deepEqual(await availableMirrors({PUBLIC_PDF:{head:async()=>({...object,size:1})}}),[]);
- assert.deepEqual(await availableMirrors({PUBLIC_PDF:{head:async()=>({...object,customMetadata:{sha256:d.public.sha256}})}}),[]);
- const available=await availableMirrors({PUBLIC_PDF:{head:async key=>{assert.equal(key,m.object_key);return object;}}});
- const merged=mergeLegacyMirrors(reg,available,paths);
+ assert.deepEqual(await availableMirrors({PUBLIC_PDF:{head:async()=>object}}),[]);
+ assert.deepEqual(await availableMirrors({PUBLIC_PDF:{get:async()=>({...object,size:1})}}),[]);
+ assert.deepEqual(await availableMirrors({PUBLIC_PDF:{get:async()=>({...object,arrayBuffer:async()=>new Uint8Array(m.size).buffer})}}),[]);
+});
+test('exact manifest-bound bytes work without optional metadata; false bytes and contradictory metadata fail',async()=>{
+ const bytes=new TextEncoder().encode('%PDF-1.4 synthetic public fixture');
+ const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+ const item={...m,size:bytes.length,object_key:'legacy-public-mirror/'+digest+'.pdf',canonical:{...d,public:{...d.public,sha256:digest}}};
+ const object={size:bytes.length,arrayBuffer:async()=>bytes.buffer};
+ const env=o=>({PUBLIC_PDF:{get:async key=>{assert.equal(key,item.object_key);return o;}}});
+ assert.deepEqual(new Uint8Array(await readVerifiedMirror(env(object),item)),bytes);
+ assert.equal(await readVerifiedMirror(env({...object,customMetadata:{sha256:'f'.repeat(64)}}),item),null);
+ assert.equal(await readVerifiedMirror(env({...object,customMetadata:{source_commit:'foreign'}}),item),null);
+ assert.equal(await readVerifiedMirror(env({...object,arrayBuffer:async()=>new Uint8Array(bytes.length).buffer}),item),null);
+ assert.equal(await readVerifiedMirror(env(object),{...item,object_key:'wrong'}),null);
+ const req=new Request('https://example.test'+m.path);
+ const response=await serveLegacyMirror(req,env(object),item);
+ assert.equal(response.status,200);assert.deepEqual(new Uint8Array(await response.arrayBuffer()),bytes);
+ const head=await serveLegacyMirror(new Request(req,{method:'HEAD'}),env(object),item);
+ assert.equal(head.status,200);assert.equal(head.headers.get('content-length'),String(bytes.length));assert.equal(head.body,null);
+});
+test('verified mirror descriptor preserves exact public metadata in both registries',()=>{
+ const merged=mergeLegacyMirrors(reg,[m],paths);
  assert.equal(merged.counts.total,reg.counts.total+1);
  assert.equal(merged.counts.legacy_public_mirrors,1);
  const row=merged.documents.find(n=>n.id===d.id);
