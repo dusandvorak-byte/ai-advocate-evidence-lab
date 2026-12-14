@@ -4,7 +4,7 @@ The immutable runtime, policy contracts, executables and authenticated policy
 are still bound. This scope deliberately includes the entire audit entrypoint
 and generator/legacy dispatch dependencies, not only individual scan functions.
 Unknown dynamic loaders, ambiguous local imports, or new unsupported package
-layouts disable the narrow identity (caller uses the conservative identity).
+layouts disable persistent reuse for this run.
 """
 import ast
 from pathlib import Path
@@ -86,8 +86,11 @@ def dependency_paths(root=ROOT):
             if isinstance(node, ast.Call):
                 func = node.func
                 name = func.id if isinstance(func, ast.Name) else func.attr if isinstance(func, ast.Attribute) else ""
-                if name in DYNAMIC_NAMES and ast.unparse(node) not in DYNAMIC.get(rel, set()):
-                    raise ValueError("unreviewed dynamic audit dependency")
+                if name in DYNAMIC_NAMES:
+                    if isinstance(func, ast.Attribute) and ast.unparse(func) == "re.compile":
+                        continue  # Standard regex compilation, not a Python loader.
+                    if ast.unparse(node) not in DYNAMIC.get(rel, set()):
+                        raise ValueError("unreviewed dynamic audit dependency: " + rel)
     for rel in EXTRA_FILES:
         p = root / rel
         if not p.is_file() or p.is_symlink() or not p.resolve().is_relative_to(root):
@@ -106,11 +109,6 @@ def final_audit_payload(root=ROOT):
 
 
 def final_audit_fingerprint(root=ROOT):
-    try:
-        return canonical_hash(final_audit_payload(root))
-    except (OSError, ValueError, SyntaxError):
-        # A dependency we cannot prove is not a cache hit. Do not silently
-        # fall back to a narrower approximation; full legacy identity only.
-        from pdf_audit_engine_fingerprint import engine_fingerprint
-        print("Final audit dependency scope unavailable; using conservative full identity.", flush=True)
-        return engine_fingerprint(root)
+    # Unknown dependencies must cause a fresh scan, not a fallback cache key
+    # that could omit a newly introduced local module outside scripts/.
+    return canonical_hash(final_audit_payload(root))

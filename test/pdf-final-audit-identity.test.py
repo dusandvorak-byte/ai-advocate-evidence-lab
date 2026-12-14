@@ -73,9 +73,8 @@ class FinalAuditIdentityTests(unittest.TestCase):
         p.write_bytes(p.read_bytes() + b"\n__import__('new_dynamic_helper')\n")
         with self.assertRaises(ValueError):
             identity.dependency_paths(self.root)
-        with patch("pdf_audit_engine_fingerprint.engine_fingerprint", return_value="full") as full:
-            self.assertEqual(identity.final_audit_fingerprint(self.root), "full")
-            full.assert_called_once_with(self.root)
+        with self.assertRaises(ValueError):
+            identity.final_audit_fingerprint(self.root)
         p.unlink()
         with self.assertRaises(ValueError):
             identity.dependency_paths(self.root)

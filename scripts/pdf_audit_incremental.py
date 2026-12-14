@@ -133,7 +133,7 @@ def from_environment():
     store = private_store(os.environ["EVIDENCE_LAB_INCREMENTAL_CACHE_DIR"])
     try:
         engine = final_audit_fingerprint()
-    except (OSError, ValueError, subprocess.SubprocessError):
+    except (OSError, ValueError, SyntaxError, subprocess.SubprocessError):
         print("Incremental cache unavailable: unknown audit engine; fresh scans required.", flush=True)
         return None
     policy_sha = file_sha(ROOT / "scripts/publication_redaction.py")
