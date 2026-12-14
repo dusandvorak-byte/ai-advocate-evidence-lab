@@ -1,4 +1,4 @@
-"""Routine append: authenticated prior public tree, exact new copies, shared surfaces.
+"""Routine append or controlled archive repair: authenticated prior tree, exact copies, shared surfaces.
 
 Not a private-intake or publication-authorization mechanism. No implicit
 full reconstruction. Unsupported source changes require explicit recovery.
@@ -17,6 +17,7 @@ from pdf_audit_incremental import trusted_origin
 from publication_redaction import verified_private_policy_identity
 from pdf_transform_snapshot import audit_index
 from historical_validation_metadata import restore as restore_historical_validation_metadata
+from historical_validation_metadata import PINS as HISTORICAL_GENERATOR_PINS
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = "project-memory/document-sources.json"
@@ -59,6 +60,22 @@ PRESENTATION_DELTA = {
 }
 SUPPLEMENT = re.compile(r"project-memory/documents-2026-supplement-[a-zA-Z0-9-]+\.json")
 PDF_PATH = re.compile(r"web/documents/\d{4}-\d{2}-\d{2}/[a-zA-Z0-9_-]+\.pdf")
+REPAIR_RECEIPT = re.compile(r"\.release/pending/archive-repair-[a-zA-Z0-9-]+\.json")
+REPAIR_PDF = re.compile(r"web/documents/(?:[a-zA-Z0-9_-]+/)*[a-zA-Z0-9_-]+\.pdf")
+BUILD_SITE = "scripts/build-site.mjs"
+REPAIR_RECOVERY_GUARD = b"""// A full reconstruction cannot silently roll back an approved archive repair.
+// Until the recovery builder can replay the immutable receipts, fail closed.
+if (!incremental && !shadow) {
+  const { readdir } = await import('node:fs/promises');
+  const pending = await readdir('.release/pending');
+  if (pending.some(name => /^archive-repair-[a-zA-Z0-9-]+[.]json$/.test(name)))
+    throw Error('Archive repair receipts require trusted incremental preparation; recovery replay not implemented');
+}
+"""
+def is_repair_recovery_guard(before, after):
+    anchor = b"const shadowBefore = shadow ?"
+    return (before.count(anchor) == 1 and
+            before.replace(anchor, REPAIR_RECOVERY_GUARD + anchor, 1) == after)
 HEX = re.compile(r"[0-9a-f]{64}")
 SHA = re.compile(r"[0-9a-f]{40}")
 TEMPLATES = ("index.html","en.html","kc/index.html","kc/en.html",
@@ -143,13 +160,24 @@ def is_reviewed_presentation(base,head,changes):
     return True
 
 
-def classify_delta(changes, *, experimental_cleanup=False, reviewed_presentation=False):
+def classify_delta(changes, *, experimental_cleanup=False, reviewed_presentation=False,
+                   repair_recovery_guard=False):
+    repair_receipts = {rel for status, rel in changes
+                       if status == "A" and REPAIR_RECEIPT.fullmatch(rel)}
+    # Separate batches: no new intake IDs in an archive repair.
+    require(len(repair_receipts) <= 1, "one immutable archive repair receipt per batch")
     supplements,pdfs,modified=set(),set(),set()
     seen=set()
     for status,rel in changes:
         require(rel not in seen,"duplicate delta path")
         seen.add(rel)
-        if status=="A" and SUPPLEMENT.fullmatch(rel):
+        if status == "A" and rel in repair_receipts:
+            modified.add(rel)
+        elif repair_receipts and status in ("A", "M") and REPAIR_PDF.fullmatch(rel):
+            modified.add(rel)
+        elif status == "M" and rel == BUILD_SITE and repair_recovery_guard:
+            modified.add(rel)
+        elif status=="A" and SUPPLEMENT.fullmatch(rel):
             supplements.add(rel)
         elif status=="A" and PDF_PATH.fullmatch(rel):
             pdfs.add(rel)
@@ -166,6 +194,11 @@ def classify_delta(changes, *, experimental_cleanup=False, reviewed_presentation
     require(bool(supplements)==bool(pdfs)==(MANIFEST in modified)==(TRANSLATIONS in modified),
             "append needs PDFs, supplement, manifest and English metadata")
     require(DECEMBER not in modified or bool(supplements),"held batch cannot be enabled alone")
+    if repair_receipts:
+        require(not supplements and not pdfs and MANIFEST not in modified and
+                TRANSLATIONS not in modified and DECEMBER not in modified and
+                any(REPAIR_PDF.fullmatch(rel) for rel in modified),
+                "archive repair must be a separate, nonempty exact batch")
     return supplements,pdfs,modified
 
 def source_paths(manifest):
@@ -217,10 +250,14 @@ def candidate_identity(doc):
             "new PDF lacks exact-copy metadata or approval reference")
     return rel,digest,size,pages
 
-def verify_history(before,after,ids):
+def verify_history(before,after,ids,replacements=None):
     a,b=by_id(before),by_id(after)
+    replacements = replacements or {}
+    require(set(replacements) <= set(a) and not set(replacements) & ids,
+            "repair must preserve existing identity")
     require(set(b)==set(a)|ids and not set(a)&ids,"unexpected registry membership")
-    require(all(b[k]==v for k,v in a.items()),"historical registry record changed")
+    require(all(b[k]==replacements.get(k,v) for k,v in a.items()),
+            "historical registry record changed outside exact repair")
 
 def pdf_inventory(root):
     require(root.is_dir() and not root.is_symlink(),"invalid public tree")
@@ -258,8 +295,13 @@ def find_baseline(root,current):
             if ("M",TRUSTED_WORKFLOW) in delta:
                 cleanup=is_experimental_cleanup(git("show",base+":"+TRUSTED_WORKFLOW),
                     git("show",current["source_commit"]+":"+TRUSTED_WORKFLOW))
+            guard = False
+            if ("M", BUILD_SITE) in delta:
+                guard = is_repair_recovery_guard(git("show",base+":"+BUILD_SITE),
+                    git("show",current["source_commit"]+":"+BUILD_SITE))
             plan=classify_delta(delta,experimental_cleanup=cleanup,
-                reviewed_presentation=is_reviewed_presentation(base,current["source_commit"],delta))
+                reviewed_presentation=is_reviewed_presentation(base,current["source_commit"],delta),
+                repair_recovery_guard=guard)
         except ValueError:
             continue
         listing=helper.api(f"actions/runs/{rid}/artifacts?per_page=100")
@@ -359,8 +401,140 @@ def read_additions(base,plan,before):
         rows.append(row)
     return rows,payloads,new_manifest
 
-def merge_registry(before,rows,manifest):
+def exact_repair_rows(before, historic, receipt, paths, read_payload, inspect_payload):
+    """Explicitly permit a reviewed existing-PDF replacement, never an arbitrary overwrite.
+
+    No new identity, URL, source-original pin, chronology, title or translation.
+    The receipt is exact-byte input evidence, NOT production authorization.
+    Existing authenticated scanner and final release gates remain mandatory.
+    """
+    require(isinstance(receipt,dict) and set(receipt)=={"schema","rows"}
+            and receipt["schema"]=="archive-repair-v1" and isinstance(receipt["rows"],list)
+            and 0<len(receipt["rows"])<=50,"invalid repair receipt")
+    records=by_id(before)
+    replacements,payloads={},{}
+    old_digests,new_digests=set(),set()
+    for item in receipt["rows"]:
+        require(isinstance(item,dict) and set(item)=={
+            "id","path","prior_sha256","sha256","source_original_sha256","size","pages",
+            "fidelity","approval_receipt"},"invalid exact repair row")
+        key,rel=item["id"],item["path"]
+        require(isinstance(key,str) and key in records and key not in replacements and
+                isinstance(rel,str) and REPAIR_PDF.fullmatch("web/"+rel) and
+                "web/"+rel in paths and rel not in payloads,"unbound or duplicate repair")
+        old=records[key]
+        public=old.get("public") or {}
+        prior,digest,source=(item[k] for k in ("prior_sha256","sha256","source_original_sha256"))
+        require(all(isinstance(x,str) and HEX.fullmatch(x) for x in (prior,digest,source))
+                and digest!=prior and public.get("pdf")==rel and
+                public.get("sha256")==historic.get(rel)==prior and
+                public.get("source_original_sha256")==source and old.get("release_excluded") is not True,
+                "stale or mismatched repair identity")
+        require(sum((r.get("public") or {}).get("pdf")==rel for r in records.values())==1
+                and sum(h==prior for h in historic.values())==1
+                and prior not in old_digests and digest not in new_digests
+                and digest not in historic.values(),"ambiguous PDF ownership or byte alias")
+        require(item["fidelity"] in ("original","necessary_redacted_copy") and
+                (digest==source)==(item["fidelity"]=="original"),
+                "incorrect fidelity declaration")
+        require(type(item["size"]) is int and 0<item["size"]<=64*1024*1024 and
+                type(item["pages"]) is int and 0<item["pages"]<=10000 and
+                isinstance(item["approval_receipt"],str) and
+                re.fullmatch(r"https://github[.]com/dusandvorak-byte/ai-advocate-evidence-lab/(?:issues|pull)/[1-9][0-9]*(?:#issuecomment-[1-9][0-9]*)?",item["approval_receipt"]),
+                "missing exact repair approval reference")
+        if item["fidelity"]=="original":
+            require(public.get("source_original_size_bytes",item["size"])==item["size"] and
+                    public.get("source_original_page_count",item["pages"])==item["pages"],
+                    "original size or page pin changed")
+        # Generator-specific and pinned-copy contracts must be migrated
+        # deliberately, not silently reclassified as ordinary archive repairs.
+        require(not any(k in public for k in ("public_copy_manifest","fidelity_class",
+                    "redacted_original_sha256","source_text","source_sha256")),
+                "special provenance requires dedicated repair migration")
+        require(key not in {pin[1] for pin in HISTORICAL_GENERATOR_PINS},
+                "pinned historical generator requires dedicated migration")
+        require(not public.get("approval_receipt"),"pinned prior approval requires dedicated migration")
+        data=read_payload("web/"+rel)
+        require(len(data)==item["size"] and sha(data)==digest,"repair payload mismatch")
+        inspect_payload(data,digest,item["pages"])
+        row=json.loads(json.dumps(old))
+        p=row["public"]
+        for field in ("sha256_provenance","sha256_provenance_status","public_derivative_page_count",
+                      "fidelity_note"):
+            p.pop(field,None)
+        p.update(sha256=digest,source_public_size_bytes=item["size"],
+                 source_public_page_count=item["pages"],verification_status="published",
+                 approval_receipt=item["approval_receipt"],approved_prior_public_sha256=prior,
+                 public_copy_note=("Binární originál PDF zachován bez změn; řízená oprava archivu."
+                    if item["fidelity"]=="original" else
+                    "Redigovaná veřejná kopie; nezbytná cílená ochrana soukromí, řízená oprava archivu."))
+        if row.get("justice_slalom") and "public_sha256" in row["justice_slalom"]:
+            require(row["justice_slalom"]["public_sha256"]==prior,
+                    "historical slalom provenance requires dedicated migration")
+            row["justice_slalom"]["public_sha256"]=digest
+        replacements[key]=row
+        payloads[rel]=data
+        old_digests.add(prior)
+        new_digests.add(digest)
+    require({"web/"+rel for rel in payloads}==paths,"unbound repair payload")
+    return replacements,payloads
+
+def read_repairs(plan,before,historic):
+    modified=plan[2]
+    receipts={rel for rel in modified if REPAIR_RECEIPT.fullmatch(rel)}
+    if not receipts:
+        return {},{}
+    require(len(receipts)==1,"one repair batch only")
+    rel=next(iter(receipts))
+    require(git("ls-tree","HEAD","--",rel).startswith(b"100644 blob "),
+            "nonregular repair receipt")
+    paths={p for p in modified if REPAIR_PDF.fullmatch(p)}
+    scanner=import_at("routine_repair_scan",ROOT/"scripts/harden-public-pdf-privacy.py")
+    from publication_redaction import sealed_v2_pdf_snapshot,prepared_private_byte_matchers
+    matchers=prepared_private_byte_matchers()
+    identity=verified_private_policy_identity()
+    def read_payload(rel):
+        p=ROOT/rel
+        require(not p.is_symlink() and p.is_file() and git("ls-tree","HEAD","--",rel).startswith(b"100644 blob "),
+                "nonregular repair payload")
+        return p.read_bytes()
+    def inspect_payload(data,digest,pages):
+        with sealed_v2_pdf_snapshot(data,digest) as snapshot:
+            result=scanner.inspect_pdf_deep(snapshot,matchers)
+        require(result.get("source_sha256")==digest and result.get("page_count")==pages
+                and result.get("reasons")==[] and result.get("text_scan_ok") is True
+                and result.get("decoded_scan_ok") is True and result.get("qpdf_structurally_valid") is True
+                and result.get("pdf_revision_markers_bound") is True and result.get("pdf_single_revision_only") is True
+                and result.get("embedded_file_count")==0 and result.get("xmp_present") is False
+                and verified_private_policy_identity()==identity,"repair PDF requires private remediation")
+    return exact_repair_rows(before,historic,load(ROOT/rel),paths,read_payload,inspect_payload)
+
+def repair_hardening(hard,before,replacements):
+    """Remove obsolete transform claims; retain exact approval history in Git."""
+    original=by_id(before)
+    paths={original[key]["public"]["pdf"]:key for key in replacements}
+    kept=[]
+    for row in hard["documents"]:
+        path=row["public_path"]
+        if path not in paths:
+            kept.append(row)
+            continue
+        key=paths[path]
+        require(row.get("registered") is True and row.get("id")==key and
+                row.get("output_sha256")==original[key]["public"]["sha256"],
+                "ambiguous historical hardening receipt")
+    hard["documents"]=kept
+    hard["derivative_count"]=len(kept)
+    hard["changed_derivative_count"]=sum(bool(r["changed"]) for r in kept)
+    hard["registered_hardened_count"]=sum(bool(r["changed"] and r["registered"]) for r in kept)
+    hard["unregistered_hardened_count"]=sum(bool(r["changed"] and not r["registered"]) for r in kept)
+    hard["text_fallback_count"]=sum(bool(r.get("text_fallback")) for r in kept)
+    return hard
+
+def merge_registry(before,rows,manifest,replacements=None):
     result=json.loads(json.dumps(before))
+    replacements=replacements or {}
+    result["documents"]=[replacements.get(row["id"],row) for row in result["documents"]]
     result["documents"].extend(rows)
     result["canonical_sources"]=source_paths(manifest)
     if rows:
@@ -375,7 +549,7 @@ def merge_registry(before,rows,manifest):
             n[side]=sum(x.get("submission_side")==side for x in result["documents"])
         n["unclassified"]=len(result["documents"])-n["incoming_from_state_or_public_institution"]-n["outgoing_from_user_or_alliance"]
         n["updated_at"]=datetime.now(timezone.utc).isoformat()
-    verify_history(before,result,{r["id"] for r in rows})
+    verify_history(before,result,{r["id"] for r in rows},replacements)
     return result
 
 def main():
@@ -389,7 +563,9 @@ def main():
         tree,before,hard,historic=verify_baseline(prior,source)
         rows,payloads,manifest=read_additions(base,plan,before)
         require(not set(payloads)&set(historic),"historical PDF overwrite forbidden")
-        registry=merge_registry(before,rows,manifest)
+        replacements,repair_payloads=read_repairs(plan,before,historic)
+        require(not (rows and replacements),"intake and repair batches are independent")
+        registry=merge_registry(before,rows,manifest,replacements)
         templates={rel:(ROOT/"web"/rel).read_bytes() for rel in TEMPLATES}
         old_reconciliation=(tree/"web/data/pdf-reconciliation-report.json").read_bytes()
         import_at("routine_restore",ROOT/"ops/whole-tree-reuse/prepared_tree.py").restore(tree)
@@ -400,22 +576,34 @@ def main():
             target.parent.mkdir(parents=True,exist_ok=True)
             with target.open("xb") as f:
                 f.write(data)
-        dump(ROOT/REGISTRY,registry)
+        # Restore historical source receipts before changing any audited bytes.
         restored=restore_historical_validation_metadata(ROOT,before,hard,historic)
+        for rel,data in repair_payloads.items():
+            target=ROOT/"web"/rel
+            require(target.is_file() and not target.is_symlink() and
+                    file_sha(target)==historic[rel],"repair baseline changed")
+            target.write_bytes(data)
+        dump(ROOT/REGISTRY,registry)
         print(json.dumps({"event":"historical-validation-receipts-restored","count":restored}),flush=True)
-        if rows:
+        if rows or replacements:
+            if replacements:
+                repair_hardening(hard,before,replacements)
+                hard["incremental_archive_repair"]={"prior_source":source,
+                    "replaced_exact_copies_inspected":len(replacements),
+                    "historical_pdfs_rebuilt":0}
             hard["physical_pdf_count"]=len(historic)+len(payloads)
-            hard["incremental_append"]={"prior_source":source,"new_exact_copies_inspected":len(rows),
-                                        "historical_pdfs_rebuilt":0}
+            if rows:
+                hard["incremental_append"]={"prior_source":source,"new_exact_copies_inspected":len(rows),
+                                            "historical_pdfs_rebuilt":0}
             dump(ROOT/HARDENING,hard)
             subprocess.run(["node","scripts/reconcile-public-pdfs.mjs"],cwd=ROOT,check=True,timeout=180)
         else:
             (ROOT/RECONCILIATION).write_bytes(old_reconciliation)
         ids={r["id"] for r in rows}
-        expected=historic|{rel:sha(data) for rel,data in payloads.items()}
+        expected=historic|{rel:sha(data) for rel,data in (payloads|repair_payloads).items()}
         def verify_current():
             now=load(ROOT/REGISTRY)
-            verify_history(before,now,ids)
+            verify_history(before,now,ids,replacements)
             current_docs=by_id(now)
             require(all(candidate_identity(current_docs[r["id"]])==candidate_identity(r) for r in rows),"new exact record changed")
             require(pdf_inventory(ROOT/"web")==expected,"surface update changed PDF bytes or inventory")
@@ -425,11 +613,13 @@ def main():
             subprocess.run(["node","scripts/"+script],cwd=ROOT,check=True,timeout=60)
         with (temp/"routine-publication-prepared.json").open("x",encoding="utf-8") as f:
             json.dump({"scope":"trusted-append-only-web-v1","source_sha":current["source_commit"],
-                       "prior_source":source,"new_pdf_count":len(rows)},f)
+                       "prior_source":source,"new_pdf_count":len(rows),
+                       "repaired_pdf_count":len(replacements)},f)
         subprocess.run(["node","scripts/build-site.mjs","--trusted-incremental-surfaces"],cwd=ROOT,check=True,timeout=600)
         verify_current()
         print(json.dumps({"event":"trusted-incremental-public-tree","prior_source":source,
                           "retained_pdf_count":len(historic),"new_pdf_count":len(rows),
+                          "repaired_pdf_count":len(replacements),
                           "historical_pdfs_materialized":0,"publication_authorized":False}),flush=True)
 
 if __name__=="__main__":
@@ -438,4 +628,4 @@ if __name__=="__main__":
     except Exception as exc:
         # Never log private scanner values or invoke a full-build fallback.
         raise SystemExit("Routine publication blocked: "+type(exc).__name__+
-                         ". Check reviewed append inputs and retained audit; explicit recovery only.") from None
+                         ". Check reviewed intake/repair inputs and retained audit; explicit recovery only.") from None

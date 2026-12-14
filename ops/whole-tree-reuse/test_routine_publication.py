@@ -3,6 +3,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+import copy
 import subprocess
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"scripts"))
@@ -201,3 +202,100 @@ class RoutineTests(unittest.TestCase):
                 self.assertEqual(r.comparison_base(baseline,later),migrated)
                 with self.assertRaises(ValueError):
                     r.classify_delta(r.changes_between(migrated,later))
+
+    def test_explicit_repair_lane_and_guard(self):
+        receipt=".release/pending/archive-repair-2026-12-14-1.json"
+        pdf="web/documents/report-04082026-010/90-os-prostejov.pdf"
+        for status in ("A","M"):
+            plan=r.classify_delta([("A",receipt),(status,pdf)])
+            self.assertEqual(plan,(set(),set(),{receipt,pdf}))
+        for invalid in [[("M",pdf)],[("A",receipt)],[("A",receipt),("D",pdf)],
+                        [("M",receipt),("M",pdf)],[("A",receipt),("M",pdf)]+self.delta,
+                        [("A",receipt),("M","web/documents/../secret.pdf")],
+                        [("A",receipt),("M",pdf),("A",".release/pending/archive-repair-other.json")]]:
+            with self.subTest(invalid=invalid),self.assertRaises(ValueError):
+                r.classify_delta(invalid)
+        before=b"prefix\nconst shadowBefore = shadow ? rest"
+        after=before.replace(b"const shadowBefore",r.REPAIR_RECOVERY_GUARD+b"const shadowBefore")
+        self.assertTrue(r.is_repair_recovery_guard(before,after))
+        self.assertFalse(r.is_repair_recovery_guard(before,after+b"extra"))
+        with self.assertRaises(ValueError):
+            r.classify_delta([("M",r.BUILD_SITE)])
+        self.assertEqual(r.classify_delta([("M",r.BUILD_SITE)],repair_recovery_guard=True)[2],{r.BUILD_SITE})
+
+    def repair_fixture(self):
+        data=b"%PDF-1.4 synthetic reviewed original"
+        rel="documents/report-04082026-010/90-os-prostejov.pdf"
+        prior="a"*64; digest=r.sha(data)
+        before={"documents":[{"id":"historical","user_title":"Unchanged title","issue_date":"2026-09-14",
+            "case_ids":["15 Nt 3104/2026"],"public":{"pdf":rel,"sha256":prior,
+            "source_original_sha256":digest,"source_original_page_count":1,
+            "public_copy_note":"old copy"},"justice_slalom":{"public_sha256":prior,"archive_number":17}},
+            {"id":"other","public":{"pdf":"documents/other.pdf","sha256":"b"*64}}],
+            "canonical_sources":[r.REGISTRY]}
+        hist={rel:prior,"documents/other.pdf":"b"*64}
+        receipt={"schema":"archive-repair-v1","rows":[{"id":"historical","path":rel,"prior_sha256":prior,
+            "sha256":digest,"source_original_sha256":digest,"size":len(data),"pages":1,
+            "fidelity":"original","approval_receipt":"https://github.com/dusandvorak-byte/ai-advocate-evidence-lab/issues/293#issuecomment-123"}]}
+        return before,hist,receipt,{"web/"+rel},data
+
+    def test_repair_exact_identity_and_no_other_mutations(self):
+        before,hist,receipt,paths,data=self.repair_fixture()
+        original=copy.deepcopy(before)
+        inspected=[]
+        repairs,payloads=r.exact_repair_rows(before,hist,receipt,paths,lambda p:data,
+              lambda b,d,n:inspected.append((b,d,n)))
+        self.assertEqual(inspected,[(data,r.sha(data),1)])
+        self.assertEqual(before,original)
+        manifest={"status":"binding","sources":[{"path":r.REGISTRY,"role":"base"}]}
+        merged=r.merge_registry(before,[],manifest,repairs)
+        self.assertEqual(len(merged["documents"]),2)
+        self.assertEqual(merged["documents"][1],before["documents"][1])
+        new=merged["documents"][0]
+        self.assertEqual(new["public"]["pdf"],before["documents"][0]["public"]["pdf"])
+        self.assertEqual(new["public"]["sha256"],r.sha(data))
+        self.assertEqual(new["public"]["approved_prior_public_sha256"],"a"*64)
+        self.assertEqual(new["issue_date"],"2026-09-14")
+        self.assertEqual(new["user_title"],"Unchanged title")
+        self.assertEqual(new["justice_slalom"],{"archive_number":17,"public_sha256":r.sha(data)})
+        self.assertEqual(list(payloads.values()),[data])
+        r.verify_history(before,merged,set(),repairs)
+        merged["documents"][1]["user_title"]="unexpected"
+        with self.assertRaises(ValueError):r.verify_history(before,merged,set(),repairs)
+
+    def test_repair_rejects_stale_unbound_unsafe_and_unapproved_inputs(self):
+        before,hist,receipt,paths,data=self.repair_fixture()
+        def execute(b=before,h=hist,q=receipt,p=paths,blob=data,inspect=lambda *a:None):
+            return r.exact_repair_rows(b,h,q,p,lambda _:blob,inspect)
+        for field,value in [("prior_sha256","c"*64),("sha256","c"*64),("id","new"),
+                            ("path","documents/other.pdf"),("approval_receipt",""),("size",1),
+                            ("source_original_sha256","c"*64),("fidelity","necessary_redacted_copy"),
+                            ("pages",2)]:
+            q=copy.deepcopy(receipt);q["rows"][0][field]=value
+            with self.subTest(field=field),self.assertRaises(ValueError):execute(q=q)
+        with self.assertRaises(ValueError):execute(p=paths|{"web/documents/unbound.pdf"})
+        with self.assertRaises(ValueError):execute(blob=data+b"altered")
+        with self.assertRaises(ValueError):execute(h=hist|{"documents/alias.pdf":"a"*64})
+        b=copy.deepcopy(before);b["documents"][0]["release_excluded"]=True
+        with self.assertRaises(ValueError):execute(b=b)
+        b=copy.deepcopy(before);b["documents"][0]["public"]["approval_receipt"]="prior pinned"
+        with self.assertRaises(ValueError):execute(b=b)
+        def reject(*a):raise ValueError("scanner rejected")
+        with self.assertRaises(ValueError):execute(inspect=reject)
+        q=copy.deepcopy(receipt);q["rows"].append(copy.deepcopy(q["rows"][0]))
+        with self.assertRaises(ValueError):execute(q=q)
+
+    def test_repair_hardening_replaces_only_exact_obsolete_receipt(self):
+        before,hist,receipt,paths,data=self.repair_fixture()
+        repairs,_=r.exact_repair_rows(before,hist,receipt,paths,lambda p:data,lambda *a:None)
+        old={"id":"historical","public_path":receipt["rows"][0]["path"],"output_sha256":"a"*64,
+             "changed":True,"registered":True,"text_fallback":{"used":True}}
+        other={"id":"other","public_path":"documents/other.pdf","output_sha256":"b"*64,
+             "changed":True,"registered":True}
+        hard={"documents":[old,other]}
+        result=r.repair_hardening(hard,before,repairs)
+        self.assertEqual(result["documents"],[other])
+        self.assertEqual(result["changed_derivative_count"],1)
+        self.assertEqual(result["text_fallback_count"],0)
+        with self.assertRaises(ValueError):
+            r.repair_hardening({"documents":[old|{"output_sha256":"c"*64}]},before,repairs)
