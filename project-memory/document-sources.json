@@ -463,6 +463,12 @@
       "role": "batch",
       "batch_date": "2026-12-14",
       "public_status": "Owner-approved exact structural copies; trusted production audit required"
+    },
+    {
+      "path": "project-memory/documents-2026-supplement-2026-12-14-msp-bookmark-notices.json",
+      "role": "batch",
+      "batch_date": "2026-12-14",
+      "public_status": "Exact owner-approved public copies; authenticated private check and trusted production audit required"
     }
   ]
 }
