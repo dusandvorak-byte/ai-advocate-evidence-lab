@@ -26,7 +26,7 @@ class GitHubEventBindingsTests(unittest.TestCase):
         block = step(text, "Verify all fragments are present and assemble")
         self.assertIn("EXPECTED_BASE_SHA: " + "$" + "{{ github.event.before }}", block)
         self.assertIn("EXPECTED_HEAD_SHA: " + "$" + "{{ github.sha }}", block)
-        self.assertIn("python3 scripts/audit-release-evidence-sliced.py assemble 16", block)
+        self.assertIn("python3 scripts/audit-release-evidence-sliced.py assemble 1", block)
         self.assertEqual(text.count("python3 scripts/audit-release-evidence-sliced.py assemble"), 1)
         self.assertNotIn("scripts/audit-release-evidence-sliced.py assemble", read(VALIDATE))
 
@@ -50,12 +50,10 @@ class GitHubEventBindingsTests(unittest.TestCase):
         self.assertIn("EVIDENCE_LAB_CANONICAL_PROVENANCE_CONTRACT_SHA256", source)
 
     def test_read_only_handoff_is_identical_to_publication_gate(self):
-        names = ["Určit trusted preflight vs explicitně autorizovanou publikaci",
-                 "Počkat na autoritativní exact-SHA shard audit",
-                 "Stáhnout a kryptograficky svázat auditovaný release tree"]
+        names = ["Stáhnout a kryptograficky svázat auditovaný release tree"]
         legacy, publish = read(VALIDATE), read(PUBLISH)
         for name in names:
-            self.assertEqual(step(legacy, name).strip(), step(publish, name).strip())
+            self.assertEqual(step(legacy, name).replace("env.RELEASE_MODE == 'preflight'", "env.RELEASE_MODE == 'publish'").strip(), step(publish, name).strip())
         self.assertIn("actions: read", legacy)
         self.assertNotIn("contents: write", legacy)
         self.assertNotIn("git push", legacy)
@@ -63,18 +61,19 @@ class GitHubEventBindingsTests(unittest.TestCase):
     def test_authorization_only_uses_parent_audit(self):
         source = read(SHARD)
         self.assertIn("paths-ignore:\n      - '.release/evidence-lab-publication-authorization.json'", source)
-        target = step(read(VALIDATE), "Určit trusted preflight vs explicitně autorizovanou publikaci")
-        self.assertIn('audit_target="$GITHUB_SHA"', target)
-        self.assertIn('audit_target="$PREVIOUS_SHA"', target)
-        self.assertIn('test "$parent" = "$PREVIOUS_SHA"', target)
-        self.assertIn('if target != previous:', target)
+        selector = read(ROOT / "ops/release-pipeline/select_release.py")
+        self.assertIn('data.get("authorized_target_sha") == parents[0]', selector)
+        self.assertIn('event.get("before")==target', selector)
+        self.assertIn('audit_target=target or head', selector)
+        self.assertIn('changed != [AUTH]', selector)
 
     def test_handoff_requires_success_and_checks_artifact(self):
         text = read(VALIDATE)
-        poll = step(text, "Počkat na autoritativní exact-SHA shard audit")
-        self.assertIn('test "$conclusion" = "success"', poll)
-        self.assertIn('[ -z "$successful_run_id" ]', poll)
-        self.assertIn('[ "$candidate_sha" != "$AUDIT_TARGET_SHA" ]', poll)
+        selector = read(ROOT / "ops/release-pipeline/select_release.py")
+        self.assertIn('latest.get("conclusion") == "success"', selector)
+        self.assertIn('run.get("head_sha") == target', selector)
+        self.assertIn('run.get("path") == WORKFLOW', selector)
+        self.assertNotIn("sleep(", selector)
         artifact = step(text, "Stáhnout a kryptograficky svázat auditovaný release tree")
         self.assertIn('report.get("checkout_commit") != expected', artifact)
         self.assertIn('summary.get("hard_failure_count") != 0', artifact)

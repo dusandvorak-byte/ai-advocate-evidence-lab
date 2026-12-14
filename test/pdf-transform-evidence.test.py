@@ -201,36 +201,109 @@ class OfflineFragmentIdentityTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     exact_checkout_sha(root)
 
+    def test_incremental_requires_exact_trusted_detached_head_and_mode(self):
+        import os
+        from unittest.mock import patch
+        from fragment_checkout_identity import exact_checkout_sha
+        repo = "dusandvorak-byte/ai-advocate-evidence-lab"
+        env = dict(EVIDENCE_LAB_OFFLINE_FRAGMENT="1", EVIDENCE_LAB_INCREMENTAL_FINAL_AUDIT="1",
+                   GITHUB_ACTIONS="true", GITHUB_EVENT_NAME="push", GITHUB_REF="refs/heads/main",
+                   GITHUB_REPOSITORY=repo, GITHUB_RUN_ID="1", GITHUB_SHA="a"*40,
+                   GITHUB_WORKFLOW_REF=repo+"/.github/workflows/trusted-pdf-shard-diagnostic.yml@refs/heads/main")
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, env, clear=True):
+            root = Path(tmp)
+            (root / ".git").mkdir()
+            head = root / ".git/HEAD"
+            head.write_text("a"*40+"\n")
+            with patch.object(sys, "argv", ["sliced.py", "incremental"]):
+                self.assertEqual(exact_checkout_sha(root), "a"*40)
+                for changes in ({"EVIDENCE_LAB_INCREMENTAL_FINAL_AUDIT": "0"},
+                                {"GITHUB_REF": "refs/heads/untrusted"},
+                                {"GITHUB_SHA": "b"*40}):
+                    with patch.dict(os.environ, changes), self.assertRaises(ValueError):
+                        exact_checkout_sha(root)
+                head.write_text("ref: refs/heads/main\n")
+                with self.assertRaises(ValueError):
+                    exact_checkout_sha(root)
+            head.write_text("a"*40+"\n")
+            for args in (["incremental", "extra"], ["assemble", "1"]):
+                with patch.object(sys, "argv", ["sliced.py", *args]), self.assertRaises(ValueError):
+                    exact_checkout_sha(root)
+
 
 class WorkflowOptInTests(unittest.TestCase):
-    def test_default_shadow_and_explicit_reuse_only(self):
-        import importlib.util
-        root = Path(__file__).resolve().parents[1]
-        workflow = (root / ".github/workflows/trusted-pdf-shard-diagnostic.yml").read_text()
-        start = workflow.index("      - name: Prepare optional transformation measurement or explicit reuse")
-        end = workflow.index("      - name: Materialize trusted public tree", start)
-        step = workflow[start:end]
-        self.assertIn("if: vars.EVIDENCE_LAB_PDF_TRANSFORM_SHADOW == '1'", step)
-        self.assertIn("PDF_TRANSFORM_REUSE_OPT_IN: ${{ vars.EVIDENCE_LAB_PDF_TRANSFORM_REUSE }}", step)
-        # Reuse the isolated production-shell harness: no network or private policy.
-        spec = importlib.util.spec_from_file_location("pilot_gate", root / "ops/cache-activation-readiness/test_pilot_gate.py")
-        pilot = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(pilot)
-        harness = pilot.PilotGateTests()
-        for flag, expected in ((None, "shadow"), ("", "shadow"), ("0", "shadow"),
-                               ("true", "shadow"), ("1", "reuse"), ("1; exit 1", "shadow")):
-            with self.subTest(flag=flag):
-                self.assertEqual(harness.exercise(opt_in=flag), expected)
-                self.assertEqual(harness.exercise(opt_in=flag, fetch_ok=False), "shadow")
-                self.assertEqual(harness.exercise(opt_in=flag, diagnostic_ok=False), "shadow")
+    def test_routine_has_no_automatic_full_reconstruction(self):
+        workflow = (Path(__file__).resolve().parents[1] /
+                    ".github/workflows/trusted-pdf-shard-diagnostic.yml").read_text()
+        self.assertIn("github.event_name == 'workflow_dispatch' && inputs.recovery", workflow)
+        self.assertIn("if: steps.route.outputs.mode == 'recovery'", workflow)
+        self.assertIn("python3 scripts/routine_publication.py", workflow)
+        self.assertNotIn("Materialize trusted public tree", workflow)
 
     def test_fresh_final_audit_not_conditional_on_reuse(self):
         workflow = (Path(__file__).resolve().parents[1] /
                     ".github/workflows/trusted-pdf-shard-diagnostic.yml").read_text()
-        self.assertIn("python3 scripts/audit-release-evidence-sliced.py pdf-shard", workflow)
-        self.assertIn("python3 scripts/audit-release-evidence-sliced.py assemble 16", workflow)
+        self.assertIn("python3 scripts/audit-release-evidence-sliced.py incremental", workflow)
+        self.assertNotIn("matrix:\n        shard:", workflow)
+        self.assertIn("python3 scripts/audit-release-evidence-sliced.py assemble 1", workflow)
         self.assertIn("node scripts/verify-approved-ct-pilot.mjs --staged", workflow)
-        self.assertEqual(workflow.count("PDF_TRANSFORM_REUSE_OPT_IN"), 2)
+        self.assertNotIn("PDF_TRANSFORM_REUSE_OPT_IN", workflow)
+
+
+class CompatibleBaselineSelectionTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import importlib.util
+        root = Path(__file__).resolve().parents[1]
+        spec = importlib.util.spec_from_file_location("transform_fetch", root / "scripts/fetch-pdf-transform-evidence.py")
+        cls.fetch = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.fetch)
+
+    def setUp(self):
+        self.rows = [{"run_id": i, "sha": str(i) * 40} for i in (3, 2, 1)]
+
+    def test_newer_nonfresh_plan_does_not_mask_ready_baseline(self):
+        called = []
+        def readiness(run_id, sha):
+            called.append((run_id, sha))
+            return run_id == 2
+        self.assertEqual(self.fetch.choose_compatible(iter(self.rows), True, readiness), self.rows[1])
+        self.assertEqual(called, [(3, "3"*40), (2, "2"*40)])
+
+    def test_no_ready_baseline_falls_back_to_newest_compatible_shadow(self):
+        self.assertEqual(self.fetch.choose_compatible(iter(self.rows), True, lambda *_: False), self.rows[0])
+        self.assertIsNone(self.fetch.choose_compatible(iter(()), True, lambda *_: False))
+
+    def test_readiness_search_is_bounded(self):
+        called = []
+        rows = [{"run_id": i, "sha": str(i) * 40} for i in (5, 4, 3, 2, 1)]
+        def readiness(run_id, _):
+            called.append(run_id)
+            return run_id == 2
+        self.assertEqual(self.fetch.choose_compatible(iter(rows), True, readiness), rows[0])
+        self.assertEqual(called, [5, 4, 3])
+
+    def test_disabled_opt_in_does_not_probe_older_runs(self):
+        def forbidden(*_):
+            self.fail("readiness queried without opt-in")
+        self.assertEqual(self.fetch.choose_compatible(iter(self.rows), False, forbidden), self.rows[0])
+
+    def test_readiness_must_be_fresh_and_bound_to_exact_run(self):
+        import json
+        from unittest.mock import patch
+        row = dict(scope="shadow-cache-eligibility-diagnostic", source_sha="2"*40,
+                   audit_run_id=2, eligible=True, reuse_authorized=False,
+                   fresh_final_audit_required=True, potential_hits=4,
+                   exact_matches=4, mismatches=0, identity_mismatches=[])
+        for changes, expected in (({}, True), ({"audit_run_id": 3}, False),
+                                   ({"source_sha": "1"*40}, False),
+                                   ({"fresh_final_audit_required": False}, False),
+                                   ({"mismatches": 1}, False), ({"potential_hits": 0}, False)):
+            with self.subTest(changes=changes), patch.object(self.fetch.subprocess, "check_output",
+                                                            return_value=json.dumps(row | changes)):
+                self.assertEqual(self.fetch.verified_shadow_ready(2, "2"*40), expected)
+        with patch.object(self.fetch.subprocess, "check_output", side_effect=self.fetch.subprocess.TimeoutExpired("test", 1)):
+            self.assertFalse(self.fetch.verified_shadow_ready(2, "2"*40))
 
 
 if __name__ == "__main__":

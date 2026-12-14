@@ -1,7 +1,12 @@
-name: Trusted PDF shard diagnostic
+name: Trusted incremental PDF audit
 
 on:
   workflow_dispatch:
+    inputs:
+      recovery:
+        description: 'Explicit emergency full reconstruction (never automatic)'
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths-ignore:
@@ -13,16 +18,15 @@ permissions:
   packages: read
 
 concurrency:
-  group: evidence-lab-pdf-shards-${{ github.ref }}
-  cancel-in-progress: true
+  group: evidence-lab-incremental-audit-${{ github.ref }}
+  # Preserve an already running trusted audit; exact-SHA publication still rejects stale releases.
+  cancel-in-progress: false
 
 jobs:
-  prepare:
-    outputs:
-      shard_manifest_sha256: ${{ steps.compact_transport.outputs.manifest_sha256 }}
+  audit:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
         with:
@@ -132,6 +136,7 @@ jobs:
         run: |
           node --check scripts/verify-approved-ct-pilot.mjs
           node --test test/verify-held-ct-pilot.test.mjs
+          node --test test/verify-approved-december-batch.test.mjs
 
       - name: Regress standalone generated PDF preflight (synthetic fixtures)
         run: |
@@ -175,6 +180,8 @@ jobs:
         env:
           PRIVATE_POLICY_B64: ${{ secrets.EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_B64 }}
           PRIVATE_POLICY_HMAC_KEY: ${{ secrets.EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_HMAC_KEY }}
+          PRIVATE_POLICY_V2_B64: ${{ secrets.EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_V2_B64 }}
+          PRIVATE_POLICY_V2_HMAC_KEY: ${{ secrets.EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_V2_HMAC_KEY }}
         run: |
           set -euo pipefail
           test -n "$PRIVATE_POLICY_B64"
@@ -184,6 +191,17 @@ jobs:
           chmod 600 "$POLICY_PATH"
           echo "EVIDENCE_LAB_PRIVATE_REDACTION_POLICY=$POLICY_PATH" >> "$GITHUB_ENV"
           echo "EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_HMAC_KEY=$PRIVATE_POLICY_HMAC_KEY" >> "$GITHUB_ENV"
+          # Only provision the new policy when the exact reviewed receipt opts
+          # in. Held builds and unrelated archive PDFs still use v1.
+          if python3 -c 'import json,sys; sys.exit(0 if json.load(open(".release/pending/ct-pilot-2026-11-23.json"))["publish"] is True else 1)'; then
+            test -n "$PRIVATE_POLICY_V2_B64"
+            test -n "$PRIVATE_POLICY_V2_HMAC_KEY"
+            V2_PATH="$RUNNER_TEMP/evidence-lab-private-redaction-policy-v2.json"
+            (umask 077; printf '%s' "$PRIVATE_POLICY_V2_B64" | base64 --decode > "$V2_PATH")
+            chmod 600 "$V2_PATH"
+            echo "EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_V2=$V2_PATH" >> "$GITHUB_ENV"
+            echo "EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_V2_HMAC_KEY=$PRIVATE_POLICY_V2_HMAC_KEY" >> "$GITHUB_ENV"
+          fi
           python3 - <<'PY'
           import json, os
           from pathlib import Path
@@ -199,6 +217,7 @@ jobs:
           PY
 
       - name: Fetch independently pinned late public copies (read only)
+        if: github.event_name == 'workflow_dispatch' && inputs.recovery
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -217,57 +236,30 @@ jobs:
           echo "EVIDENCE_LAB_CANONICAL_REGISTRY=$RUNNER_TEMP/canonical-documents-2026-prebuild.json" >> "$GITHUB_ENV"
 
       - name: Verify synthetic privacy regressions before either build path
-        run: python3 test/publication_redaction.test.py
+        run: |
+          python3 test/publication_redaction.test.py
+          python3 test/pdf-audit-ledger.test.py
 
-      - name: Select verified prepared tree or canonical materialization
-        id: tree_reuse
-        if: vars.EVIDENCE_LAB_TRUSTED_TREE_REUSE == '1'
+      - name: Select routine append or explicit recovery
+        id: route
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: python3 ops/whole-tree-reuse/prepared_tree.py prepare "$RUNNER_TEMP/whole-tree-reuse"
-
-      - name: Prepare optional transformation measurement or explicit reuse
-        if: vars.EVIDENCE_LAB_PDF_TRANSFORM_SHADOW == '1' && steps.tree_reuse.outputs.mode != 'reuse'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PDF_TRANSFORM_REUSE_OPT_IN: ${{ vars.EVIDENCE_LAB_PDF_TRANSFORM_REUSE }}
+          REQUEST_RECOVERY: ${{ github.event_name == 'workflow_dispatch' && inputs.recovery }}
         run: |
           set -euo pipefail
-          mkdir -m 700 "$RUNNER_TEMP/pdf-transform-capture"
-          # Default remains shadow. Explicit reuse opt-in is necessary but
-          # insufficient: the exact selected prior run must also have a clean,
-          # nonzero fresh shadow comparison. Current engine and all per-path
-          # policy/input/byte checks remain enforced by the runtime.
-          mode=shadow
-          echo "EVIDENCE_LAB_TRANSFORM_CAPTURE=$RUNNER_TEMP/pdf-transform-capture/snapshot.json" >> "$GITHUB_ENV"
-          if python3 scripts/fetch-pdf-transform-evidence.py "$RUNNER_TEMP/prior-transform-evidence"; then
-            prior="$RUNNER_TEMP/prior-transform-evidence/prior"
-            echo "EVIDENCE_LAB_PRIOR_TRANSFORM_ROOT=$prior" >> "$GITHUB_ENV"
-            if [ "${PDF_TRANSFORM_REUSE_OPT_IN:-}" = "1" ]; then
-              prior_sha="$(jq -er '.head_sha' "$prior/run.json")"
-              prior_run="$(jq -er '.id' "$prior/run.json")"
-              if readiness="$(python3 ops/cache-activation-readiness/activation_readiness.py --sha "$prior_sha" --run-id "$prior_run")" &&
-                 jq -e --arg sha "$prior_sha" --argjson run "$prior_run" '
-                   .scope == "shadow-cache-eligibility-diagnostic" and
-                   .source_sha == $sha and .audit_run_id == $run and
-                   .eligible == true and .reuse_authorized == false and
-                   .fresh_final_audit_required == true and
-                   .potential_hits > 0 and .exact_matches == .potential_hits and
-                   .mismatches == 0 and .identity_mismatches == []
-                 ' <<< "$readiness" >/dev/null; then
-                mode=reuse
-              else
-                echo "Prior fresh shadow comparison unavailable or incompatible; retaining full hardening."
-              fi
-            fi
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "$REQUEST_RECOVERY" == "true" ]]; then
+            echo "mode=recovery" >> "$GITHUB_OUTPUT"
           else
-            echo "No trusted compatible previous transform evidence; complete canonical audit still required."
+            echo "mode=incremental" >> "$GITHUB_OUTPUT"
           fi
-          echo "EVIDENCE_LAB_PDF_TRANSFORM_MODE=$mode" >> "$GITHUB_ENV"
-          echo "PDF transformation mode: $mode (fresh final audit required)"
 
-      - name: Materialize trusted public tree
-        if: steps.tree_reuse.outputs.mode != 'reuse'
+      - name: Refresh audited public tree with append-only changes
+        if: steps.route.outputs.mode == 'incremental'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/routine_publication.py
+
+      - name: Emergency full reconstruction (explicit manual recovery only)
+        if: steps.route.outputs.mode == 'recovery'
         run: |
           set -euo pipefail
           TIMEFORMAT='[prepare timing] elapsed=%3R s'
@@ -320,37 +312,84 @@ jobs:
           python3 scripts/validate-canonical-pdf-sha-provenance.py
 
       - name: Enforce exact approved CT digest on both staged trees
-        run: node scripts/verify-approved-ct-pilot.mjs --staged
+        run: |
+          node scripts/verify-approved-ct-pilot.mjs --staged
+          node scripts/verify-approved-december-batch.mjs --staged
 
-      - name: Verify reused tree date boundary before audit upload
-        if: steps.tree_reuse.outputs.mode == 'reuse'
-        run: python3 ops/whole-tree-reuse/prepared_tree.py check-date "$RUNNER_TEMP/whole-tree-reuse"
+      - name: Ensure pinned final audit image
+        if: vars.EVIDENCE_LAB_PDF_RUNTIME_IMAGE != ''
+        env:
+          RUNTIME_IMAGE: ${{ vars.EVIDENCE_LAB_PDF_RUNTIME_IMAGE }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$RUNTIME_IMAGE" =~ ^ghcr\.io/dusandvorak-byte/ai-advocate-evidence-lab/pdf-runtime@sha256:[0-9a-f]{64}$ ]]
+          if ! docker image inspect "$RUNTIME_IMAGE" >/dev/null 2>&1; then
+            export DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/registry-auth.XXXXXX")
+            trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+            printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+            docker pull "$RUNTIME_IMAGE"
+            docker logout ghcr.io
+          fi
 
-      - name: Seal full materialization input and output evidence (optional)
-        id: whole_tree_stamp
-        if: vars.EVIDENCE_LAB_TRUSTED_TREE_REUSE == '1' && steps.tree_reuse.outputs.mode == 'full'
-        continue-on-error: true
-        run: python3 ops/whole-tree-reuse/prepared_tree.py seal "$RUNNER_TEMP/whole-tree-reuse"
+      - name: Restore authenticated prior machine facts or start cold
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 ops/release-pipeline/restore_machine_facts.py "$RUNNER_TEMP/incremental-pdf-facts"
 
-      - name: Upload full materialization identity (optional)
-        if: steps.whole_tree_stamp.outcome == 'success'
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: whole-tree-inputs-${{ github.sha }}
-          path: ${{ runner.temp }}/whole-tree-reuse/stamp.json
-          if-no-files-found: error
-          retention-days: 3
+      - name: Verify cache coverage before expensive PDF analysis
+        if: github.event_name == 'push'
+        timeout-minutes: 3
+        env:
+          EVIDENCE_LAB_INCREMENTAL_FINAL_AUDIT: '1'
+          EVIDENCE_LAB_INCREMENTAL_CACHE_DIR: ${{ runner.temp }}/incremental-pdf-facts
+          EVIDENCE_LAB_PUBLICATION_ROOT: ${{ github.workspace }}/release-site
+          EVIDENCE_LAB_CANONICAL_REGISTRY: ${{ github.workspace }}/project-memory/documents-2026.json
+          EVIDENCE_LAB_PDF_RUNTIME_IMAGE: ${{ vars.EVIDENCE_LAB_PDF_RUNTIME_IMAGE }}
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s ops/release-pipeline -p test_cache_coverage.py
+          if [[ -n "$EVIDENCE_LAB_PDF_RUNTIME_IMAGE" ]]; then
+            bash ops/release-pipeline/check-cached-pdf-coverage.sh
+          else
+            python3 ops/release-pipeline/cache_coverage.py
+          fi
 
-      - name: Upload optional transform input capture (hashes only)
-        if: vars.EVIDENCE_LAB_PDF_TRANSFORM_SHADOW == '1' && steps.tree_reuse.outputs.mode != 'reuse'
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: pdf-transform-capture-${{ github.sha }}
-          path: ${{ runner.temp }}/pdf-transform-capture/snapshot.json
-          if-no-files-found: warn
-          retention-days: 3
+      - name: Reuse verified PDF facts; scan only missing exact identities
+        id: incremental_scan
+        env:
+          EVIDENCE_LAB_INCREMENTAL_FINAL_AUDIT: '1'
+          EVIDENCE_LAB_INCREMENTAL_CACHE_DIR: ${{ runner.temp }}/incremental-pdf-facts
+          EVIDENCE_LAB_PDF_SHARD_WORKERS: '4'
+          EVIDENCE_LAB_PUBLICATION_ROOT: ${{ github.workspace }}/release-site
+          EVIDENCE_LAB_CANONICAL_REGISTRY: ${{ github.workspace }}/project-memory/documents-2026.json
+          EVIDENCE_LAB_PDF_RUNTIME_IMAGE: ${{ vars.EVIDENCE_LAB_PDF_RUNTIME_IMAGE }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$EVIDENCE_LAB_PDF_RUNTIME_IMAGE" ]]; then
+            bash ops/pdf-runtime/run-offline-fragment.sh incremental
+          else
+            python3 scripts/audit-release-evidence-sliced.py incremental
+          fi
+          if [[ -f "$RUNNER_TEMP/incremental-pdf-facts/cache-ready" ]] && [[ "$(cat "$RUNNER_TEMP/incremental-pdf-facts/cache-ready")" == "$GITHUB_SHA" ]]; then
+            echo 'cache_ready=1' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Verify all fragments are present and assemble
+        env:
+          EVIDENCE_LAB_REGISTRY_FACTS_REUSE: '1'
+          EVIDENCE_LAB_INCREMENTAL_FINAL_AUDIT: '1'
+          EVIDENCE_LAB_PUBLICATION_ROOT: ${{ github.workspace }}/release-site
+          EVIDENCE_LAB_CANONICAL_REGISTRY: ${{ github.workspace }}/project-memory/documents-2026.json
+          EXPECTED_HEAD_SHA: ${{ github.sha }}
+          EXPECTED_BASE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            export EXPECTED_BASE_SHA="$(git rev-parse --verify "${EXPECTED_HEAD_SHA}^1")"
+          fi
+          test -f review-artifacts/release-audit-fragments/pdf-shard-0-of-1.json
+          python3 scripts/audit-release-evidence-sliced.py assemble 1
 
       - name: Upload prepared public tree and hardening report
         uses: actions/upload-artifact@v4
@@ -373,392 +412,24 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
-      - name: Prepare compact same-run PDF shard bundles
-        id: compact_transport
-        run: python3 ops/shard-transfer/production_transport.py prepare "$RUNNER_TEMP/compact-shard-bundles" --stage "$GITHUB_WORKSPACE/release-site"
-
-      - name: Upload compact shard 0
-        uses: actions/upload-artifact@v4
-        with:
-          name: compact-pdf-0-${{ github.sha }}
-          path: ${{ runner.temp }}/compact-shard-bundles/0
-          if-no-files-found: error
-          retention-days: 3
-          compression-level: 0
-
-      - name: Upload compact shard 1
-        uses: actions/upload-artifact@v4
-        with:
-          name: compact-pdf-1-${{ github.sha }}
-          path: ${{ runner.temp }}/compact-shard-bundles/1
-          if-no-files-found: error
-          retention-days: 3
-          compression-level: 0
-
-      - name: Upload compact shard 2
-        uses: actions/upload-artifact@v4
-        with:
-          name: compact-pdf-2-${{ github.sha }}
-          path: ${{ runner.temp }}/compact-shard-bundles/2
-          if-no-files-found: error
-          retention-days: 3
-          compression-level: 0
-
-      - name: Upload compact shard 3
-        uses: actions/upload-artifact@v4
-        with:
-          name: compact-pdf-3-${{ github.sha }}
-          path: ${{ runner.temp }}/compact-shard-bundles/3
-          if-no-files-found: error
-          retention-days: 3
-          compression-level: 0
-
-      - name: Upload compact shard 4
-        uses: actions/upload-artifact@v4
-        with:
-          name: compact-pdf-4-${{ github.sha }}
-          path: ${{ runner.temp }}/compact-shard-bundles/4
-          if-no-files-found: error
-          retention-days: 3
-          compression-level: 0
-
-      - name: Upload compact shard 5
-        uses: actions/upload-artifact@v4
-        with:
-          name: compact-pdf-5-${{ github.sha }}
-          path: ${{ runner.temp }}/compact-shard-bundles/5
-          if-no-files-found: error
-          retention-days: 3
-          compression-level: 0
-
-      - name: Upload compact shard 6
-        uses: actions/upload-artifact@v4
-        with:
-          name: compact-pdf-6-${{ github.sha }}
-          path: ${{ runner.temp }}/compact-shard-bundles/6
-          if-no-files-found: error
-          retention-days: 3
-          compression-level: 0
-
-      - name: Upload compact shard 7
-        uses: actions/upload-artifact@v4
-        with:
-          name: compact-pdf-7-${{ github.sha }}
-          path: ${{ runner.temp }}/compact-shard-bundles/7
-          if-no-files-found: error
-          retention-days: 3
-          compression-level: 0
-
-      - name: Upload compact shard 8
-        uses: actions/upload-artifact@v4
-        with:
-          name: compact-pdf-8-${{ github.sha }}
-          path: ${{ runner.temp }}/compact-shard-bundles/8
-          if-no-files-found: error
-          retention-days: 3
-          compression-level: 0
-
-      - name: Upload compact shard 9
-        uses: actions/upload-artifact@v4
-        with:
-          name: compact-pdf-9-${{ github.sha }}
-          path: ${{ runner.temp }}/compact-shard-bundles/9
-          if-no-files-found: error
-          retention-days: 3
-          compression-level: 0
-
-      - name: Upload compact shard 10
-        uses: actions/upload-artifact@v4
-        with:
-          name: compact-pdf-10-${{ github.sha }}
-          path: ${{ runner.temp }}/compact-shard-bundles/10
-          if-no-files-found: error
-          retention-days: 3
-          compression-level: 0
-
-      - name: Upload compact shard 11
-        uses: actions/upload-artifact@v4
-        with:
-          name: compact-pdf-11-${{ github.sha }}
-          path: ${{ runner.temp }}/compact-shard-bundles/11
-          if-no-files-found: error
-          retention-days: 3
-          compression-level: 0
-
-      - name: Upload compact shard 12
-        uses: actions/upload-artifact@v4
-        with:
-          name: compact-pdf-12-${{ github.sha }}
-          path: ${{ runner.temp }}/compact-shard-bundles/12
-          if-no-files-found: error
-          retention-days: 3
-          compression-level: 0
-
-      - name: Upload compact shard 13
-        uses: actions/upload-artifact@v4
-        with:
-          name: compact-pdf-13-${{ github.sha }}
-          path: ${{ runner.temp }}/compact-shard-bundles/13
-          if-no-files-found: error
-          retention-days: 3
-          compression-level: 0
-
-      - name: Upload compact shard 14
-        uses: actions/upload-artifact@v4
-        with:
-          name: compact-pdf-14-${{ github.sha }}
-          path: ${{ runner.temp }}/compact-shard-bundles/14
-          if-no-files-found: error
-          retention-days: 3
-          compression-level: 0
-
-      - name: Upload compact shard 15
-        uses: actions/upload-artifact@v4
-        with:
-          name: compact-pdf-15-${{ github.sha }}
-          path: ${{ runner.temp }}/compact-shard-bundles/15
-          if-no-files-found: error
-          retention-days: 3
-          compression-level: 0
-
-  slices:
-    needs: prepare
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12.16'
-      - name: Pull pinned dependency-only image
-        if: vars.EVIDENCE_LAB_PDF_RUNTIME_IMAGE != ''
-        env:
-          RUNTIME_IMAGE: ${{ vars.EVIDENCE_LAB_PDF_RUNTIME_IMAGE }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          [[ "$RUNTIME_IMAGE" =~ ^ghcr\.io/dusandvorak-byte/ai-advocate-evidence-lab/pdf-runtime@sha256:[0-9a-f]{64}$ ]]
-          export DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/registry-auth.XXXXXX")
-          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
-          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker pull "$RUNTIME_IMAGE"
-      - name: Install audit dependencies
-        if: vars.EVIDENCE_LAB_PDF_RUNTIME_IMAGE == ''
-        run: |
-          bash scripts/ensure-ci-pdf-tools.sh mupdf-tools poppler-utils qpdf
-          python3 -m pip install --disable-pip-version-check --timeout 20 --retries 1 pymupdf==2.1 reportlab==5.1.0 pillow==13.0.0
-      - name: Install only host unpacker Python dependency
-        if: vars.EVIDENCE_LAB_PDF_RUNTIME_IMAGE != ''
-        run: python3 -m pip install --disable-pip-version-check --timeout 20 --retries 1 pymupdf==2.1
-      - name: Provision private redaction policy
-        env:
-          PRIVATE_POLICY_B64: ${{ secrets.EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_B64 }}
-          PRIVATE_POLICY_HMAC_KEY: ${{ secrets.EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_HMAC_KEY }}
-        run: |
-          set -euo pipefail
-          POLICY_PATH="$RUNNER_TEMP/evidence-lab-private-redaction-policy.json"
-          printf '%s' "$PRIVATE_POLICY_B64" | base64 --decode > "$POLICY_PATH"
-          chmod 600 "$POLICY_PATH"
-          echo "EVIDENCE_LAB_PRIVATE_REDACTION_POLICY=$POLICY_PATH" >> "$GITHUB_ENV"
-          echo "EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_HMAC_KEY=$PRIVATE_POLICY_HMAC_KEY" >> "$GITHUB_ENV"
-      - uses: actions/download-artifact@v4
-        with:
-          name: compact-pdf-${{ matrix.shard }}-${{ github.sha }}
-          path: ${{ runner.temp }}/compact-shard-bundle
-      - name: Verify and restore exact assigned PDF bytes
-        env:
-          EVIDENCE_LAB_SHARD_MANIFEST_SHA256: ${{ needs.prepare.outputs.shard_manifest_sha256 }}
-        run: python3 ops/shard-transfer/production_transport.py unpack "$RUNNER_TEMP/compact-shard-bundle" --stage "$RUNNER_TEMP/compact-shard-stage" --index ${{ matrix.shard }}
-      - name: Audit PDF shard ${{ matrix.shard }}/16
-        env:
-          EVIDENCE_LAB_SHARD_COST_MEASURE: '1'
-          EVIDENCE_LAB_SHARD_COST_SCHEDULE: '1'
-          EVIDENCE_LAB_MINIMAL_SHARD_TRANSPORT: '1'
-          EVIDENCE_LAB_SHARD_MANIFEST_SHA256: ${{ needs.prepare.outputs.shard_manifest_sha256 }}
-          EVIDENCE_LAB_SHARD_BUNDLE: ${{ runner.temp }}/compact-shard-bundle
-          EVIDENCE_LAB_CANONICAL_REGISTRY: ${{ runner.temp }}/compact-shard-bundle/canonical-registry.json
-          EVIDENCE_LAB_PUBLICATION_ROOT: ${{ runner.temp }}/compact-shard-stage
-          EVIDENCE_LAB_PDF_RUNTIME_IMAGE: ${{ vars.EVIDENCE_LAB_PDF_RUNTIME_IMAGE }}
-        run: |
-          set -euo pipefail
-          if [[ -n "$EVIDENCE_LAB_PDF_RUNTIME_IMAGE" ]]; then
-            bash ops/pdf-runtime/run-offline-fragment.sh pdf-shard ${{ matrix.shard }} 16
-          else
-            python3 scripts/audit-release-evidence-sliced.py pdf-shard ${{ matrix.shard }} 16
-          fi
-      - name: Upload shard fragment
-        uses: actions/upload-artifact@v4
-        with:
-          name: pdf-shard-${{ matrix.shard }}-${{ github.sha }}
-          path: review-artifacts/release-audit-fragments/pdf-shard-${{ matrix.shard }}-of-16.json
-          if-no-files-found: error
-          retention-days: 3
-
-  other_slices:
-    needs: prepare
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        fragment: [generated]
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12.16'
-      - name: Pull pinned dependency-only image
-        if: vars.EVIDENCE_LAB_PDF_RUNTIME_IMAGE != ''
-        env:
-          RUNTIME_IMAGE: ${{ vars.EVIDENCE_LAB_PDF_RUNTIME_IMAGE }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          [[ "$RUNTIME_IMAGE" =~ ^ghcr\.io/dusandvorak-byte/ai-advocate-evidence-lab/pdf-runtime@sha256:[0-9a-f]{64}$ ]]
-          export DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/registry-auth.XXXXXX")
-          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
-          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker pull "$RUNTIME_IMAGE"
-      - name: Install audit dependencies
-        if: vars.EVIDENCE_LAB_PDF_RUNTIME_IMAGE == ''
-        run: |
-          bash scripts/ensure-ci-pdf-tools.sh mupdf-tools poppler-utils qpdf
-          python3 -m pip install --disable-pip-version-check --timeout 20 --retries 1 pymupdf==2.1 reportlab==5.1.0 pillow==13.0.0
-      - name: Provision private redaction policy
-        env:
-          PRIVATE_POLICY_B64: ${{ secrets.EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_B64 }}
-          PRIVATE_POLICY_HMAC_KEY: ${{ secrets.EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_HMAC_KEY }}
-        run: |
-          set -euo pipefail
-          POLICY_PATH="$RUNNER_TEMP/evidence-lab-private-redaction-policy.json"
-          printf '%s' "$PRIVATE_POLICY_B64" | base64 --decode > "$POLICY_PATH"
-          chmod 600 "$POLICY_PATH"
-          echo "EVIDENCE_LAB_PRIVATE_REDACTION_POLICY=$POLICY_PATH" >> "$GITHUB_ENV"
-          echo "EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_HMAC_KEY=$PRIVATE_POLICY_HMAC_KEY" >> "$GITHUB_ENV"
-      - uses: actions/download-artifact@v4
-        with:
-          name: trusted-public-tree-${{ github.sha }}
-          path: .
-      - name: Audit non-PDF fragment ${{ matrix.fragment }}
-        env:
-          EVIDENCE_LAB_PUBLICATION_ROOT: ${{ github.workspace }}/release-site
-          EVIDENCE_LAB_PDF_RUNTIME_IMAGE: ${{ vars.EVIDENCE_LAB_PDF_RUNTIME_IMAGE }}
-        run: |
-          set -euo pipefail
-          if [[ -n "$EVIDENCE_LAB_PDF_RUNTIME_IMAGE" ]]; then
-            bash ops/pdf-runtime/run-offline-fragment.sh ${{ matrix.fragment }}
-          else
-            python3 scripts/audit-release-evidence-sliced.py ${{ matrix.fragment }}
-          fi
-      - uses: actions/upload-artifact@v4
-        with:
-          name: other-release-slice-${{ matrix.fragment }}-${{ github.sha }}
-          path: review-artifacts/release-audit-fragments
-          if-no-files-found: error
-          retention-days: 3
-
-  assemble:
-    needs: [prepare, slices, other_slices]
-    if: needs.prepare.result == 'success' && needs.slices.result == 'success' && needs.other_slices.result == 'success'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          ref: ${{ github.sha }}
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12.16'
-      - name: Install assembler dependency
-        run: python3 -m pip install --disable-pip-version-check --timeout 20 --retries 1 pymupdf==2.1
-      - uses: actions/download-artifact@v4
-        with:
-          name: trusted-public-tree-${{ github.sha }}
-          path: .
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: pdf-shard-*-${{ github.sha }}
-          path: review-artifacts/release-audit-fragments
-          merge-multiple: true
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: other-release-slice-*-${{ github.sha }}
-          path: review-artifacts/release-audit-fragments
-          merge-multiple: true
-      - name: Verify all fragments are present and assemble
-        env:
-          EVIDENCE_LAB_REGISTRY_FACTS_REUSE: '1'
-          EVIDENCE_LAB_MINIMAL_SHARD_TRANSPORT: '1'
-          EVIDENCE_LAB_SHARD_MANIFEST_SHA256: ${{ needs.prepare.outputs.shard_manifest_sha256 }}
-          EXPECTED_HEAD_SHA: ${{ github.sha }}
-          EXPECTED_BASE_SHA: ${{ github.event.before }}
-        run: |
-          set -euo pipefail
-          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
-            export EXPECTED_BASE_SHA="$(git rev-parse --verify "${EXPECTED_HEAD_SHA}^1")"
-          fi
-          for i in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
-            test -f "review-artifacts/release-audit-fragments/pdf-shard-$i-of-16.json"
-          done
-          EVIDENCE_LAB_PUBLICATION_ROOT="${GITHUB_WORKSPACE}/release-site" python3 scripts/audit-release-evidence-sliced.py assemble 16
-      - name: Download optional transform input capture
-        id: transform_capture
-        if: vars.EVIDENCE_LAB_PDF_TRANSFORM_SHADOW == '1'
+      # Optional cache maintenance after the authoritative audit has passed.
+      # Never part of the production authorization decision.
+      - name: Preserve compatible facts across runner contexts
+        if: github.event_name == 'push' && steps.incremental_scan.outputs.cache_ready == '1'
         continue-on-error: true
-        uses: actions/download-artifact@v4
-        with:
-          name: pdf-transform-capture-${{ github.sha }}
-          path: ${{ runner.temp }}/pdf-transform-capture
-      - name: Bind transform input capture to completed exact audit
-        id: transform_plan
-        if: steps.transform_capture.outcome == 'success'
-        continue-on-error: true
-        run: |
-          python3 scripts/pdf_transform_runtime.py --assemble "$RUNNER_TEMP/pdf-transform-capture/snapshot.json" review-artifacts/release-evidence-audit.json release-site
-      - name: Upload optional verified transform evidence
-        if: steps.transform_plan.outcome == 'success'
+        timeout-minutes: 2
+        run: python3 ops/release-pipeline/restore_machine_facts.py --merge-retained "$RUNNER_TEMP/incremental-pdf-facts"
+
+      - name: Upload authenticated incremental machine facts
+        if: github.event_name == 'push' && steps.incremental_scan.outputs.cache_ready == '1'
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: pdf-transform-evidence-${{ github.sha }}
-          path: |
-            ${{ runner.temp }}/pdf-transform-capture/snapshot.json
-            ${{ runner.temp }}/pdf-transform-capture/plan.json
-          if-no-files-found: error
-          retention-days: 7
+          name: incremental-pdf-machine-facts-${{ github.sha }}
+          path: ${{ runner.temp }}/incremental-pdf-facts/entries/*.json
+          if-no-files-found: ignore
+          retention-days: 30
 
-      # Optional evidence for the incremental experiment; absence is never
-      # permission to skip the authoritative audit or publication checks.
-      - name: Create baseline byte evidence (experimental)
-        id: incremental_baseline
-        continue-on-error: true
-        run: |
-          set -euo pipefail
-          node scripts/baseline-release-evidence.mjs --create release-site review-artifacts/release-evidence-audit.json review-artifacts/incremental-baseline.json review-artifacts/audited-registry-index.json
-      - name: Upload baseline byte evidence (experimental)
-        if: steps.incremental_baseline.outcome == 'success'
-        continue-on-error: true
-        uses: actions/upload-artifact@v4
-        with:
-          name: incremental-baseline-${{ github.sha }}
-          path: |
-            review-artifacts/incremental-baseline.json
-            review-artifacts/audited-registry-index.json
-          if-no-files-found: error
-          retention-days: 7
       - name: Upload sanitized release evidence
         if: always()
         uses: actions/upload-artifact@v4

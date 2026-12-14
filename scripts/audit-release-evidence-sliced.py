@@ -227,6 +227,9 @@ def cmd_pdf_shard(index, count):
                 "suspicious_info_metadata_absent": not facts["suspicious_metadata_keys"],
                 "xmp_private_or_suspicious_absent": not facts["xmp_known_private_identifier_hits"] and not facts["xmp_suspicious"],
             }
+            if audit.signed_original_allowed(facts,refs,source_rel,file_sha,is_derivative):
+                del checks["pdf_single_revision_only"]
+                checks["pdf_signed_original_revisions_verified"] = True
             if is_derivative:
                 checks["derivative_xmp_removed"] = not facts["xmp_present"]
             if not all(checks.values()):
@@ -254,6 +257,7 @@ def cmd_pdf_shard(index, count):
                 "known_private_identifier_hits": facts["known_private_identifier_hits"],
                 "content_privacy_signals": facts["content_privacy_signals"],
                 "checks": checks,
+                **audit.signed_original.report_evidence(facts,checks),
             })
         return local_rows, local_failures, {
             "sha256": file_sha, "size_bytes": representative.stat().st_size,
@@ -311,8 +315,9 @@ def cmd_redacted():
 def cmd_assemble(count):
     reuse = os.environ.get("EVIDENCE_LAB_REGISTRY_FACTS_REUSE") == "1"
     run_id = require_trusted_registry_reuse(os.environ) if reuse else None
-    if reuse and (count != 16 or current_checkout_sha() != os.environ.get("GITHUB_SHA")):
-        raise ValueError("registry reuse requires exact trusted 16-shard checkout")
+    incremental = os.environ.get("EVIDENCE_LAB_INCREMENTAL_FINAL_AUDIT") == "1"
+    if reuse and (count != (1 if incremental else 16) or current_checkout_sha() != os.environ.get("GITHUB_SHA")):
+        raise ValueError("registry reuse requires exact trusted audit checkout")
     compact = os.environ.get("EVIDENCE_LAB_MINIMAL_SHARD_TRANSPORT") == "1"
     if compact:
         transport = transport_module()
@@ -351,7 +356,7 @@ def cmd_assemble(count):
         fragment_failures += registry_failures
         print(json.dumps({"event": "registry-facts-reuse", "rows": len(registry_derivatives),
                           "validated_staged_paths": len(expected), "elapsed_ms": round((time.monotonic()-started)*1000),
-                          "fresh_pdf_shards_authoritative": True, "registry_failure_count": len(registry_failures)}), flush=True)
+                          "exact_pdf_facts_authoritative": True, "registry_failure_count": len(registry_failures)}), flush=True)
     else:
         registry_fragment = load_fragment("registry-derivatives")
         registry_derivatives = registry_fragment["data"]
@@ -458,6 +463,7 @@ def cmd_assemble(count):
         "redacted_okte_analysis": redacted,
         "execution": {
             "pdf_shard_count": count,
+            "pdf_audit_mode": "incremental-exact-machine-facts" if incremental else "legacy-fresh-shards",
             "staged_pdf_path_count": len(all_web_pdfs),
             "unique_pdf_digest_count": len({row["sha256"] for row in all_web_pdfs}),
             "deduplicated_pdf_path_count": len(all_web_pdfs) - len({row["sha256"] for row in all_web_pdfs}),
@@ -494,6 +500,17 @@ def main():
         cmd_generated()
     elif cmd == "registry":
         cmd_registry()
+    elif cmd == "incremental":
+        if os.environ.get("EVIDENCE_LAB_INCREMENTAL_FINAL_AUDIT") != "1":
+            raise ValueError("incremental command requires trusted audit mode")
+        require_trusted_registry_reuse(os.environ)
+        if current_checkout_sha() != os.environ.get("GITHUB_SHA"):
+            raise ValueError("incremental audit requires exact checkout")
+        cmd_generated()
+        cmd_pdf_shard(0, 1)
+        cache = audit.incremental_audit()
+        if cache is not None:
+            cache.finish()
     elif cmd == "pdf-shard":
         cmd_pdf_shard(int(sys.argv[2]), int(sys.argv[3]))
     elif cmd == "okte":

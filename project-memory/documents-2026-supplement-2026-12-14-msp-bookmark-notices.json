@@ -1,0 +1,81 @@
+{
+  "schema_version": "2.2",
+  "documents": [
+    {
+      "id": "doc-cz-msp-2018-05-25-30-2016-17",
+      "user_title": "Vyrozumění o odložení podnětů k podání stížnosti pro porušení zákona",
+      "title_en": "Notification of closure of requests for a complaint for violation of law",
+      "issue_date": "2018-05-25",
+      "received_date": null,
+      "timeline_date": "2026-12-09",
+      "timeline_date_basis": "dated covering letter MSP-898/2026-OP-OSV/16, not issue or receipt date",
+      "institution_id": "CZ-MSP",
+      "reference": "MSP-30/2016-OJD-SPZ/17",
+      "document_type": "state_record_attachment",
+      "submission_side": "incoming_from_state_or_public_institution",
+      "submission_side_basis": "authority-supplied copy in MSP-898 packet",
+      "case_ids": [],
+      "topics": [
+        "stiznost pro poruseni zakona",
+        "MSP-898/2026-OP-OSV/16"
+      ],
+      "relations": [],
+      "source_origin": "internal_upload",
+      "evidence_note": "Příloha listiny MSp MSP-898/2026-OP-OSV/16 ze dne 9. 12. 2026. Datum vydání uvedeno samostatně. Strukturální normalizace a cílená úprava názvu jediné navigační záložky PDF; obraz všech stran i extrahovaný text shodné s předlohou, zachována navigace a anonymizace provedená úřadem. Nejde o bitově identický originál.",
+      "public": {
+        "html": null,
+        "pdf": "documents/2018-05-25/msp-30-2018-bookmark-cleanup.pdf",
+        "intended_pdf": "documents/2018-05-25/msp-30-2018-bookmark-cleanup.pdf",
+        "sha256": "8037bd065c2af86b3f2c1eb25b0cbaa2b4a65e60fcd53aad23dca6c9d053463e",
+        "source_original_sha256": "2c78cca28c3e779f2c7528bbbaf4acc607b8bae4874cc45898077f0626e42a3e",
+        "source_original_size_bytes": 140808,
+        "source_original_format": "pdf",
+        "source_original_page_count": 1,
+        "source_public_size_bytes": 142297,
+        "source_public_page_count": 1,
+        "public_copy_note": "Strukturální normalizace a cílená úprava názvu jediné navigační záložky PDF; obraz všech stran i extrahovaný text shodné s předlohou, zachována navigace a anonymizace provedená úřadem. Nejde o bitově identický originál.",
+        "verification_status": "reviewed_structural_copy;not_byte_identical_original",
+        "approval_receipt": "https://github.com/dusandvorak-byte/ai-advocate-evidence-lab/issues/293#issuecomment-7698523746",
+        "source_manifest": "project-memory/documents-2026-supplement-2026-12-14-msp-bookmark-notices.json"
+      }
+    },
+    {
+      "id": "doc-cz-msp-2016-03-09-418-2015-12",
+      "user_title": "Odložení opakovaného podnětu ke stížnosti pro porušení zákona",
+      "title_en": "Closure of a repeated request for a complaint for violation of law",
+      "issue_date": "2016-03-09",
+      "received_date": null,
+      "timeline_date": "2026-12-09",
+      "timeline_date_basis": "dated covering letter MSP-898/2026-OP-OSV/16, not issue or receipt date",
+      "institution_id": "CZ-MSP",
+      "reference": "MSP-418/2015-OD-SPZ/12",
+      "document_type": "state_record_attachment",
+      "submission_side": "incoming_from_state_or_public_institution",
+      "submission_side_basis": "authority-supplied copy in MSP-898 packet",
+      "case_ids": [],
+      "topics": [
+        "stiznost pro poruseni zakona",
+        "MSP-898/2026-OP-OSV/16"
+      ],
+      "relations": [],
+      "source_origin": "internal_upload",
+      "evidence_note": "Příloha listiny MSp MSP-898/2026-OP-OSV/16 ze dne 9. 12. 2026. Datum vydání uvedeno samostatně. Strukturální normalizace a cílená úprava názvu jediné navigační záložky PDF; obraz všech stran i extrahovaný text shodné s předlohou, zachována navigace a anonymizace provedená úřadem. Nejde o bitově identický originál.",
+      "public": {
+        "html": null,
+        "pdf": "documents/2016-03-09/msp-418-2016-bookmark-cleanup.pdf",
+        "intended_pdf": "documents/2016-03-09/msp-418-2016-bookmark-cleanup.pdf",
+        "sha256": "84866826846e4f3181d227e227ae4487926c6652d2ebcddbcfad3107cdc1a712",
+        "source_original_sha256": "669959566fb84648272c996abab0f4d9c95fd3accac71e1fddee367ecd95c1be",
+        "source_original_size_bytes": 143808,
+        "source_original_format": "pdf",
+        "source_original_page_count": 2,
+        "source_public_size_bytes": 144228,
+        "source_public_page_count": 2,
+        "public_copy_note": "Strukturální normalizace a cílená úprava názvu jediné navigační záložky PDF; obraz všech stran i extrahovaný text shodné s předlohou, zachována navigace a anonymizace provedená úřadem. Nejde o bitově identický originál.",
+        "verification_status": "reviewed_structural_copy;not_byte_identical_original",
+        "approval_receipt": "https://github.com/dusandvorak-byte/ai-advocate-evidence-lab/issues/293#issuecomment-7698523746",
+        "source_manifest": "project-memory/documents-2026-supplement-2026-12-14-msp-bookmark-notices.json"
+      }
+    }
+  ]
+}

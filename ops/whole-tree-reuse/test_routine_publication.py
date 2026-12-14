@@ -1,0 +1,383 @@
+"""Synthetic tests: exact append scope, not private-intake or release authority."""
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+import subprocess
+from unittest.mock import patch
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"scripts"))
+import routine_publication as r
+
+class RoutineTests(unittest.TestCase):
+    def setUp(self):
+        self.s="project-memory/documents-2026-supplement-2026-12-15.json"
+        self.p="web/documents/2026-12-15/approved-copy.pdf"
+        self.delta=[("A",self.s),("A",self.p),("M",r.MANIFEST),("M",r.TRANSLATIONS)]
+    def test_append_and_no_change(self):
+        self.assertEqual(r.classify_delta(self.delta)[:2],({self.s},{self.p}))
+        self.assertEqual(r.classify_delta([]),(set(),set(),set()))
+    def test_no_overwrites_or_unbound_changes(self):
+        for delta in [[("M",self.p)],[("D",self.p)],[("A",self.p)],[("M",r.DECEMBER)],
+                      self.delta+[("M","scripts/publication_redaction.py")],
+                      self.delta+[("A","web/unapproved.pdf")]]:
+            with self.subTest(delta=delta),self.assertRaises(ValueError):
+                r.classify_delta(delta)
+    def test_reviewed_audit_only_updates_preserve_append_scope(self):
+        delta=[("M",".release/evidence-lab-publication-authorization.json"),
+               ("M",".github/workflows/pdf-audit-ledger-shadow.yml"),
+               ("M","scripts/pdf_audit_engine_fingerprint.py"),
+               ("M","scripts/pdf_audit_incremental.py"),
+               ("A","scripts/pdf_final_audit_identity.py"),
+               ("A","test/pdf-final-audit-identity.test.py"),
+               ("M","scripts/audit-release-evidence-2026-11-13.py"),
+               ("M","test/publication_redaction.test.py"),
+               ("M","scripts/routine_publication.py"),
+               ("M","ops/whole-tree-reuse/test_routine_publication.py")]
+        self.assertEqual(r.classify_delta(delta)[:2],(set(),set()))
+        self.assertEqual(r.classify_delta(delta+self.delta)[:2],({self.s},{self.p}))
+        for invalid in [("M","scripts/publication_redaction.py"),
+                        ("M","project-memory/private-redaction-policy-contract.json"),
+                        ("M","scripts/other.py"),("A","scripts/unreviewed.py"),
+                        ("D","scripts/pdf_audit_incremental.py"),("M",self.p)]:
+            with self.subTest(invalid=invalid),self.assertRaises(ValueError):
+                r.classify_delta(delta+[invalid])
+
+    def test_exact_reviewed_presentation_only(self):
+        delta=list(r.PRESENTATION_DELTA)
+        with self.assertRaises(ValueError):
+            r.classify_delta(delta)
+        def blobs(*args):
+            _,commit,_,path=args
+            before,after=next(v for k,v in r.PRESENTATION_DELTA.items() if k[1]==path)
+            digest=before if commit=="base" else after
+            return f"100644 blob {digest}\t{path}\n".encode() if digest else b""
+        with patch.object(r,"git",side_effect=blobs):
+            self.assertTrue(r.is_reviewed_presentation("base","head",delta))
+            self.assertFalse(r.is_reviewed_presentation("base","head",delta[:-1]))
+        with patch.object(r,"git",return_value=b"unexpected"):
+            self.assertFalse(r.is_reviewed_presentation("base","head",delta))
+        self.assertEqual(r.classify_delta(delta,reviewed_presentation=True)[:2],(set(),set()))
+        for invalid in [("M",self.p),("M","scripts/unreviewed.mjs"),("M","scripts/publication_redaction.py")]:
+            with self.assertRaises(ValueError):
+                r.classify_delta(delta+[invalid],reviewed_presentation=True)
+
+    def test_complete_signed_original_audit_migration(self):
+        delta=list(r.SIGNED_ORIGINAL_AUDIT_DELTA)
+        complete=delta+[("M","scripts/routine_publication.py"),
+                        ("M","ops/whole-tree-reuse/test_routine_publication.py")]
+        with self.assertRaises(ValueError):r.route_delta(complete)
+        def blobs(*args):
+            _,commit,_,path=args
+            before,after=next(v for k,v in r.SIGNED_ORIGINAL_AUDIT_DELTA.items() if k[1]==path)
+            digest=before if commit=="base" else after
+            return f"100644 blob {digest}\t{path}\n".encode() if digest else b""
+        with patch.object(r,"git",side_effect=blobs):
+            self.assertTrue(r.exact_reviewed_delta("base","head",complete,r.SIGNED_ORIGINAL_AUDIT_DELTA))
+            self.assertFalse(r.exact_reviewed_delta("base","head",delta[:-1],r.SIGNED_ORIGINAL_AUDIT_DELTA))
+        with patch.object(r,"git",return_value=b"unexpected"):
+            self.assertFalse(r.exact_reviewed_delta("base","head",complete,r.SIGNED_ORIGINAL_AUDIT_DELTA))
+        lane,plan=r.route_delta(complete+self.delta,reviewed_signed_original_audit=True)
+        self.assertEqual(lane,"new")
+        self.assertEqual(plan[:2],({self.s},{self.p}))
+        with self.assertRaises(ValueError):
+            r.route_delta(complete+[("M","scripts/publication_redaction.py")],reviewed_signed_original_audit=True)
+
+    def test_reviewed_projection_and_summary_exact_delta(self):
+        for pins,flag in ((r.PROJECTION_RELEASE_DELTA,"reviewed_projection_release"),
+                          (r.PUBLISH_SUMMARY_DELTA,"reviewed_publish_summary")):
+            delta=list(pins)
+            def blobs(*args):
+                _,commit,_,path=args
+                before,after=next(v for k,v in pins.items() if k[1]==path)
+                digest=before if commit=="base" else after
+                return f"100644 blob {digest}\t{path}\n".encode() if digest else b""
+            with patch.object(r,"git",side_effect=blobs):
+                self.assertTrue(r.exact_reviewed_delta("base","head",delta,pins))
+                self.assertFalse(r.exact_reviewed_delta("base","head",delta[:-1],pins))
+            with patch.object(r,"git",return_value=b"unexpected"):
+                self.assertFalse(r.exact_reviewed_delta("base","head",delta,pins))
+            with self.assertRaises(ValueError):
+                r.classify_delta(delta)
+            self.assertEqual(r.classify_delta(delta+self.delta,**{flag:True})[:2],({self.s},{self.p}))
+            with self.assertRaises(ValueError):
+                r.classify_delta(delta+[("M","web/unreviewed.js")],**{flag:True})
+            with self.assertRaises(ValueError):
+                r.classify_delta(delta+[("M",self.p)],**{flag:True})
+        both=list(r.PROJECTION_RELEASE_DELTA)+list(r.PUBLISH_SUMMARY_DELTA)+self.delta
+        lane,plan=r.route_delta(both,reviewed_projection_release=True,reviewed_publish_summary=True)
+        self.assertEqual(lane,"new")
+        self.assertEqual(plan[:2],({self.s},{self.p}))
+        self.assertEqual(set(r.projection_assets(plan[2])),
+                         {"justice-slalom-anchor.js","justice-slalom-live.mjs","justice-slalom-projection.mjs","justice-slalom.css"})
+        self.assertEqual(r.projection_assets(set()),())
+        with self.assertRaises(ValueError):
+            r.projection_assets({"web/justice-slalom.css"})
+
+    def test_multi_context_cache_delta_exact_and_both_lanes(self):
+        for pins,flag in ((r.MULTI_CONTEXT_CACHE_DELTA,"reviewed_multi_context_cache"),
+                          (r.CUMULATIVE_MULTI_CONTEXT_CACHE_DELTA,"reviewed_cumulative_multi_context_cache")):
+            delta=list(pins)
+            def blobs(*args):
+                _,commit,_,path=args
+                before,after=next(v for k,v in pins.items() if k[1]==path)
+                digest=before if commit=="base" else after
+                return f"100644 blob {digest}\t{path}\n".encode() if digest else b""
+            with patch.object(r,"git",side_effect=blobs):
+                self.assertTrue(r.exact_reviewed_delta("base","head",delta,pins))
+                self.assertFalse(r.exact_reviewed_delta("base","head",delta[:-1],pins))
+            with patch.object(r,"git",return_value=b"unexpected"):
+                self.assertFalse(r.exact_reviewed_delta("base","head",delta,pins))
+            with self.assertRaises(ValueError):
+                r.route_delta(delta+self.delta)
+            lane,plan=r.route_delta(delta+self.delta,**{flag:True})
+            self.assertEqual(lane,"new")
+            self.assertEqual(plan[:2],({self.s},{self.p}))
+            repair_batch="project-memory/documents-2026-repair-2026-12-15-test.json"
+            # Discover actual repair receipt pattern, then test routing with a
+            # syntactically valid synthetic path in the existing test suite.
+            if not r.repair.BATCH.fullmatch(repair_batch):
+                repair_batch="project-memory/documents-2026-supplement-repair-2026-12-15-test.json"
+            self.assertTrue(r.repair.BATCH.fullmatch(repair_batch))
+            repair_delta=[("A",repair_batch),("M",self.p),("M",r.MANIFEST)]
+            self.assertEqual(r.route_delta(delta+repair_delta,**{flag:True})[0],"repair")
+            with self.assertRaises(ValueError):
+                r.route_delta(delta+[("M","scripts/publication_redaction.py")],**{flag:True})
+            with self.assertRaises(ValueError):
+                r.route_delta(delta+repair_delta+[("A",self.s),("A","web/documents/2026-12-15/extra.pdf"),("M",r.TRANSLATIONS)],**{flag:True})
+
+    def test_production_readback_migration_exact_and_both_lanes(self):
+        for pins,flag in ((r.PRODUCTION_READBACK_DELTA,"reviewed_production_readback"),
+                          (r.CUMULATIVE_PRODUCTION_READBACK_DELTA,"reviewed_cumulative_production_readback")):
+            delta=list(pins)
+            def blobs(*args):
+                _,commit,_,path=args
+                before,after=next(v for k,v in pins.items() if k[1]==path)
+                digest=before if commit=="base" else after
+                return f"100644 blob {digest}\t{path}\n".encode() if digest else b""
+            with patch.object(r,"git",side_effect=blobs):
+                self.assertTrue(r.exact_reviewed_delta("base","head",delta,pins))
+                self.assertFalse(r.exact_reviewed_delta("base","head",delta[:-1],pins))
+            with patch.object(r,"git",return_value=b"unexpected"):
+                self.assertFalse(r.exact_reviewed_delta("base","head",delta,pins))
+            with self.assertRaises(ValueError):
+                r.route_delta(delta+self.delta)
+            lane,plan=r.route_delta(delta+self.delta,**{flag:True})
+            self.assertEqual(lane,"new")
+            self.assertEqual(plan[:2],({self.s},{self.p}))
+            repair_batch="project-memory/documents-2026-supplement-repair-2026-12-15-test.json"
+            self.assertTrue(r.repair.BATCH.fullmatch(repair_batch))
+            repair_delta=[("A",repair_batch),("M",self.p),("M",r.MANIFEST)]
+            self.assertEqual(r.route_delta(delta+repair_delta,**{flag:True})[0],"repair")
+            self.assertEqual(r.route_delta(delta,**{flag:True})[1][:2],(set(),set()))
+            for extra in [("M","scripts/publication_redaction.py"),("A","scripts/unreviewed.mjs"),("M","web/unreviewed.js")]:
+                with self.assertRaises(ValueError):
+                    r.route_delta(delta+[extra],**{flag:True})
+            with self.assertRaises(ValueError):
+                r.route_delta(delta+repair_delta+[("A",self.s),("A","web/documents/2026-12-15/extra.pdf"),("M",r.TRANSLATIONS)],**{flag:True})
+
+    def test_exact_cache_preflight_upgrade(self):
+        delta=list(r.CACHE_PREFLIGHT_DELTA)
+        with self.assertRaises(ValueError):
+            r.classify_delta(delta)
+        def blobs(*args):
+            _,commit,_,path=args
+            before,after=next(v for k,v in r.CACHE_PREFLIGHT_DELTA.items() if k[1]==path)
+            digest=before if commit=="base" else after
+            return f"100644 blob {digest}\t{path}\n".encode() if digest else b""
+        with patch.object(r,"git",side_effect=blobs):
+            self.assertTrue(r.exact_reviewed_delta("base","head",delta,r.CACHE_PREFLIGHT_DELTA))
+            self.assertFalse(r.exact_reviewed_delta("base","head",delta[:-1],r.CACHE_PREFLIGHT_DELTA))
+        with patch.object(r,"git",return_value=b"unexpected"):
+            self.assertFalse(r.exact_reviewed_delta("base","head",delta,r.CACHE_PREFLIGHT_DELTA))
+        self.assertEqual(r.classify_delta(delta,reviewed_cache_preflight=True)[:2],(set(),set()))
+        for invalid in [("M",self.p),("M","scripts/publication_redaction.py"),("A","ops/release-pipeline/unreviewed.py")]:
+            with self.assertRaises(ValueError):
+                r.classify_delta(delta+[invalid],reviewed_cache_preflight=True)
+
+    def test_exact_attachment_date_delta(self):
+        delta=list(r.ATTACHMENT_DATE_DELTA)
+        with self.assertRaises(ValueError):
+            r.classify_delta(delta)
+        def blobs(*args):
+            _,commit,_,path=args
+            before,after=next(v for k,v in r.ATTACHMENT_DATE_DELTA.items() if k[1]==path)
+            digest=before if commit=="base" else after
+            return f"100644 blob {digest}\t{path}\n".encode() if digest else b""
+        with patch.object(r,"git",side_effect=blobs):
+            self.assertTrue(r.exact_reviewed_delta("base","head",delta,r.ATTACHMENT_DATE_DELTA))
+            self.assertFalse(r.exact_reviewed_delta("base","head",delta[:-1],r.ATTACHMENT_DATE_DELTA))
+        with patch.object(r,"git",return_value=b"unexpected"):
+            self.assertFalse(r.exact_reviewed_delta("base","head",delta,r.ATTACHMENT_DATE_DELTA))
+        self.assertEqual(r.classify_delta(delta+self.delta,reviewed_attachment_dates=True)[:2],({self.s},{self.p}))
+        with self.assertRaises(ValueError):
+            r.classify_delta(delta+[("M",self.p)],reviewed_attachment_dates=True)
+
+    def test_exact_experimental_workflow_cleanup_only(self):
+        before=b"prefix\n"+r.EXPERIMENTAL_BASELINE_BLOCK+b"suffix\n"
+        after=b"prefix\nsuffix\n"
+        self.assertTrue(r.is_experimental_cleanup(before,after))
+        for bad in (b"prefix\n",after+b"extra",before,b"prefix\nchanged\n"+after):
+            self.assertFalse(r.is_experimental_cleanup(before,bad))
+        self.assertFalse(r.is_experimental_cleanup(before+r.EXPERIMENTAL_BASELINE_BLOCK,after))
+        delta=[("M",r.TRUSTED_WORKFLOW)]
+        with self.assertRaises(ValueError):
+            r.classify_delta(delta)
+        self.assertEqual(r.classify_delta(delta,experimental_cleanup=True)[:2],(set(),set()))
+        self.assertEqual(r.classify_delta(delta+self.delta,experimental_cleanup=True)[:2],({self.s},{self.p}))
+
+    def test_manifest_and_translation_append(self):
+        old={"status":"binding","sources":[{"path":r.REGISTRY,"role":"base"}]}
+        new={"status":"binding","sources":old["sources"]+[{"path":self.s,"role":"batch"}]}
+        self.assertEqual(r.appended_sources(old,new,{self.s}),new["sources"][1:])
+        with self.assertRaises(ValueError):
+            r.appended_sources(old,new,set())
+        with self.assertRaises(ValueError):
+            r.appended_sources(old,{"status":"binding","sources":list(reversed(new["sources"]))},{self.s})
+        a={"documents":{"old":{"title":"old"}}}
+        r.verify_translations(a,{"documents":a["documents"]|{"new":{"title":"new"}}},{"new"})
+        with self.assertRaises(ValueError):
+            r.verify_translations(a,{"documents":{"old":"changed","new":"new"}},{"new"})
+    def test_historical_registry_exact(self):
+        old={"documents":[{"id":"old","public":{"sha256":"a"*64}}]}
+        r.verify_history(old,{"documents":old["documents"]+[{"id":"new"}]},{"new"})
+        with self.assertRaises(ValueError):
+            r.verify_history(old,{"documents":[{"id":"old","public":{"sha256":"b"*64}},{"id":"new"}]},{"new"})
+    def test_disguised_pdf_and_changed_digest(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            (root/"a.pdf").write_bytes(b"%PDF-1.4 synthetic")
+            (root/"hidden.bin").write_bytes(b"%PDF-1.4 synthetic")
+            (root/"page.html").write_bytes(b"<html>")
+            rows=r.pdf_inventory(root)
+            self.assertEqual(set(rows),{"a.pdf","hidden.bin"})
+            (root/"a.pdf").write_bytes(b"%PDF-1.4 modified")
+            self.assertNotEqual(r.pdf_inventory(root),rows)
+    def test_only_exact_original_may_retain_inspected_xmp(self):
+        digest="a"*64
+        public={"sha256":digest,"source_original_sha256":digest,
+                "verification_status":"verified_byte_identical_original",
+                "pdf":"documents/2026-12-15/official-letter.pdf"}
+        item={"public":public}
+        facts={"xmp_present":True,"reasons":[],"metadata_private_hits":[],
+               "raw_private_hits":[],"decoded_private_hits":[],"visible_private_hits":[],
+               "text_scan_ok":True,"decoded_scan_ok":True,"qpdf_structurally_valid":True,
+               "pdf_revision_markers_bound":True,"pdf_single_revision_only":True,
+               "embedded_file_count":0}
+        self.assertTrue(r.candidate_metadata_acceptable(item,facts,digest))
+        for key,value in (("source_original_sha256","b"*64),("sha256","b"*64),
+                          ("verification_status","redacted"),("pdf","documents/redigovana.pdf"),
+                          ("public_copy_note","not_byte_identical")):
+            with self.subTest(key=key):
+                self.assertFalse(r.candidate_metadata_acceptable({"public":public|{key:value}},facts,digest))
+        for key,value in (("metadata_private_hits",["rule"]),("raw_private_hits",["rule"]),
+                          ("decoded_private_hits",["rule"]),("visible_private_hits",["rule"]),
+                          ("reasons",["suspicious_metadata"]),("qpdf_structurally_valid",False),
+                          ("pdf_single_revision_only",False),("pdf_revision_markers_bound",False),
+                          ("text_scan_ok",False),("decoded_scan_ok",False),("embedded_file_count",1)):
+            with self.subTest(key=key):
+                self.assertFalse(r.candidate_metadata_acceptable(item,facts|{key:value},digest))
+                missing={k:v for k,v in facts.items() if k!=key}
+                self.assertFalse(r.candidate_metadata_acceptable(item,missing,digest))
+        self.assertFalse(r.candidate_metadata_acceptable(item,{},digest))
+        self.assertTrue(r.candidate_metadata_acceptable({"public":{}},{"xmp_present":False},digest))
+
+    def test_exact_candidate_metadata(self):
+        doc={"id":"new","public":{"pdf":self.p[4:],"sha256":"a"*64,"source_original_sha256":"b"*64,
+                                   "source_public_size_bytes":100,"source_original_page_count":1,
+                                   "approval_receipt":"https://github.com/example/repo/issues/1"}}
+        self.assertEqual(r.candidate_identity(doc),(self.p,"a"*64,100,1))
+        doc["public"]["approval_receipt"]=""
+        with self.assertRaises(ValueError):
+            r.candidate_identity(doc)
+
+
+    def test_migration_with_second_parent_baseline_and_later_changes(self):
+        # Reproduce #403's actual topology: branch starts on older main,
+        # corrected main enters via second parent, then routine commits.
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            def git(*args):
+                return subprocess.check_output(["git","-C",d,*args],stderr=subprocess.STDOUT).decode().strip()
+            def put(rel,value):
+                p=root/rel
+                p.parent.mkdir(parents=True,exist_ok=True)
+                p.write_text(value)
+            def commit(label):
+                git("add",".")
+                git("commit","-m",label)
+                return git("rev-parse","HEAD")
+            git("init","-b","main")
+            git("config","user.email","synthetic@example.invalid")
+            git("config","user.name","Synthetic test")
+            put("baseline.txt","old")
+            old=commit("old main")
+            git("checkout","-b","routine")
+            put("scripts/routine_publication.py","migration")
+            preintegration=commit("initial migration")
+            git("checkout","main")
+            put("baseline.txt","corrected")
+            corrected=commit("main correction")
+            git("checkout","routine")
+            git("merge","--no-ff","--no-edit","main")
+            boundary=git("rev-parse","HEAD")
+            with patch.object(r,"ROOT",root),patch.object(r,"MIGRATION_BASE",corrected),patch.object(r,"LEGACY_BASELINES",{old,corrected}),patch.object(r,"MIGRATION_DELTA",frozenset({("A","scripts/routine_publication.py")})):
+                for source in (old,corrected):
+                    self.assertEqual(r.comparison_base(source,boundary),boundary)
+                    with self.assertRaises(ValueError):
+                        r.comparison_base(source,preintegration)
+                put("later.txt","not part of migration")
+                later=commit("later source change")
+                self.assertEqual(r.comparison_base(old,later),boundary)
+                with self.assertRaises(ValueError):
+                    r.classify_delta(r.changes_between(boundary,later))
+                git("checkout","main")
+                git("merge","--no-ff","--no-edit",boundary)
+                main_boundary=git("rev-parse","HEAD")
+                self.assertEqual(r.comparison_base(old,main_boundary),main_boundary)
+
+
+    def test_receipt_migration_modifies_existing_routine(self):
+        # The second migration changes an existing routine, not adds it.
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            def git(*args):
+                return subprocess.check_output(["git","-C",d,*args],stderr=subprocess.STDOUT).decode().strip()
+            def put(rel,value):
+                p=root/rel
+                p.parent.mkdir(parents=True,exist_ok=True)
+                p.write_text(value)
+            def commit(label):
+                git("add",".")
+                git("commit","-m",label)
+                return git("rev-parse","HEAD")
+            git("init","-b","main")
+            git("config","user.email","synthetic@example.invalid")
+            git("config","user.name","Synthetic test")
+            for status,rel in r.MIGRATION_DELTA:
+                if status=="M":
+                    put(rel,"before")
+            baseline=commit("existing routine")
+            paths=sorted(r.MIGRATION_DELTA)
+            for status,rel in paths[:-1]:
+                put(rel,"restored receipt")
+            partial=commit("partial receipt migration")
+            status,rel=paths[-1]
+            put(rel,"restored receipt")
+            migrated=commit("complete receipt migration")
+            with patch.object(r,"ROOT",root),patch.object(r,"MIGRATION_BASE",baseline),patch.object(r,"LEGACY_BASELINES",{baseline}):
+                with self.assertRaises(ValueError):
+                    r.comparison_base(baseline,partial)
+                self.assertEqual(r.comparison_base(baseline,migrated),migrated)
+                git("checkout","-b","bad",partial)
+                put("unapproved.txt","unexpected during migration")
+                commit("unsupported migration prefix")
+                put(rel,"restored receipt")
+                invalid=commit("complete with unsupported change")
+                with self.assertRaises(ValueError):
+                    r.comparison_base(baseline,invalid)
+                git("checkout","main")
+                put("unapproved.txt","later")
+                later=commit("unexpected later change")
+                self.assertEqual(r.comparison_base(baseline,later),migrated)
+                with self.assertRaises(ValueError):
+                    r.classify_delta(r.changes_between(migrated,later))

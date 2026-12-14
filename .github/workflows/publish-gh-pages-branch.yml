@@ -3,6 +3,12 @@ name: Publikovat ověřený Evidence Lab do gh-pages
 on:
   push:
     branches: [main]
+    paths:
+      - '.release/evidence-lab-publication-authorization.json'
+  workflow_run:
+    workflows: ['Trusted incremental PDF audit']
+    types: [completed]
+    branches: [main]
 
 permissions:
   actions: read
@@ -14,14 +20,14 @@ env:
 
 concurrency:
   group: evidence-lab-production
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   publish:
     name: Trusted release gate; publikace jen po exact-SHA autorizaci
-    if: github.ref == 'refs/heads/main'
+    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.head_branch == 'main' && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')))
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 20
     steps:
       - name: Načíst main
         uses: actions/checkout@v4
@@ -29,104 +35,13 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 0
 
-      - name: Určit trusted preflight vs explicitně autorizovanou publikaci
-        shell: bash
-        env:
-          PREVIOUS_SHA: ${{ github.event.before }}
-        run: |
-          set -euo pipefail
-          auth_file=".release/evidence-lab-publication-authorization.json"
-          mode="preflight"
-          authorized_target=""
-          audit_target="$GITHUB_SHA"
-
-          if [[ "$PREVIOUS_SHA" =~ ^[0-9a-f]{40}$ ]] && [[ "$PREVIOUS_SHA" != "0000000000000000000000000000000000000000" ]]; then
-            mapfile -t changed < <(git diff --name-only "$PREVIOUS_SHA" "$GITHUB_SHA")
-            if [ "${#changed[@]}" -eq 1 ] && [ "${changed[0]}" = "$auth_file" ]; then
-              python3 - "$auth_file" "$PREVIOUS_SHA" <<'PY'
-          import json, re, sys
-          from pathlib import Path
-
-          path = Path(sys.argv[1])
-          previous = sys.argv[2]
-          data = json.loads(path.read_text("utf-8"))
-          if data.get("schema_version") != 1:
-              raise SystemExit("publication authorization schema mismatch")
-          if data.get("authorization_scope") != "publish-evidence-lab-gh-pages":
-              raise SystemExit("publication authorization scope mismatch")
-          if data.get("authorized") is not True:
-              raise SystemExit("authorization-only commit must set authorized=true")
-          target = str(data.get("authorized_target_sha") or "")
-          if not re.fullmatch(r"[0-9a-f]{40}", target):
-              raise SystemExit("authorized_target_sha must be exact 40hex")
-          if target != previous:
-              raise SystemExit("authorized_target_sha must equal the immediately preceding main SHA")
-          print("Publication authorization file is structurally valid.")
-          PY
-              parent="$(git rev-parse "$GITHUB_SHA^")"
-              test "$parent" = "$PREVIOUS_SHA"
-              mode="publish"
-              authorized_target="$PREVIOUS_SHA"
-              audit_target="$PREVIOUS_SHA"
-            fi
-          fi
-
-          echo "RELEASE_MODE=$mode" >> "$GITHUB_ENV"
-          echo "AUTHORIZED_TARGET_SHA=$authorized_target" >> "$GITHUB_ENV"
-          echo "AUDIT_TARGET_SHA=$audit_target" >> "$GITHUB_ENV"
-          echo "Release mode: $mode"
-          echo "Authoritative audit target SHA: $audit_target"
-          if [ "$mode" = "publish" ]; then
-            echo "Authorized target SHA: $authorized_target"
-          else
-            echo "Trusted preflight only; gh-pages push is disabled."
-          fi
-
-
-      - name: Počkat na autoritativní exact-SHA shard audit
-        shell: bash
+      - name: Vybrat dokončený inkrementální audit bez čekání
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          deadline=$((SECONDS + 5100))
-          run_id=""
-          successful_run_id=""
-          while [ "$SECONDS" -lt "$deadline" ]; do
-            candidate="$(gh run list \
-              --workflow trusted-pdf-shard-diagnostic.yml \
-              --commit "$AUDIT_TARGET_SHA" \
-              --limit 20 \
-              --json databaseId,status,conclusion,headSha,createdAt \
-              --jq 'sort_by(.createdAt) | last // empty' || true)"
-            if [ -n "$candidate" ] && [ "$candidate" != "null" ]; then
-              status="$(jq -r '.status' <<<"$candidate")"
-              run_id="$(jq -r '.databaseId' <<<"$candidate")"
-              candidate_sha="$(jq -r '.headSha' <<<"$candidate")"
-              if [[ ! "$run_id" =~ ^[0-9]+$ ]] || [ "$candidate_sha" != "$AUDIT_TARGET_SHA" ]; then
-                echo "Unexpected audit run identity; refusing publication." >&2
-                exit 1
-              fi
-              if [ "$status" = "completed" ]; then
-                conclusion="$(jq -r '.conclusion' <<<"$candidate")"
-                test "$conclusion" = "success" || {
-                  echo "Exact-SHA shard audit $run_id ended with $conclusion" >&2
-                  exit 1
-                }
-                successful_run_id="$run_id"
-                break
-              fi
-            fi
-            sleep 10
-          done
-          if [ -z "$successful_run_id" ]; then
-            echo "Timed out without a successful exact-SHA shard audit; refusing publication." >&2
-            exit 1
-          fi
-          echo "DIAGNOSTIC_RUN_ID=$successful_run_id" >> "$GITHUB_ENV"
-          echo "Authoritative shard audit succeeded: run $successful_run_id"
+        run: python3 ops/release-pipeline/select_release.py publish
 
       - name: Stáhnout a kryptograficky svázat auditovaný release tree
+        if: env.RELEASE_MODE == 'publish'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -170,13 +85,6 @@ jobs:
           python3 scripts/validate-staged-legacy-pdf-provenance.py "$report" /tmp/verified-site
           node scripts/release-cache-version.mjs --verify /tmp/verified-site "$AUDIT_TARGET_SHA"
 
-      - name: Potvrdit preflight-only režim bez publikace
-        if: env.RELEASE_MODE != 'publish'
-        run: |
-          echo "Exact-SHA sharded preflight completed successfully."
-          echo "No gh-pages write was attempted."
-          echo "Publication still requires the protected authorization-only commit."
-
       - name: Publikovat ověřené soubory do jediné větve gh-pages
         if: env.RELEASE_MODE == 'publish'
         shell: bash
@@ -185,6 +93,9 @@ jobs:
           # The orphan checkout removes repository scripts. Pin the verifier outside the checkout.
           install -m 0600 scripts/verify-live-pdf.mjs /tmp/evidence-verify-live-pdf.mjs
           sha256sum scripts/verify-live-pdf.mjs | awk '{print $1}' > /tmp/evidence-verify-live-pdf.sha256
+          # Do not publish a superseded authorization.
+          test "$RELEASE_AUTH_SHA" = "$GITHUB_SHA"
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$RELEASE_AUTH_SHA"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout --orphan gh-pages-publish
@@ -253,10 +164,19 @@ jobs:
           print(f"Git index identity verified for {len(expected)} audited staged files.")
           PY
 
-          git commit -m "Publish verified Evidence Lab 2.0 from $AUDIT_TARGET_SHA"
-          git push --force origin HEAD:gh-pages
+          # Two event triggers may select the same authorized release.
+          # Compare the exact Git tree to avoid a redundant gh-pages write.
+          git fetch --no-tags origin refs/heads/gh-pages:refs/remotes/origin/gh-pages
+          previous_pages="$(git rev-parse refs/remotes/origin/gh-pages)"
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$RELEASE_AUTH_SHA"
+          if [[ "$(git write-tree)" == "$(git rev-parse "$previous_pages^{tree}")" ]]; then
+            echo "Exact audited tree already on GitHub Pages; verify intermediate transport."
+          else
+            git commit -m "Publish verified Evidence Lab 2.0 from $AUDIT_TARGET_SHA"
+            git push --force-with-lease="refs/heads/gh-pages:$previous_pages" origin HEAD:gh-pages
+          fi
 
-      - name: Ověřit živou produkci po publikaci
+      - name: Ověřit mezikrok GitHub Pages po přenosu
         if: env.RELEASE_MODE == 'publish'
         shell: bash
         run: |
@@ -705,12 +625,26 @@ jobs:
           grep -q 'en-doc-cz-ks-brn-2026-09-03-9-to-315-2026-140' /tmp/live-current-article-en.html
           grep -q 'en-doc-cz-ms-pha-2026-10-02-18-a-17-2026-191' /tmp/live-current-article-en.html
           test "$(sha256sum /tmp/live-euda-1001.pdf | cut -d' ' -f1)" = "$(sha256sum web/documents/report-04082026-010/109-euda-comparability-thc-access-documents-2026-10-01-verejna-kopie.pdf | cut -d' ' -f1)"
-          echo "Živá produkce ověřena: orgány jsou hlavní řádky Godota; vlastní podání 6. a 8. 10. jsou v Justičním slalomu a v Godotu pouze vztahově; výstupy PDF mají auditované SHA-256."
+          echo "Mezikrok GitHub Pages ověřen: orgány jsou hlavní řádky Godota; vlastní podání 6. a 8. 10. jsou v Justičním slalomu a v Godotu pouze vztahově; výstupy PDF mají auditované SHA-256. Produkce CannaInsider.eu vyžaduje samostatné finální ověření."
 
-      - name: Souhrn
+      - name: Souhrn ověřeného přenosu GitHub Pages
+        if: success() && env.RELEASE_MODE == 'publish'
         shell: bash
         run: |
-          state_count="$(jq -r '.counts.state_public_submissions' web/data/build-manifest.json)"
-          pdf_count="$(jq -r '.linked_pdf_count' web/data/pdf-reconciliation-report.json)"
-          echo "Evidence Lab 2.0 publikován po kanonickém buildu, PDF auditu a jazykové kontrole: ${state_count} státních/veřejných listin, ${pdf_count} ověřených veřejných PDF."
+          set -euo pipefail
+          state_count="$(jq -er '.counts.state_public_submissions' web/data/build-manifest.json)"
+          pdf_count="$(jq -er '.linked_pdf_count' web/data/pdf-reconciliation-report.json)"
+          printf 'Evidence Lab 2.0 přenesen na GitHub Pages: %s státních/veřejných listin, %s ověřených veřejných PDF. Nejde o potvrzení publikace CannaInsider.eu.\n' "$state_count" "$pdf_count" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Souhrn bez publikace
+        if: success() && env.RELEASE_MODE == 'skip'
+        shell: bash
+        run: |
+          printf '%s\n' 'V tomto běhu nebyl proveden nový přenos na GitHub Pages. Výběr vydání skončil v režimu skip. Produkční stav CannaInsider.eu tento běh neurčuje.' | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Souhrn neúspěšného ověření
+        if: failure()
+        shell: bash
+        run: |
+          printf '%s\n' 'Mezikrok GitHub Pages skončil chybou. Produkční publikaci nelze tímto během potvrdit; podrobnosti jsou v neúspěšném kroku.' | tee -a "$GITHUB_STEP_SUMMARY"
 

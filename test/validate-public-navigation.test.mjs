@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateNavigationPages } from '../scripts/validate-public-navigation.mjs';
+import { validateNavigationPages, validateCanonicalLatest } from '../scripts/validate-public-navigation.mjs';
 
 const ids = [
  'doc-cz-ekk-2026-11-03-nsz-dukazni-doplneni',
@@ -84,4 +84,15 @@ test('reject stale latest card order and broken English target',()=>{
   const errors=validateNavigationPages(data);
   assert.ok(errors.some(e=>e.includes('latest card IDs/order mismatch')));
   assert.ok(errors.some(e=>e.includes('invalid English latest card link')));
+});
+
+import {renderLatestRecords} from '../scripts/render-latest-records.mjs';
+test('canonical disclosure verifies membership, ordering, dates and exact links',()=>{
+  const data=fixture();
+  const docs=data.documents.map((d,i)=>({...d,user_title:'Record '+i,title_en:'Record '+i,public:{pdf:'documents/'+d.id+'.pdf'}}));
+  const page=renderLatestRecords('<section id="latest-records"></section>',docs,'en');
+  assert.deepEqual(validateCanonicalLatest(page,docs),[]);
+  assert.ok(validateCanonicalLatest(page.replace('data-canonical-document-count="'+docs.length+'"','data-canonical-document-count="0"'),docs).length);
+  assert.ok(validateCanonicalLatest(page.replace('/ai-advocate-evidence-lab/documents/','/wrong/'),docs).some(e=>e.includes('invalid canonical card link')));
+  assert.ok(validateCanonicalLatest(page.replace('data-issue-date="2026-11-03"','data-issue-date="2026-11-04"'),docs).some(e=>e.includes('issue date mismatch')));
 });

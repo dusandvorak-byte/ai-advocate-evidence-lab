@@ -73,6 +73,18 @@ def api(path):
     return json.loads(subprocess.check_output(["gh", "api", f"repos/{REPO}/{path}"], timeout=60))
 
 
+def select_audit_job(jobs, sha, run_id):
+    # Historical shard runs and the new single-job audit share the trusted
+    # workflow ID. Accept exactly one successful authenticated producer.
+    candidates = [j for j in jobs if j.get("name") in ("prepare", "audit")]
+    require(len(candidates) == 1, "missing or ambiguous audit producer job")
+    job = candidates[0]
+    require(job.get("run_id") == run_id and job.get("head_sha") == sha
+            and job.get("status") == "completed" and job.get("conclusion") == "success",
+            "audit producer job identity mismatch")
+    return job
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sha", required=True)
@@ -82,12 +94,7 @@ def main():
     verify_run(run, args.sha, args.run_id)
     jobs = api(f"actions/runs/{args.run_id}/attempts/1/jobs?per_page=100")
     require(jobs["total_count"] == len(jobs["jobs"]) <= 100, "ambiguous job list")
-    prepare = [j for j in jobs["jobs"] if j.get("name") == "prepare"]
-    require(len(prepare) == 1, "missing or ambiguous prepare job")
-    job = prepare[0]
-    require(job.get("run_id") == args.run_id and job.get("head_sha") == args.sha
-            and job.get("status") == "completed" and job.get("conclusion") == "success",
-            "prepare job identity mismatch")
+    job = select_audit_job(jobs["jobs"], args.sha, args.run_id)
     log = subprocess.check_output(["gh", "api", f"repos/{REPO}/actions/jobs/{job['id']}/logs"],
                                   text=True, timeout=120)
     result = evaluate(shadow_event(log))

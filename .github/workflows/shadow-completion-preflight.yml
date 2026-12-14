@@ -1,7 +1,7 @@
 name: Read-only completion preflight shadow
 on:
   workflow_run:
-    workflows: ['Trusted PDF shard diagnostic']
+    workflows: ['Trusted PDF shard diagnostic', 'Trusted incremental PDF audit']
     types: [completed]
     branches: [main]
 permissions:

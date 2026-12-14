@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { recordIssueDate } from './render-latest-records.mjs';
 
 const ANCHORED_FILINGS = [
   'doc-cz-ekk-2026-11-03-nsz-dukazni-doplneni',
@@ -7,6 +8,42 @@ const ANCHORED_FILINGS = [
   'doc-cz-ekk-2026-11-03-stiznost-krpm-145410',
   'doc-cz-dd-2026-11-04-cak-urgence-advokata',
 ];
+
+// The disclosure contract validates every canonical card, not only three state records.
+export function validateCanonicalLatest(text,documents,name='homepage'){
+  const errors=[];
+  const fail=msg=>errors.push(name+' '+msg);
+  const rows=documents.filter(d=>d.release_excluded!==true)
+    .map(d=>({d,date:recordIssueDate(d)}))
+    .sort((a,b)=>(b.date??'').localeCompare(a.date??'')||a.d.id.localeCompare(b.d.id));
+  const section=text.indexOf('<section id="latest-records"');
+  const end=text.indexOf('<p class="latest-chronology-link">',section);
+  if(section<0||end<section)return [name+' missing canonical latest section or full chronology link'];
+  const panel=text.slice(section,end);
+  if(!panel.includes('data-canonical-document-count="'+rows.length+'"'))fail('canonical count mismatch');
+  const cards=[...panel.matchAll(/<article class="latest-record-card" data-document-id="([^"]+)"([^>]*)>([\s\S]*?)<\/article>/g)];
+  if(JSON.stringify(cards.map(c=>c[1]))!==JSON.stringify(rows.map(r=>r.d.id)))fail('latest card IDs/order mismatch');
+  const dates=[...new Set(rows.map(r=>r.date).filter(Boolean))];
+  const visible=panel.split('<details')[0];
+  const groups=t=>[...t.matchAll(/<section[^>]*data-timeline-date="([^"]+)"[^>]*>/g)].map(m=>m[1]);
+  if(JSON.stringify(groups(panel))!==JSON.stringify(dates)||JSON.stringify(groups(visible))!==JSON.stringify(dates.slice(0,3)))fail('date groups mismatch');
+  if((dates.length>3||rows.some(r=>!r.date))&&!panel.includes('<details class="latest-record-older"><summary>'))fail('missing collapsed native disclosure');
+  const byId=new Map(rows.map(r=>[r.d.id,r]));
+  const norm=p=>typeof p==='string'?p.replace(/^\//,''):'';
+  for(const [,id,attrs,body] of cards){
+    const row=byId.get(id);
+    if(!row){fail('unknown card '+id);continue;}
+    const issue=attrs.match(/data-issue-date="([^"]+)"/)?.[1]??null;
+    if(issue!==row.date)fail('issue date mismatch: '+id);
+    const doc=row.d,pdf=norm(doc.public?.pdf),detail=norm(doc.public?.html);
+    const hrefs=[...body.matchAll(/href="([^"]+)"/g)].map(m=>m[1]);
+    const expected=pdf||detail;
+    if(expected&&(!hrefs.length||hrefs.some(h=>h!='/ai-advocate-evidence-lab/'+expected)))fail('invalid canonical card link: '+id);
+    if(!expected&&hrefs.length)fail('unregistered card link: '+id);
+    if(!/<h3>[\s\S]+?<\/h3>/.test(body))fail('missing card title: '+id);
+  }
+  return errors;
+}
 
 export function validateNavigationPages({ cz, en, churchEn, englishChronology = '', details, documents = [] }) {
   const errors = [];
@@ -71,6 +108,7 @@ export function validateNavigationPages({ cz, en, churchEn, englishChronology = 
     errors.push('Missing historical NS Zin 208 English chronology translation');
   }
   for (const [name, text] of [['EN homepage', en], ['EN church homepage', churchEn]]) {
+    if(text.includes('data-canonical-document-count=')) { errors.push(...validateCanonicalLatest(text,documents,name)); continue; }
     const cards = [...text.matchAll(/<article class="latest-record-card" data-document-id="([^"]+)">([\s\S]*?)<\/article>/g)];
     if (JSON.stringify(cards.map(m=>m[1])) !== JSON.stringify(expected)) errors.push(name+' latest card IDs/order mismatch');
     for (const [,id,body] of cards) {
@@ -99,6 +137,7 @@ async function main() {
     documents: registry.documents || [],
   };
   const errors = validateNavigationPages(pages);
+  for(const file of ['web/index.html','web/kc/index.html']) errors.push(...validateCanonicalLatest(await readFile(file,'utf8'),pages.documents,file));
   if (errors.length) throw new Error(errors.join('\n'));
   console.log('Public navigation PASS: 5 filing returns resolve to exact rows or approved safe section fallbacks; CZ/EN destinations and redacted PDF label valid');
 }

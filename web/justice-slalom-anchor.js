@@ -19,3 +19,13 @@
   }
   window.addEventListener('hashchange', revealLinkedFiling);
 })();
+
+// Optional independent view; failed fetch/import leaves the static archive intact.
+(() => {
+  const script=document.currentScript;
+  if(!script?.src)return;
+  const base=new URL('.',script.src);
+  const start=()=>{import(new URL('justice-slalom-live.mjs',base).href).then(m=>m.installSlalomProjection(base)).catch(error=>console.warn('JUSTICE_SLALOM_READONLY_UNAVAILABLE',error.message));};
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});
+  else start();
+})();
