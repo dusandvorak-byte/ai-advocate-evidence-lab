@@ -470,6 +470,7 @@ def _pdf_facts_uncached(path: Path, *, scoped=None) -> dict:
         "known_private_identifier_hits": private_hits,
         "decoded_object_private_identifier_hits": decoded_object_hits,
         "decoded_stream_scan_ok": decoded_stream_scan_ok,
+        "inline_image_stream_count": inline_image_stream_count,
         "text_extraction_engines": ["qpdf/qdf", "PyMuPDF", "pdftotext/poppler"],
         "public_copy_notice_present": bool(re.search(r"(?i)(veřejn.{0,20}kopie|public pdf copy)", page_text)),
         "not_byte_identical_notice_present": bool(re.search(r"(?i)(nejde\s+o\s+byte[^\n]{0,20}identick|not\s+byte[^\n]{0,20}identical)", page_text)),
