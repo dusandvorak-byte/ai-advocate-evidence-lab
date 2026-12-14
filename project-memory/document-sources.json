@@ -457,6 +457,12 @@
       "role": "batch",
       "batch_date": "2026-12-14",
       "public_status": "Owner-directed exact structural copy; trusted production audit required"
+    },
+    {
+      "path": "project-memory/documents-2026-supplement-2026-12-14-msp-two-notices.json",
+      "role": "batch",
+      "batch_date": "2026-12-14",
+      "public_status": "Owner-approved exact structural copies; trusted production audit required"
     }
   ]
 }

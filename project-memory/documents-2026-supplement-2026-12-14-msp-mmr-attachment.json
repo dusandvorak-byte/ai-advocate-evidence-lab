@@ -27,16 +27,16 @@
         "html": null,
         "pdf": "documents/2026-12-09/msp-898-16-mmr-31415-2011-31-structural-copy.pdf",
         "intended_pdf": "documents/2026-12-09/msp-898-16-mmr-31415-2011-31-structural-copy.pdf",
-        "sha256": "07acc4a4cd08aca08bc3bf2779e50ccd1be73909181de9641bd1ac4116d05bba",
+        "sha256": "eb7a1b21398abc3b860423a4e30c04b3acdf7feb2d0513b4d1cb944139f4d3b3",
         "source_original_sha256": "96526f4b893599413e6a5683bb9c706f7bef4b224f74bfcf32ce2205640578d8",
         "source_original_size_bytes": 398962,
         "source_original_format": "pdf",
         "source_original_page_count": 1,
-        "source_public_size_bytes": 398598,
+        "source_public_size_bytes": 395388,
         "source_public_page_count": 1,
-        "public_copy_note": "Strukturálně normalizovaná veřejná kopie PDF, nikoli bitově identický originál. Obraz stránky v MuPDF i Poppleru a extrahovaný text jsou shodné; originál zachován.",
+        "public_copy_note": "Strukturálně normalizovaná veřejná kopie PDF bez XMP metadat, nikoli bitově identický originál. Obraz stránky v MuPDF i Poppleru a extrahovaný text jsou shodné; zdroj zachován.",
         "verification_status": "reviewed_structural_copy;not_byte_identical_original",
-        "approval_receipt": "https://github.com/dusandvorak-byte/ai-advocate-evidence-lab/issues/293#issuecomment-7695091896",
+        "approval_receipt": "https://github.com/dusandvorak-byte/ai-advocate-evidence-lab/issues/293#issuecomment-7695563731",
         "source_manifest": "project-memory/documents-2026-supplement-2026-12-14-msp-mmr-attachment.json"
       }
     }
