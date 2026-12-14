@@ -22,7 +22,8 @@ export function projectLiveSlalom(base,canonical,unified,institutions){
   return d;
  });
  const p=projectSlalom({documents:verifiedDocs},base,{public_pdf_links:paths},{institutions});
- return {...base,filings:p.filings,rows:p.rows,projection_new_rows:p.rows.length-base.rows.length,projection_pending_count:p.pending.length};
+ const native_row_ids=base.rows.filter(r=>byId.get(r.document_id)?.origin==='fastpublish').map(r=>r.id);
+ return {...base,filings:p.filings,rows:p.rows,native_row_ids,projection_new_rows:p.rows.length-base.rows.length,projection_pending_count:p.pending.length};
 }
 const roleNames={copy:['Na vědomí','Copy'],simultaneous:['Současně','Also addressed'],through:['Prostřednictvím','Via']};
 function renderRow(r,lang,anchor){
@@ -55,8 +56,9 @@ export function attachProjectedSlalom(html,reg,lang){
  }
  // Every historic non-native, non-projected row must be retained. Articles
  // have the frozen 281 rows; the native row is generated here as needed.
- require(reg.rows.every(r=>old.has(r.id)||r.projection_only||r.archive_number>Math.max(0,...reg.rows.filter(x=>old.has(x.id)).map(x=>x.archive_number||0))),'missing historical row');
- const anchored=new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]));
+ const nativeIds=new Set(reg.native_row_ids||[]);
+ require(reg.rows.every(r=>old.has(r.id)||r.projection_only||nativeIds.has(r.id)),'missing historical row');
+ const anchored=new Set([...html.matchAll(/(?:^|\s)id="([^"]+)"/g)].map(m=>m[1]));
  const output=reg.rows.map(r=>{
   if(old.has(r.id)){
    const h=old.get(r.id);
@@ -68,6 +70,6 @@ export function attachProjectedSlalom(html,reg,lang){
  }).join('');
  const en=lang==='en';
  const label=en?reg.filings+' filings · '+reg.rows.length+' numbered addressee entries · since 1 July 2026. Each row has one PDF link; public copies are labeled. The document date alone does not establish dispatch or delivery.':reg.filings+' podání · '+reg.rows.length+' číslovaných řádků podle adresáta · od 1. července 2026. V každém řádku je jeden odkaz na PDF; veřejné kopie jsou označeny. Datum listiny není samo o sobě dokladem odeslání nebo doručení.';
- section=section.replace(body[0],'<tbody>'+output+'</tbody>').replace(intro[0],'<p class="justice-slalom-intro">'+esc(label)+'</p>');
+ section=section.replace(body[0],()=>'<tbody>'+output+'</tbody>').replace(intro[0],()=>'<p class="justice-slalom-intro">'+esc(label)+'</p>');
  return html.slice(0,a)+section+html.slice(b);
 }
