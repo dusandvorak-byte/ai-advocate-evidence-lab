@@ -5,6 +5,7 @@ import {renderLatestRecords,recordIssueDate} from '../scripts/render-latest-reco
 import frozen,{archivePath} from './archive-preview-worker.mjs';
 import baseline from './archive-registry-baseline.json' with { type: 'json' };
 import {availableMirrors,mergeLegacyMirrors,findMirror,serveLegacyMirror} from './legacy-public-mirror.mjs';
+import {repairs,findRepair,assertArchiveTarget,mergeRepairs,applyCanonicalRepairs,applySlalomRepairs,serveRepair} from './archive-repairs.mjs';
 const safeId=/^doc-[a-z0-9-]+$/;
 const safePdf=/^\/documents\/[A-Za-z0-9_./-]+\.pdf$/;
 const sha=/^[a-f0-9]{64}$/;
@@ -45,7 +46,15 @@ async function loadNative(env){
  return mergeRegistry(baseline,r.results,archivePaths);
 }
 async function load(env){
- return mergeLegacyMirrors(await loadNative(env),await availableMirrors(env),archivePaths);
+ const base=mergeLegacyMirrors(await loadNative(env),await availableMirrors(env),archivePaths);
+ // The immutable deployment manifest is populated only after exact public
+ // GitHub/R2 readback. Do not fetch the entire repaired archive on each
+ // registry request; each requested PDF is independently hash-verified.
+ return mergeRepairs(base,repairs);
+}
+async function loadRepairedCanonical(env,url,reg){
+ const {canonical,institutions}=await loadCanonical(env,url,reg);
+ return {canonical:applyCanonicalRepairs(canonical,reg),institutions};
 }
 function label(d,lang){
  const en=lang==='en';return en&&d.title_en?esc(d.title_en):esc(d.title_cs)+(en?' <small lang="en">(original Czech title)</small>':'');
@@ -77,19 +86,19 @@ export default {async fetch(request,env){
  try{
   if(path==='/api/registry'){
    const reg=await load(env);
-   const {canonical}=await loadCanonical(env,url,reg);
+   const {canonical}=await loadRepairedCanonical(env,url,reg);
    const byId=new Map(canonical.documents.map(d=>[d.id,d]));
    const documents=reg.documents.map(d=>{const c=byId.get(d.id);return d.origin==='fastpublish'?{...d,side:c.submission_side,document_type:c.document_type,institution_id:c.institution_id,issue_date:c.issue_date}:d;});
    return send(JSON.stringify({...reg,documents}),method,'application/json; charset=utf-8');
   }
   if(path==='/data/documents-2026.json'||path==='/web/data/documents-2026.json'){
-   const {canonical}=await loadCanonical(env,url,await load(env));return send(JSON.stringify(canonical),method,'application/json; charset=utf-8');
+   const {canonical}=await loadRepairedCanonical(env,url,await load(env));return send(JSON.stringify(canonical),method,'application/json; charset=utf-8');
   }
   if(path==='/data/justice-slalom.json'||path==='/web/data/justice-slalom.json'){
-   return send(JSON.stringify(await loadSlalom(env,url)),method,'application/json; charset=utf-8');
+   return send(JSON.stringify(applySlalomRepairs(await loadSlalom(env,url))),method,'application/json; charset=utf-8');
   }
   if(path==='/chronology'||path==='/chronology/'){
-   const reg=await load(env);const {canonical}=await loadCanonical(env,url,reg);
+   const reg=await load(env);const {canonical}=await loadRepairedCanonical(env,url,reg);
    return send(timeline(reg,canonical,url.searchParams.get('lang')==='en'?'en':'cs'),method,'text/html; charset=utf-8');
   }
   if(path.startsWith('/snapshot/')){
@@ -99,6 +108,13 @@ export default {async fetch(request,env){
    const response=await env.ASSETS.fetch(new Request(a,request));
    const h=new Headers(response.headers);for(const [k,v] of Object.entries(headers))h.set(k,v);
    return new Response(method==='HEAD'?null:response.body,{status:response.status,headers:h});
+  }
+  const replacement=findRepair(path);
+  if(replacement){
+   // An exact reviewed archive replacement wins only at the two live aliases.
+   // Snapshot paths were handled above; no fallback to obsolete bytes on error.
+   assertArchiveTarget(await loadNative(env),replacement);
+   return serveRepair(request,env,replacement);
   }
   const mirror=findMirror(path);
   if(mirror){
@@ -111,7 +127,7 @@ export default {async fetch(request,env){
    if(!row)return fail(503);
   }
   const article=/^\/(?:web\/)?(zpravy|news)\/04082026-010\.html$/.exec(path);
-  if(article){const response=await frozen.fetch(new Request(url,{method:'GET',headers:request.headers}),env);if(!response.ok)return response;const original=await response.text();try{const {canonical,institutions}=await loadCanonical(env,url,await load(env));return send(attachGodot(original,godotAdditions(canonical,institutions),article[1]==='news'?'en':'cs'),method,'text/html; charset=utf-8');}catch(e){return send(original,method,'text/html; charset=utf-8');}}
+  if(article){const response=await frozen.fetch(new Request(url,{method:'GET',headers:request.headers}),env);if(!response.ok)return response;const original=await response.text();try{const {canonical,institutions}=await loadRepairedCanonical(env,url,await load(env));return send(attachGodot(original,godotAdditions(canonical,institutions),article[1]==='news'?'en':'cs'),method,'text/html; charset=utf-8');}catch(e){return send(original,method,'text/html; charset=utf-8');}}
   const lang=homePath(path);
   if(lang){
    const get=new Request(url,{method:'GET',headers:request.headers});
@@ -120,11 +136,11 @@ export default {async fetch(request,env){
    const original=await response.text();
    try{
     const registry=await load(env);
-    const {canonical,institutions}=await loadCanonical(env,url,registry);
+    const {canonical,institutions}=await loadRepairedCanonical(env,url,registry);
     let html=renderLatestRecords(original,canonical.documents,lang,{institutions,publicRows:registry.documents,chronologyHref:'/chronology/?lang='+lang});
     if(original.includes('<!-- STATE-LOVE-HOME:BEGIN -->')){try{html=attachGodot(html,godotAdditions(canonical,institutions),lang);}catch(e){console.warn('native_godot_unavailable',e?.name||'Error');}}
     if(original.includes('<!-- JUSTICE-SLALOM:BEGIN -->')){
-     try{html=attachSlalom(html,await loadSlalom(env,url),lang);}catch(e){console.warn('native_slalom_unavailable',e?.name||'Error');const warning=lang==='en'?'Live filing registry temporarily unavailable; archived filings remain accessible.':'Živý registr podání je dočasně nedostupný; archiv podání zůstává dostupný.';html=html.replace('<!-- JUSTICE-SLALOM:BEGIN -->','<p role="status">'+esc(warning)+'</p><!-- JUSTICE-SLALOM:BEGIN -->');}
+     try{html=attachSlalom(html,applySlalomRepairs(await loadSlalom(env,url)),lang);}catch(e){console.warn('native_slalom_unavailable',e?.name||'Error');const warning=lang==='en'?'Live filing registry temporarily unavailable; archived filings remain accessible.':'Živý registr podání je dočasně nedostupný; archiv podání zůstává dostupný.';html=html.replace('<!-- JUSTICE-SLALOM:BEGIN -->','<p role="status">'+esc(warning)+'</p><!-- JUSTICE-SLALOM:BEGIN -->');}
     }
     return send(html,method,'text/html; charset=utf-8');
    }catch(e){
