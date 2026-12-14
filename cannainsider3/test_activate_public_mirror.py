@@ -41,6 +41,22 @@ class ActivationTests(unittest.TestCase):
         with self.assertRaises(ValueError):self.select(c=reg(self.x,self.y),u=uni(self.x,self.y))
         with self.assertRaises(ValueError):self.select(r={**self.r,"r2_readback":[]})
         with self.assertRaises(ValueError):self.select(r={**self.r,"added":["doc-z"]})
+    def test_exact_slalom_runtime_transition_preserves_append_anchor(self):
+        old={"version":a.SLALOM_PRIOR_VERSION,"code_commit":a.BOOT_CODE,"manifest_commit":a.SLALOM_CODE,
+             "manifest_sha256":a.SLALOM_MANIFEST_SHA,"config_sha256":a.SLALOM_CONFIG_SHA,
+             "source_gh_pages_commit":a.SLALOM_SOURCE,"documents":409}
+        self.assertEqual(a.resolve_anchor(old,a.SLALOM_PRIOR_VERSION),(old,a.BOOT_CODE,a.BOOT_VERSION,a.BOOT_TAG))
+        state,code,version,tag=a.resolve_anchor(old,a.SLALOM_VERSION)
+        self.assertEqual((code,version,tag),(a.SLALOM_CODE,a.SLALOM_VERSION,a.SLALOM_TAG))
+        self.assertEqual(state["version"],a.SLALOM_VERSION)
+        self.assertEqual(old["version"],a.SLALOM_PRIOR_VERSION)
+        self.assertEqual(a.resolve_anchor(state,a.SLALOM_VERSION),(state,code,version,tag))
+        future={**state,"version":FOREIGN,"manifest_commit":"a"*40,"manifest_sha256":"b"*64,"documents":410}
+        self.assertEqual(a.resolve_anchor(future,FOREIGN),(future,code,version,tag))
+        for key in ("version","manifest_commit","manifest_sha256","config_sha256","source_gh_pages_commit","documents"):
+            with self.assertRaises(ValueError):a.resolve_anchor({**old,key:"wrong"},a.SLALOM_VERSION)
+        with self.assertRaises(ValueError):a.resolve_anchor(old,FOREIGN)
+        with self.assertRaises(ValueError):a.resolve_anchor({**state,"manifest_sha256":"wrong"},a.SLALOM_VERSION)
     def test_active_provider_shape(self):
         self.assertEqual(a.parse_active({"versions":[{"version_id":OLD,"percentage":100}]}),OLD)
         for obj in ({},{"versions":[{"version_id":OLD,"percentage":50},{"version_id":NEW,"percentage":50}]},{"versions":[{"version_id":"invalid","percentage":100}]}):
