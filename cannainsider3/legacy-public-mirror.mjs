@@ -15,14 +15,28 @@ export function findMirror(path){
  return mirrors.find(m=>m.path===normalized);
 }
 function objectMatches(obj,item){
- return !!obj&&obj.size===item.size&&obj.customMetadata?.sha256===item.canonical.public.sha256&&obj.customMetadata?.source_commit===manifest.source_gh_pages_commit;
+ if(!obj||obj.size!==item.size)return false;
+ const md=obj.customMetadata||{};
+ return (md.sha256===undefined||md.sha256===item.canonical.public.sha256)
+  &&(md.source_commit===undefined||md.source_commit===manifest.source_gh_pages_commit);
+}
+export async function readVerifiedMirror(env,item){
+ // Wrangler uploads ordinary public objects without custom metadata. The
+ // immutable release descriptor, content-addressed key and actual byte hash,
+ // not optional object metadata, are the authority.
+ if(item.object_key!=='legacy-public-mirror/'+item.canonical.public.sha256+'.pdf')return null;
+ const obj=await env.PUBLIC_PDF.get(item.object_key);
+ if(!objectMatches(obj,item))return null;
+ const bytes=await obj.arrayBuffer();
+ if(bytes.byteLength!==item.size)return null;
+ const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+ return digest===item.canonical.public.sha256?bytes:null;
 }
 export async function availableMirrors(env){
- // Registry contains only staged exact-size, digest-bound public objects.
- // Each actual PDF GET/HEAD independently verifies all bytes below.
- if(typeof env.PUBLIC_PDF?.head!=='function')return [];
+ // Admit only actual exact bytes, not merely a HEAD or mutable metadata.
+ if(typeof env.PUBLIC_PDF?.get!=='function')return [];
  const results=await Promise.all(mirrors.map(async m=>{
-  try{return objectMatches(await env.PUBLIC_PDF.head(m.object_key),m)?m:null;}
+  try{return (await readVerifiedMirror(env,m))!==null?m:null;}
   catch{return null;}
  }));
  return results.filter(Boolean);
@@ -56,11 +70,9 @@ export async function serveLegacyMirror(request,env,item){
  const fail=()=>new Response(null,{status:503,headers});
  if(!['GET','HEAD'].includes(request.method))return new Response(null,{status:405,headers:{...headers,Allow:'GET, HEAD'}});
  try{
-  const obj=await env.PUBLIC_PDF.get(item.object_key);
-  if(!objectMatches(obj,item))return fail();
-  const bytes=await obj.arrayBuffer();
-  const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
-  if(bytes.byteLength!==item.size||digest!==item.canonical.public.sha256)return fail();
+  const bytes=await readVerifiedMirror(env,item);
+  if(bytes===null)return fail();
+  const digest=item.canonical.public.sha256;
   return new Response(request.method==='HEAD'?null:bytes,{headers:{...headers,'Content-Type':'application/pdf','Content-Length':String(item.size),'Content-Disposition':'inline',ETag:'"'+digest+'"'}});
  }catch{return fail();}
 }
