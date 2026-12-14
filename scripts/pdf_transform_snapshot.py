@@ -13,6 +13,7 @@ from pathlib import Path
 
 from pdf_audit_ledger import canonical, valid_digest, valid_origin, safe_path, file_sha
 from pdf_transform_ledger import context_digest, EXCLUDED, EXCLUDED_ID69_SHA256
+import signed_original_revisions as signed_original
 
 CHECKS = frozenset("""
 excluded_id69_digest_absent pdf_header_prefix_clean pdf_eof_present
@@ -78,6 +79,10 @@ def audit_index(report, source, policy_sha, identity):
         require(safe_path(p) and p not in final, "duplicate or unsafe final path")
         checks = row["checks"]
         expected = CHECKS | ({"derivative_xmp_removed"} if row["derivative"] is True else set())
+        if "pdf_signed_original_revisions_verified" in checks:
+            require(signed_original.exceptional_report_row(row),
+                    "unbound exceptional signed original audit")
+            expected = (CHECKS - {"pdf_single_revision_only"}) | {"pdf_signed_original_revisions_verified"}
         require(set(checks) == expected and all(v is True for v in checks.values()) and
                 valid_digest(row["sha256"]) and row["sha256"] != EXCLUDED_ID69_SHA256 and
                 type(row["page_count"]) is int and row["page_count"] > 0,
@@ -113,6 +118,12 @@ def build_reuse_plan(*, snapshot, report, stage, expected_origin):
             skip("unsupported_or_excluded")
             continue
         source = original["source_sha256"]
+        # An exceptional historical scan is not an ordinary clean transform
+        # and must never be converted into a reusable transformation entry.
+        if any("pdf_signed_original_revisions_verified" in final.get(path,{}).get("checks",{})
+               for path in (rel,"web/"+rel)):
+            skip("signed_original_requires_fresh_revision_scan")
+            continue
         rows = hard.get(rel, [])
         ids = original["ids"]
         # No hardening row is emitted for an inspected PDF requiring no

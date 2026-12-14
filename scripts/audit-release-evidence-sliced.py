@@ -227,6 +227,9 @@ def cmd_pdf_shard(index, count):
                 "suspicious_info_metadata_absent": not facts["suspicious_metadata_keys"],
                 "xmp_private_or_suspicious_absent": not facts["xmp_known_private_identifier_hits"] and not facts["xmp_suspicious"],
             }
+            if audit.signed_original_allowed(facts,refs,source_rel,file_sha,is_derivative):
+                del checks["pdf_single_revision_only"]
+                checks["pdf_signed_original_revisions_verified"] = True
             if is_derivative:
                 checks["derivative_xmp_removed"] = not facts["xmp_present"]
             if not all(checks.values()):
@@ -254,6 +257,7 @@ def cmd_pdf_shard(index, count):
                 "known_private_identifier_hits": facts["known_private_identifier_hits"],
                 "content_privacy_signals": facts["content_privacy_signals"],
                 "checks": checks,
+                **audit.signed_original.report_evidence(facts,checks),
             })
         return local_rows, local_failures, {
             "sha256": file_sha, "size_bytes": representative.stat().st_size,

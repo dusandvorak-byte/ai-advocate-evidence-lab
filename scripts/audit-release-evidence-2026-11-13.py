@@ -11,6 +11,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from publication_redaction import forbidden_public_identifiers, forbidden_public_identifier_byte_hits, prepared_private_byte_matchers, scoped_v2_release_matchers, sealed_v2_pdf_snapshot
 from provenance_hardening_bridge import is_okte_structural_repair, verify_hardening_bridge, qpdf_decoded_bytes_sealed
 from live_release_sha import accepted_live_public_sha
+import signed_original_revisions as signed_original
 WEB = ROOT / "web"
 PUBLICATION_ROOT = Path(os.environ.get("EVIDENCE_LAB_PUBLICATION_ROOT", str(WEB))).resolve()
 CANONICAL_REGISTRY = Path(os.environ.get("EVIDENCE_LAB_CANONICAL_REGISTRY", str(ROOT / "project-memory/documents-2026.json"))).resolve()
@@ -285,7 +286,7 @@ def parallel_fitz_text(path: Path, page_count: int) -> str:
     return "\n".join(parts[start] for start in sorted(parts))
 
 
-def _pdf_facts_uncached(path: Path, *, scoped=None) -> dict:
+def _pdf_facts_uncached(path: Path, *, scoped=None, checked_revision_prefix=False) -> dict:
     header_offset = pdf_header_offset(path)
     raw = path.read_bytes()
     prefix_non_whitespace = False
@@ -293,6 +294,15 @@ def _pdf_facts_uncached(path: Path, *, scoped=None) -> dict:
         prefix_non_whitespace = bool(raw[:header_offset].strip())
 
     envelope = pdf_revision_envelope(raw)
+    if checked_revision_prefix:
+        # Only the sealed, fully chained prefix scanner calls this mode.
+        # Keep the actual multi-revision fact; relax only the single-revision
+        # component of the marker check after all offsets were validated.
+        envelope["pdf_revision_markers_bound"] = bool(
+            envelope["pdf_eof_present"] and
+            envelope["pdf_eof_count"] == envelope["pdf_startxref_count"] and
+            envelope["pdf_startxref_offsets_unique"] and envelope["pdf_startxref_targets_valid"] and
+            not envelope["non_whitespace_suffix_after_pdf_eof"])
     eof_present = envelope["pdf_eof_present"]
     suffix_non_whitespace = envelope["non_whitespace_suffix_after_pdf_eof"]
     text_hits = forbidden_public_identifiers if scoped is None else scoped[2]
@@ -342,7 +352,7 @@ def _pdf_facts_uncached(path: Path, *, scoped=None) -> dict:
 
     doc = fitz.open(path)
     page_count = doc.page_count
-    if scoped is None:
+    if scoped is None and not checked_revision_prefix:
         decoded_object_hits, decoded_stream_scan_ok = decoded_pdf_object_private_hits(path, prepared_matchers)
     else:
         try:
@@ -522,6 +532,23 @@ def pdf_facts(path: Path) -> dict:
     """
     raw = path.read_bytes()
     digest = sha256_bytes(raw)
+    if digest == signed_original.SHA:
+        # Exact sealed original is inspected independently of the v1 cache.
+        # Path/registry permission is evaluated separately for every alias.
+        cached = _PDF_FACTS_BY_SHA.get(digest)
+        from publication_redaction import verified_private_policy_identity
+        identity=verified_private_policy_identity()
+        # Do not reuse the standard one-revision ledger for this candidate.
+        # Authenticate the policy on each request; memoization is scoped to
+        # exact bytes plus the authenticated policy identity.
+        key=(digest,identity,"signed-original")
+        cached=_PDF_FACTS_BY_SHA.get(key)
+        if cached is None:
+            cached = signed_original.scan(raw,_pdf_facts_uncached)
+            _PDF_FACTS_BY_SHA[key] = cached
+        if verified_private_policy_identity()!=identity or sha256_file(path)!=digest:
+            raise RuntimeError("signed original changed during audit")
+        return copy.deepcopy(cached)
     scoped = scoped_v2_release_matchers(path, digest, len(raw), roots=(PUBLICATION_ROOT, WEB), registry_path=CANONICAL_REGISTRY)
     if scoped is not None:
         # Authenticate exact scope before every lookup; no v1 cache entry is
@@ -700,6 +727,31 @@ def audit_registry_public_derivatives(facts_provider=None):
         failures.append("no generated/redacted public derivatives discovered in final registry")
     return rows, failures
 
+def signed_original_allowed(facts, refs, rel, digest, derivative):
+    if (derivative or rel != signed_original.PATH or digest != signed_original.SHA
+            or facts.get("pdf_signed_original_revisions_verified") is not True
+            or facts.get("pdf_full_signature_math_valid") is not True
+            or facts.get("pdf_single_revision_only") is not False
+            or len(refs)!=1 or refs[0].get("id")!=signed_original.ID):
+        return False
+    # Require the actual public AND canonical row to bind the exact original
+    # and its separately checked repair receipt. No arbitrary path exemption.
+    from publication_repair import validate_receipt
+    for registry_path in (WEB/"data/documents-2026.json",CANONICAL_REGISTRY):
+        registry=json.loads(registry_path.read_text("utf-8"))
+        rows=[d for d in registry["documents"] if d.get("id")==signed_original.ID]
+        if len(rows)!=1 or not signed_original.exact_candidate(rows[0],digest):
+            return False
+        history=rows[0]["public"].get("repair_history")
+        if not isinstance(history,list) or not history:
+            return False
+        receipt=validate_receipt(history[-1])
+        if (receipt["id"],receipt["path"],receipt["new_sha256"],receipt["fidelity"])!=(
+                signed_original.ID,rel,digest,"byte_identical"):
+            return False
+    return True
+
+
 def audit_all_web_pdfs(root: Path = PUBLICATION_ROOT):
     registry_path = WEB / "data/documents-2026.json"
     registry = json.loads(registry_path.read_text("utf-8"))
@@ -780,6 +832,9 @@ def audit_all_web_pdfs(root: Path = PUBLICATION_ROOT):
             "suspicious_info_metadata_absent": not facts["suspicious_metadata_keys"],
             "xmp_private_or_suspicious_absent": not facts["xmp_known_private_identifier_hits"] and not facts["xmp_suspicious"],
         }
+        if signed_original_allowed(facts,refs,source_rel,file_sha,is_derivative):
+            del checks["pdf_single_revision_only"]
+            checks["pdf_signed_original_revisions_verified"] = True
         if is_derivative:
             checks["derivative_xmp_removed"] = not facts["xmp_present"]
 
@@ -804,6 +859,7 @@ def audit_all_web_pdfs(root: Path = PUBLICATION_ROOT):
             "embedded_file_object_count": facts["embedded_file_object_count"],
             "machine_privacy_status": facts["machine_privacy_status"],
             "checks": checks,
+            **signed_original.report_evidence(facts,checks),
         })
 
     return rows, failures
