@@ -416,6 +416,16 @@ def exact_inspector():
     matchers=prepared_private_byte_matchers()
     identity=verified_private_policy_identity()
     def inspect(data,digest,pages,row):
+        import signed_original_revisions as signed_original
+        if digest==signed_original.SHA:
+            require(signed_original.exact_candidate(row,digest) and pages==signed_original.PAGES,
+                    "signed original identity mismatch")
+            audit=import_at("signed_original_candidate_audit",ROOT/"scripts/audit-release-evidence-2026-11-13.py")
+            facts=signed_original.scan(data,audit._pdf_facts_uncached)
+            require(facts.get("pdf_signed_original_revisions_verified") is True
+                    and verified_private_policy_identity()==identity,
+                    "signed original requires authenticated historical revision scan")
+            return
         with sealed_v2_pdf_snapshot(data,digest) as snapshot:
             result=scanner.inspect_pdf_deep(snapshot,matchers)
         require(result.get("source_sha256")==digest and result.get("page_count")==pages
