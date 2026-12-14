@@ -233,5 +233,52 @@ class WorkflowOptInTests(unittest.TestCase):
         self.assertEqual(workflow.count("PDF_TRANSFORM_REUSE_OPT_IN"), 2)
 
 
+class CompatibleBaselineSelectionTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import importlib.util
+        root = Path(__file__).resolve().parents[1]
+        spec = importlib.util.spec_from_file_location("transform_fetch", root / "scripts/fetch-pdf-transform-evidence.py")
+        cls.fetch = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.fetch)
+
+    def setUp(self):
+        self.rows = [{"run_id": i, "sha": str(i) * 40} for i in (3, 2, 1)]
+
+    def test_newer_nonfresh_plan_does_not_mask_ready_baseline(self):
+        called = []
+        def readiness(run_id, sha):
+            called.append((run_id, sha))
+            return run_id == 2
+        self.assertEqual(self.fetch.choose_compatible(iter(self.rows), True, readiness), self.rows[1])
+        self.assertEqual(called, [(3, "3"*40), (2, "2"*40)])
+
+    def test_no_ready_baseline_falls_back_to_newest_compatible_shadow(self):
+        self.assertEqual(self.fetch.choose_compatible(iter(self.rows), True, lambda *_: False), self.rows[0])
+        self.assertIsNone(self.fetch.choose_compatible(iter(()), True, lambda *_: False))
+
+    def test_disabled_opt_in_does_not_probe_older_runs(self):
+        def forbidden(*_):
+            self.fail("readiness queried without opt-in")
+        self.assertEqual(self.fetch.choose_compatible(iter(self.rows), False, forbidden), self.rows[0])
+
+    def test_readiness_must_be_fresh_and_bound_to_exact_run(self):
+        import json
+        from unittest.mock import patch
+        row = dict(scope="shadow-cache-eligibility-diagnostic", source_sha="2"*40,
+                   audit_run_id=2, eligible=True, reuse_authorized=False,
+                   fresh_final_audit_required=True, potential_hits=4,
+                   exact_matches=4, mismatches=0, identity_mismatches=[])
+        for changes, expected in (({}, True), ({"audit_run_id": 3}, False),
+                                   ({"source_sha": "1"*40}, False),
+                                   ({"fresh_final_audit_required": False}, False),
+                                   ({"mismatches": 1}, False), ({"potential_hits": 0}, False)):
+            with self.subTest(changes=changes), patch.object(self.fetch.subprocess, "check_output",
+                                                            return_value=json.dumps(row | changes)):
+                self.assertEqual(self.fetch.verified_shadow_ready(2, "2"*40), expected)
+        with patch.object(self.fetch.subprocess, "check_output", side_effect=self.fetch.subprocess.TimeoutExpired("test", 1)):
+            self.assertFalse(self.fetch.verified_shadow_ready(2, "2"*40))
+
+
 if __name__ == "__main__":
     unittest.main()
