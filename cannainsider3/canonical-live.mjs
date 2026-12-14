@@ -1,4 +1,5 @@
 // Public canonical overlay; never modifies frozen evidence or guesses direction/dates.
+import {legacyCanonical} from './legacy-public-mirror.mjs';
 const incoming='incoming_from_state_or_public_institution',outgoing='outgoing_from_user_or_alliance';
 const sha=/^[a-f0-9]{64}$/,id=/^doc-[a-z0-9-]+$/,day=/^\d{4}-\d{2}-\d{2}$/;
 const path=/^\/documents\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.pdf$/;
@@ -41,6 +42,10 @@ export function projectCanonical(base,unified,metadata,institutions){
  for(const n of unified.documents){
   if(seen.has(n.id))throw Error('Duplicate unified ID');seen.add(n.id);
   if(original.has(n.id)){if(n.origin!=='archive')throw Error('Archive collision');continue;}
+  if(n.origin==='legacy_verified_publication'){
+   if(meta.has(n.id))throw Error('Native metadata collides with legacy public mirror');
+   const d=legacyCanonical(n);newDocs.push(d);docs.push(d);continue;
+  }
   if(n.origin!=='fastpublish'||!id.test(n.id)||!path.test(n.pdf)||!sha.test(n.sha256)||!day.test(n.date)||!nonempty(n.title_cs)||!nonempty(n.title_en))throw Error('New public identity');
   const m=meta.get(n.id);if(m&&m.public_sha256!==n.sha256)throw Error('Metadata digest mismatch');
   // Explicitly documented date for the audited first publication only.
@@ -53,7 +58,7 @@ export function projectCanonical(base,unified,metadata,institutions){
  for(const k of original.keys())if(!seen.has(k))throw Error('Historical ID lost');
  for(const [k,m] of meta)if(!newDocs.some(d=>d.id===k&&d.public.sha256===m.public_sha256))throw Error('Unmatched native metadata');
  const counts={total:docs.length,incoming:docs.filter(d=>d.submission_side===incoming).length,outgoing:docs.filter(d=>d.submission_side===outgoing).length,unclassified:docs.filter(d=>![incoming,outgoing].includes(d.submission_side)).length};
- return {...base,documents:docs,live_projection:{baseline_commit:unified.baseline_commit,baseline_documents:base.documents.length,native_documents:newDocs.length,counts,note:'Historical reconciliation and normalization describe the frozen source, not a new whole-archive audit.'}};
+ return {...base,documents:docs,live_projection:{baseline_commit:unified.baseline_commit,baseline_documents:base.documents.length,native_documents:newDocs.filter(d=>d.publication_origin==='fastpublish').length,legacy_public_mirrors:newDocs.filter(d=>d.publication_origin==='legacy_verified_publication').length,counts,note:'Historical reconciliation and normalization describe the frozen source, not a new whole-archive audit.'}};
 }
 export async function loadCanonical(env,origin,unified){
  const read=async p=>{const r=await env.ASSETS.fetch(new Request(new URL(p,origin)));if(!r.ok)throw Error('Frozen data unavailable');return r.json();};
