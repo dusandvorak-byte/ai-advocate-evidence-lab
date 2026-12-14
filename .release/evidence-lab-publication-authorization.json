@@ -2,6 +2,6 @@
   "schema_version": 1,
   "authorization_scope": "publish-evidence-lab-gh-pages",
   "authorized": true,
-  "authorized_target_sha": "627413c8cb8ecd0b680e13bfe177dc496889760e",
-  "note": "Owner directs production publication of the approved CT filing. Exact trusted audit 49191748920, validation 49191748883 and release preflight 49191749009 completed successfully. Content approval and contextual review documented in PR #398 and issue #293. All existing production and live verification gates remain mandatory; no policy waiver or change to audited content."
+  "authorized_target_sha": "a5bbb06f96aee1821005bd9c046e614a7db31a68",
+  "note": "Owner directs production publication of the exact approved public release and orchestration updates (#406, #407). Trusted incremental audit 49206241358 must complete successfully before any publication; existing privacy, artifact identity and live verification gates remain mandatory. December five-copy batch remains unstaged and excluded. Authorization does not waive any audit or document-specific condition."
 }
