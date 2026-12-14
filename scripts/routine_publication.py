@@ -507,7 +507,8 @@ def candidate_metadata_acceptable(item,result,actual_sha):
 
 def exact_inspector():
     scanner=import_at("routine_new_scan",ROOT/"scripts/harden-public-pdf-privacy.py")
-    from publication_redaction import sealed_v2_pdf_snapshot,prepared_private_byte_matchers,scoped_v2_candidate_matchers
+    from publication_redaction import sealed_v2_pdf_snapshot,prepared_private_byte_matchers
+    from scoped_owner_v2 import scoped_v2_candidate_matchers
     matchers=prepared_private_byte_matchers()
     identity=verified_private_policy_identity()
     def inspect(data,digest,pages,row):
