@@ -76,19 +76,23 @@ def comparison_base(source,head):
     # parent. Earlier first-parent commits are not descendants of the
     # corrected baseline and cannot be the reviewed migration boundary.
     commits=git("rev-list","--first-parent","--reverse",MIGRATION_BASE+".."+head).decode().splitlines()
-    integrated=[]
     for commit in commits:
         status=subprocess.run(["git","-C",str(ROOT),"merge-base","--is-ancestor",MIGRATION_BASE,commit],
                               stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=30).returncode
         require(status in (0,1),"cannot establish migration ancestry")
-        if status==0:
-            integrated.append(commit)
-            break
-    require(integrated,"initial integrated migration missing")
-    changes=changes_between(MIGRATION_BASE,integrated[0])
-    require(len(changes)==len(MIGRATION_DELTA) and set(changes)==MIGRATION_DELTA,
-            "unexpected migration scope")
-    return integrated[0]
+        if status!=0:
+            continue
+        # A reviewed PR may add its migration files over several commits.
+        # Accept only prefixes of the exact reviewed delta, and select the
+        # earliest complete boundary. Never absorb an unrelated change or
+        # a later update into the migration exemption.
+        changes=changes_between(MIGRATION_BASE,commit)
+        delta=set(changes)
+        require(len(changes)==len(delta) and delta<=MIGRATION_DELTA,
+                "unexpected migration scope")
+        if delta==MIGRATION_DELTA:
+            return commit
+    raise ValueError("complete integrated migration missing")
 
 def classify_delta(changes):
     supplements,pdfs,modified=set(),set(),set()
