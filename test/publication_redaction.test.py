@@ -1312,7 +1312,7 @@ private.person@example.invalid
 
 
     def test_additional_v2_scope_same_authenticated_policy_at_intake_and_final(self):
-        from scoped_owner_v2 import INDEX, ScopeError, scoped_v2_candidate_matchers, scoped_v2_release_matchers
+        from scoped_owner_v2 import INDEX, ScopeError, scoped_v2_candidate_matchers, scoped_v2_release_matchers, verify_append_index, verify_review_authors, review_identity
         _, _, pdf, payload, policy_file, contract_file, key, contract = self.v2_intake_fixture()
         root = self.tmpdir / "extra-scope-repo"
         web = root / "web"
@@ -1402,6 +1402,31 @@ private.person@example.invalid
             write_index([scope,dict(scope)])
             with self.assertRaises(ScopeError): intake()
             set_attestation(attestation)
+            current = json.loads(index.read_bytes())
+            empty = {**current, "scopes": []}
+            delta = [("M", INDEX), ("A", ".release/pending/owner-v2/doc-new-synthetic.json"),
+                     ("A", "web/" + rel)]
+            self.assertEqual(verify_append_index(empty, current, contract, delta), [scope])
+            for bad in (delta[:-1], [delta[0], ("M", delta[1][1]), delta[2]]):
+                with self.assertRaises(ScopeError): verify_append_index(empty, current, contract, bad)
+            with self.assertRaises(ScopeError): verify_append_index(current, empty, contract, [delta[0]])
+            digest_for_review = review_identity(contract, scope)
+            records = {
+                "issues/comments/1": {"id":1,"html_url":scope["owner_decision_reference"],
+                    "issue_url":"https://api.github.com/repos/dusandvorak-byte/ai-advocate-evidence-lab/issues/1",
+                    "user":{"login":"dusandvorak-byte"},"author_association":"OWNER",
+                    "body":"APPROVED_OWNER_V2_SCOPE_V1 "+digest_for_review},
+                "issues/comments/2": {"id":2,"html_url":scope["review_evidence_reference"],
+                    "issue_url":"https://api.github.com/repos/dusandvorak-byte/ai-advocate-evidence-lab/issues/1",
+                    "user":{"login":"synthetic-independent-reviewer"},"author_association":"COLLABORATOR",
+                    "body":"REVIEWED_OWNER_V2_SCOPE_V1 "+digest_for_review},
+            }
+            verify_review_authors(contract, scope, records.__getitem__)
+            records["issues/comments/2"]["user"]["login"]="dusandvorak-byte"
+            with self.assertRaises(ScopeError): verify_review_authors(contract, scope, records.__getitem__)
+            records["issues/comments/2"]["user"]["login"]="synthetic-independent-reviewer"
+            records["issues/comments/2"]["body"]="ordinary code review"
+            with self.assertRaises(ScopeError): verify_review_authors(contract, scope, records.__getitem__)
             review.write_bytes(review.read_bytes()+b" ")
             with self.assertRaises(ScopeError): final()
 
