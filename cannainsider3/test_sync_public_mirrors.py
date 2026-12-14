@@ -41,7 +41,9 @@ class SyncTests(unittest.TestCase):
         with self.assertRaises(ValueError):run(reg(a),reg(b),manifest(),reg(a),uni(a))
         with self.assertRaises(ValueError):run(reg(a),reg(a,b),manifest(),reg(a),uni(a),["/web/documents/b.pdf"])
         b["public"]["approval_receipt"]=""
-        with self.assertRaises(ValueError):run(reg(a),reg(a,b),manifest(),reg(a),uni(a))
+        c=doc("c");_,added,_,deferred,_=run(reg(a),reg(a,b,c),manifest(),reg(a),uni(a))
+        self.assertEqual([x["canonical"] for x in added],[c])
+        self.assertEqual(deferred,[{"id":b["id"],"reason":"new_document_requires_exact_public_identity"}])
     def test_r2_retains_exact_existing_and_rejects_mismatch(self):
         d=doc("a");b=b"%PDF-1.4 a";m=s.descriptor(d,"a"*40,"b"*40,123)
         for actual in [b,b"wrong"]:
