@@ -49,6 +49,8 @@ jobs:
               # approved whole JSON, including contextual rules and flags.
               # Neither secret nor its decoded contents are logged or uploaded.
               tag = hmac.new(key.encode("utf-8"), b"EvidenceLab-policy-v2-exact-file\x00" + raw, hashlib.sha256).hexdigest()
+              if not hmac.compare_digest(tag, "c71e2326c4f227fa7f73c279e4dcab045f12a03485fb7c1b260aa6addfae32de"):
+                  raise ValueError("pinned commitment mismatch")
           except Exception:
               raise SystemExit("V2_PROVISIONING_FAILED: missing, malformed or nonmatching inputs")
           print("V2_EXACT_POLICY_SHA256=" + expected)
@@ -57,3 +59,25 @@ jobs:
           print("PRODUCTION_POLICY_UNCHANGED=true")
           print("PUBLICATION_AUTHORIZED=false")
           PY
+  public-tools:
+    # Separate job, no policy or key environment and no checkout.
+    # Only public Debian packages, verified against official package SHA-256.
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Fetch pinned public qpdf packages for the isolated private runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir public-qpdf
+          cd public-qpdf
+          curl --proto '=https' --fail --silent --show-error --location --max-time 45 -o qpdf_12.2.0-1_amd64.deb https://ftp.debian.org/debian/pool/main/q/qpdf/qpdf_12.2.0-1_amd64.deb
+          curl --proto '=https' --fail --silent --show-error --location --max-time 45 -o libqpdf30_12.2.0-1_amd64.deb https://ftp.debian.org/debian/pool/main/q/qpdf/libqpdf30_12.2.0-1_amd64.deb
+          printf '%s\n' 'c3971a154f25854865547037b0316f445e2f5573d9721ea4386b48bc48f1ea04  qpdf_12.2.0-1_amd64.deb' '913cb4ff2ff58c7ffb8ec0f6883d6d04a63c06bf6e55408d15f9ca23fa038812  libqpdf30_12.2.0-1_amd64.deb' | sha256sum --check
+      - name: Upload only verified public software packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: public-debian-qpdf-12.2.0-1-amd64
+          path: public-qpdf/*.deb
+          if-no-files-found: error
+          retention-days: 1
