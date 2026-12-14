@@ -101,6 +101,35 @@ class RoutineTests(unittest.TestCase):
             self.assertEqual(set(rows),{"a.pdf","hidden.bin"})
             (root/"a.pdf").write_bytes(b"%PDF-1.4 modified")
             self.assertNotEqual(r.pdf_inventory(root),rows)
+    def test_only_exact_original_may_retain_inspected_xmp(self):
+        digest="a"*64
+        public={"sha256":digest,"source_original_sha256":digest,
+                "verification_status":"verified_byte_identical_original",
+                "pdf":"documents/2026-12-15/official-letter.pdf"}
+        item={"public":public}
+        facts={"xmp_present":True,"reasons":[],"metadata_private_hits":[],
+               "raw_private_hits":[],"decoded_private_hits":[],"visible_private_hits":[],
+               "text_scan_ok":True,"decoded_scan_ok":True,"qpdf_structurally_valid":True,
+               "pdf_revision_markers_bound":True,"pdf_single_revision_only":True,
+               "embedded_file_count":0}
+        self.assertTrue(r.candidate_metadata_acceptable(item,facts,digest))
+        for key,value in (("source_original_sha256","b"*64),("sha256","b"*64),
+                          ("verification_status","redacted"),("pdf","documents/redigovana.pdf"),
+                          ("public_copy_note","not_byte_identical")):
+            with self.subTest(key=key):
+                self.assertFalse(r.candidate_metadata_acceptable({"public":public|{key:value}},facts,digest))
+        for key,value in (("metadata_private_hits",["rule"]),("raw_private_hits",["rule"]),
+                          ("decoded_private_hits",["rule"]),("visible_private_hits",["rule"]),
+                          ("reasons",["suspicious_metadata"]),("qpdf_structurally_valid",False),
+                          ("pdf_single_revision_only",False),("pdf_revision_markers_bound",False),
+                          ("text_scan_ok",False),("decoded_scan_ok",False),("embedded_file_count",1)):
+            with self.subTest(key=key):
+                self.assertFalse(r.candidate_metadata_acceptable(item,facts|{key:value},digest))
+                missing={k:v for k,v in facts.items() if k!=key}
+                self.assertFalse(r.candidate_metadata_acceptable(item,missing,digest))
+        self.assertFalse(r.candidate_metadata_acceptable(item,{},digest))
+        self.assertTrue(r.candidate_metadata_acceptable({"public":{}},{"xmp_present":False},digest))
+
     def test_exact_candidate_metadata(self):
         doc={"id":"new","public":{"pdf":self.p[4:],"sha256":"a"*64,"source_original_sha256":"b"*64,
                                    "source_public_size_bytes":100,"source_original_page_count":1,
