@@ -39,7 +39,7 @@ TEMPLATES = ("index.html","en.html","kc/index.html","kc/en.html",
 # implementation, not public content. Permit this initial migration once.
 MIGRATION_BASE = "72fdd461f0582086bb0218025541348280a0410e"
 LEGACY_BASELINES = {MIGRATION_BASE,"d234c552a9a9c59f24081f045f7712dae1f2faca","bd57b6cb86d219ab035005c391bf0ef180f8febb","627413c8cb8ecd0b680e13bfe177dc496889760e"}
-MIGRATION_FILES = frozenset(["scripts/routine_publication.py","scripts/historical_validation_metadata.py","ops/whole-tree-reuse/test_historical_validation_metadata.py"])
+MIGRATION_DELTA = frozenset({("M","scripts/routine_publication.py"), ("A","scripts/historical_validation_metadata.py"), ("A","ops/whole-tree-reuse/test_historical_validation_metadata.py"), ("M","ops/whole-tree-reuse/test_routine_publication.py")})
 
 def require(ok, message):
     if not ok:
@@ -86,9 +86,8 @@ def comparison_base(source,head):
             break
     require(integrated,"initial integrated migration missing")
     changes=changes_between(MIGRATION_BASE,integrated[0])
-    require(set(p for _,p in changes)==MIGRATION_FILES and
-            all(s in ("A","M") for s,_ in changes) and
-            ("A","scripts/routine_publication.py") in changes,"unexpected migration scope")
+    require(len(changes)==len(MIGRATION_DELTA) and set(changes)==MIGRATION_DELTA,
+            "unexpected migration scope")
     return integrated[0]
 
 def classify_delta(changes):
