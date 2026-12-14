@@ -126,7 +126,7 @@ OWNER_V2_MIGRATION_DELTA = {
     ("M", "scripts/harden-public-pdf-privacy.py"): ("65894a6d1f554439903506b04f795bae3c78c4f8", "05120af6bb5708094a7436f3d68c32f1c924ecfa"),
     ("M", "scripts/audit-release-evidence-2026-11-13.py"): ("20840930c467572a5922b944e7752ad1538332a0", "9ce8b58e4f02ac5db7c6b74baedf595323f028b6"),
     ("M", "ops/release-pipeline/cache_coverage.py"): ("6fc920cf9c9add2b3d3fe9810d4d52e8c9525015", "df9d73d2d64c29f092fd5343aedc7309f3632223"),
-    ("M", "test/publication_redaction.test.py"): ("ccb3a09f1303a2685fa0b3e8387316057dc39f9d", "6ea6aa0627c080639d021ebda1f1bd3d75f44724"),
+    ("M", "test/publication_redaction.test.py"): ("ccb3a09f1303a2685fa0b3e8387316057dc39f9d", "49010acb56060838f7bf0955550d5e30632fedc9"),
 }
 OWNER_V2_INDEX = "project-memory/private-redaction-policy-v2-scopes.json"
 OWNER_V2_REVIEW = re.compile(r"\.release/pending/owner-v2/[a-z0-9][a-z0-9-]{0,159}\.json")
