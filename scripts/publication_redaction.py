@@ -122,6 +122,79 @@ def _compile_policy_text_matchers(data: dict):
     return rules, forbidden
 
 
+V2_INTAKE_CONTRACT_PATH = ROOT / "project-memory/private-redaction-policy-v2-contract.json"
+
+
+def authenticated_v2_intake_matchers(document_id: str, candidate_sha256: str,
+                                    size_bytes: int, page_count: int):
+    """Authenticate the complete v2 policy for its exact private intake scope.
+
+    This is detection only. The v1 global policy, public hardener, and release
+    hold are unchanged. Neither a manifest nor a clean scan authorizes release.
+    """
+    contract = json.loads(V2_INTAKE_CONTRACT_PATH.read_text("utf-8"))
+    scope = contract.get("scope") or {}
+    if (contract.get("status") != "binding_private_intake_only"
+            or contract.get("production_release_authorized") is not False
+            or contract.get("automatic_pdf_rewrite_enabled") is not False
+            or contract.get("visual_review_required") is not True
+            or contract.get("legacy_contract_unchanged") is not True
+            or contract.get("fail_closed") is not True
+            or contract.get("allow_private_policy_inside_repository") is not False
+            or contract.get("policy_id") != "evidence-lab-private-redaction-policy"
+            or contract.get("revision") != 2
+            or contract.get("revision_token") != "2026-12-14-v2"
+            or contract.get("hmac_algorithm") != "sha256"
+            or contract.get("hmac_domain") != "EvidenceLab-policy-v2-exact-file"
+            or contract.get("private_policy_env") != "EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_V2"
+            or contract.get("hmac_key_env") != "EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_V2_HMAC_KEY"
+            or type(size_bytes) is not int or type(page_count) is not int
+            or (document_id, candidate_sha256, size_bytes, page_count) != (
+                scope.get("document_id"), scope.get("public_candidate_sha256"),
+                scope.get("size_bytes"), scope.get("page_count"))):
+        raise RedactionPolicyError("v2 policy scope or contract mismatch")
+    path = _private_policy_path(contract)
+    with path.open("rb") as handle:
+        raw = handle.read(256 * 1024 + 1)
+    expected_sha = contract.get("approved_file_sha256")
+    expected_hmac = contract.get("approved_policy_hmac")
+    if (not isinstance(expected_sha, str) or not re.fullmatch(r"[0-9a-f]{64}", expected_sha)
+            or not isinstance(expected_hmac, str) or not re.fullmatch(r"[0-9a-f]{64}", expected_hmac)
+            or not 0 < len(raw) <= 256 * 1024
+            or len(raw) != contract.get("approved_file_size_bytes")
+            or not hmac.compare_digest(hashlib.sha256(raw).hexdigest(), expected_sha)):
+        raise RedactionPolicyError("v2 exact policy digest mismatch")
+    key = os.environ.get(contract["hmac_key_env"], "")
+    import base64
+    try:
+        if len(base64.b64decode(key, validate=True)) != 32:
+            raise ValueError("wrong key size")
+    except (ValueError, TypeError):
+        raise RedactionPolicyError("v2 policy authentication key unavailable or invalid") from None
+    actual = hmac.new(key.encode("utf-8"), b"EvidenceLab-policy-v2-exact-file\x00" + raw, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(actual, expected_hmac):
+        raise RedactionPolicyError("v2 policy authentication failed")
+    def unique_fields(pairs):
+        result = {}
+        for k, v in pairs:
+            if k in result:
+                raise RedactionPolicyError("duplicate v2 policy field")
+            result[k] = v
+        return result
+    data = json.loads(raw, object_pairs_hook=unique_fields)
+    if (any(data.get(k) != contract[k] for k in ("policy_id", "revision", "revision_token"))
+            or data.get("execution", {}).get("automatic_pdf_rewrite_enabled") is not False
+            or data.get("execution", {}).get("require_visual_review_of_images") is not True
+            or data.get("execution", {}).get("require_exact_pdf_identity") is not True
+            or data.get("execution", {}).get("on_match") != "hold_for_context_review"):
+        raise RedactionPolicyError("v2 execution constraints mismatch")
+    rules, forbidden = _compile_policy_text_matchers(data)
+    matchers = _prepare_private_byte_matchers(data)
+    if len(matchers) != len(rules) + len(forbidden):
+        raise RedactionPolicyError("incomplete v2 matcher compilation")
+    return actual, matchers, lambda text: _policy_text_hits(text, rules, forbidden)
+
+
 def load_private_policy() -> tuple[dict, list[tuple[str, re.Pattern[str], str]], list[re.Pattern[str]], str]:
     contract, data, authenticated_identity = authenticated_private_policy_document()
     rules, forbidden = _compile_policy_text_matchers(data)

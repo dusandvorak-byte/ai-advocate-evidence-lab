@@ -17,6 +17,7 @@ import fitz
 
 from publication_redaction import (
     authenticated_private_policy_document,
+    authenticated_v2_intake_matchers,
     forbidden_public_identifiers,
     forbidden_public_identifier_byte_hits,
     prepared_private_byte_matchers,
@@ -262,8 +263,9 @@ def decoded_private_hits(path: Path, matchers) -> tuple[list[str], bool]:
         return ["__decoded_stream_scan_failed__"], False
 
 
-def inspect_pdf_fast(path: Path, matchers) -> dict:
-    """Inspect both text channels and the PDF structure before choosing a repair."""
+def inspect_pdf_fast(path: Path, matchers, *, scoped_text_hits=None) -> dict:
+    """Inspect both text channels and PDF structure; scoped v2 is detection only."""
+    text_hits = forbidden_public_identifiers if scoped_text_hits is None else scoped_text_hits
     raw = path.read_bytes()
     envelope = pdf_revision_envelope(raw)
     raw_private_hits = sorted(set(
@@ -297,16 +299,16 @@ def inspect_pdf_fast(path: Path, matchers) -> dict:
         doc.close()
 
     text = "\n".join((mupdf_text, poppler_text))
-    text_private_hits = sorted(set(byte_hits + forbidden_public_identifiers(text)))
+    text_private_hits = sorted(set(byte_hits + text_hits(text)))
     metadata = "\n".join((metadata_text, xmp))
-    metadata_hits = forbidden_public_identifiers(metadata)
-    visible_hits = sorted(set(byte_hits + forbidden_public_identifiers(text + "\n" + metadata)))
+    metadata_hits = text_hits(metadata)
+    visible_hits = sorted(set(byte_hits + text_hits(text + "\n" + metadata)))
     text_casefold = text.casefold()
     redaction_rule_ids = sorted({
         rule["id"]
         for rule in private_pdf_rules()[0]
         if any(variant.casefold() in text_casefold for variant in rule["variants"])
-    }) if text_private_hits else []
+    }) if text_private_hits and scoped_text_hits is None else []
     structure_ok = qpdf_structure_valid(path)
     suspicious_metadata = bool(SUSPICIOUS_METADATA.search(metadata_text + "\n" + xmp))
 
@@ -341,8 +343,9 @@ def inspect_pdf_fast(path: Path, matchers) -> dict:
     }
 
 
-def inspect_pdf_deep(path: Path, matchers) -> dict:
-    fast = inspect_pdf_fast(path, matchers)
+def inspect_pdf_deep(path: Path, matchers, *, scoped_text_hits=None) -> dict:
+    fast = (inspect_pdf_fast(path, matchers) if scoped_text_hits is None else
+            inspect_pdf_fast(path, matchers, scoped_text_hits=scoped_text_hits))
     decoded_hits, decoded_ok = decoded_private_hits(path, matchers)
     reasons = list(fast["reasons"])
     if decoded_hits and "private_match" not in reasons:
@@ -1510,12 +1513,13 @@ def main() -> None:
 
 
 
-def inspect_private_drive_intake(manifest_path: Path, pdf_path: Path) -> dict:
+def inspect_private_drive_intake(manifest_path: Path, pdf_path: Path, *, policy_revision: int = 1) -> dict:
     """Read-only check of an authorized connector's private materialized pair.
 
     No Drive credentials, original PDF, or candidate are placed in the repository.
     The manifest is untrusted metadata, never a proof of consent or privacy clearance.
-    Keep the existing authenticated policy and inspector; never rewrite or publish.
+    Keep the existing authenticated inspector; v2 is an explicit exact-document
+    private detection scope. Never rewrite, replace global v1, or publish.
     """
     def private_bytes(path: Path, limit: int) -> bytes:
         path = path.resolve(strict=True)
@@ -1542,6 +1546,8 @@ def inspect_private_drive_intake(manifest_path: Path, pdf_path: Path) -> dict:
             result[key] = value
         return result
 
+    if policy_revision not in (1, 2):
+        raise ValueError("unsupported private intake policy revision")
     manifest_raw = private_bytes(manifest_path, 256 * 1024)
     manifest = json.loads(manifest_raw, object_pairs_hook=unique_fields)
     if not isinstance(manifest, dict) or manifest.get("schema") != "evidence-lab-document-publication-scope-proposal-v1":
@@ -1569,6 +1575,7 @@ def inspect_private_drive_intake(manifest_path: Path, pdf_path: Path) -> dict:
         "candidate_sha256": sha,
         "candidate_size_bytes": size,
         "expected_page_count": pages,
+        "intake_policy_revision": policy_revision,
         "intake_integrity_verified": True,
         "authenticated_policy_inspection_completed": False,
         "publication_authorized": False,
@@ -1577,8 +1584,12 @@ def inspect_private_drive_intake(manifest_path: Path, pdf_path: Path) -> dict:
     # Keep a process-private snapshot for the existing read-only inspector.
     # No public-tree copy, redaction, or release authorization is performed.
     try:
-        _, policy_identity = private_pdf_rules()
-        matchers = prepared_private_byte_matchers()
+        scoped_text_hits = None
+        if policy_revision == 2:
+            policy_identity, matchers, scoped_text_hits = authenticated_v2_intake_matchers(document_id, sha, size, pages)
+        else:
+            _, policy_identity = private_pdf_rules()
+            matchers = prepared_private_byte_matchers()
         # Match the existing sealed-input proof used for deterministic public
         # copies. Every pathname-based scanner reopens the same sealed inode.
         # Unsupported platforms fail closed; never fall back to a writable file.
@@ -1600,14 +1611,17 @@ def inspect_private_drive_intake(manifest_path: Path, pdf_path: Path) -> dict:
             snapshot = Path(f"/proc/{os.getpid()}/fd/{fd}")
             if sha256_bytes(snapshot.read_bytes()) != sha:
                 raise ValueError("sealed snapshot identity mismatch")
-            inspection = inspect_pdf_deep(snapshot, matchers)
+            inspection = (inspect_pdf_deep(snapshot, matchers) if scoped_text_hits is None else
+                          inspect_pdf_deep(snapshot, matchers, scoped_text_hits=scoped_text_hits))
             if (inspection.get("source_sha256") != sha
                     or sha256_bytes(snapshot.read_bytes()) != sha
                     or inspection.get("page_count") != pages):
                 raise ValueError("inspection identity mismatch")
         finally:
             os.close(fd)
-        if private_pdf_rules()[1] != policy_identity:
+        final_identity = (authenticated_v2_intake_matchers(document_id, sha, size, pages)[0]
+                          if policy_revision == 2 else private_pdf_rules()[1])
+        if final_identity != policy_identity:
             raise ValueError("authenticated policy changed during inspection")
     except Exception as exc:
         # Do not log paths, policy contents, private values or exception text.
@@ -1635,11 +1649,12 @@ def inspect_private_drive_intake(manifest_path: Path, pdf_path: Path) -> dict:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 1 and sys.argv[1] == "--private-drive-intake":
+    if len(sys.argv) > 1 and sys.argv[1] in ("--private-drive-intake", "--private-drive-intake-v2"):
         if len(sys.argv) != 4:
-            raise SystemExit("usage: --private-drive-intake PRIVATE_MANIFEST PRIVATE_PDF")
+            raise SystemExit("usage: --private-drive-intake[-v2] PRIVATE_MANIFEST PRIVATE_PDF")
         try:
-            result = inspect_private_drive_intake(Path(sys.argv[2]), Path(sys.argv[3]))
+            result = inspect_private_drive_intake(Path(sys.argv[2]), Path(sys.argv[3]),
+                                                  policy_revision=2 if sys.argv[1].endswith("-v2") else 1)
         except Exception as exc:
             print(json.dumps({"status": "invalid_intake", "error_type": type(exc).__name__, "publication_authorized": False, "published": False}))
             raise SystemExit(2)

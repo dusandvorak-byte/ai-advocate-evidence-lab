@@ -171,6 +171,79 @@ class PublicationRedactionTests(unittest.TestCase):
         self.assertFalse(receipt["published"])
         self.assertEqual(pdf.read_bytes(), original)
 
+    def v2_intake_fixture(self):
+        import base64
+        check, manifest, pdf, payload = self.private_drive_pair()
+        candidate = payload["public_candidate"]
+        policy = self.policy_payload()
+        policy.update(revision=2, revision_token="2026-12-14-v2",
+                      execution={"automatic_pdf_rewrite_enabled": False,
+                                 "require_visual_review_of_images": True,
+                                 "require_exact_pdf_identity": True,
+                                 "on_match": "hold_for_context_review"})
+        raw = json.dumps(policy).encode("utf-8")
+        key = base64.b64encode(b"v" * 32).decode("ascii")
+        policy_file = self.tmpdir / "v2-policy.json"
+        policy_file.write_bytes(raw)
+        contract_file = self.tmpdir / "v2-contract.json"
+        contract = json.loads((ROOT / "project-memory/private-redaction-policy-v2-contract.json").read_text("utf-8"))
+        contract.update(
+            approved_file_sha256=hashlib.sha256(raw).hexdigest(),
+            approved_file_size_bytes=len(raw),
+            approved_policy_hmac=hmac.new(key.encode(), b"EvidenceLab-policy-v2-exact-file\x00" + raw, hashlib.sha256).hexdigest(),
+            scope={"document_id": payload["document_id"], "public_candidate_sha256": candidate["sha256"],
+                   "size_bytes": candidate["size_bytes"], "page_count": candidate["page_count"]},
+        )
+        contract_file.write_text(json.dumps(contract), "utf-8")
+        return check, manifest, pdf, payload, policy_file, contract_file, key, contract
+
+    def test_v2_authenticates_all_bytes_and_rejects_wrong_scope_key_and_changed_flags(self):
+        check, manifest, pdf, payload, policy_file, contract_file, key, contract = self.v2_intake_fixture()
+        cand = payload["public_candidate"]
+        scope = (payload["document_id"], cand["sha256"], cand["size_bytes"], cand["page_count"])
+        env = {"EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_V2": str(policy_file),
+               "EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_V2_HMAC_KEY": key}
+        with mock.patch.object(redaction, "V2_INTAKE_CONTRACT_PATH", contract_file), mock.patch.dict(os.environ, env):
+            tag, matchers, text_hits = redaction.authenticated_v2_intake_matchers(*scope)
+            self.assertEqual(tag, contract["approved_policy_hmac"])
+            self.assertTrue(matchers)
+            self.assertTrue(text_hits("private.person@example.invalid"))
+            self.assertFalse(text_hits("Synthetic public test document"))
+            with self.assertRaises(RedactionPolicyError):
+                redaction.authenticated_v2_intake_matchers("doc-other", *scope[1:])
+            with mock.patch.dict(os.environ, {"EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_V2_HMAC_KEY": ""}):
+                with self.assertRaises(RedactionPolicyError):
+                    redaction.authenticated_v2_intake_matchers(*scope)
+            altered = json.loads(policy_file.read_bytes())
+            altered["execution"]["require_visual_review_of_images"] = False
+            policy_file.write_text(json.dumps(altered), "utf-8")
+            with self.assertRaises(RedactionPolicyError):
+                redaction.authenticated_v2_intake_matchers(*scope)
+
+    @unittest.skipUnless(hasattr(os, "memfd_create"), "requires Linux sealed memory files")
+    def test_v2_private_intake_uses_scoped_detection_and_never_authorizes_release(self):
+        check, manifest, pdf, payload, policy_file, contract_file, key, contract = self.v2_intake_fixture()
+        env = {"EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_V2": str(policy_file),
+               "EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_V2_HMAC_KEY": key,
+               "EVIDENCE_LAB_PRIVATE_REDACTION_POLICY": ""}
+        original = pdf.read_bytes()
+        def fake_deep_inspection(snapshot, matchers, *, scoped_text_hits):
+            self.assertEqual(snapshot.read_bytes(), original)
+            self.assertTrue(scoped_text_hits("private.person@example.invalid"))
+            return {
+                "source_sha256": hashlib.sha256(original).hexdigest(), "page_count": 1,
+                "reasons": [], "decoded_scan_ok": True, "text_scan_ok": True,
+                "qpdf_structurally_valid": True, "pdf_single_revision_only": True,
+                "pdf_revision_markers_bound": True, "embedded_file_count": 0,
+            }
+        with mock.patch.object(redaction, "V2_INTAKE_CONTRACT_PATH", contract_file), mock.patch.dict(os.environ, env), mock.patch.dict(check.__globals__, {"inspect_pdf_deep": fake_deep_inspection}):
+            receipt = check(manifest, pdf, policy_revision=2)
+            self.assertEqual(receipt["status"], "inspection_completed")
+            self.assertEqual(receipt["intake_policy_revision"], 2)
+            self.assertFalse(receipt["publication_authorized"])
+            self.assertFalse(receipt["visual_review_completed"])
+            self.assertEqual(check(manifest, pdf)["status"], "blocked")
+
     def test_rrku_exact_original_preflight_refuses_mutation_and_sanitizes_failures(self):
         import contextlib
         import io
