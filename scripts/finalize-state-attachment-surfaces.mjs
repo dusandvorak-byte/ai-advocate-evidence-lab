@@ -1,3 +1,4 @@
+import {hasAttachmentContext,validDocumentIssueDate,attachmentEvidenceDate} from './attachment-record-date.mjs';
 import {readFile,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {join} from 'node:path';
@@ -74,26 +75,27 @@ export function datedBatchPanel(batch,lang){
 export async function collectVerifiedAttachments(documents,root='web'){
   const result=[],ids=new Set(),paths=new Set();
   for(const d of documents){
-    if(d.release_excluded===true||d.document_type!=='state_record_attachment'||d.submission_side!=='incoming_from_state_or_public_institution'||!(d.issue_date>=since)||!d.public?.pdf) continue;
+    if(d.release_excluded===true||d.document_type!=='state_record_attachment'||d.submission_side!=='incoming_from_state_or_public_institution'||!(attachmentEvidenceDate(d)>=since)||!d.public?.pdf) continue;
     const p=d.public.pdf;
-    if(!/^doc-[a-z0-9-]+$/.test(d.id)||!/^\d{4}-\d{2}-\d{2}$/.test(d.issue_date)||!/^documents\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.pdf$/.test(p)||!/^[a-f0-9]{64}$/.test(d.public.sha256||'')||!String(d.user_title||'').trim()||ids.has(d.id)||paths.has(p)) throw Error('Attachment identity, digest, date or path invalid: '+d.id);
+    if(!/^doc-[a-z0-9-]+$/.test(d.id)||!validDocumentIssueDate(d)||!/^documents\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.pdf$/.test(p)||!/^[a-f0-9]{64}$/.test(d.public.sha256||'')||!String(d.user_title||'').trim()||ids.has(d.id)||paths.has(p)) throw Error('Attachment identity, digest, date or path invalid: '+d.id);
     const bytes=await readFile(join(root,p));
     if(bytes.subarray(0,5).toString()!=='%PDF-'||createHash('sha256').update(bytes).digest('hex')!==d.public.sha256) throw Error('Attachment public SHA mismatch: '+d.id);
     ids.add(d.id);paths.add(p);result.push(d);
   }
-  return result.sort((a,b)=>b.issue_date.localeCompare(a.issue_date)||a.id.localeCompare(b.id));
+  return result.sort((a,b)=>attachmentEvidenceDate(b).localeCompare(attachmentEvidenceDate(a))||a.id.localeCompare(b.id));
 }
 
 export function attachmentPanel(attachments,lang){
   const en=lang==='en';
   if(!attachments.length)return '';
   const rows=attachments.map(d=>{
-    const title=en?(englishTitle.get(d.id)||d.user_title):d.user_title;
+    const title=en?(englishTitle.get(d.id)||d.title_en||d.user_title):d.user_title;
     // For the RR KU 54/2021 batch, 4 Nov is the response batch date,
     // not the 2021 order's issuance date.
     const isKu=d.id.startsWith('doc-cz-pcr-ku-2026-11-04-rr-ku-54-2021-priloha-');
     const dateLabel=isKu?(en?'Response batch dated ':'Dávka odpovědi ze dne '):(en?'Record date: ':'Datum evidence: ');
-    return '<li data-attachment-id="'+esc(d.id)+'"><a href="/ai-advocate-evidence-lab/'+esc(d.public.pdf)+'" target="_blank" rel="noopener">'+esc(title)+'</a> <span>('+esc(dateLabel+format(d.issue_date,lang))+')</span></li>';
+    const dateText=hasAttachmentContext(d)?(en?'Covering record dated ':'Datum průvodní listiny: ')+format(d.timeline_date,lang)+' · '+(d.issue_date?(en?'Issue date: ':'Datum vydání: ')+format(d.issue_date,lang):(en?'Issue date unknown':'Datum vydání nedoloženo')):dateLabel+format(d.issue_date,lang);
+    return '<li data-attachment-id="'+esc(d.id)+'"><a href="/ai-advocate-evidence-lab/'+esc(d.public.pdf)+'" target="_blank" rel="noopener">'+esc(title)+'</a> <span>('+esc(dateText)+')</span></li>';
   }).join('');
   return begin+'<div class="state-attachments" aria-label="'+(en?'Verified attachments':'Ověřené přílohy')+'"><h3>'+(en?'Verified attachments with public PDFs':'Ověřené přílohy s veřejnými PDF')+'</h3><p>'+(en?'Listed separately from the count of standalone state records.':'Evidovány samostatně mimo počet samostatných státních listin.')+'</p><ul>'+rows+'</ul></div>'+end;
 }
@@ -160,7 +162,7 @@ export function renderAttachmentSurface(html,attachments,latestDecisionDate,lang
     const stop=html.indexOf('</header>',start);
     if(start<0||stop<0)throw Error('Missing latest-records header');
     const head=html.slice(start,stop);
-    const latest=[latestDecisionDate,...attachments.map(d=>d.issue_date),...recent.map(d=>d.date)].sort().at(-1);
+    const latest=[latestDecisionDate,...attachments.map(attachmentEvidenceDate),...recent.map(d=>d.date)].sort().at(-1);
     const en=lang==='en';
     const prefix=en?'Canonical evidence memory through ':'Kanonická důkazní paměť do ';
     const pattern=en?/<h2>Canonical evidence memory through [^<]+<\/h2>/:/<h2>Kanonická důkazní paměť do [^<]+<\/h2>/;

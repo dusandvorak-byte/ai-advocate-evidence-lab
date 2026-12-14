@@ -60,6 +60,14 @@ PRESENTATION_DELTA = {
     ("M", "test/validate-public-navigation.test.mjs"): ("34d00b67e27ed4f67304229398d16d99fe3e4491", "4923d2a94ebe6245a4116d3694bc1dc95a482b20"),
     ("M", "scripts/validate-live-dockets-contract.mjs"): ("a299e630de675c61a9e0c673c48e5da99398815d", "48ba7c80d7496f38fde60006ad0de7720d52ec7d"),
 }
+# Exact reviewed date-semantics changes; never a general renderer exemption.
+ATTACHMENT_DATE_DELTA = {
+    ("M", "scripts/build-dynamic-chronology.mjs"): ("8f31b028ff1c7e75a1f47960c225be2f29922749", "d4cdd72002cd785545e4829c8d69e4c9c791649a"),
+    ("M", "scripts/finalize-state-attachment-surfaces.mjs"): ("a858921d7dbc5a57b62ac42b18ee8077a1fbd885", "3664d8ff5f94f6f1e8e7962a9820705dcd063aaa"),
+    ("M", "test/recent-record-metadata.test.mjs"): ("734be417f057891d56551bef9cc4c96986b6f090", "eec859459141a485d777e15647a8b8b27e2debc3"),
+    ("M", "project-memory/document-schema.json"): ("112068552daad75ee1c9c2073257c6aebadee65b", "9020c6d5b5172fdb83fcc1372e04dbfec52bc943"),
+    ("A", "scripts/attachment-record-date.mjs"): (None, "7d23b77b18e138ef0c98a7dbae1236363f22ce12"),
+}
 SUPPLEMENT = re.compile(r"project-memory/documents-2026-supplement-[a-zA-Z0-9-]+\.json")
 PDF_PATH = re.compile(r"web/documents/\d{4}-\d{2}-\d{2}/[a-zA-Z0-9_-]+\.pdf")
 HEX = re.compile(r"[0-9a-f]{64}")
@@ -131,14 +139,14 @@ def is_experimental_cleanup(before,after):
     return (before.count(EXPERIMENTAL_BASELINE_BLOCK)==1 and
             before.replace(EXPERIMENTAL_BASELINE_BLOCK,b'',1)==after)
 
-def is_reviewed_presentation(base,head,changes):
-    paths={rel for _,rel in PRESENTATION_DELTA}
+def is_reviewed_presentation(base,head,changes,pins=PRESENTATION_DELTA):
+    paths={rel for _,rel in pins}
     actual={x for x in changes if x[1] in paths}
     if not actual:
         return False
-    if actual!=set(PRESENTATION_DELTA):
+    if actual!=set(pins):
         return False
-    for (_,rel),(before,after) in PRESENTATION_DELTA.items():
+    for (_,rel),(before,after) in pins.items():
         for commit,digest in ((base,before),(head,after)):
             expected=(f"100644 blob {digest}\t{rel}\n".encode() if digest else b"")
             if git("ls-tree",commit,"--",rel)!=expected:
@@ -146,7 +154,7 @@ def is_reviewed_presentation(base,head,changes):
     return True
 
 
-def classify_delta(changes, *, experimental_cleanup=False, reviewed_presentation=False):
+def classify_delta(changes, *, experimental_cleanup=False, reviewed_presentation=False, reviewed_attachment_dates=False):
     supplements,pdfs,modified=set(),set(),set()
     seen=set()
     for status,rel in changes:
@@ -159,6 +167,8 @@ def classify_delta(changes, *, experimental_cleanup=False, reviewed_presentation
         elif status=="M" and rel==TRUSTED_WORKFLOW and experimental_cleanup:
             modified.add(rel)
         elif (status,rel) in PRESENTATION_DELTA and reviewed_presentation:
+            modified.add(rel)
+        elif (status,rel) in ATTACHMENT_DATE_DELTA and reviewed_attachment_dates:
             modified.add(rel)
         elif (status,rel) in AUDIT_ONLY_DELTA:
             modified.add(rel)
@@ -262,7 +272,8 @@ def find_baseline(root,current):
                 cleanup=is_experimental_cleanup(git("show",base+":"+TRUSTED_WORKFLOW),
                     git("show",current["source_commit"]+":"+TRUSTED_WORKFLOW))
             plan=classify_delta(delta,experimental_cleanup=cleanup,
-                reviewed_presentation=is_reviewed_presentation(base,current["source_commit"],delta))
+                reviewed_presentation=is_reviewed_presentation(base,current["source_commit"],delta),
+                reviewed_attachment_dates=is_reviewed_presentation(base,current["source_commit"],delta,ATTACHMENT_DATE_DELTA))
         except ValueError:
             continue
         listing=helper.api(f"actions/runs/{rid}/artifacts?per_page=100")
