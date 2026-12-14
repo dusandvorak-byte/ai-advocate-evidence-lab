@@ -134,7 +134,7 @@ def authenticated_v2_intake_matchers(document_id: str, candidate_sha256: str,
     """
     contract = json.loads(V2_INTAKE_CONTRACT_PATH.read_text("utf-8"))
     scope = contract.get("scope") or {}
-    if (contract.get("status") != "binding_private_intake_only"
+    if (contract.get("status") not in {"binding_private_intake_only", "binding_private_intake_and_exact_public_audit"}
             or contract.get("production_release_authorized") is not False
             or contract.get("automatic_pdf_rewrite_enabled") is not False
             or contract.get("visual_review_required") is not True
@@ -193,6 +193,66 @@ def authenticated_v2_intake_matchers(document_id: str, candidate_sha256: str,
     if len(matchers) != len(rules) + len(forbidden):
         raise RedactionPolicyError("incomplete v2 matcher compilation")
     return actual, matchers, lambda text: _policy_text_hits(text, rules, forbidden)
+
+
+def scoped_v2_release_matchers(path: Path, candidate_sha256: str, size_bytes: int,
+                               *, roots: tuple[Path, ...], registry_path: Path):
+    """Select v2 only for the exact owner-approved PDF and its declared mirrors.
+
+    Fail closed on a mismatching candidate or receipt. All other documents
+    continue to use v1. This is a read-only selection, not deployment authority.
+    """
+    contract = json.loads(V2_INTAKE_CONTRACT_PATH.read_text("utf-8"))
+    scope = contract.get("scope") or {}
+    rel = scope.get("public_path")
+    expected = scope.get("public_candidate_sha256")
+    allowed = False
+    if isinstance(rel, str):
+        for root in roots:
+            try:
+                relative = path.resolve(strict=True).relative_to(root.resolve(strict=True)).as_posix()
+            except (OSError, ValueError):
+                continue
+            if relative in {rel, "web/" + rel}:
+                allowed = True
+                break
+    if not allowed and candidate_sha256 != expected:
+        return None
+    if (not allowed or candidate_sha256 != expected
+            or size_bytes != scope.get("size_bytes")
+            or contract.get("status") != "binding_private_intake_and_exact_public_audit"
+            or contract.get("production_audit_scope_enabled") is not True
+            or contract.get("production_release_authorized") is not False):
+        raise RedactionPolicyError("exact v2 release candidate identity mismatch")
+    receipt = json.loads((ROOT / ".release/pending/ct-pilot-2026-11-23.json").read_text("utf-8"))
+    if (receipt.get("status") != "APPROVED_EXACT_SCOPED_V2_RELEASE"
+            or receipt.get("publish") is not True
+            or receipt.get("document_id") != scope.get("document_id")
+            or receipt.get("public_sha256") != expected
+            or receipt.get("public_size_bytes") != size_bytes
+            or receipt.get("page_count") != scope.get("page_count")
+            or receipt.get("source_original_sha256") != scope.get("source_original_sha256")
+            or receipt.get("proposed_public_path") != rel
+            or receipt.get("approval_receipt") != scope.get("final_owner_decision_reference")
+            or receipt.get("review_evidence_reference") != scope.get("review_evidence_reference")
+            or receipt.get("policy_revision") != 2):
+        raise RedactionPolicyError("exact v2 release receipt unavailable or inconsistent")
+    records = json.loads(registry_path.read_text("utf-8")).get("documents")
+    if not isinstance(records, list):
+        raise RedactionPolicyError("exact v2 canonical registry unavailable")
+    matching = [r for r in records if r.get("id") == scope.get("document_id")]
+    if len(matching) != 1:
+        raise RedactionPolicyError("exact v2 registry identity mismatch")
+    item = matching[0]
+    public = item.get("public") or {}
+    if (item.get("release_excluded") is True
+            or item.get("issue_date") != "2026-11-23"
+            or item.get("reference") != "10 C 69/2026"
+            or public.get("pdf") != rel or public.get("sha256") != expected
+            or public.get("source_original_sha256") != scope.get("source_original_sha256")
+            or public.get("source_public_size_bytes") != size_bytes):
+        raise RedactionPolicyError("exact v2 registry scope mismatch")
+    return authenticated_v2_intake_matchers(scope["document_id"], expected, size_bytes, scope["page_count"])
 
 
 def load_private_policy() -> tuple[dict, list[tuple[str, re.Pattern[str], str]], list[re.Pattern[str]], str]:
