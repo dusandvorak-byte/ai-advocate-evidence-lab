@@ -35,11 +35,19 @@ export async function readVerifiedMirror(env,item){
 export async function availableMirrors(env){
  // Admit only actual exact bytes, not merely a HEAD or mutable metadata.
  if(typeof env.PUBLIC_PDF?.get!=='function')return [];
- const results=await Promise.all(mirrors.map(async m=>{
-  try{return (await readVerifiedMirror(env,m))!==null?m:null;}
-  catch{return null;}
- }));
- return results.filter(Boolean);
+ const results=[];
+ // Bound concurrent object reads rather than opening one connection per
+ // mirror. A missing or invalid object never becomes a registry entry.
+ for(let i=0;i<mirrors.length;i+=2){
+  const pair=await Promise.all(mirrors.slice(i,i+2).map(async m=>{
+   try{if((await readVerifiedMirror(env,m))!==null)return m;}
+   catch{/* do not expose storage errors or bytes */}
+   console.warn('legacy_mirror_unavailable',m.canonical.id);
+   return null;
+  }));
+  results.push(...pair.filter(Boolean));
+ }
+ return results;
 }
 export function mergeLegacyMirrors(reg,available,archivePaths){
  const docs=[...reg.documents];

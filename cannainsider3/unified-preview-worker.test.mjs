@@ -30,3 +30,19 @@ test('both dynamic registries expose the reviewed KPR hash while snapshot stays 
  const snap=await(await get('/snapshot/data/documents-2026.json')).json();
  assert.equal(snap.documents.find(x=>x.id===id).public.sha256,null);
 });
+
+test('exact mirror PDF reads only the requested object; missing bytes fail closed and native collision remains rejected',async()=>{
+ const {mirrors}=await import('./legacy-public-mirror.mjs');
+ const item=mirrors[1],seen=[];
+ const e=env();e.PUBLIC_PDF={async get(key){seen.push(key);return null;}};
+ const get=p=>worker.fetch(new Request('https://x.test'+p),e);
+ assert.equal((await get(item.path)).status,503);
+ assert.deepEqual(seen,[item.object_key]);
+ seen.length=0;
+ assert.equal((await get('/web'+item.path)).status,503);
+ assert.deepEqual(seen,[item.object_key]);
+ const collision=env();
+ collision.DB={prepare:()=>({all:async()=>({results:[{...fresh,url_path:item.path}]})})};
+ collision.PUBLIC_PDF={async get(){throw Error('must not fetch after collision');}};
+ assert.equal((await worker.fetch(new Request('https://x.test'+item.path),collision)).status,503);
+});
