@@ -142,7 +142,7 @@
     },
     {
       "id": "doc-cz-2026-11-29-soudy-cak-dukazni-dodatek",
-      "user_title": "Společný důkazní dodatek stížnosti soudu a ČAK – 15 Nt 3103/2026; 15 Nt 3104/2026; 15 Nt 3105/2026; 15 Nt 3106/2026",
+      "user_title": "Společný důkazní dodatek soudu a ČAK k řízením o obnově – 15 Nt 3103/2026; 15 Nt 3104/2026; 15 Nt 3105/2026; 15 Nt 3106/2026",
       "issue_date": "2026-11-29",
       "received_date": null,
       "institution_id": "CZ-DD",
@@ -176,7 +176,7 @@
         "approval_receipt": "https://github.com/dusandvorak-byte/ai-advocate-evidence-lab/issues/293#issuecomment-7670159766",
         "source_manifest": "project-memory/documents-2026-supplement-2026-12-14-approved-five.json"
       },
-      "evidence_note": "Důkazní dodatek adresovaný soudu a ČAK odkazuje na usnesení NSS 10 As 210/2026-25 ze dne 27. 11. 2026. Podatel jej předkládá na podporu žádostí o bezplatnou obhajobu."
+      "evidence_note": "Společný důkazní dodatek stížnosti adresovaný soudu a ČAK odkazuje na usnesení NSS 10 As 210/2026-25 ze dne 27. 11. 2026. Podatel jej předkládá na podporu žádostí o bezplatnou obhajobu. Jde o důkazní doplnění, nikoli nově podaný opravný prostředek; datum odeslání ani doručení není doloženo."
     }
   ]
 }
