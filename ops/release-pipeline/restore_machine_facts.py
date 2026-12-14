@@ -59,6 +59,47 @@ def import_entries(source, ledger):
             continue
     return count
 
+def retained_ledger(root, key, *, create=False):
+    # A sibling of the scanner cache, never mounted into its container.
+    # finish() may prune the working cache but cannot prune this snapshot.
+    retained = root.parent / "incremental-pdf-facts-retained"
+    if retained.is_symlink():
+        raise ValueError("unsafe retained cache")
+    if create:
+        retained.mkdir(mode=0o700, exist_ok=False)
+    elif not retained.is_dir():
+        return None
+    return Ledger(retained, key, ROOT)
+
+
+def preserve_contexts(ledger, retained):
+    return import_entries(ledger.entries, retained)
+
+
+def rejoin_contexts(ledger, retained):
+    # Current-run exact facts have priority within the same global limits.
+    # Every old entry is authenticated again; never relabel an old identity.
+    return import_entries(retained.entries, ledger)
+
+
+def merge_retained(root):
+    origin = trusted_origin(os.environ)
+    if os.environ["GITHUB_EVENT_NAME"] != "push":
+        raise ValueError("retention requires trusted push")
+    root = private_store(root)
+    marker = root / "cache-ready"
+    if (marker.is_symlink() or not marker.is_file() or
+            marker.read_text("ascii").strip() != origin["source_commit"]):
+        raise ValueError("cache is not from the completed exact audit")
+    key = derived_key(os.environ["EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_HMAC_KEY"])
+    ledger = Ledger(root, key, ROOT)
+    retained = retained_ledger(root, key)
+    count = rejoin_contexts(ledger, retained) if retained is not None else 0
+    print(json.dumps({"event": "multi-context-machine-facts-retention",
+                      "authenticated_entries_rejoined": count,
+                      "release_authorized": False}), flush=True)
+
+
 def restore(root):
     origin = trusted_origin(os.environ)
     root = private_store(root)
@@ -113,12 +154,21 @@ def restore(root):
                 imported += import_entries(candidate, ledger)
         except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError, zipfile.BadZipFile):
             continue
+    try:
+        retained = retained_ledger(root, ledger.key, create=True)
+        preserved = preserve_contexts(ledger, retained)
+    except (OSError, ValueError):
+        preserved = 0  # Optional snapshot; never waive the authoritative audit.
     print(json.dumps({"event":"multi-context-machine-facts-restore",
+                      "authenticated_entries_preserved":preserved,
                       "archives_attempted":downloads,"runs_examined":examined,
                       "authenticated_entries_imported":imported,
                       "release_authorized":False}), flush=True)
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        raise SystemExit("usage: restore_machine_facts.py RUNNER_TEMP_DIR")
-    restore(sys.argv[1])
+    if len(sys.argv) == 2:
+        restore(sys.argv[1])
+    elif len(sys.argv) == 3 and sys.argv[1] == "--merge-retained":
+        merge_retained(sys.argv[2])
+    else:
+        raise SystemExit("usage: restore_machine_facts.py [--merge-retained] RUNNER_TEMP_DIR")
