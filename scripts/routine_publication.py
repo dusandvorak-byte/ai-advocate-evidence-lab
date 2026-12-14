@@ -16,6 +16,7 @@ import tempfile
 from pdf_audit_incremental import trusted_origin
 from publication_redaction import verified_private_policy_identity
 from pdf_transform_snapshot import audit_index
+from historical_validation_metadata import restore as restore_historical_validation_metadata
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = "project-memory/document-sources.json"
@@ -36,9 +37,9 @@ TEMPLATES = ("index.html","en.html","kc/index.html","kc/en.html",
 
 # Two exact known audited source commits differ only in reviewed guard/audit
 # implementation, not public content. Permit this initial migration once.
-MIGRATION_BASE = "d234c552a9a9c59f24081f045f7712dae1f2faca"
-LEGACY_BASELINES = {MIGRATION_BASE,"bd57b6cb86d219ab035005c391bf0ef180f8febb","627413c8cb8ecd0b680e13bfe177dc496889760e"}
-MIGRATION_FILES = frozenset([".github/workflows/trusted-pdf-shard-diagnostic.yml","scripts/build-site.mjs","scripts/fetch-benchmark-release.py","test/pdf-transform-evidence.test.py","ops/cache-activation-readiness/test_pilot_gate.py","ops/whole-tree-reuse/test_routine_publication.py","scripts/routine_publication.py"])
+MIGRATION_BASE = "72fdd461f0582086bb0218025541348280a0410e"
+LEGACY_BASELINES = {MIGRATION_BASE,"d234c552a9a9c59f24081f045f7712dae1f2faca","bd57b6cb86d219ab035005c391bf0ef180f8febb","627413c8cb8ecd0b680e13bfe177dc496889760e"}
+MIGRATION_FILES = frozenset(["scripts/routine_publication.py","scripts/historical_validation_metadata.py","ops/whole-tree-reuse/test_historical_validation_metadata.py"])
 
 def require(ok, message):
     if not ok:
@@ -336,6 +337,8 @@ def main():
             with target.open("xb") as f:
                 f.write(data)
         dump(ROOT/REGISTRY,registry)
+        restored=restore_historical_validation_metadata(ROOT,before,hard,historic)
+        print(json.dumps({"event":"historical-validation-receipts-restored","count":restored}),flush=True)
         if rows:
             hard["physical_pdf_count"]=len(historic)+len(payloads)
             hard["incremental_append"]={"prior_source":source,"new_exact_copies_inspected":len(rows),
