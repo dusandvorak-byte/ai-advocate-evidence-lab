@@ -480,6 +480,21 @@ _PDF_FACTS_BY_SHA: dict[str, dict] = {}
 _SHADOW_LEDGER = None
 _SHADOW_LEDGER_INITIALIZED = False
 _SHADOW_LEDGER_LOCK = __import__("threading").Lock()
+_INCREMENTAL = None
+_INCREMENTAL_INITIALIZED = False
+_INCREMENTAL_LOCK = __import__('threading').Lock()
+
+
+def incremental_audit():
+    global _INCREMENTAL, _INCREMENTAL_INITIALIZED
+    if os.environ.get('EVIDENCE_LAB_INCREMENTAL_FINAL_AUDIT') != '1':
+        return None
+    with _INCREMENTAL_LOCK:
+        if not _INCREMENTAL_INITIALIZED:
+            from pdf_audit_incremental import from_environment
+            _INCREMENTAL = from_environment()
+            _INCREMENTAL_INITIALIZED = True
+        return _INCREMENTAL
 
 
 def shadow_ledger():
@@ -508,16 +523,26 @@ def pdf_facts(path: Path) -> dict:
     digest = sha256_bytes(raw)
     scoped = scoped_v2_release_matchers(path, digest, len(raw), roots=(PUBLICATION_ROOT, WEB), registry_path=CANONICAL_REGISTRY)
     if scoped is not None:
-        # Do not reuse global-v1 cache/shadow evidence for a new policy scope.
-        with sealed_v2_pdf_snapshot(raw, digest) as snapshot:
-            facts = _pdf_facts_uncached(snapshot, scoped=scoped)
+        # Authenticate exact scope before every lookup; no v1 cache entry is
+        # valid for v2. Misses still use the kernel-sealed exact input.
+        def scan_scoped(_path):
+            with sealed_v2_pdf_snapshot(raw, digest) as snapshot:
+                return _pdf_facts_uncached(snapshot, scoped=scoped)
+        incremental = incremental_audit()
+        facts = (incremental.inspect(path, digest, "v2-exact", scoped[0], scan_scoped)
+                 if incremental is not None else scan_scoped(path))
         if sha256_file(path) != digest:
             raise RuntimeError("CT exact staged PDF changed during v2 audit")
         return facts
     cached = _PDF_FACTS_BY_SHA.get(digest)
     if cached is None:
-        shadow = shadow_ledger()
-        cached = shadow.compare(path, _pdf_facts_uncached) if shadow is not None else _pdf_facts_uncached(path)
+        incremental = incremental_audit()
+        if incremental is not None:
+            from publication_redaction import verified_private_policy_identity
+            cached = incremental.inspect(path, digest, "v1", verified_private_policy_identity(), _pdf_facts_uncached)
+        else:
+            shadow = shadow_ledger()
+            cached = shadow.compare(path, _pdf_facts_uncached) if shadow is not None else _pdf_facts_uncached(path)
         _PDF_FACTS_BY_SHA[digest] = cached
     return copy.deepcopy(cached)
 

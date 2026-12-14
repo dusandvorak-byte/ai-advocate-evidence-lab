@@ -26,7 +26,7 @@ class GitHubEventBindingsTests(unittest.TestCase):
         block = step(text, "Verify all fragments are present and assemble")
         self.assertIn("EXPECTED_BASE_SHA: " + "$" + "{{ github.event.before }}", block)
         self.assertIn("EXPECTED_HEAD_SHA: " + "$" + "{{ github.sha }}", block)
-        self.assertIn("python3 scripts/audit-release-evidence-sliced.py assemble 16", block)
+        self.assertIn("python3 scripts/audit-release-evidence-sliced.py assemble 1", block)
         self.assertEqual(text.count("python3 scripts/audit-release-evidence-sliced.py assemble"), 1)
         self.assertNotIn("scripts/audit-release-evidence-sliced.py assemble", read(VALIDATE))
 

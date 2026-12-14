@@ -227,8 +227,9 @@ class WorkflowOptInTests(unittest.TestCase):
     def test_fresh_final_audit_not_conditional_on_reuse(self):
         workflow = (Path(__file__).resolve().parents[1] /
                     ".github/workflows/trusted-pdf-shard-diagnostic.yml").read_text()
-        self.assertIn("python3 scripts/audit-release-evidence-sliced.py pdf-shard", workflow)
-        self.assertIn("python3 scripts/audit-release-evidence-sliced.py assemble 16", workflow)
+        self.assertIn("python3 scripts/audit-release-evidence-sliced.py incremental", workflow)
+        self.assertNotIn("matrix:\n        shard:", workflow)
+        self.assertIn("python3 scripts/audit-release-evidence-sliced.py assemble 1", workflow)
         self.assertIn("node scripts/verify-approved-ct-pilot.mjs --staged", workflow)
         self.assertEqual(workflow.count("PDF_TRANSFORM_REUSE_OPT_IN"), 2)
 

@@ -1,6 +1,6 @@
 import json
 import unittest
-from activation_readiness import evaluate, shadow_event, verify_run, REPO, WORKFLOW
+from activation_readiness import evaluate, shadow_event, verify_run, select_audit_job, REPO, WORKFLOW
 
 class ReadinessTests(unittest.TestCase):
     def setUp(self):
@@ -32,6 +32,16 @@ class ReadinessTests(unittest.TestCase):
         self.assertEqual(shadow_event(line), self.row)
         with self.assertRaises(ValueError):
             shadow_event(line + "\n" + line)
+    def test_historical_and_incremental_producer(self):
+        for name in ("prepare", "audit"):
+            job = dict(name=name, run_id=10, head_sha="a"*40, status="completed", conclusion="success")
+            self.assertEqual(select_audit_job([job], "a"*40, 10), job)
+            for bad in ([job, dict(job, name="audit" if name == "prepare" else "prepare")],
+                        [dict(job, conclusion="failure")], [dict(job, head_sha="b"*40)],
+                        [dict(job, run_id=11)], []):
+                with self.assertRaises(ValueError):
+                    select_audit_job(bad, "a"*40, 10)
+
     def test_exact_run(self):
         run = dict(id=10, head_sha="a"*40, head_branch="main", event="push",
                    path=WORKFLOW, status="completed", conclusion="success",
