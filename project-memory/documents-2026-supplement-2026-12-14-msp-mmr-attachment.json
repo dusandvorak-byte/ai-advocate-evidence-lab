@@ -1,0 +1,44 @@
+{
+  "schema_version": "2.2",
+  "documents": [
+    {
+      "id": "doc-cz-msp-2026-12-09-898-16-mmr-31415-2011-31",
+      "user_title": "Připomínky Ministerstva pro místní rozvoj k návrhu novely nařízení vlády č. 467/2009 Sb.",
+      "title_en": "Ministry for Regional Development comments on the proposed amendment to Government Regulation No. 467/2009 Coll.",
+      "issue_date": null,
+      "received_date": null,
+      "timeline_date": "2026-12-09",
+      "timeline_date_basis": "dated covering letter MSP-898/2026-OP-OSV/16, not issue or receipt date",
+      "institution_id": "CZ-MSP",
+      "reference": "31415/2011-31 (příloha MSP-898/2026-OP-OSV/16)",
+      "document_type": "state_record_attachment",
+      "submission_side": "incoming_from_state_or_public_institution",
+      "submission_side_basis": "attachment supplied with ministry covering letter",
+      "case_ids": [],
+      "topics": [
+        "legislativni podklady",
+        "trestni zakon",
+        "MSP-898/2026-OP-OSV/16"
+      ],
+      "relations": [],
+      "source_origin": "internal_upload",
+      "evidence_note": "Příloha odpovědi MSp MSP-898/2026-OP-OSV/16 ze dne 9. 12. 2026. Datum průvodní listiny není datem vydání přílohy. Strukturálně normalizovaná kopie PDF; obraz stránky i extrahovaný text jsou shodné s originálem. Originál zachován, kopie není bitově totožná.",
+      "public": {
+        "html": null,
+        "pdf": "documents/2026-12-09/msp-898-16-mmr-31415-2011-31-structural-copy.pdf",
+        "intended_pdf": "documents/2026-12-09/msp-898-16-mmr-31415-2011-31-structural-copy.pdf",
+        "sha256": "07acc4a4cd08aca08bc3bf2779e50ccd1be73909181de9641bd1ac4116d05bba",
+        "source_original_sha256": "96526f4b893599413e6a5683bb9c706f7bef4b224f74bfcf32ce2205640578d8",
+        "source_original_size_bytes": 398962,
+        "source_original_format": "pdf",
+        "source_original_page_count": 1,
+        "source_public_size_bytes": 398598,
+        "source_public_page_count": 1,
+        "public_copy_note": "Strukturálně normalizovaná veřejná kopie PDF, nikoli bitově identický originál. Obraz stránky v MuPDF i Poppleru a extrahovaný text jsou shodné; originál zachován.",
+        "verification_status": "reviewed_structural_copy;not_byte_identical_original",
+        "approval_receipt": "https://github.com/dusandvorak-byte/ai-advocate-evidence-lab/issues/293#issuecomment-7695091896",
+        "source_manifest": "project-memory/documents-2026-supplement-2026-12-14-msp-mmr-attachment.json"
+      }
+    }
+  ]
+}
