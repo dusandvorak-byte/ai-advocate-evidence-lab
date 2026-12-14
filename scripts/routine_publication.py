@@ -71,13 +71,24 @@ def changes_between(base,head):
 def comparison_base(source,head):
     if source not in LEGACY_BASELINES:
         return source
+    # A PR can start before MIGRATION_BASE and integrate it as a second
+    # parent. Earlier first-parent commits are not descendants of the
+    # corrected baseline and cannot be the reviewed migration boundary.
     commits=git("rev-list","--first-parent","--reverse",MIGRATION_BASE+".."+head).decode().splitlines()
-    require(commits,"initial migration missing")
-    changes=changes_between(MIGRATION_BASE,commits[0])
+    integrated=[]
+    for commit in commits:
+        status=subprocess.run(["git","-C",str(ROOT),"merge-base","--is-ancestor",MIGRATION_BASE,commit],
+                              stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=30).returncode
+        require(status in (0,1),"cannot establish migration ancestry")
+        if status==0:
+            integrated.append(commit)
+            break
+    require(integrated,"initial integrated migration missing")
+    changes=changes_between(MIGRATION_BASE,integrated[0])
     require(set(p for _,p in changes)==MIGRATION_FILES and
             all(s in ("A","M") for s,_ in changes) and
             ("A","scripts/routine_publication.py") in changes,"unexpected migration scope")
-    return commits[0]
+    return integrated[0]
 
 def classify_delta(changes):
     supplements,pdfs,modified=set(),set(),set()
