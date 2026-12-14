@@ -8,8 +8,6 @@ import hashlib
 import re
 import subprocess
 import os
-import fitz
-from publication_redaction import sealed_v2_pdf_snapshot
 
 ID = "doc-cz-os-pro-2026-09-14-15-nt-3104-2026"
 PATH = "documents/report-04082026-010/90-os-prostejov-15-nt-3104-2026-2026-09-14.pdf"
@@ -30,6 +28,7 @@ def exact_candidate(row, digest):
             and p.get("source_public_page_count") == PAGES)
 
 def revision_prefixes(raw):
+    import fitz
     if not raw.startswith(b"%PDF-") or len(raw)>64*1024*1024:
         raise ValueError("signed original envelope")
     eof = list(re.finditer(rb"%%EOF",raw))
@@ -70,6 +69,7 @@ def revision_prefixes(raw):
     return prefixes
 
 def verify_full_signature(path,raw):
+    import fitz
     # pdfsig is included in the existing pinned poppler-utils runtime.
     # No certificate trust claim: -nocert validates the mathematical signature.
     proc=subprocess.run(["pdfsig","-nocert",str(path)],stdout=subprocess.PIPE,
@@ -100,6 +100,13 @@ def verify_full_signature(path,raw):
            re.search(r"(?m)^\s*- Signature Validation: Signature is Valid\.[ \t]*$",b) is not None
            for b in blocks)!=1:
         raise ValueError("signed original full signature not verified")
+
+def sealed_v2_pdf_snapshot(raw, digest):
+    # Metadata-only baseline validators run without PDF decoding dependencies.
+    # Load the existing kernel-sealed implementation only when scanning bytes.
+    from publication_redaction import sealed_v2_pdf_snapshot as seal
+    return seal(raw,digest)
+
 
 def scan(raw,inspect):
     """Scan every exact prefix using the caller's existing authenticated audit.
