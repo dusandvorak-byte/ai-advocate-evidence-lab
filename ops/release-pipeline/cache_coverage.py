@@ -130,7 +130,8 @@ def offline_classification(receipt, source, mode):
 
 def main(args=()):
     from pdf_audit_incremental import trusted_origin, from_environment
-    from publication_redaction import verified_private_policy_identity, scoped_v2_release_matchers
+    from publication_redaction import verified_private_policy_identity
+    from scoped_owner_v2 import scoped_v2_release_matchers
     origin = trusted_origin(os.environ)
     if os.environ.get("GITHUB_EVENT_NAME") != "push":
         raise ValueError("cache preflight requires trusted push")
