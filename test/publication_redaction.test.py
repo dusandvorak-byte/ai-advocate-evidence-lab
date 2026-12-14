@@ -1311,5 +1311,100 @@ private.person@example.invalid
 
 
 
+    def test_additional_v2_scope_same_authenticated_policy_at_intake_and_final(self):
+        from scoped_owner_v2 import INDEX, ScopeError
+        _, _, pdf, payload, policy_file, contract_file, key, contract = self.v2_intake_fixture()
+        root = self.tmpdir / "extra-scope-repo"
+        web = root / "web"
+        rel = "documents/approved-synthetic.pdf"
+        path = web / rel
+        path.parent.mkdir(parents=True)
+        raw = pdf.read_bytes()
+        path.write_bytes(raw)
+        digest = hashlib.sha256(raw).hexdigest()
+        size = len(raw)
+        contract.update(status="binding_private_intake_and_exact_public_audit",
+                        production_audit_scope_enabled=True,
+                        scope={"document_id":"doc-legacy-synthetic","public_path":"documents/legacy.pdf",
+                               "public_candidate_sha256":"a"*64})
+        contract_file.write_text(json.dumps(contract), "utf-8")
+        base_url = "https://github.com/dusandvorak-byte/ai-advocate-evidence-lab/issues/1#issuecomment-"
+        scope = {"document_id":"doc-new-synthetic","public_path":rel,
+                 "public_candidate_sha256":digest,"source_original_sha256":"b"*64,
+                 "size_bytes":size,"page_count":1,"owner_decision_reference":base_url+"1",
+                 "review_evidence_reference":base_url+"2","private_review_receipt_sha256":"c"*64}
+        attestation = {
+            "schema":"evidence-lab-owner-v2-exact-context-review-v1",
+            "document_id":scope["document_id"],"candidate_sha256":digest,
+            "source_original_sha256":scope["source_original_sha256"],
+            "candidate_size_bytes":size,"page_count":1,"policy_revision":2,
+            "policy_file_sha256":contract["approved_file_sha256"],
+            "private_review_receipt_sha256":scope["private_review_receipt_sha256"],
+            "review_evidence_reference":scope["review_evidence_reference"],
+            "owner_decision_reference":scope["owner_decision_reference"],
+            "context_review_completed":True,"owner_identity_preserved":True,
+            "third_party_privacy_review_completed":True,"legacy_findings_all_owner_or_remediated":True,
+            "necessary_third_party_redactions_verified":True,
+            "production_audit_required":True,"publication_authorized":False,"published":False,
+            "reviewer_type":"independent_human","native_text_pages_reviewed":[1],"image_pages_reviewed":[],
+        }
+        review = root / ".release/pending/owner-v2/doc-new-synthetic.json"
+        review.parent.mkdir(parents=True)
+        index = root / INDEX
+        index.parent.mkdir(parents=True)
+        def write_index(scopes):
+            index.write_text(json.dumps({"schema_version":1,
+                "policy_file_sha256":contract["approved_file_sha256"],"scopes":scopes}),"utf-8")
+        def set_attestation(a):
+            review.write_text(json.dumps(a),"utf-8")
+            scope["review_attestation_sha256"]=hashlib.sha256(review.read_bytes()).hexdigest()
+            write_index([scope])
+        row={"id":scope["document_id"],"public":{"pdf":rel,"sha256":digest,
+             "source_original_sha256":"b"*64,"source_public_size_bytes":size,
+             "source_public_page_count":1,"approval_receipt":scope["owner_decision_reference"]}}
+        registry=root/"registry.json"
+        registry.write_text(json.dumps({"documents":[row]}),"utf-8")
+        env={"EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_V2":str(policy_file),
+             "EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_V2_HMAC_KEY":key}
+        with mock.patch.object(redaction,"ROOT",root), mock.patch.object(redaction,"V2_INTAKE_CONTRACT_PATH",contract_file), mock.patch.dict(os.environ,env):
+            def intake(r=row,h=digest,n=size,pages=1):
+                return redaction.scoped_v2_candidate_matchers(r,h,n,pages)
+            def final(p=path,h=digest,n=size):
+                return redaction.scoped_v2_release_matchers(p,h,n,roots=(web,),registry_path=registry)
+            self.assertIsNone(intake())
+            self.assertIsNone(final())
+            set_attestation(attestation)
+            i,f=intake(),final()
+            self.assertEqual(i[0],f[0])
+            self.assertNotEqual(i[0],contract["approved_policy_hmac"])
+            self.assertTrue(i[2]("private.person@example.invalid"))
+            self.assertTrue(f[2]("private.person@example.invalid"))
+            self.assertEqual(path.read_bytes(),raw)
+            for args in ({"h":"d"*64},{"n":size+1},{"pages":2},
+                         {"r":{**row,"public":{**row["public"],"approval_receipt":"wrong"}}}):
+                with self.assertRaises(ScopeError): intake(**args)
+            for args in ({"h":"d"*64},{"n":size+1}):
+                with self.assertRaises(ScopeError): final(**args)
+            unrelated=web/"documents/other.pdf"
+            unrelated.write_bytes(b"other")
+            self.assertIsNone(final(unrelated,"d"*64,5))
+            with self.assertRaises(ScopeError): final(unrelated)
+            for a in ({**attestation,"native_text_pages_reviewed":[]},
+                      {**attestation,"third_party_privacy_review_completed":False},
+                      {**attestation,"legacy_findings_all_owner_or_remediated":False},
+                      {**attestation,"reviewer_type":"not_independent"},
+                      {**attestation,"publication_authorized":True}):
+                set_attestation(a)
+                with self.assertRaises(ScopeError): intake()
+            set_attestation(attestation)
+            with mock.patch.dict(os.environ,{"EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_V2_HMAC_KEY":""}):
+                with self.assertRaises(RedactionPolicyError): final()
+            write_index([scope,dict(scope)])
+            with self.assertRaises(ScopeError): intake()
+            set_attestation(attestation)
+            review.write_bytes(review.read_bytes()+b" ")
+            with self.assertRaises(ScopeError): final()
+
+
 if __name__ == "__main__":
     unittest.main()
