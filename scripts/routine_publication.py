@@ -49,6 +49,14 @@ AUDIT_ONLY_DELTA = frozenset({
     ("M", "scripts/routine_publication.py"),
     ("M", "ops/whole-tree-reuse/test_routine_publication.py"),
 })
+# Reviewed presentation-only change from PR #416. Exact Git blobs, not a
+# wildcard for renderer or arbitrary source changes. The authenticated tree,
+# immutable PDF inventory, exact registry history and final gates still run.
+PRESENTATION_DELTA = {
+    ("M", "scripts/finalize-public-labels.mjs"): ("ab532d044499afaf8a8335d74574bc561663122e", "31642cec6bef69b866c67c4e86bf3e9b39c41e0a"),
+    ("A", "scripts/render-latest-records.mjs"): (None, "695ea5d58360cd57a1a239797eea5d711f66f199"),
+    ("A", "scripts/render-latest-records.test.mjs"): (None, "f73d1585958a17ac8f01aa6a4d69315b64f2436b"),
+}
 SUPPLEMENT = re.compile(r"project-memory/documents-2026-supplement-[a-zA-Z0-9-]+\.json")
 PDF_PATH = re.compile(r"web/documents/\d{4}-\d{2}-\d{2}/[a-zA-Z0-9_-]+\.pdf")
 HEX = re.compile(r"[0-9a-f]{64}")
@@ -120,7 +128,22 @@ def is_experimental_cleanup(before,after):
     return (before.count(EXPERIMENTAL_BASELINE_BLOCK)==1 and
             before.replace(EXPERIMENTAL_BASELINE_BLOCK,b'',1)==after)
 
-def classify_delta(changes, *, experimental_cleanup=False):
+def is_reviewed_presentation(base,head,changes):
+    paths={rel for _,rel in PRESENTATION_DELTA}
+    actual={x for x in changes if x[1] in paths}
+    if not actual:
+        return False
+    if actual!=set(PRESENTATION_DELTA):
+        return False
+    for (_,rel),(before,after) in PRESENTATION_DELTA.items():
+        for commit,digest in ((base,before),(head,after)):
+            expected=(f"100644 blob {digest}\t{rel}\n".encode() if digest else b"")
+            if git("ls-tree",commit,"--",rel)!=expected:
+                return False
+    return True
+
+
+def classify_delta(changes, *, experimental_cleanup=False, reviewed_presentation=False):
     supplements,pdfs,modified=set(),set(),set()
     seen=set()
     for status,rel in changes:
@@ -131,6 +154,8 @@ def classify_delta(changes, *, experimental_cleanup=False):
         elif status=="A" and PDF_PATH.fullmatch(rel):
             pdfs.add(rel)
         elif status=="M" and rel==TRUSTED_WORKFLOW and experimental_cleanup:
+            modified.add(rel)
+        elif (status,rel) in PRESENTATION_DELTA and reviewed_presentation:
             modified.add(rel)
         elif (status,rel) in AUDIT_ONLY_DELTA:
             modified.add(rel)
@@ -233,7 +258,8 @@ def find_baseline(root,current):
             if ("M",TRUSTED_WORKFLOW) in delta:
                 cleanup=is_experimental_cleanup(git("show",base+":"+TRUSTED_WORKFLOW),
                     git("show",current["source_commit"]+":"+TRUSTED_WORKFLOW))
-            plan=classify_delta(delta,experimental_cleanup=cleanup)
+            plan=classify_delta(delta,experimental_cleanup=cleanup,
+                reviewed_presentation=is_reviewed_presentation(base,current["source_commit"],delta))
         except ValueError:
             continue
         listing=helper.api(f"actions/runs/{rid}/artifacts?per_page=100")
