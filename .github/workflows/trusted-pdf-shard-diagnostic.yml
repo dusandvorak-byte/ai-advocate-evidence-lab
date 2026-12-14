@@ -390,6 +390,7 @@ jobs:
         run: python3 scripts/pdf_audit_incremental.py --restore "$RUNNER_TEMP/incremental-pdf-facts"
 
       - name: Audit new or changed PDFs and verify retained exact facts
+        id: incremental_scan
         env:
           EVIDENCE_LAB_INCREMENTAL_FINAL_AUDIT: '1'
           EVIDENCE_LAB_INCREMENTAL_CACHE_DIR: ${{ runner.temp }}/incremental-pdf-facts
@@ -403,6 +404,9 @@ jobs:
             bash ops/pdf-runtime/run-offline-fragment.sh incremental
           else
             python3 scripts/audit-release-evidence-sliced.py incremental
+          fi
+          if [[ -f "$RUNNER_TEMP/incremental-pdf-facts/cache-ready" ]] && [[ "$(cat "$RUNNER_TEMP/incremental-pdf-facts/cache-ready")" == "$GITHUB_SHA" ]]; then
+            echo 'cache_ready=1' >> "$GITHUB_OUTPUT"
           fi
 
       - name: Verify all fragments are present and assemble
@@ -443,7 +447,7 @@ jobs:
           retention-days: 3
 
       - name: Upload authenticated incremental machine facts
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && steps.incremental_scan.outputs.cache_ready == '1'
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
