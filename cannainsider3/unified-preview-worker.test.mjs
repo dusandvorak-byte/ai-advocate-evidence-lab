@@ -47,3 +47,33 @@ test('exact mirror PDF reads only the requested object; missing bytes fail close
  collision.PUBLIC_PDF={async get(){throw Error('must not fetch after collision');}};
  assert.equal((await worker.fetch(new Request('https://x.test'+item.path),collision)).status,503);
 });
+
+test('Slalom JSON and all six HTML surfaces retain validated native row during projection or canonical failure',async()=>{
+ const old={id:'doc-frozen--CZ-X',document_id:'doc-frozen',archive_number:1,number:1,recipient_order:0,date:'2026-07-02',recipient_id:'CZ-X',recipient_cs:'Soud',recipient_en:'Court',role:'primary',reference:'Ref',subject_cs:'Old',subject_en:'Old',pdf:'documents/frozen.pdf',pdf_sha256:'b'.repeat(64),pdf_kind:'original'};
+ const n={document_id:fresh.id,sha256:fresh.sha256,public_sha256:fresh.sha256,url_path:fresh.url_path,timeline_date:fresh.timeline_date,title_cs:fresh.title_cs,title_en:fresh.title_en,archive_number:2,recipient_id:'CZ-X',recipient_order:0,recipient_cs:'Soud',recipient_en:'Court',role:'primary',reference:'Ref'};
+ const markup='<main><section id="latest-records">archive</section><!-- JUSTICE-SLALOM:BEGIN --><p class="justice-slalom-intro">Old</p><table><tbody><tr data-slalom-id="'+old.id+'" data-row-number="1" data-document-id="'+old.document_id+'" data-recipient-id="'+old.recipient_id+'" data-filing-date="'+old.date+'"><td class="slalom-number">1</td><td><a href="/'+old.pdf+'">Historic label</a></td></tr></tbody></table><!-- JUSTICE-SLALOM:END --></main>';
+ for(const fail of ['projection','canonical','institutions','metadata']){
+  const e=env(),read=e.ASSETS.fetch;
+  e.ASSETS.fetch=async req=>{
+   const p=new URL(req.url).pathname;
+   if(p==='/data/justice-slalom.json')return Response.json({schema_version:'1.0',filings:1,rows:[old]});
+   if((fail==='canonical'&&p==='/data/documents-2026.json')||(fail==='institutions'&&p==='/data/institutions.json'))return new Response(null,{status:503});
+   if(p.endsWith('.html'))return new Response(markup);
+   return read(req);
+  };
+  e.DB.prepare=q=>({all:async()=>{
+   if(q.includes('JOIN native_filing_recipients'))return {results:[n]};
+   if(q.includes('native_document_metadata')){if(fail==='metadata')throw Error('metadata unavailable');return {results:[]};}
+   return {results:[fresh]};
+  }});
+  const get=p=>worker.fetch(new Request('https://x.test'+p),e);
+  for(const path of ['/data/justice-slalom.json','/web/data/justice-slalom.json']){
+   const res=await get(path);assert.equal(res.status,200,fail+path);
+   const j=await res.json();assert.equal(j.filings,2);assert.equal(j.rows.length,2);assert.deepEqual(j.native_row_ids,[fresh.id+'--CZ-X']);assert.equal(j.rows[1].id,old.id);
+  }
+  for(const path of ['/','/en.html','/kc/','/kc/en.html','/zpravy/04082026-010.html','/news/04082026-010.html']){
+   const res=await get(path);assert.equal(res.status,200,fail+path);const html=await res.text();
+   assert.match(html,/data-slalom-id="doc-test-new--CZ-X"/,fail+path);assert.match(html,/Historic label/);assert.equal((html.match(/data-slalom-id=/g)||[]).length,2);
+  }
+ }
+});

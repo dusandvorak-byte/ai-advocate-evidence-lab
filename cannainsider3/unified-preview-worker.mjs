@@ -58,10 +58,29 @@ async function loadRepairedCanonical(env,url,reg){
  const {canonical,institutions}=await loadCanonical(env,url,reg);
  return {canonical:applyCanonicalRepairs(canonical,reg),institutions};
 }
-async function liveSlalom(env,url,registry,canonical,institutions){
+async function liveSlalom(env,url,context){
  const base=applySlalomRepairs(await loadSlalom(env,url));
- try{return projectLiveSlalom(base,canonical,registry,institutions);}
- catch(e){console.warn('live_slalom_projection_unavailable',e?.name||'Error');return base;}
+ // Native prefix is produced by mergeSlalom from its independently validated
+ // recipient query; preserve those exact identities even on projection failure.
+ const fallback={...base,native_row_ids:base.rows.slice(0,base.native_new_rows).map(r=>r.id)};
+ try{
+  const {registry,canonical,institutions}=await (context?context():loadSlalomContext(env,url));
+  return projectLiveSlalom(fallback,canonical,registry,institutions);
+ }catch(e){console.warn('live_slalom_projection_unavailable',e?.name||'Error');return fallback;}
+}
+async function loadSlalomContext(env,url){
+ const registry=await load(env);
+ const {canonical,institutions}=await loadRepairedCanonical(env,url,registry);
+ return {registry,canonical,institutions};
+}
+async function renderSlalomSurface(html,env,url,lang,context){
+ if(!html.includes('<!-- JUSTICE-SLALOM:BEGIN -->'))return html;
+ try{return attachProjectedSlalom(html,await liveSlalom(env,url,context),lang);}
+ catch(e){
+  console.warn('live_slalom_render_unavailable',e?.name||'Error');
+  const warning=lang==='en'?'Live filing registry temporarily unavailable; archived filings remain accessible.':'Živý registr podání je dočasně nedostupný; archiv podání zůstává dostupný.';
+  return html.replace('<!-- JUSTICE-SLALOM:BEGIN -->','<p role="status">'+esc(warning)+'</p><!-- JUSTICE-SLALOM:BEGIN -->');
+ }
 }
 function label(d,lang){
  const en=lang==='en';return en&&d.title_en?esc(d.title_en):esc(d.title_cs)+(en?' <small lang="en">(original Czech title)</small>':'');
@@ -103,8 +122,7 @@ export default {async fetch(request,env){
    const {canonical}=await loadRepairedCanonical(env,url,await load(env));return send(JSON.stringify(canonical),method,'application/json; charset=utf-8');
   }
   if(path==='/data/justice-slalom.json'||path==='/web/data/justice-slalom.json'){
-   const registry=await load(env);const {canonical,institutions}=await loadRepairedCanonical(env,url,registry);
-   return send(JSON.stringify(await liveSlalom(env,url,registry,canonical,institutions)),method,'application/json; charset=utf-8');
+   return send(JSON.stringify(await liveSlalom(env,url)),method,'application/json; charset=utf-8');
   }
   if(path==='/chronology'||path==='/chronology/'){
    const reg=await load(env);const {canonical}=await loadRepairedCanonical(env,url,reg);
@@ -136,29 +154,35 @@ export default {async fetch(request,env){
    if(!row)return fail(503);
   }
   const article=/^\/(?:web\/)?(zpravy|news)\/04082026-010\.html$/.exec(path);
-  if(article){const response=await frozen.fetch(new Request(url,{method:'GET',headers:request.headers}),env);if(!response.ok)return response;const original=await response.text();try{const registry=await load(env);const {canonical,institutions}=await loadRepairedCanonical(env,url,registry);const lang=article[1]==='news'?'en':'cs';let html=attachPublishedAttachments(attachGodot(original,godotAdditions(canonical,institutions),lang),canonical,lang);try{html=attachProjectedSlalom(html,await liveSlalom(env,url,registry,canonical,institutions),lang);}catch(e){console.warn('article_slalom_unavailable',e?.name||'Error');}return send(html,method,'text/html; charset=utf-8');}catch(e){return send(original,method,'text/html; charset=utf-8');}}
+  if(article){
+   const response=await frozen.fetch(new Request(url,{method:'GET',headers:request.headers}),env);
+   if(!response.ok)return response;
+   const original=await response.text(),lang=article[1]==='news'?'en':'cs';
+   // Share the context promise, but independently retain Slalom when it fails.
+   const context=loadSlalomContext(env,url);
+   let html=original;
+   try{const {canonical,institutions}=await context;html=attachPublishedAttachments(attachGodot(original,godotAdditions(canonical,institutions),lang),canonical,lang);}
+   catch(e){console.warn('article_registry_unavailable',e?.name||'Error');}
+   return send(await renderSlalomSurface(html,env,url,lang,()=>context),method,'text/html; charset=utf-8');
+  }
   const lang=homePath(path);
   if(lang){
    const get=new Request(url,{method:'GET',headers:request.headers});
    const response=await frozen.fetch(get,env);
    if(!response.ok)return response;
    const original=await response.text();
+   const context=loadSlalomContext(env,url);
+   let html=original;
    try{
-    const registry=await load(env);
-    const {canonical,institutions}=await loadRepairedCanonical(env,url,registry);
-    let html=renderLatestRecords(original,canonical.documents,lang,{institutions,publicRows:registry.documents,chronologyHref:'/chronology/?lang='+lang});
+    const {registry,canonical,institutions}=await context;
+    html=renderLatestRecords(original,canonical.documents,lang,{institutions,publicRows:registry.documents,chronologyHref:'/chronology/?lang='+lang});
     if(original.includes('<!-- STATE-LOVE-HOME:BEGIN -->')){try{html=attachGodot(html,godotAdditions(canonical,institutions),lang);}catch(e){console.warn('native_godot_unavailable',e?.name||'Error');}}
-    if(original.includes('<!-- JUSTICE-SLALOM:BEGIN -->')){
-     try{html=attachProjectedSlalom(html,await liveSlalom(env,url,registry,canonical,institutions),lang);}catch(e){console.warn('native_slalom_unavailable',e?.name||'Error');const warning=lang==='en'?'Live filing registry temporarily unavailable; archived filings remain accessible.':'Živý registr podání je dočasně nedostupný; archiv podání zůstává dostupný.';html=html.replace('<!-- JUSTICE-SLALOM:BEGIN -->','<p role="status">'+esc(warning)+'</p><!-- JUSTICE-SLALOM:BEGIN -->');}
-    }
-    return send(html,method,'text/html; charset=utf-8');
    }catch(e){
-    // A failed live registry must not take historical pages offline.
     console.warn('unified_registry_unavailable',e?.name||'Error');
     const warning=lang==='en'?'Live chronology temporarily unavailable; archived content is still accessible.':'Živá chronologie je dočasně nedostupná; historický archiv zůstává dostupný.';
-    const html=original.replace('<section id="latest-records"','<p role="status">'+esc(warning)+'</p><section id="latest-records"');
-    return send(html,method,'text/html; charset=utf-8');
+    html=original.replace('<section id="latest-records"','<p role="status">'+esc(warning)+'</p><section id="latest-records"');
    }
+   return send(await renderSlalomSurface(html,env,url,lang,()=>context),method,'text/html; charset=utf-8');
   }
   return frozen.fetch(request,env);
  }catch(e){console.warn('unified_preview_failed',e?.name||'Error');return fail(503);}
