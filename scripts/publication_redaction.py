@@ -225,6 +225,51 @@ def sealed_v2_pdf_snapshot(raw: bytes, expected_sha: str):
         os.close(fd)
 
 
+def require_v2_context_review(contract: dict, receipt: dict) -> None:
+    """Require the separately recorded exact-candidate contextual review."""
+    scope = contract["scope"]
+    attestation_path = ".release/pending/ct-pilot-context-review-attestation.json"
+    evidence = scope.get("review_evidence_reference")
+    receipt_sha = scope.get("private_review_receipt_sha256")
+    if (scope.get("context_review_attestation_path") != attestation_path
+            or not isinstance(evidence, str) or not evidence
+            or evidence == scope.get("final_owner_decision_reference")
+            or not isinstance(receipt_sha, str) or not re.fullmatch(r"[0-9a-f]{64}", receipt_sha)
+            or receipt.get("private_review_receipt_sha256") != receipt_sha):
+        raise RedactionPolicyError("separate exact private review evidence missing")
+    a = json.loads((ROOT / attestation_path).read_text("utf-8"))
+    expected = {
+        "schema": "evidence-lab-exact-context-review-attestation-v1",
+        "document_id": scope["document_id"],
+        "candidate_sha256": scope["public_candidate_sha256"],
+        "candidate_size_bytes": scope["size_bytes"],
+        "page_count": scope["page_count"],
+        "policy_revision": 2,
+        "policy_file_sha256": contract["approved_file_sha256"],
+        "private_review_receipt_sha256": receipt_sha,
+        "review_evidence_reference": evidence,
+        "owner_decision_reference": scope["final_owner_decision_reference"],
+        "context_review_completed": True,
+        "reviewer_type": "assistant_document_specific_contextual_review",
+        "prior_third_party_redactions_retained": True,
+        "additional_redaction_required_not_observed": True,
+        "local_hmac_authentication_performed": False,
+        "independent_human_review_claimed": False,
+        "production_audit_required": True,
+        "publication_authorized": False,
+        "published": False,
+    }
+    if any(type(a.get(k)) is not type(v) or a.get(k) != v for k, v in expected.items()):
+        raise RedactionPolicyError("exact private context review attestation differs")
+    text_pages = a.get("native_text_pages_reviewed")
+    image_pages = a.get("image_pages_reviewed")
+    if (not isinstance(text_pages, list) or not isinstance(image_pages, list)
+            or not text_pages or not image_pages
+            or any(type(p) is not int for p in text_pages + image_pages)
+            or set(text_pages + image_pages) != set(range(1, scope["page_count"] + 1))):
+        raise RedactionPolicyError("exact private contextual page coverage incomplete")
+
+
 def scoped_v2_release_matchers(path: Path, candidate_sha256: str, size_bytes: int,
                                *, roots: tuple[Path, ...], registry_path: Path):
     """Select v2 only for the exact owner-approved PDF and its declared mirrors.
@@ -267,6 +312,7 @@ def scoped_v2_release_matchers(path: Path, candidate_sha256: str, size_bytes: in
             or receipt.get("review_evidence_reference") != scope.get("review_evidence_reference")
             or receipt.get("policy_revision") != 2):
         raise RedactionPolicyError("exact v2 release receipt unavailable or inconsistent")
+    require_v2_context_review(contract, receipt)
     records = json.loads(registry_path.read_text("utf-8")).get("documents")
     if not isinstance(records, list):
         raise RedactionPolicyError("exact v2 canonical registry unavailable")
