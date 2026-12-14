@@ -2,6 +2,6 @@
   "schema_version": 1,
   "authorization_scope": "publish-evidence-lab-gh-pages",
   "authorized": true,
-  "authorized_target_sha": "eae8910c59d246ed67311d8e3c70aa17eba3c312",
-  "note": "Owner directs completion of the reviewed release. Exact trusted audit 49115648727, full validation 49115648616, and preflight 49115648648 successful. Scope and prior approval evidence in issue 293 comment 7673954833: 22 historical timestamp/trailer-only pairs with unchanged audit findings and policy; item29 exact previously authorized and published copy; KPR digest repair; already-live UCC copy. No new private documents, no extension of prior review exception, no privacy or release gate waiver. All live verification gates remain mandatory."
+  "authorized_target_sha": "627413c8cb8ecd0b680e13bfe177dc496889760e",
+  "note": "Owner directs production publication of the approved CT filing. Exact trusted audit 49191748920, validation 49191748883 and release preflight 49191749009 completed successfully. Content approval and contextual review documented in PR #398 and issue #293. All existing production and live verification gates remain mandatory; no policy waiver or change to audited content."
 }
