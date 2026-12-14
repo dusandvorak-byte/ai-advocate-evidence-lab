@@ -878,6 +878,42 @@ private.person@example.invalid
         self.assertTrue(any("trusted external SHA-256 root" in error for error in errors))
         self.assertTrue(validate_trusted_contract_root(original, ""))
 
+    def test_real_clean_pdf_facts_are_complete_and_reusable(self):
+        # Exercise the actual final scanner, not a hand-built ledger fixture.
+        from pdf_audit_ledger import clean_projection, Ledger, file_sha
+        from pdf_audit_incremental import IncrementalAudit
+        self.write_policy_and_contract()
+        ns = runpy.run_path(str(ROOT / "scripts/audit-release-evidence-2026-11-13.py"),
+                            run_name="release_audit_real_ledger_roundtrip")
+        pdf = self.tmpdir / "clean-machine-facts.pdf"
+        with fitz.open() as doc:
+            doc.new_page().insert_text((72, 72), "Synthetic public test document")
+            doc.save(pdf)
+        facts = ns["_pdf_facts_uncached"](pdf)
+        self.assertEqual(facts["inline_image_stream_count"], 0)
+        self.assertIsNotNone(clean_projection(facts))
+        for bad in ({k: v for k, v in facts.items() if k != "inline_image_stream_count"},
+                    {**facts, "inline_image_stream_count": 1}):
+            self.assertIsNone(clean_projection(bad))
+        store = self.tmpdir / "private-ledger"
+        key = b"s" * 32
+        origin = dict(repository="dusandvorak-byte/ai-advocate-evidence-lab",
+                      workflow=".github/workflows/trusted-pdf-shard-diagnostic.yml",
+                      run_id=123, run_attempt=1, source_commit="a"*40)
+        first = IncrementalAudit(Ledger(store, key, ROOT), key, "b"*64, "c"*64, origin)
+        digest = file_sha(pdf)
+        first.inspect(pdf, digest, "v1", "d"*64, lambda path: facts)
+        self.assertEqual(first.stats, {"hits": 0, "fresh_scans": 1, "recorded": 1})
+        first.finish()
+        second = IncrementalAudit(Ledger(store, key, ROOT), key, "b"*64, "c"*64,
+                                  {**origin, "run_id": 124, "source_commit": "e"*40})
+        def unexpected_scan(path):
+            self.fail("Identical authenticated clean PDF must not be rescanned")
+        retained = second.inspect(pdf, digest, "v1", "d"*64, unexpected_scan)
+        self.assertEqual(second.stats, {"hits": 1, "fresh_scans": 0, "recorded": 0})
+        self.assertEqual(retained["inline_image_stream_count"], 0)
+        self.assertTrue(retained["human_privacy_review_required"])
+
     def test_release_audit_rejects_inline_image_filter_payload(self):
         self.write_policy_and_contract()
         ns = runpy.run_path(str(ROOT / "scripts/audit-release-evidence-2026-11-13.py"), run_name="release_audit_inline_image_test")
