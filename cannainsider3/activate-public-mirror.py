@@ -61,6 +61,7 @@ def select_append(prior,candidate,receipt,published,canonical,unified):
         require(r is not None and sync.canon_equal(d,c[id]) and r["sha256"]==d["public"]["sha256"]
                 and r["pdf"]=="/"+d["public"]["pdf"],"old mirror not exact in live registry")
     keys={m["object_key"] for m in old}
+    require(len(keys)==len(old),"duplicate prior object key")
     paths={r["pdf"] for r in u.values() if r.get("pdf")}
     proofs={x["id"]:x for x in receipt["r2_readback"]}
     require(len(proofs)==len(receipt["r2_readback"])==len(delta) and set(proofs)==set(ids),"R2 readback coverage")
@@ -152,12 +153,13 @@ def verify_live(previous_c,previous_u,delta,version):
                 b,h=read_public(host,prefix+p["pdf"],version)
                 require(len(b)==m["size"] and sha(b)==p["sha256"] and h.get("Content-Type","").lower().startswith("application/pdf"),"PDF readback mismatch: "+id)
     return len(c0)+len(delta)
-def activate_transaction(active,deploy,readback,guard,old,new,wait=time.sleep):
-    # Recheck the provider, not only lagging edge responses. On uncertainty,
-    # do not retry an ambiguous deployment or roll back somebody else's.
+def activate_transaction(active,deploy,readback,rollback_readback,guard,old,new,wait=time.sleep):
+    # Recheck the control plane, not only lagging edge responses. Never
+    # retry an ambiguous deployment or roll back somebody else's version.
     guard();require(active()==old,"active production changed before activation")
+    acknowledged=False
     try:
-        deploy(new)
+        deploy(new);acknowledged=True
         last=None
         for _ in range(6):
             try:
@@ -168,17 +170,29 @@ def activate_transaction(active,deploy,readback,guard,old,new,wait=time.sleep):
             except Exception as e:
                 last=e;wait(5)
         raise ValueError("production readback failed: "+str(last))
-    except Exception as e:
-        try:
-            v=active()
-            if v==new:
+    except Exception as failure:
+        try:v=active()
+        except Exception as e:raise RuntimeError("activation outcome unconfirmed; inspect Cloudflare before any retry") from e
+        if v==new:
+            try:
+                require(active()==new,"another deployment appeared; do not roll back")
                 deploy(old)
-                require(active()==old,"rollback provider status not confirmed")
-                raise ValueError("activation failed; previous provider deployment restored; verify both live hosts") from e
-            if v==old:raise ValueError("activation failed; previous provider version remains active") from e
-            raise ValueError("activation failed; another version is active; do not overwrite") from e
-        except ValueError:raise
-        except Exception as status_error:raise RuntimeError("activation outcome unconfirmed; inspect Cloudflare before any retry") from status_error
+                last=None
+                for _ in range(6):
+                    try:
+                        require(active()==old,"rollback provider status not yet visible")
+                        rollback_readback(old)
+                        require(active()==old,"production changed during rollback")
+                        break
+                    except Exception as e:last=e;wait(5)
+                else:raise RuntimeError("rollback live readback not confirmed") from last
+            except Exception as e:raise RuntimeError("rollback outcome unconfirmed; inspect Cloudflare before any retry") from e
+            raise ValueError("activation failed; previous version restored and verified on both hosts") from failure
+        if v==old and acknowledged:
+            raise ValueError("activation failed; provider reports previous version; verify both hosts") from failure
+        if v==old:
+            raise RuntimeError("activation acknowledgement lost; provider currently reports old version; inspect before retry") from failure
+        raise ValueError("activation failed; another version is active; do not overwrite") from failure
 def cli(args,cwd=None,env=None,timeout=180):
     return subprocess.check_output([str(x) for x in args],cwd=cwd,env=env,timeout=timeout,stderr=subprocess.PIPE)
 def main():
@@ -201,9 +215,11 @@ def main():
     require(receipt["source_gh_pages_commit"]==target,"sync receipt target differs")
     v,c,u=sync.live_registry()
     require(receipt["live_version"]==v and receipt["live_documents"]==len(c["documents"]),"production changed since sync")
+    prior_receipt=sync.receipt_for(receipt["prior_receipt_run"])
+    require(prior_receipt["target_sha"]==receipt["prior_receipt_target"],"prior production receipt differs")
     if receipt["status"]=="no_append_delta":
         require(not any(receipt[k] for k in ("added","pending_activation","deferred","r2_readback")),"inconsistent no-op")
-        print(json.dumps({"status":"no_activation_needed","version":v,"documents":len(c["documents"]),"target":target,"final_receipt_required":receipt["prior_receipt_target"]!=target}))
+        print(json.dumps({"status":"no_activation_needed","version":v,"documents":len(c["documents"]),"target":target,"final_receipt_required":receipt["prior_receipt_target"]!=target or prior_receipt.get("runtime_version")!=v}))
         return
     require(receipt["status"]=="staged","sync has no staged append; retain any deferred IDs")
     require(args.manifest_pr and all(x is not None for x in (args.checkout,args.config,args.wrangler,args.state)),"reviewed manifest PR and existing executor/config/state required")
@@ -243,6 +259,7 @@ def main():
         require(origin in ("https://github.com/"+REPO,"https://github.com/"+REPO+".git","git@github.com:"+REPO+".git"),"unexpected repository origin")
         cli(["git","-C",repo,"fetch","origin","refs/heads/"+sync.STAGING])
         out=Path(tempfile.mkdtemp(prefix="canna-mirror-activate-"))
+        print(json.dumps({"status":"private_activation_workspace","path":str(out)}),flush=True)
         work=out/"checkout"
         cli(["git","-C",repo,"worktree","add","--detach",work,BOOT_CODE])
         require(cli(["git","-C",work,"rev-parse","HEAD"]).decode().strip()==BOOT_CODE and not cli(["git","-C",work,"status","--porcelain","--untracked-files=all"]),"production checkout not exact")
@@ -280,9 +297,14 @@ def main():
         for key in ("bindings","script_runtime"):
             a=previous.get("resources",{}).get(key);b=uploaded.get("resources",{}).get(key)
             require(a is not None and a==b,"Worker resource/runtime settings changed or unavailable: "+key)
+        # Durable private attempt receipt before any live change; never
+        # reconstruct a lost acknowledgement by starting another deployment.
+        attempt={**report,"new_version":new,"manifest_sha256":sha(candidate_bytes),"config_sha256":sha(config_bytes)}
+        (out/"activation-attempt.json").write_text(json.dumps(attempt,indent=2)+"\n",encoding="utf-8")
         def deploy(version):wr("versions","deploy",version+"@100","--yes","--message","Exact public mirror activation")
         def readback(version):return verify_live(c,u,delta,version)
-        total=activate_transaction(active,deploy,readback,guard,v,new)
+        def rollback_readback(version):return verify_live(c,u,[],version)
+        total=activate_transaction(active,deploy,readback,rollback_readback,guard,v,new)
         saved={"version":new,"code_commit":BOOT_CODE,"manifest_commit":merged,"manifest_sha256":sha(candidate_bytes),"config_sha256":sha(config_bytes),
                "source_gh_pages_commit":target,"previous_version":v,"documents":total}
         args.state.parent.mkdir(parents=True,exist_ok=True)
