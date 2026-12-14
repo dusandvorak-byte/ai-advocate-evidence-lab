@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mirrors,availableMirrors,mergeLegacyMirrors,legacyCanonical,findMirror,serveLegacyMirror,readVerifiedMirror} from './legacy-public-mirror.mjs';
+import {mirrors,availableMirrors,mergeLegacyMirrors,legacyCanonical,findMirror,serveLegacyMirror,readVerifiedMirror,checkedMirror,mirrorTimelineDate} from './legacy-public-mirror.mjs';
 import {mergeRegistry} from './unified-preview-worker.mjs';
 import baseline from './archive-registry-baseline.json' with {type:'json'};
 import {projectCanonical} from './canonical-live.mjs';
@@ -67,13 +67,26 @@ test('only exact public path and compatibility alias; no raw snapshot or unrelat
  assert.equal((await serveLegacyMirror(new Request(req,{method:'HEAD'}),{PUBLIC_PDF:{get:async()=>null}},m)).status,503);
 });
 
-test('six published descriptors are unique and keep per-release provenance',()=>{
- assert.equal(mirrors.length,6);
- assert.equal(new Set(mirrors.map(m=>m.canonical.id)).size,6);
- assert.equal(new Set(mirrors.map(m=>m.path)).size,6);
- assert.equal(new Set(mirrors.map(m=>m.object_key)).size,6);
- assert.equal(mirrors.filter(m=>m.canonical.submission_side==='incoming_from_state_or_public_institution').length,4);
+test('eleven published descriptors are unique and keep per-release provenance',()=>{
+ assert.equal(mirrors.length,11);
+ assert.equal(new Set(mirrors.map(m=>m.canonical.id)).size,11);
+ assert.equal(new Set(mirrors.map(m=>m.path)).size,11);
+ assert.equal(new Set(mirrors.map(m=>m.object_key)).size,11);
+ assert.equal(mirrors.filter(m=>m.canonical.submission_side==='incoming_from_state_or_public_institution').length,9);
  const merged=mergeLegacyMirrors(reg,mirrors,paths);
- assert.equal(merged.counts.total,reg.counts.total+6);
+ assert.equal(merged.counts.total,reg.counts.total+11);
  for(const item of mirrors){const row=merged.documents.find(n=>n.id===item.canonical.id);assert.equal(legacyCanonical(row).public.sha256,item.canonical.public.sha256);}
+});
+
+test('documented covering date admits only valid incoming attachments; original date remains independent',()=>{
+ const incoming='incoming_from_state_or_public_institution';
+ const d1={...d,id:'doc-synthetic-undated-attachment',document_type:'state_record_attachment',submission_side:incoming,issue_date:null,timeline_date:'2026-12-09',timeline_date_basis:'dated covering letter'};
+ const x=checkedMirror({...m,canonical:d1});
+ const merged=mergeLegacyMirrors(reg,[x],paths),row=merged.documents.find(n=>n.id===d1.id);
+ assert.equal(row.date,'2026-12-09');assert.equal(row.issue_date,null);
+ assert.equal(mirrorTimelineDate({...d1,issue_date:'2011-09-20'}),'2026-12-09');
+ for(const bad of [{timeline_date_basis:''},{timeline_date:'2026-02-30'},{document_type:'state_record'},{submission_side:'outgoing_from_user_or_alliance'},{issue_date:'2026-02-30'}]){
+  assert.throws(()=>checkedMirror({...m,canonical:{...d1,...bad}}));
+ }
+ assert.throws(()=>mergeLegacyMirrors(mergeRegistry(baseline,[{id:d1.id,url_path:x.path,sha256:d1.public.sha256,timeline_date:'2011-09-20',title_cs:d1.user_title,title_en:d1.title_en}],paths),[x],paths));
 });

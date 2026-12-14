@@ -1,3 +1,4 @@
+import {hasAttachmentContext,validDocumentIssueDate} from '../scripts/attachment-record-date.mjs';
 // Public canonical overlay; never modifies frozen evidence or guesses direction/dates.
 import {legacyCanonical} from './legacy-public-mirror.mjs';
 const incoming='incoming_from_state_or_public_institution',outgoing='outgoing_from_user_or_alliance';
@@ -108,4 +109,25 @@ export function attachGodot(html,add,lang){
  }).reverse().join('');
  body=body.replace('<tbody>','<tbody>'+rows).replace('data-english-chronology-count="193"','data-english-chronology-count="'+(193+add.length)+'"');
  return (html.slice(0,start)+body+html.slice(end)).replaceAll(en?'193 responses of state love':'193 reakcí státní lásky',(193+add.length)+(en?' responses of state love':' reakcí státní lásky')).replaceAll('193 source-linked records',(193+add.length)+' source-linked records').replaceAll('193 source-linked Czech public records',(193+add.length)+' source-linked Czech public records');
+}
+
+// Only exact live legacy mirrors already verified in the canonical projection.
+// Attachments remain outside the standalone Godot decision count.
+export function attachPublishedAttachments(html,canonical,lang){
+ const en=lang==='en',begin='<!-- LIVE-PUBLISHED-ATTACHMENTS:BEGIN -->',end='<!-- LIVE-PUBLISHED-ATTACHMENTS:END -->';
+ const a=html.indexOf(begin),b=html.indexOf(end);
+ if(a>=0||b>=0){if(a<0||b<a)throw Error('Attachment panel boundary');html=html.slice(0,a)+html.slice(b+end.length);}
+ const rows=canonical.documents.filter(d=>d.publication_origin==='legacy_verified_publication'&&hasAttachmentContext(d)).sort((a,b)=>b.timeline_date.localeCompare(a.timeline_date)||a.id.localeCompare(b.id));
+ if(!rows.length)return html;
+ const items=rows.map(d=>{
+  if(!validDocumentIssueDate(d)||!id.test(d.id)||!path.test('/'+d.public?.pdf)||!sha.test(d.public?.sha256)||!nonempty(d.user_title)||!nonempty(d.title_en))throw Error('Published attachment identity');
+  if(html.includes('data-attachment-id="'+d.id+'"'))throw Error('Published attachment duplicate');
+  const label=(en?'Covering record dated: ':'Datum průvodní listiny: ')+d.timeline_date+' · '+(d.issue_date?(en?'Issue date: ':'Datum vydání: ')+d.issue_date:(en?'Issue date unknown':'Datum vydání nedoloženo'));
+  const note=d.public.source_original_format==='doc'?(en?' · Text reproduction, not a facsimile':' · Textový přepis, nikoli faksimile'):'';
+  return '<li data-attachment-id="'+esc(d.id)+'"><a href="/ai-advocate-evidence-lab/'+esc(d.public.pdf)+'">'+esc(en?d.title_en:d.user_title)+'</a> <span>('+esc(label+note)+')</span></li>';
+ }).join('');
+ const panel=begin+'<section class="state-attachments"><h3>'+(en?'Verified published attachments':'Ověřené zveřejněné přílohy')+'</h3><p>'+(en?'Listed separately from standalone state records.':'Evidovány samostatně mimo počet samostatných státních listin.')+'</p><ul>'+items+'</ul></section>'+end;
+ const anchor=/<main(?:\s[^>]*)?>/;
+ if(!anchor.test(html))throw Error('Attachment article boundary');
+ return html.replace(anchor,m=>m+panel);
 }

@@ -1,7 +1,8 @@
+import {hasAttachmentContext} from '../scripts/attachment-record-date.mjs';
 // Read-only unified migration preview. Original frozen bytes remain under /snapshot/.
-import {loadCanonical,godotAdditions,attachGodot,correctArchiveRegistryRow} from './canonical-live.mjs';
+import {loadCanonical,godotAdditions,attachGodot,correctArchiveRegistryRow,attachPublishedAttachments} from './canonical-live.mjs';
 import {loadSlalom,attachSlalom} from './native-slalom.mjs';
-import {renderLatestRecords,recordIssueDate} from '../scripts/render-latest-records.mjs';
+import {renderLatestRecords,recordIssueDate,recordDisplayDate} from '../scripts/render-latest-records.mjs';
 import frozen,{archivePath} from './archive-preview-worker.mjs';
 import baseline from './archive-registry-baseline.json' with { type: 'json' };
 import {availableMirrors,mergeLegacyMirrors,findMirror,serveLegacyMirror} from './legacy-public-mirror.mjs';
@@ -63,11 +64,12 @@ function entry(d,lang){
  const title=label(d,lang),path=d.pdf||d.html;
  const link=path?'<a href="'+esc(path)+'">'+title+'</a>':title;
  const warning=d.integrity==='registry_hash_missing'?(lang==='en'?' — historical registry hash not recorded':' — historický hash v registru chybí'):d.integrity==='no_pdf'?(lang==='en'?' — no PDF in archive':' — bez PDF v archivu'):'';
- return '<li>'+(d.date?'<time datetime="'+esc(d.date)+'">'+esc(d.date)+'</time>':(lang==='en'?'Issue date unknown':'Datum listiny neznámé'))+' — '+link+esc(warning)+'</li>';
+ const context=d.covering_date?(lang==='en'?'Covering record dated: ':'Datum průvodní listiny: ')+'<time datetime="'+esc(d.covering_date)+'">'+esc(d.covering_date)+'</time> · '+(d.issue_date?(lang==='en'?'Issue date: ':'Datum vydání: ')+esc(d.issue_date):(lang==='en'?'Issue date unknown':'Datum vydání nedoloženo')):null;
+ return '<li>'+(context??(d.date?'<time datetime="'+esc(d.date)+'">'+esc(d.date)+'</time>':(lang==='en'?'Issue date unknown':'Datum listiny neznámé')))+' — '+link+esc(warning)+'</li>';
 }
 function timeline(reg,canonical,lang){
- const dates=new Map(canonical.documents.map(d=>[d.id,recordIssueDate(d)]));
- const records=reg.documents.map(d=>({...d,date:dates.get(d.id)})).sort((a,b)=>(b.date??'').localeCompare(a.date??'')||a.id.localeCompare(b.id));
+ const dates=new Map(canonical.documents.map(d=>[d.id,{date:recordDisplayDate(d),issue_date:recordIssueDate(d),covering_date:hasAttachmentContext(d)?d.timeline_date:null}]));
+ const records=reg.documents.map(d=>({...d,...dates.get(d.id)})).sort((a,b)=>(b.date??'').localeCompare(a.date??'')||a.id.localeCompare(b.id));
  const en=lang==='en';
  return '<!doctype html><html lang="'+lang+'"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CannaInsider 3.0 – '+(en?'Chronology':'Chronologie')+'</title><style>body{font:16px system-ui;max-width:64rem;margin:2rem auto;padding:0 1rem;line-height:1.55}li{margin:.65rem 0}a{color:inherit}</style><main><h1>CannaInsider 3.0 – '+(en?'Chronology':'Chronologie')+'</h1><p>'+reg.counts.total+(en?' records; newest first.':' položek; nejnovější nahoře.')+'</p><p><a href="'+(en?'/en.html':'/')+'">'+(en?'Home':'Úvodní stránka')+'</a> · <a href="/chronology/?lang='+(en?'cs':'en')+'">'+(en?'Česky':'English')+'</a></p><ol>'+records.map(d=>entry(d,lang)).join('')+'</ol></main></html>';
 }
@@ -127,7 +129,7 @@ export default {async fetch(request,env){
    if(!row)return fail(503);
   }
   const article=/^\/(?:web\/)?(zpravy|news)\/04082026-010\.html$/.exec(path);
-  if(article){const response=await frozen.fetch(new Request(url,{method:'GET',headers:request.headers}),env);if(!response.ok)return response;const original=await response.text();try{const {canonical,institutions}=await loadRepairedCanonical(env,url,await load(env));return send(attachGodot(original,godotAdditions(canonical,institutions),article[1]==='news'?'en':'cs'),method,'text/html; charset=utf-8');}catch(e){return send(original,method,'text/html; charset=utf-8');}}
+  if(article){const response=await frozen.fetch(new Request(url,{method:'GET',headers:request.headers}),env);if(!response.ok)return response;const original=await response.text();try{const {canonical,institutions}=await loadRepairedCanonical(env,url,await load(env));return send(attachPublishedAttachments(attachGodot(original,godotAdditions(canonical,institutions),article[1]==='news'?'en':'cs'),canonical,article[1]==='news'?'en':'cs'),method,'text/html; charset=utf-8');}catch(e){return send(original,method,'text/html; charset=utf-8');}}
   const lang=homePath(path);
   if(lang){
    const get=new Request(url,{method:'GET',headers:request.headers});

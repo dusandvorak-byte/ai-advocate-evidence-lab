@@ -66,3 +66,18 @@ test('production legacy seven-column schema reads without inventing dates; parti
  const modern={prepare(){return {async all(){return {results:[{...row,issue_date:'2026-12-11',received_date:null}]}}}}};
  assert.equal((await readNativeMetadata(modern)).results[0].issue_date,'2026-12-11');
 });
+
+test('published attachments have separate bilingual disclosure and never count as Godot decisions',async()=>{
+ const {attachPublishedAttachments,godotAdditions}=await import('./canonical-live.mjs');
+ const a={id:'doc-synthetic-legislative-attachment',document_type:'state_record_attachment',submission_side:'incoming_from_state_or_public_institution',publication_origin:'legacy_verified_publication',issue_date:null,timeline_date:'2026-12-09',timeline_date_basis:'covering letter',user_title:'Příloha',title_en:'Attachment',public:{pdf:'documents/test.pdf',sha256:'a'.repeat(64),source_original_format:'doc'}};
+ const reg={documents:[a,{...a,id:'doc-unpublished',publication_origin:'private'}]};
+ const html='<html><main><p>existing</p></main></html>';
+ assert.deepEqual(godotAdditions(reg,[]),[]);
+ for(const lang of ['cs','en']){
+  const out=attachPublishedAttachments(html,reg,lang);
+  assert.ok(out.includes('data-attachment-id="'+a.id+'"'));assert.ok(!out.includes('doc-unpublished'));
+  assert.ok(out.includes(lang==='en'?'Issue date unknown':'Datum vydání nedoloženo'));
+  assert.ok(out.includes(lang==='en'?'not a facsimile':'nikoli faksimile'));
+  assert.equal(attachPublishedAttachments(out,reg,lang),out);
+ }
+});
