@@ -257,6 +257,15 @@ class CompatibleBaselineSelectionTests(unittest.TestCase):
         self.assertEqual(self.fetch.choose_compatible(iter(self.rows), True, lambda *_: False), self.rows[0])
         self.assertIsNone(self.fetch.choose_compatible(iter(()), True, lambda *_: False))
 
+    def test_readiness_search_is_bounded(self):
+        called = []
+        rows = [{"run_id": i, "sha": str(i) * 40} for i in (5, 4, 3, 2, 1)]
+        def readiness(run_id, _):
+            called.append(run_id)
+            return run_id == 2
+        self.assertEqual(self.fetch.choose_compatible(iter(rows), True, readiness), rows[0])
+        self.assertEqual(called, [5, 4, 3])
+
     def test_disabled_opt_in_does_not_probe_older_runs(self):
         def forbidden(*_):
             self.fail("readiness queried without opt-in")

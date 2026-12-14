@@ -60,8 +60,10 @@ def verified_shadow_ready(run_id, sha):
         diagnostic = Path(__file__).resolve().parents[1] / "ops/cache-activation-readiness/activation_readiness.py"
         raw = subprocess.check_output(
             [sys.executable, str(diagnostic), "--sha", sha, "--run-id", str(run_id)],
-            stderr=subprocess.DEVNULL, timeout=180, text=True)
+            stderr=subprocess.DEVNULL, timeout=8, text=True)
         row = json.loads(raw)
+        if not isinstance(row, dict):
+            return False
         hits = row.get("potential_hits")
         return (row.get("scope") == "shadow-cache-eligibility-diagnostic"
                 and row.get("source_sha") == sha and row.get("audit_run_id") == run_id
@@ -81,11 +83,14 @@ def choose_compatible(candidates, prefer_ready, readiness=verified_shadow_ready)
     No candidate without exact engine compatibility reaches this selector.
     """
     fallback = None
-    for candidate in candidates:
+    for index, candidate in enumerate(candidates):
         if fallback is None:
             fallback = candidate
         if not prefer_ready or readiness(candidate["run_id"], candidate["sha"]):
             return candidate
+        # Bound additional readiness probes: no unbounded search for a warm cache.
+        if index >= 2:
+            break
     return fallback
 
 
