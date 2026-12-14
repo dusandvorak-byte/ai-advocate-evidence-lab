@@ -1,0 +1,110 @@
+// Read-only final document publication gate. GitHub Pages supplies expectations only.
+// Never accept a source-site response as production verification.
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {readFile,writeFile} from 'node:fs/promises';
+import {pathToFileURL} from 'node:url';
+const origins=['https://cannainsider.eu','https://www.cannainsider.eu'];
+const sha=/^[a-f0-9]{64}$/,commit=/^[a-f0-9]{40}$/;
+const path=/^documents\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.pdf$/;
+const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+const digest=b=>createHash('sha256').update(b).digest('hex');
+const fields=['user_title','title_en','issue_date','received_date','timeline_date','timeline_date_basis','institution_id','reference','document_type','submission_side'];
+const publicFields=['pdf','sha256','source_original_sha256','source_public_size_bytes','source_public_page_count','verification_status','repair_history'];
+const value=(o,k)=>o?.[k]??null;
+const canonical=d=>Object.fromEntries([...fields.map(k=>[k,value(d,k)]),['public',Object.fromEntries(publicFields.map(k=>[k,value(d.public,k)]))]]);
+const sorted=o=>Array.isArray(o)?o.map(sorted):o&&typeof o==='object'?Object.fromEntries(Object.keys(o).sort().map(k=>[k,sorted(o[k])])):o;
+const same=(a,b)=>JSON.stringify(sorted(a))===JSON.stringify(sorted(b));
+function registryMap(reg){
+ assert.ok(Array.isArray(reg?.documents),'Invalid registry');
+ const out=new Map(),paths=new Set();
+ for(const d of reg.documents){
+  assert.match(d.id,/^doc-[a-z0-9-]+$/);assert.ok(!out.has(d.id),'Duplicate ID '+d.id);
+  if(d.public?.pdf){assert.ok(!paths.has(d.public.pdf),'Duplicate PDF path '+d.public.pdf);paths.add(d.public.pdf);}
+  out.set(d.id,d);
+ }
+ return out;
+}
+export function selectDelta(previous,target){
+ const old=registryMap(previous),next=registryMap(target),selected=[];
+ for(const [id,d] of old)if(d.public?.pdf){
+  assert.ok(next.get(id)?.public?.pdf,'Unreviewed removal of public PDF '+id);
+  assert.equal(next.get(id).public.pdf,d.public.pdf,'Public path changed '+id);
+ }
+ for(const [id,d] of next){
+  if(!d.public?.pdf)continue;
+  const prior=old.get(id);
+  if(prior&&same(canonical(prior),canonical(d)))continue;
+  assert.match(d.public.pdf,path);assert.match(d.public.sha256,sha);
+  assert.ok(Number.isSafeInteger(d.public.source_public_size_bytes)&&d.public.source_public_size_bytes>0,'Missing exact public byte length '+id);
+  assert.ok(d.user_title&&d.title_en,'Missing bilingual title '+id);
+  const bytes=!prior||prior.public?.sha256!==d.public.sha256||prior.public?.source_public_size_bytes!==d.public.source_public_size_bytes;
+  selected.push({d,bytes});
+ }
+ return selected;
+}
+function exactRow(rows,id,label){
+ assert.ok(Array.isArray(rows),label+' shape');
+ const found=rows.filter(x=>x.id===id);
+ assert.equal(found.length,1,label+' missing or duplicated '+id);return found[0];
+}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function date(d){return d.document_type==='state_record_attachment'&&d.timeline_date_basis&&d.timeline_date?d.timeline_date:d.issue_date??null;}
+export async function verifyProduction(previous,target,{fetchImpl=fetch,stamp=String(Date.now()),timeoutMs=30000}={}){
+ const selected=selectDelta(previous,target);
+ if(!selected.length)return {status:'no_document_delta',changed_documents:0,downloaded_pdfs:0,hosts:[]};
+ let version=null;const hosts=[];
+ // Apex first, then secondary alias. No GitHub Pages or origin fallback.
+ for(const host of origins){
+  const get=async(p,method='GET')=>{
+   const u=new URL(host+p);u.searchParams.set('production_verify',stamp);
+   const r=await fetchImpl(u.href,{method,redirect:'error',cache:'no-store',signal:AbortSignal.timeout(timeoutMs)});
+   assert.equal(r.status,200,host+' '+method+' '+p);
+   const v=r.headers.get('x-cannainsider-version');
+   assert.match(v??'',uuid,host+' runtime version missing');
+   if(version===null)version=v;else assert.equal(v,version,host+' runtime version changed');
+   return r;
+  };
+  const reg=await(await get('/api/registry')).json();
+  const canon=await(await get('/data/documents-2026.json')).json();
+  assert.equal(reg.counts.total,reg.documents.length,'Unified count');
+  assert.equal(canon.documents.length,reg.documents.length,'Canonical count');
+  const pages={};
+  for(const lang of ['cs','en']){
+   pages[lang]=await(await get('/chronology/?lang='+lang)).text();
+   assert.ok(pages[lang].includes('lang="'+lang+'"'),host+' chronology language '+lang);
+  }
+  for(const {d,bytes} of selected){
+   const p=d.public,u=exactRow(reg.documents,d.id,host+' unified registry'),c=exactRow(canon.documents,d.id,host+' canonical registry');
+   assert.ok(same(canonical(c),canonical(d)),host+' canonical identity mismatch '+d.id);
+   assert.equal(u.pdf,'/'+p.pdf);assert.equal(u.sha256,p.sha256);assert.equal(u.registry_sha256,p.sha256);
+   assert.equal(u.title_cs,d.user_title);assert.equal(u.title_en,d.title_en);
+   assert.equal(u.date,date(d));assert.equal(u.issue_date,d.issue_date??null);
+   assert.equal(u.side,d.submission_side);assert.equal(u.document_type,d.document_type);assert.equal(u.institution_id,d.institution_id);
+   for(const [lang,title] of [['cs',d.user_title],['en',d.title_en]]){
+    assert.ok(pages[lang].includes('<a href="/'+esc(p.pdf)+'">'+esc(title)+'</a>'),host+' chronology link '+lang+' '+d.id);
+   }
+   for(const alias of ['/'+p.pdf,'/web/'+p.pdf]){
+    const head=await get(alias,'HEAD');assert.match(head.headers.get('content-type')??'',/^application\/pdf\b/i);
+    assert.equal(Number(head.headers.get('content-length')),p.source_public_size_bytes,host+' HEAD size '+alias);
+    if(bytes){
+     const r=await get(alias);assert.match(r.headers.get('content-type')??'',/^application\/pdf\b/i);
+     const b=Buffer.from(await r.arrayBuffer());assert.equal(b.length,p.source_public_size_bytes,host+' PDF size '+alias);
+     assert.equal(digest(b),p.sha256,host+' PDF SHA-256 '+alias);
+    }
+   }
+  }
+  hosts.push({host,registry_count:reg.documents.length,verified_documents:selected.length});
+ }
+ return {status:'live_readback_verified',runtime_version:version,changed_documents:selected.length,downloaded_pdfs:selected.filter(x=>x.bytes).length,hosts};
+}
+async function main(){
+ const [oldPath,targetPath,baselineSha,targetSha,output]=process.argv.slice(2);
+ assert.ok(oldPath&&targetPath&&output,'Usage: node script previous.json target.json baselineCommit targetCommit receipt.json');
+ assert.match(baselineSha??'',commit);assert.match(targetSha??'',commit);
+ const [previous,target]=await Promise.all([oldPath,targetPath].map(async p=>JSON.parse(await readFile(p,'utf8'))));
+ const result={...(await verifyProduction(previous,target)),baseline_sha:baselineSha,target_sha:targetSha,verified_at:new Date().toISOString()};
+ console.log(JSON.stringify(result));
+ if(result.status==='live_readback_verified')await writeFile(output,JSON.stringify(result,null,2)+'\n',{flag:'wx'});
+}
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)await main();
