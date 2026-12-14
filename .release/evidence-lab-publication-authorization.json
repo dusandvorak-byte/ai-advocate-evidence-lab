@@ -2,6 +2,6 @@
   "schema_version": 1,
   "authorization_scope": "publish-evidence-lab-gh-pages",
   "authorized": true,
-  "authorized_target_sha": "a5bbb06f96aee1821005bd9c046e614a7db31a68",
-  "note": "Owner directs production publication of the exact approved public release and orchestration updates (#406, #407). Trusted incremental audit 49206241358 must complete successfully before any publication; existing privacy, artifact identity and live verification gates remain mandatory. December five-copy batch remains unstaged and excluded. Authorization does not waive any audit or document-specific condition."
+  "authorized_target_sha": "d1e6963b6b51e0d848cd6cd7d1d24519b77cadff",
+  "note": "Owner explicitly directs publication of the five exact approved December derivatives in PR #413, with updated batch-specific decision #293 comment 7687554498 and reviewed evidence acceptance #412 / #293 comment 7687622803. Trusted incremental audit 49214514273 must complete successfully before any deployment. Existing authenticated production policy, exact-byte validation, artifact and live verification gates remain mandatory. No originals or held 9 A 84/2026-16."
 }
