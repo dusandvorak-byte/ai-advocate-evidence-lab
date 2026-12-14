@@ -31,6 +31,7 @@ class RoutineTests(unittest.TestCase):
                ("A","test/pdf-final-audit-identity.test.py"),
                ("M","scripts/audit-release-evidence-2026-11-13.py"),
                ("M","test/publication_redaction.test.py"),
+               ("M","scripts/validate-live-dockets-contract.mjs"),
                ("M","scripts/routine_publication.py"),
                ("M","ops/whole-tree-reuse/test_routine_publication.py")]
         self.assertEqual(r.classify_delta(delta)[:2],(set(),set()))
