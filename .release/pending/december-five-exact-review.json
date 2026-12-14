@@ -16,7 +16,7 @@
   "independent_human_review_claimed": false,
   "production_audit_required": true,
   "production_authorized": false,
-  "stage_approved_copies": false,
+  "stage_approved_copies": true,
   "rows": [
     {
       "id": "doc-cz-2026-12-11-os-pro-3104-nutna-obhajoba",
