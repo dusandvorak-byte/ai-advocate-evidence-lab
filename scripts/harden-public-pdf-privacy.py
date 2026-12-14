@@ -1509,8 +1509,143 @@ def main() -> None:
         raise SystemExit("\n".join(failures))
 
 
+
+def inspect_private_drive_intake(manifest_path: Path, pdf_path: Path) -> dict:
+    """Read-only check of an authorized connector's private materialized pair.
+
+    No Drive credentials, original PDF, or candidate are placed in the repository.
+    The manifest is untrusted metadata, never a proof of consent or privacy clearance.
+    Keep the existing authenticated policy and inspector; never rewrite or publish.
+    """
+    def private_bytes(path: Path, limit: int) -> bytes:
+        path = path.resolve(strict=True)
+        if path.is_relative_to(ROOT.resolve()):
+            raise ValueError("intake must be outside the repository")
+        fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode) or not 0 < info.st_size <= limit:
+                raise ValueError("invalid private input size or type")
+            with os.fdopen(fd, "rb", closefd=False) as handle:
+                raw = handle.read(limit + 1)
+            if len(raw) != info.st_size or len(raw) > limit:
+                raise ValueError("private input changed while reading")
+            return raw
+        finally:
+            os.close(fd)
+
+    def unique_fields(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("duplicate manifest field")
+            result[key] = value
+        return result
+
+    manifest_raw = private_bytes(manifest_path, 256 * 1024)
+    manifest = json.loads(manifest_raw, object_pairs_hook=unique_fields)
+    if not isinstance(manifest, dict) or manifest.get("schema") != "evidence-lab-document-publication-scope-proposal-v1":
+        raise ValueError("unsupported private intake manifest")
+    candidate = manifest.get("public_candidate")
+    if not isinstance(candidate, dict):
+        raise ValueError("missing candidate")
+    sha = candidate.get("sha256")
+    size = candidate.get("size_bytes")
+    pages = candidate.get("page_count")
+    document_id = manifest.get("document_id")
+    if (not isinstance(document_id, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,255}", document_id)
+            or not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{64}", sha)
+            or type(size) is not int or not 0 < size <= 64 * 1024 * 1024
+            or type(pages) is not int or not 0 < pages <= 10000
+            or candidate.get("filename") != pdf_path.name):
+        raise ValueError("invalid candidate identity")
+    raw = private_bytes(pdf_path, size)
+    if len(raw) != size or sha256_bytes(raw) != sha or not raw.startswith(b"%PDF-"):
+        raise ValueError("candidate bytes differ from private manifest")
+    receipt = {
+        "schema": "private-drive-intake-inspection-v1",
+        "document_id": document_id,
+        "manifest_sha256": sha256_bytes(manifest_raw),
+        "candidate_sha256": sha,
+        "candidate_size_bytes": size,
+        "expected_page_count": pages,
+        "intake_integrity_verified": True,
+        "authenticated_policy_inspection_completed": False,
+        "publication_authorized": False,
+        "published": False,
+    }
+    # Keep a process-private snapshot for the existing read-only inspector.
+    # No public-tree copy, redaction, or release authorization is performed.
+    try:
+        _, policy_identity = private_pdf_rules()
+        matchers = prepared_private_byte_matchers()
+        # Match the existing sealed-input proof used for deterministic public
+        # copies. Every pathname-based scanner reopens the same sealed inode.
+        # Unsupported platforms fail closed; never fall back to a writable file.
+        import fcntl
+        required_seals = (fcntl.F_SEAL_WRITE | fcntl.F_SEAL_GROW |
+                          fcntl.F_SEAL_SHRINK | fcntl.F_SEAL_SEAL)
+        fd = os.memfd_create("evidence-private-intake",
+                             os.MFD_ALLOW_SEALING | getattr(os, "MFD_CLOEXEC", 0))
+        try:
+            offset = 0
+            while offset < len(raw):
+                written = os.write(fd, raw[offset:offset + 1024 * 1024])
+                if written <= 0:
+                    raise RuntimeError("private snapshot write failed")
+                offset += written
+            fcntl.fcntl(fd, fcntl.F_ADD_SEALS, required_seals)
+            if (fcntl.fcntl(fd, fcntl.F_GET_SEALS) & required_seals) != required_seals:
+                raise RuntimeError("private snapshot sealing failed")
+            snapshot = Path(f"/proc/{os.getpid()}/fd/{fd}")
+            if sha256_bytes(snapshot.read_bytes()) != sha:
+                raise ValueError("sealed snapshot identity mismatch")
+            inspection = inspect_pdf_deep(snapshot, matchers)
+            if (inspection.get("source_sha256") != sha
+                    or sha256_bytes(snapshot.read_bytes()) != sha
+                    or inspection.get("page_count") != pages):
+                raise ValueError("inspection identity mismatch")
+        finally:
+            os.close(fd)
+        if private_pdf_rules()[1] != policy_identity:
+            raise ValueError("authenticated policy changed during inspection")
+    except Exception as exc:
+        # Do not log paths, policy contents, private values or exception text.
+        return {**receipt, "status": "blocked", "error_type": type(exc).__name__}
+    reasons = inspection.get("reasons")
+    clean = (
+        isinstance(reasons, list) and not reasons
+        and inspection.get("decoded_scan_ok") is True
+        and inspection.get("text_scan_ok") is True
+        and inspection.get("qpdf_structurally_valid") is True
+        and inspection.get("pdf_single_revision_only") is True
+        and inspection.get("pdf_revision_markers_bound") is True
+        and inspection.get("embedded_file_count") == 0
+    )
+    return {
+        **receipt,
+        "status": "inspection_completed" if clean else "inspection_findings",
+        "authenticated_policy_inspection_completed": True,
+        "authenticated_private_policy_identity": policy_identity,
+        "machine_inspection_clean": clean,
+        # Text and byte inspection is not visual review of image content,
+        # exact owner authorization, or evidence that release holds are cleared.
+        "visual_review_completed": False,
+    }
+
+
 if __name__ == "__main__":
-    if len(sys.argv) >= 3 and sys.argv[1] == "--worker-inspect":
+    if len(sys.argv) > 1 and sys.argv[1] == "--private-drive-intake":
+        if len(sys.argv) != 4:
+            raise SystemExit("usage: --private-drive-intake PRIVATE_MANIFEST PRIVATE_PDF")
+        try:
+            result = inspect_private_drive_intake(Path(sys.argv[2]), Path(sys.argv[3]))
+        except Exception as exc:
+            print(json.dumps({"status": "invalid_intake", "error_type": type(exc).__name__, "publication_authorized": False, "published": False}))
+            raise SystemExit(2)
+        print(json.dumps(result, ensure_ascii=False))
+        raise SystemExit(0 if result["status"] == "inspection_completed" else 2)
+    elif len(sys.argv) >= 3 and sys.argv[1] == "--worker-inspect":
         worker_inspect(sys.argv[2])
     elif len(sys.argv) == 3 and sys.argv[1] == "--worker-deep-inspect":
         worker_deep_inspect(sys.argv[2])
