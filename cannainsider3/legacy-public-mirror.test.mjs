@@ -67,15 +67,19 @@ test('only exact public path and compatibility alias; no raw snapshot or unrelat
  assert.equal((await serveLegacyMirror(new Request(req,{method:'HEAD'}),{PUBLIC_PDF:{get:async()=>null}},m)).status,503);
 });
 
-test('eleven published descriptors are unique and keep per-release provenance',()=>{
- assert.equal(mirrors.length,11);
- assert.equal(new Set(mirrors.map(m=>m.canonical.id)).size,11);
- assert.equal(new Set(mirrors.map(m=>m.path)).size,11);
- assert.equal(new Set(mirrors.map(m=>m.object_key)).size,11);
- assert.equal(mirrors.filter(m=>m.canonical.submission_side==='incoming_from_state_or_public_institution').length,9);
+test('fourteen published descriptors are unique and keep per-release provenance',()=>{
+ assert.equal(mirrors.length,14);
+ assert.equal(new Set(mirrors.map(m=>m.canonical.id)).size,14);
+ assert.equal(new Set(mirrors.map(m=>m.path)).size,14);
+ assert.equal(new Set(mirrors.map(m=>m.object_key)).size,14);
+ assert.equal(mirrors.filter(m=>m.canonical.submission_side==='incoming_from_state_or_public_institution').length,12);
  const merged=mergeLegacyMirrors(reg,mirrors,paths);
- assert.equal(merged.counts.total,reg.counts.total+11);
+ assert.equal(merged.counts.total,reg.counts.total+14);
  for(const item of mirrors){const row=merged.documents.find(n=>n.id===item.canonical.id);assert.equal(legacyCanonical(row).public.sha256,item.canonical.public.sha256);}
+ const latest=mirrors.filter(x=>x.source_gh_pages_commit==='7b91b53719e07c1b46ae2bbd2d99e31514019e60');
+ assert.equal(latest.length,3);
+ assert.equal(latest.filter(x=>x.canonical.issue_date===null).length,1);
+ for(const x of latest){assert.equal(x.publication_workflow_run,49277356506);assert.equal(x.source_main_commit,'cb11efb4bf3ff89553f6e398d34a7421b4ce6b5b');assert.equal(x.canonical.document_type,'state_record_attachment');assert.notEqual(x.canonical.public.sha256,x.canonical.public.source_original_sha256);}
 });
 
 test('documented covering date admits only valid incoming attachments; original date remains independent',()=>{

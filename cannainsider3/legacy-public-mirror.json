@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "source_gh_pages_commit": "796eb32a7390ac2da2085f922a258a9b9d44488b",
-  "source_main_commit": "627413c8cb8ecd0b680e13bfe177dc496889760e",
-  "publication_workflow_run": 49195304272,
+  "source_gh_pages_commit": "7b91b53719e07c1b46ae2bbd2d99e31514019e60",
+  "source_main_commit": "cb11efb4bf3ff89553f6e398d34a7421b4ce6b5b",
+  "publication_workflow_run": 49277356506,
   "documents": [
     {
       "object_key": "legacy-public-mirror/c5939f8db8e6acdc91a91e1c707414420ca063b1c39b466588844accc09d2f84.pdf",
@@ -496,6 +496,142 @@
           "verification_status": "published",
           "approval_receipt": "https://github.com/dusandvorak-byte/ai-advocate-evidence-lab/issues/293#issuecomment-7693670260",
           "source_manifest": "project-memory/documents-2026-supplement-2026-12-14-msp-legislative-text-copies.json"
+        }
+      }
+    },
+    {
+      "object_key": "legacy-public-mirror/15fc658ada04b91d64d154064ebc912532b223e6892d91134fdb7989bd9dbaba.pdf",
+      "size": 183630,
+      "source_gh_pages_commit": "7b91b53719e07c1b46ae2bbd2d99e31514019e60",
+      "source_main_commit": "cb11efb4bf3ff89553f6e398d34a7421b4ce6b5b",
+      "publication_workflow_run": 49277356506,
+      "canonical": {
+        "id": "doc-cz-msp-2025-07-09-674-2024-35",
+        "user_title": "Vyrozumění o odložení podnětů ke stížnosti pro porušení zákona",
+        "title_en": "Notification of closure of submissions requesting a complaint for violation of law",
+        "issue_date": "2025-07-09",
+        "received_date": null,
+        "timeline_date": "2026-12-04",
+        "timeline_date_basis": "dated covering letter MSP-1011/2026-OP-OSV/7, not issue or receipt date",
+        "institution_id": "CZ-MSP",
+        "reference": "MSP-674/2024-ODKA-SPZ/35",
+        "document_type": "state_record_attachment",
+        "submission_side": "incoming_from_state_or_public_institution",
+        "submission_side_basis": "authority-supplied copy in MSP-1011 packet",
+        "case_ids": [],
+        "topics": [
+          "stiznost pro poruseni zakona",
+          "MSP-1011/2026-OP-OSV/7"
+        ],
+        "relations": [],
+        "source_origin": "internal_upload",
+        "evidence_note": "Příloha listiny MSp MSP-1011/2026-OP-OSV/7 ze dne 4. 12. 2026. Datum vydání uvedeno samostatně. Zachována původní anonymizace provedená úřadem. Strukturální normalizace bez XMP metadat, obraz i text shodné s předlohou.",
+        "public": {
+          "html": null,
+          "pdf": "documents/2025-07-09/msp-674-2025-structural-copy.pdf",
+          "intended_pdf": "documents/2025-07-09/msp-674-2025-structural-copy.pdf",
+          "sha256": "15fc658ada04b91d64d154064ebc912532b223e6892d91134fdb7989bd9dbaba",
+          "source_original_sha256": "1d8658e850007ff075a3e80d24b1701f326d053c55a6eee93483094f718a5291",
+          "source_original_size_bytes": 183008,
+          "source_original_format": "pdf",
+          "source_original_page_count": 1,
+          "source_public_size_bytes": 183630,
+          "source_public_page_count": 1,
+          "public_copy_note": "Strukturálně normalizovaná veřejná kopie PDF bez XMP metadat a inline obrazových streamů, nikoli bitově identický originál. Obraz stránky v MuPDF i Poppleru a extrahovaný text jsou shodné; zdroj zachován. Zachována anonymizace provedená úřadem.",
+          "verification_status": "published",
+          "approval_receipt": "https://github.com/dusandvorak-byte/ai-advocate-evidence-lab/issues/293#issuecomment-7696507021",
+          "source_manifest": "project-memory/documents-2026-supplement-2026-12-14-msp-two-notices.json"
+        }
+      }
+    },
+    {
+      "object_key": "legacy-public-mirror/33c14b9a0623fd44db18b6e2276d15b562ab42d23ff6910133645a0f9206b5f3.pdf",
+      "size": 194193,
+      "source_gh_pages_commit": "7b91b53719e07c1b46ae2bbd2d99e31514019e60",
+      "source_main_commit": "cb11efb4bf3ff89553f6e398d34a7421b4ce6b5b",
+      "publication_workflow_run": 49277356506,
+      "canonical": {
+        "id": "doc-cz-msp-2026-04-28-162-2026-4",
+        "user_title": "Vyrozumění k podnětu ve věci trestního řízení v Ostravě",
+        "title_en": "Notification concerning a submission in the Ostrava criminal proceedings",
+        "issue_date": "2026-04-28",
+        "received_date": null,
+        "timeline_date": "2026-12-04",
+        "timeline_date_basis": "dated covering letter MSP-1011/2026-OP-OSV/7, not issue or receipt date",
+        "institution_id": "CZ-MSP",
+        "reference": "MSP-162/2026-ODKA-SPZ/4",
+        "document_type": "state_record_attachment",
+        "submission_side": "incoming_from_state_or_public_institution",
+        "submission_side_basis": "authority-supplied copy in MSP-1011 packet",
+        "case_ids": [],
+        "topics": [
+          "stiznost pro poruseni zakona",
+          "MSP-1011/2026-OP-OSV/7"
+        ],
+        "relations": [],
+        "source_origin": "internal_upload",
+        "evidence_note": "Příloha listiny MSp MSP-1011/2026-OP-OSV/7 ze dne 4. 12. 2026. Datum vydání uvedeno samostatně. Zachována původní anonymizace provedená úřadem. Strukturální normalizace bez XMP metadat, obraz i text shodné s předlohou.",
+        "public": {
+          "html": null,
+          "pdf": "documents/2026-04-28/msp-162-2026-structural-copy.pdf",
+          "intended_pdf": "documents/2026-04-28/msp-162-2026-structural-copy.pdf",
+          "sha256": "33c14b9a0623fd44db18b6e2276d15b562ab42d23ff6910133645a0f9206b5f3",
+          "source_original_sha256": "d75eecb3655c82e8647a2c1d749ae0a41088847c9ff05c3917aec0e8f3e0f83e",
+          "source_original_size_bytes": 193630,
+          "source_original_format": "pdf",
+          "source_original_page_count": 1,
+          "source_public_size_bytes": 194193,
+          "source_public_page_count": 1,
+          "public_copy_note": "Strukturálně normalizovaná veřejná kopie PDF bez XMP metadat a inline obrazových streamů, nikoli bitově identický originál. Obraz stránky v MuPDF i Poppleru a extrahovaný text jsou shodné; zdroj zachován. Zachována anonymizace provedená úřadem.",
+          "verification_status": "published",
+          "approval_receipt": "https://github.com/dusandvorak-byte/ai-advocate-evidence-lab/issues/293#issuecomment-7696507021",
+          "source_manifest": "project-memory/documents-2026-supplement-2026-12-14-msp-two-notices.json"
+        }
+      }
+    },
+    {
+      "object_key": "legacy-public-mirror/eb7a1b21398abc3b860423a4e30c04b3acdf7feb2d0513b4d1cb944139f4d3b3.pdf",
+      "size": 395388,
+      "source_gh_pages_commit": "7b91b53719e07c1b46ae2bbd2d99e31514019e60",
+      "source_main_commit": "cb11efb4bf3ff89553f6e398d34a7421b4ce6b5b",
+      "publication_workflow_run": 49277356506,
+      "canonical": {
+        "id": "doc-cz-msp-2026-12-09-898-16-mmr-31415-2011-31",
+        "user_title": "Připomínky Ministerstva pro místní rozvoj k návrhu novely nařízení vlády č. 467/2009 Sb.",
+        "title_en": "Ministry for Regional Development comments on the proposed amendment to Government Regulation No. 467/2009 Coll.",
+        "issue_date": null,
+        "received_date": null,
+        "timeline_date": "2026-12-09",
+        "timeline_date_basis": "dated covering letter MSP-898/2026-OP-OSV/16, not issue or receipt date",
+        "institution_id": "CZ-MSP",
+        "reference": "31415/2011-31 (příloha MSP-898/2026-OP-OSV/16)",
+        "document_type": "state_record_attachment",
+        "submission_side": "incoming_from_state_or_public_institution",
+        "submission_side_basis": "attachment supplied with ministry covering letter",
+        "case_ids": [],
+        "topics": [
+          "legislativni podklady",
+          "trestni zakon",
+          "MSP-898/2026-OP-OSV/16"
+        ],
+        "relations": [],
+        "source_origin": "internal_upload",
+        "evidence_note": "Příloha odpovědi MSp MSP-898/2026-OP-OSV/16 ze dne 9. 12. 2026. Datum průvodní listiny není datem vydání přílohy. Strukturálně normalizovaná kopie PDF; obraz stránky i extrahovaný text jsou shodné s originálem. Originál zachován, kopie není bitově totožná.",
+        "public": {
+          "html": null,
+          "pdf": "documents/2026-12-09/msp-898-16-mmr-31415-2011-31-structural-copy.pdf",
+          "intended_pdf": "documents/2026-12-09/msp-898-16-mmr-31415-2011-31-structural-copy.pdf",
+          "sha256": "eb7a1b21398abc3b860423a4e30c04b3acdf7feb2d0513b4d1cb944139f4d3b3",
+          "source_original_sha256": "96526f4b893599413e6a5683bb9c706f7bef4b224f74bfcf32ce2205640578d8",
+          "source_original_size_bytes": 398962,
+          "source_original_format": "pdf",
+          "source_original_page_count": 1,
+          "source_public_size_bytes": 395388,
+          "source_public_page_count": 1,
+          "public_copy_note": "Strukturálně normalizovaná veřejná kopie PDF bez XMP metadat, nikoli bitově identický originál. Obraz stránky v MuPDF i Poppleru a extrahovaný text jsou shodné; zdroj zachován.",
+          "verification_status": "published",
+          "approval_receipt": "https://github.com/dusandvorak-byte/ai-advocate-evidence-lab/issues/293#issuecomment-7695563731",
+          "source_manifest": "project-memory/documents-2026-supplement-2026-12-14-msp-mmr-attachment.json"
         }
       }
     }
