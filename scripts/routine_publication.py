@@ -507,7 +507,7 @@ def candidate_metadata_acceptable(item,result,actual_sha):
 
 def exact_inspector():
     scanner=import_at("routine_new_scan",ROOT/"scripts/harden-public-pdf-privacy.py")
-    from publication_redaction import sealed_v2_pdf_snapshot,prepared_private_byte_matchers
+    from publication_redaction import sealed_v2_pdf_snapshot,prepared_private_byte_matchers,scoped_v2_candidate_matchers
     matchers=prepared_private_byte_matchers()
     identity=verified_private_policy_identity()
     def inspect(data,digest,pages,row):
@@ -521,8 +521,13 @@ def exact_inspector():
                     and verified_private_policy_identity()==identity,
                     "signed original requires authenticated historical revision scan")
             return
+        scoped=scoped_v2_candidate_matchers(row,digest,len(data),pages)
         with sealed_v2_pdf_snapshot(data,digest) as snapshot:
-            result=scanner.inspect_pdf_deep(snapshot,matchers)
+            result=(scanner.inspect_pdf_deep(snapshot,matchers) if scoped is None else
+                    scanner.inspect_pdf_deep(snapshot,scoped[1],scoped_text_hits=scoped[2]))
+        if scoped is not None:
+            current=scoped_v2_candidate_matchers(row,digest,len(data),pages)
+            require(current is not None and current[0]==scoped[0],"exact scoped policy changed")
         require(result.get("source_sha256")==digest and result.get("page_count")==pages
                 and result.get("reasons")==[] and result.get("text_scan_ok") is True
                 and result.get("decoded_scan_ok") is True and result.get("qpdf_structurally_valid") is True
