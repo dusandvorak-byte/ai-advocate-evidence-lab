@@ -79,6 +79,22 @@ class FinalAuditIdentityTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             identity.dependency_paths(self.root)
 
+    def test_missing_transitive_import_and_unknown_external_module_fail_closed(self):
+        p = self.root / "scripts/pdf_audit_ledger.py"
+        original = p.read_bytes()
+        p.write_bytes(original + b"\nimport new_audit_helper\n")
+        with self.assertRaisesRegex(ValueError, "unresolved audit module"):
+            identity.dependency_paths(self.root)
+        helper = self.root / "scripts/new_audit_helper.py"
+        helper.write_text("import missing_external_helper\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "unresolved audit module"):
+            identity.dependency_paths(self.root)
+        helper.write_text("import hashlib\n", encoding="utf-8")
+        self.assertIn("scripts/new_audit_helper.py", identity.dependency_paths(self.root))
+        helper.unlink()
+        with self.assertRaisesRegex(ValueError, "unresolved audit module"):
+            identity.dependency_paths(self.root)
+
     def test_policy_and_runtime_remain_bound(self):
         before = identity.final_audit_fingerprint(self.root)
         for field in ("policy", "runtime"):

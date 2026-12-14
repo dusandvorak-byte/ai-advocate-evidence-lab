@@ -7,6 +7,7 @@ Unknown dynamic loaders, ambiguous local imports, or new unsupported package
 layouts disable persistent reuse for this run.
 """
 import ast
+import sys
 from pathlib import Path
 from pdf_audit_engine_fingerprint import ROOT, canonical_hash, engine_payload
 
@@ -18,6 +19,10 @@ ROOTS = (
     "ops/shard-planning/cost_planner.py",
     "ops/shard-transfer/production_transport.py",
 )
+# These are the only non-stdlib external imports in the reviewed audit
+# closure. Their installed distribution and binary identities remain pinned
+# by engine_payload. Unknown or missing imports disable retained facts.
+PINNED_EXTERNAL_IMPORTS = frozenset({"fitz", "pikepdf", "reportlab"})
 SEARCH_DIRS = ("scripts", "ops/shard-planning", "ops/shard-transfer")
 EXTRA_FILES = ("ops/pdf-runtime/run-offline-fragment.sh",)
 # Reviewed dynamic dispatches in the current audit. New/changed dynamic
@@ -77,6 +82,8 @@ def dependency_paths(root=ROOT):
                     raise ValueError("ambiguous or unsupported local audit module")
                 if candidates:
                     pending.append(candidates[0].relative_to(root).as_posix())
+                elif top not in sys.stdlib_module_names and top not in PINNED_EXTERNAL_IMPORTS:
+                    raise ValueError("unresolved audit module: " + top)
             if isinstance(node, ast.Constant) and isinstance(node.value, str):
                 # The historical generators are named as literal paths in the
                 # audited code. Track those targets even though runpy is dynamic.
