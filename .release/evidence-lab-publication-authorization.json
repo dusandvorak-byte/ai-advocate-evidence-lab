@@ -2,6 +2,6 @@
   "schema_version": 1,
   "authorization_scope": "publish-evidence-lab-gh-pages",
   "authorized": true,
-  "authorized_target_sha": "c6e7bf5369db9a79b66d798056aa5bd19bf5cf11",
-  "note": "Owner explicitly directs deployment of unified bilingual canonical chronology and native disclosure (PRs #416, #418, #419, #422) on all domains and GitHub Pages. Presentation-only change; retain all 399 documents, all existing PDF bytes and checksums, and existing security gates. Trusted incremental audit 49251377750 must succeed before deployment; no new originals or previously held records authorized."
+  "authorized_target_sha": "0fd22dbae8a1a5348bdfa8b74504d15314165c4c",
+  "note": "Owner directs production release of second December batch: exactly five reviewed legislative text reproductions from MSP-898/2026-OP-OSV/16, approval #293 comments 7693670260 and 7693927336; source PDFs are disclosed text copies, not facsimiles. Includes previously authorized bilingual chronology. Trusted incremental audit 49258367514 completed successfully, hard failures 0. Exact artifact scope comparison: all 858 historical PDF paths unchanged, 10 added alias paths for five exact approved hashes, excluded ID69 absent. Preserve 399 historical records, 404 target, all existing integrity/privacy gates. No archive repair or other new records authorized."
 }
