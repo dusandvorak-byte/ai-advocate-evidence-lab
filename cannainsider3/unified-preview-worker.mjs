@@ -3,6 +3,7 @@ import {loadCanonical,godotAdditions,attachGodot,correctArchiveRegistryRow} from
 import {loadSlalom,attachSlalom} from './native-slalom.mjs';
 import frozen,{archivePath} from './archive-preview-worker.mjs';
 import baseline from './archive-registry-baseline.json' with { type: 'json' };
+import {availableMirrors,mergeLegacyMirrors,findMirror,serveLegacyMirror} from './legacy-public-mirror.mjs';
 const safeId=/^doc-[a-z0-9-]+$/;
 const safePdf=/^\/documents\/[A-Za-z0-9_./-]+\.pdf$/;
 const sha=/^[a-f0-9]{64}$/;
@@ -40,7 +41,7 @@ const archivePaths=new Set(baseline.archive_pdf_paths);
 async function load(env){
  const r=await env.DB.prepare('SELECT id,url_path,sha256,timeline_date,title_cs,title_en FROM publications ORDER BY timeline_date DESC,id').all();
  if(!Array.isArray(r.results))throw Error('Native query failed');
- return mergeRegistry(baseline,r.results,archivePaths);
+ return mergeLegacyMirrors(mergeRegistry(baseline,r.results,archivePaths),await availableMirrors(env),archivePaths);
 }
 function label(d,lang){
  const en=lang==='en';return en&&d.title_en?esc(d.title_en):esc(d.title_cs)+(en?' <small lang="en">(original Czech title)</small>':'');
@@ -52,7 +53,7 @@ function entry(d,lang){
  return '<li><time datetime="'+esc(d.date)+'">'+esc(d.date)+'</time> — '+link+esc(warning)+'</li>';
 }
 function panel(reg,lang){
- const en=lang==='en',newest=reg.documents.filter(d=>d.origin==='fastpublish').slice(0,20);
+ const en=lang==='en',newest=reg.documents.filter(d=>d.origin==='fastpublish'||d.origin==='legacy_verified_publication').slice(0,20);
  return '<section id="canna3-live-publications" style="margin:1rem auto;padding:1rem;border:1px solid currentColor;max-width:96%"><h2>'+(en?'Live publications':'Živá publikace')+'</h2><p>'+(en?'Unified chronology: ':'Společná chronologie: ')+reg.counts.total+(en?' records · ':' položek · ')+reg.counts.native_new+(en?' new native records':' nových nativních položek')+'. <a href="/chronology/?lang='+lang+'">'+(en?'Open full chronology':'Otevřít úplnou chronologii')+'</a></p>'+(newest.length?'<ol>'+newest.map(d=>entry(d,lang)).join('')+'</ol>':'')+'</section>';
 }
 export function attachPanel(html,reg,lang){
@@ -101,6 +102,13 @@ export default {async fetch(request,env){
    const response=await env.ASSETS.fetch(new Request(a,request));
    const h=new Headers(response.headers);for(const [k,v] of Object.entries(headers))h.set(k,v);
    return new Response(method==='HEAD'?null:response.body,{status:response.status,headers:h});
+  }
+  const mirror=findMirror(path);
+  if(mirror){
+   // If a real native publication owns this ID, keep the established native path.
+   const reg=await load(env),row=reg.documents.find(d=>d.id===mirror.canonical.id);
+   if(row?.origin==='legacy_verified_publication')return serveLegacyMirror(request,env,mirror);
+   if(!row)return fail(404);
   }
   const article=/^\/(?:web\/)?(zpravy|news)\/04082026-010\.html$/.exec(path);
   if(article){const response=await frozen.fetch(new Request(url,{method:'GET',headers:request.headers}),env);if(!response.ok)return response;const original=await response.text();try{const {canonical,institutions}=await loadCanonical(env,url,await load(env));return send(attachGodot(original,godotAdditions(canonical,institutions),article[1]==='news'?'en':'cs'),method,'text/html; charset=utf-8');}catch(e){return send(original,method,'text/html; charset=utf-8');}}

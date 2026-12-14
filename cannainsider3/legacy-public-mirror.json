@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "source_gh_pages_commit": "796eb32a7390ac2da2085f922a258a9b9d44488b",
+  "source_main_commit": "627413c8cb8ecd0b680e13bfe177dc496889760e",
+  "publication_workflow_run": 49195304272,
+  "documents": [
+    {
+      "object_key": "legacy-public-mirror/c5939f8db8e6acdc91a91e1c707414420ca063b1c39b466588844accc09d2f84.pdf",
+      "size": 1508981,
+      "canonical": {
+        "id": "doc-cz-dd-2026-11-23-os-praha4-10-c-69-2026-ct-doplneni",
+        "user_title": "Doplnění před prvním jednáním ve věci žaloby proti České televizi",
+        "issue_date": "2026-11-23",
+        "received_date": null,
+        "institution_id": "CZ-DD",
+        "reference": "10 C 69/2026",
+        "case_ids": [
+          "case-cz-os-praha4-10c69-2026"
+        ],
+        "document_type": "user_submission",
+        "submission_side": "outgoing_from_user_or_alliance",
+        "submission_side_basis": "inspected PDF; date does not certify dispatch or service",
+        "topics": [
+          "Česká televize",
+          "ochrana osobnosti",
+          "doplnění žaloby",
+          "policejní metodika"
+        ],
+        "relations": [],
+        "author_cs": "Mgr. Dušan Dvořák",
+        "author_en": "Mgr. Dušan Dvořák",
+        "recipients": [
+          {
+            "institution_id": "CZ-OS-PHA4",
+            "role": "primary",
+            "reference": "10 C 69/2026"
+          },
+          {
+            "institution_id": "CZ-CT",
+            "role": "copy",
+            "reference": "10 C 69/2026"
+          }
+        ],
+        "public": {
+          "html": null,
+          "pdf": "documents/2026-11-23/2026-11-23-os-praha4-10-c-69-2026-ct-doplneni.pdf",
+          "intended_pdf": "documents/2026-11-23/2026-11-23-os-praha4-10-c-69-2026-ct-doplneni.pdf",
+          "sha256": "c5939f8db8e6acdc91a91e1c707414420ca063b1c39b466588844accc09d2f84",
+          "source_original_sha256": "fed3669ffdef7f3fdd6be4a79dd330eb6b1ac34851342e630685e7cd4df860ad",
+          "source_original_size_bytes": 1087286,
+          "source_original_page_count": 10,
+          "source_public_size_bytes": 1508981,
+          "verification_status": "published",
+          "source_manifest": "project-memory/documents-2026-supplement-2026-11-23-ct-pilot.json",
+          "public_copy_note": "Schválená desetistránková veřejná kopie se zachováním identifikace autora v rozsahu jeho souhlasu; nikoli byte-identický originál.",
+          "approval_receipt": "https://github.com/dusandvorak-byte/ai-advocate-evidence-lab/issues/293#issuecomment-7683876983",
+          "approved_prior_public_sha256": "13762205a406156e15e488c3936523facd10ee55f24c5c7fa908f924440a7aa8"
+        },
+        "evidence_note": "Doplnění datované 23. 11. 2026 před prvním jednáním ve věci 10 C 69/2026. Podání obsahuje repliku na vyjádření ČT z 11. 11. 2026, přehled policejních vyřízení a opakované pozvání ČT k veřejným zasedáním OS Prostějov. Jde o tvrzení a návrhy žalobce, nikoli rozhodnutí soudu; doručení tohoto podání není samostatně doloženo.",
+        "title_en": "Supplement to the claim against Czech Television before the first hearing on 24 November 2026"
+      }
+    }
+  ]
+}
