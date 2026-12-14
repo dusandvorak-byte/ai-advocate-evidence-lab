@@ -50,7 +50,7 @@ class CoverageTests(unittest.TestCase):
 
     def test_host_context_verifies_head_and_ancestry(self):
         source, prior = "a"*40, "b"*40
-        with patch.object(m.subprocess, "check_output", side_effect=[source+"\\n", b"web/index.html\\x00"]):
+        with patch.object(m.subprocess, "check_output", side_effect=[source+"\n", b"web/index.html\x00"]):
             with patch.object(m.subprocess, "run") as verify:
                 self.assertEqual(m.host_git_context(source, prior),
                                  {"source": source, "prior": prior, "changed": ["web/index.html", ""]})
