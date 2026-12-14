@@ -19,7 +19,8 @@ permissions:
 
 concurrency:
   group: evidence-lab-incremental-audit-${{ github.ref }}
-  cancel-in-progress: true
+  # Preserve an already running trusted audit; exact-SHA publication still rejects stale releases.
+  cancel-in-progress: false
 
 jobs:
   audit:
@@ -335,6 +336,24 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/pdf_audit_incremental.py --restore "$RUNNER_TEMP/incremental-pdf-facts"
+
+      - name: Verify cache coverage before expensive PDF analysis
+        if: github.event_name == 'push'
+        timeout-minutes: 3
+        env:
+          EVIDENCE_LAB_INCREMENTAL_FINAL_AUDIT: '1'
+          EVIDENCE_LAB_INCREMENTAL_CACHE_DIR: ${{ runner.temp }}/incremental-pdf-facts
+          EVIDENCE_LAB_PUBLICATION_ROOT: ${{ github.workspace }}/release-site
+          EVIDENCE_LAB_CANONICAL_REGISTRY: ${{ github.workspace }}/project-memory/documents-2026.json
+          EVIDENCE_LAB_PDF_RUNTIME_IMAGE: ${{ vars.EVIDENCE_LAB_PDF_RUNTIME_IMAGE }}
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s ops/release-pipeline -p test_cache_coverage.py
+          if [[ -n "$EVIDENCE_LAB_PDF_RUNTIME_IMAGE" ]]; then
+            bash ops/release-pipeline/check-cached-pdf-coverage.sh
+          else
+            python3 ops/release-pipeline/cache_coverage.py
+          fi
 
       - name: Audit new or changed PDFs and verify retained exact facts
         id: incremental_scan

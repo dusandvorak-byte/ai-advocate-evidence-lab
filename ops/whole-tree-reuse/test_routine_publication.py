@@ -61,6 +61,25 @@ class RoutineTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 r.classify_delta(delta+[invalid],reviewed_presentation=True)
 
+    def test_exact_cache_preflight_upgrade(self):
+        delta=list(r.CACHE_PREFLIGHT_DELTA)
+        with self.assertRaises(ValueError):
+            r.classify_delta(delta)
+        def blobs(*args):
+            _,commit,_,path=args
+            before,after=next(v for k,v in r.CACHE_PREFLIGHT_DELTA.items() if k[1]==path)
+            digest=before if commit=="base" else after
+            return f"100644 blob {digest}\t{path}\n".encode() if digest else b""
+        with patch.object(r,"git",side_effect=blobs):
+            self.assertTrue(r.exact_reviewed_delta("base","head",delta,r.CACHE_PREFLIGHT_DELTA))
+            self.assertFalse(r.exact_reviewed_delta("base","head",delta[:-1],r.CACHE_PREFLIGHT_DELTA))
+        with patch.object(r,"git",return_value=b"unexpected"):
+            self.assertFalse(r.exact_reviewed_delta("base","head",delta,r.CACHE_PREFLIGHT_DELTA))
+        self.assertEqual(r.classify_delta(delta,reviewed_cache_preflight=True)[:2],(set(),set()))
+        for invalid in [("M",self.p),("M","scripts/publication_redaction.py"),("A","ops/release-pipeline/unreviewed.py")]:
+            with self.assertRaises(ValueError):
+                r.classify_delta(delta+[invalid],reviewed_cache_preflight=True)
+
     def test_exact_experimental_workflow_cleanup_only(self):
         before=b"prefix\n"+r.EXPERIMENTAL_BASELINE_BLOCK+b"suffix\n"
         after=b"prefix\nsuffix\n"

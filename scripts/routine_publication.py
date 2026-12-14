@@ -60,6 +60,13 @@ PRESENTATION_DELTA = {
     ("M", "test/validate-public-navigation.test.mjs"): ("34d00b67e27ed4f67304229398d16d99fe3e4491", "4923d2a94ebe6245a4116d3694bc1dc95a482b20"),
     ("M", "scripts/validate-live-dockets-contract.mjs"): ("a299e630de675c61a9e0c673c48e5da99398815d", "48ba7c80d7496f38fde60006ad0de7720d52ec7d"),
 }
+# Exact reviewed cache preflight and concurrency change. No wildcard for workflow changes.
+CACHE_PREFLIGHT_DELTA = {
+    ('M', '.github/workflows/trusted-pdf-shard-diagnostic.yml'): ('3c73419aad0a11411a4db577ecff0199aa32ed9a', '70fd275f66c5c062e3ecf55bd187da4402e80034'),
+    ('A', 'ops/release-pipeline/cache_coverage.py'): (None, 'c60c048fc8bb0ed6cfbdf6d7d4c75f64fd0ab541'),
+    ('A', 'ops/release-pipeline/check-cached-pdf-coverage.sh'): (None, 'dda84adf361274d8bef4e59be5d1e183ae748417'),
+    ('A', 'ops/release-pipeline/test_cache_coverage.py'): (None, '265a86dba5ddbace4e6b5d3aff13b4ffccf8dcb0'),
+}
 SUPPLEMENT = re.compile(r"project-memory/documents-2026-supplement-[a-zA-Z0-9-]+\.json")
 PDF_PATH = re.compile(r"web/documents/\d{4}-\d{2}-\d{2}/[a-zA-Z0-9_-]+\.pdf")
 HEX = re.compile(r"[0-9a-f]{64}")
@@ -131,14 +138,14 @@ def is_experimental_cleanup(before,after):
     return (before.count(EXPERIMENTAL_BASELINE_BLOCK)==1 and
             before.replace(EXPERIMENTAL_BASELINE_BLOCK,b'',1)==after)
 
-def is_reviewed_presentation(base,head,changes):
-    paths={rel for _,rel in PRESENTATION_DELTA}
+def exact_reviewed_delta(base,head,changes,expected_delta):
+    paths={rel for _,rel in expected_delta}
     actual={x for x in changes if x[1] in paths}
     if not actual:
         return False
-    if actual!=set(PRESENTATION_DELTA):
+    if actual!=set(expected_delta):
         return False
-    for (_,rel),(before,after) in PRESENTATION_DELTA.items():
+    for (_,rel),(before,after) in expected_delta.items():
         for commit,digest in ((base,before),(head,after)):
             expected=(f"100644 blob {digest}\t{rel}\n".encode() if digest else b"")
             if git("ls-tree",commit,"--",rel)!=expected:
@@ -146,7 +153,11 @@ def is_reviewed_presentation(base,head,changes):
     return True
 
 
-def classify_delta(changes, *, experimental_cleanup=False, reviewed_presentation=False):
+def is_reviewed_presentation(base,head,changes):
+    return exact_reviewed_delta(base,head,changes,PRESENTATION_DELTA)
+
+
+def classify_delta(changes, *, experimental_cleanup=False, reviewed_presentation=False, reviewed_cache_preflight=False):
     supplements,pdfs,modified=set(),set(),set()
     seen=set()
     for status,rel in changes:
@@ -159,6 +170,8 @@ def classify_delta(changes, *, experimental_cleanup=False, reviewed_presentation
         elif status=="M" and rel==TRUSTED_WORKFLOW and experimental_cleanup:
             modified.add(rel)
         elif (status,rel) in PRESENTATION_DELTA and reviewed_presentation:
+            modified.add(rel)
+        elif (status,rel) in CACHE_PREFLIGHT_DELTA and reviewed_cache_preflight:
             modified.add(rel)
         elif (status,rel) in AUDIT_ONLY_DELTA:
             modified.add(rel)
@@ -262,7 +275,8 @@ def find_baseline(root,current):
                 cleanup=is_experimental_cleanup(git("show",base+":"+TRUSTED_WORKFLOW),
                     git("show",current["source_commit"]+":"+TRUSTED_WORKFLOW))
             plan=classify_delta(delta,experimental_cleanup=cleanup,
-                reviewed_presentation=is_reviewed_presentation(base,current["source_commit"],delta))
+                reviewed_presentation=is_reviewed_presentation(base,current["source_commit"],delta),
+                reviewed_cache_preflight=exact_reviewed_delta(base,current["source_commit"],delta,CACHE_PREFLIGHT_DELTA))
         except ValueError:
             continue
         listing=helper.api(f"actions/runs/{rid}/artifacts?per_page=100")
