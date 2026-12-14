@@ -97,6 +97,7 @@ def engine_payload(root=ROOT):
         "python_distributions": sorted(distributions),
         "scripts": scripts, "tools": tools, "fonts": fonts,
         "policy_contract_sha256": sha_file(root / "project-memory/private-redaction-policy-contract.json"),
+        "scoped_v2_policy_contract_sha256": sha_file(root / "project-memory/private-redaction-policy-v2-contract.json"),
     }
     return payload
 

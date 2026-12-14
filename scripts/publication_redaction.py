@@ -7,6 +7,7 @@ import json
 import os
 import re
 from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -134,7 +135,7 @@ def authenticated_v2_intake_matchers(document_id: str, candidate_sha256: str,
     """
     contract = json.loads(V2_INTAKE_CONTRACT_PATH.read_text("utf-8"))
     scope = contract.get("scope") or {}
-    if (contract.get("status") != "binding_private_intake_only"
+    if (contract.get("status") not in {"binding_private_intake_only", "binding_private_intake_and_exact_public_audit"}
             or contract.get("production_release_authorized") is not False
             or contract.get("automatic_pdf_rewrite_enabled") is not False
             or contract.get("visual_review_required") is not True
@@ -193,6 +194,141 @@ def authenticated_v2_intake_matchers(document_id: str, candidate_sha256: str,
     if len(matchers) != len(rules) + len(forbidden):
         raise RedactionPolicyError("incomplete v2 matcher compilation")
     return actual, matchers, lambda text: _policy_text_hits(text, rules, forbidden)
+
+
+@contextmanager
+def sealed_v2_pdf_snapshot(raw: bytes, expected_sha: str):
+    """Reuse the existing kernel-sealed-input model for scoped production PDF scans."""
+    import fcntl
+    if hashlib.sha256(raw).hexdigest() != expected_sha:
+        raise RedactionPolicyError("v2 snapshot digest mismatch")
+    seals = (fcntl.F_SEAL_WRITE | fcntl.F_SEAL_GROW |
+             fcntl.F_SEAL_SHRINK | fcntl.F_SEAL_SEAL)
+    fd = os.memfd_create("evidence-v2-exact-pdf", os.MFD_ALLOW_SEALING | getattr(os, "MFD_CLOEXEC", 0))
+    try:
+        offset = 0
+        while offset < len(raw):
+            count = os.write(fd, raw[offset:offset + 1024 * 1024])
+            if count <= 0:
+                raise RedactionPolicyError("v2 snapshot write failed")
+            offset += count
+        fcntl.fcntl(fd, fcntl.F_ADD_SEALS, seals)
+        if fcntl.fcntl(fd, fcntl.F_GET_SEALS) & seals != seals:
+            raise RedactionPolicyError("v2 snapshot sealing failed")
+        snapshot = Path(f"/proc/{os.getpid()}/fd/{fd}")
+        if hashlib.sha256(snapshot.read_bytes()).hexdigest() != expected_sha:
+            raise RedactionPolicyError("v2 sealed snapshot digest mismatch")
+        yield snapshot
+        if hashlib.sha256(snapshot.read_bytes()).hexdigest() != expected_sha:
+            raise RedactionPolicyError("v2 snapshot changed during inspection")
+    finally:
+        os.close(fd)
+
+
+def require_v2_context_review(contract: dict, receipt: dict) -> None:
+    """Require the separately recorded exact-candidate contextual review."""
+    scope = contract["scope"]
+    attestation_path = ".release/pending/ct-pilot-context-review-attestation.json"
+    evidence = scope.get("review_evidence_reference")
+    receipt_sha = scope.get("private_review_receipt_sha256")
+    if (scope.get("context_review_attestation_path") != attestation_path
+            or not isinstance(evidence, str) or not evidence
+            or evidence == scope.get("final_owner_decision_reference")
+            or not isinstance(receipt_sha, str) or not re.fullmatch(r"[0-9a-f]{64}", receipt_sha)
+            or receipt.get("private_review_receipt_sha256") != receipt_sha):
+        raise RedactionPolicyError("separate exact private review evidence missing")
+    a = json.loads((ROOT / attestation_path).read_text("utf-8"))
+    expected = {
+        "schema": "evidence-lab-exact-context-review-attestation-v1",
+        "document_id": scope["document_id"],
+        "candidate_sha256": scope["public_candidate_sha256"],
+        "candidate_size_bytes": scope["size_bytes"],
+        "page_count": scope["page_count"],
+        "policy_revision": 2,
+        "policy_file_sha256": contract["approved_file_sha256"],
+        "private_review_receipt_sha256": receipt_sha,
+        "review_evidence_reference": evidence,
+        "owner_decision_reference": scope["final_owner_decision_reference"],
+        "context_review_completed": True,
+        "reviewer_type": "assistant_document_specific_contextual_review",
+        "prior_third_party_redactions_retained": True,
+        "additional_redaction_required_not_observed": True,
+        "local_hmac_authentication_performed": False,
+        "independent_human_review_claimed": False,
+        "production_audit_required": True,
+        "publication_authorized": False,
+        "published": False,
+    }
+    if any(type(a.get(k)) is not type(v) or a.get(k) != v for k, v in expected.items()):
+        raise RedactionPolicyError("exact private context review attestation differs")
+    text_pages = a.get("native_text_pages_reviewed")
+    image_pages = a.get("image_pages_reviewed")
+    if (not isinstance(text_pages, list) or not isinstance(image_pages, list)
+            or not text_pages or not image_pages
+            or any(type(p) is not int for p in text_pages + image_pages)
+            or set(text_pages + image_pages) != set(range(1, scope["page_count"] + 1))):
+        raise RedactionPolicyError("exact private contextual page coverage incomplete")
+
+
+def scoped_v2_release_matchers(path: Path, candidate_sha256: str, size_bytes: int,
+                               *, roots: tuple[Path, ...], registry_path: Path):
+    """Select v2 only for the exact owner-approved PDF and its declared mirrors.
+
+    Fail closed on a mismatching candidate or receipt. All other documents
+    continue to use v1. This is a read-only selection, not deployment authority.
+    """
+    contract = json.loads(V2_INTAKE_CONTRACT_PATH.read_text("utf-8"))
+    scope = contract.get("scope") or {}
+    rel = scope.get("public_path")
+    expected = scope.get("public_candidate_sha256")
+    allowed = False
+    if isinstance(rel, str):
+        for root in roots:
+            try:
+                relative = path.resolve(strict=True).relative_to(root.resolve(strict=True)).as_posix()
+            except (OSError, ValueError):
+                continue
+            if relative in {rel, "web/" + rel}:
+                allowed = True
+                break
+    if not allowed and candidate_sha256 != expected:
+        return None
+    if (not allowed or candidate_sha256 != expected
+            or size_bytes != scope.get("size_bytes")
+            or contract.get("status") != "binding_private_intake_and_exact_public_audit"
+            or contract.get("production_audit_scope_enabled") is not True
+            or contract.get("production_release_authorized") is not False):
+        raise RedactionPolicyError("exact v2 release candidate identity mismatch")
+    receipt = json.loads((ROOT / ".release/pending/ct-pilot-2026-11-23.json").read_text("utf-8"))
+    if (receipt.get("status") != "APPROVED_EXACT_SCOPED_V2_RELEASE"
+            or receipt.get("publish") is not True
+            or receipt.get("document_id") != scope.get("document_id")
+            or receipt.get("public_sha256") != expected
+            or receipt.get("public_size_bytes") != size_bytes
+            or receipt.get("page_count") != scope.get("page_count")
+            or receipt.get("source_original_sha256") != scope.get("source_original_sha256")
+            or receipt.get("proposed_public_path") != rel
+            or receipt.get("approval_receipt") != scope.get("final_owner_decision_reference")
+            or receipt.get("review_evidence_reference") != scope.get("review_evidence_reference")
+            or receipt.get("policy_revision") != 2):
+        raise RedactionPolicyError("exact v2 release receipt unavailable or inconsistent")
+    require_v2_context_review(contract, receipt)
+    records = json.loads(registry_path.read_text("utf-8")).get("documents")
+    if not isinstance(records, list):
+        raise RedactionPolicyError("exact v2 canonical registry unavailable")
+    matching = [r for r in records if r.get("id") == scope.get("document_id")]
+    if len(matching) != 1:
+        raise RedactionPolicyError("exact v2 registry identity mismatch")
+    item = matching[0]
+    public = item.get("public") or {}
+    if (item.get("release_excluded") is True
+            or item.get("issue_date") != "2026-11-23"
+            or item.get("reference") != "10 C 69/2026"
+            or public.get("pdf") != rel or public.get("sha256") != expected
+            or public.get("source_original_sha256") != scope.get("source_original_sha256")
+            or public.get("source_public_size_bytes") != size_bytes):
+        raise RedactionPolicyError("exact v2 registry scope mismatch")
+    return authenticated_v2_intake_matchers(scope["document_id"], expected, size_bytes, scope["page_count"])
 
 
 def load_private_policy() -> tuple[dict, list[tuple[str, re.Pattern[str], str]], list[re.Pattern[str]], str]:
