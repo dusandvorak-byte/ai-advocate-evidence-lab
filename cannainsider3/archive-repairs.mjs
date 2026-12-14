@@ -46,7 +46,15 @@ export function validateRepairs(input){
 }
 export const repairs=Object.freeze(validateRepairs(manifest));
 export function findRepair(p,items=repairs){
- const normalized=p.startsWith('/web/documents/')?p.slice(4):p;
+ // archivePath() rejects encoded separators and traversal before routing.
+ // Decode ordinary encoded characters before matching, so the static asset
+ // fallback can never expose obsolete bytes via a differently spelled URL.
+ if(typeof p!=='string'||/%(?:2e|2f|5c)/i.test(p))return undefined;
+ let normalized;
+ try{normalized=decodeURIComponent(p);}catch{return undefined;}
+ if(normalized.startsWith('/ai-advocate-evidence-lab/'))normalized=normalized.slice('/ai-advocate-evidence-lab'.length);
+ if(normalized.startsWith('/web/documents/'))normalized=normalized.slice(4);
+ if(!path.test(normalized))return undefined;
  return items.find(m=>m.path===normalized);
 }
 export function assertArchiveTarget(reg,m){

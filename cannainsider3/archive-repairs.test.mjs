@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {archivePath} from './archive-preview-worker.mjs';
 import {validateRepairs,findRepair,readRepair,assertArchiveTarget,availableRepairs,mergeRepairs,applyCanonicalRepairs,applySlalomRepairs,serveRepair} from './archive-repairs.mjs';
 const bytes=new TextEncoder().encode('%PDF-1.4 synthetic reviewed copy');
 const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
@@ -54,4 +55,20 @@ test('filing recipient records retain numbers and links, replacing only PDF iden
  assert.equal(out.rows[0].pdf_kind,'verified_byte_identical_original');
  assert.equal(row.pdf_sha256,old);assert.deepEqual(out.rows[1],data.rows[1]);
  assert.throws(()=>applySlalomRepairs({rows:[{...row,pdf_sha256:'c'.repeat(64)}]},entries));
+});
+
+test('encoded root and web aliases cannot bypass a repaired PDF to frozen assets',async()=>{
+ const entries=validateRepairs(manifest);
+ for(const alias of [path.replace('/documents','/%64ocuments'),'/w%65b'+path,
+  '/web'+path.replace('/documents','/%64ocuments'),path.replace('test.pdf','t%65st.pdf'),
+  '/%61i-advocate-evidence-lab'+path]){
+  const validated=archivePath(alias);
+  assert.notEqual(validated,null);
+  const target=findRepair(validated,entries);
+  assert.equal(target?.id,id);
+  const response=await serveRepair(new Request('https://x.test'+alias),env(null),target);
+  assert.equal(response.status,503);
+ }
+ assert.equal(findRepair('/snapshot'+path,entries),undefined);
+ assert.equal(findRepair(path.replace('/documents/','/documents%2f'),entries),undefined);
 });
