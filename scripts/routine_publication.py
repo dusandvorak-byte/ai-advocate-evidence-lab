@@ -148,6 +148,12 @@ PRIVATE_INTAKE_DELTA = {
     ("A", "scripts/private-drive-intake-adapter.py"): (None, "c550b977e77f05aba0b680634afb9d3eac7a63f2"),
 }
 
+# Exact two-file preflight maintenance from PR #451; no public-tree changes.
+BOUNDED_CACHE_RECOVERY_DELTA = {
+    ("M", "ops/release-pipeline/cache_coverage.py"): ("6fc920cf9c9add2b3d3fe9810d4d52e8c9525015", "e207bdfb35a78f47d0434d8a770456a75f954725"),
+    ("M", "ops/release-pipeline/test_cache_coverage.py"): ("baa7780e173b95f582a5a23f1cdb16246b2f0cba", "d68fb38ec5a5e77448903e4b415c24efb344bf68"),
+}
+
 SUPPLEMENT = re.compile(r"project-memory/documents-2026-supplement-[a-zA-Z0-9-]+\.json")
 PDF_PATH = re.compile(r"web/documents/\d{4}-\d{2}-\d{2}/[a-zA-Z0-9_-]+\.pdf")
 HEX = re.compile(r"[0-9a-f]{64}")
@@ -252,7 +258,7 @@ def is_repair_reconciliation_migration(before,after):
     b=b"  return (status.includes('verified_byte_identical_original') &&\n      doc.public.sha256 === doc.public.source_original_sha256 &&\n      /^[a-f0-9]{64}$/.test(doc.public.sha256 || ''))\n    || status.includes('publication_policy_hardened')"
     return before.count(a)==1 and before.replace(a,b,1)==after
 
-def classify_delta(changes, *, experimental_cleanup=False, reviewed_presentation=False, repair_build_migration=False, repair_reconciliation_migration=False, reviewed_cache_preflight=False, reviewed_attachment_dates=False, reviewed_signed_original_audit=False, reviewed_projection_release=False, reviewed_publish_summary=False, reviewed_multi_context_cache=False, reviewed_cumulative_multi_context_cache=False, reviewed_production_readback=False, reviewed_cumulative_production_readback=False, reviewed_private_intake=False):
+def classify_delta(changes, *, experimental_cleanup=False, reviewed_presentation=False, repair_build_migration=False, repair_reconciliation_migration=False, reviewed_cache_preflight=False, reviewed_attachment_dates=False, reviewed_signed_original_audit=False, reviewed_projection_release=False, reviewed_publish_summary=False, reviewed_multi_context_cache=False, reviewed_cumulative_multi_context_cache=False, reviewed_production_readback=False, reviewed_cumulative_production_readback=False, reviewed_private_intake=False, reviewed_bounded_cache_recovery=False):
     supplements,pdfs,modified=set(),set(),set()
     seen=set()
     for status,rel in changes:
@@ -289,6 +295,8 @@ def classify_delta(changes, *, experimental_cleanup=False, reviewed_presentation
         elif (status,rel) in CUMULATIVE_PRODUCTION_READBACK_DELTA and reviewed_cumulative_production_readback:
             modified.add(rel)
         elif (status,rel) in PRIVATE_INTAKE_DELTA and reviewed_private_intake:
+            modified.add(rel)
+        elif (status,rel) in BOUNDED_CACHE_RECOVERY_DELTA and reviewed_bounded_cache_recovery:
             modified.add(rel)
         elif (status,rel) in AUDIT_ONLY_DELTA:
             modified.add(rel)
@@ -428,7 +436,8 @@ def find_baseline(root,current):
                 reviewed_cumulative_multi_context_cache=exact_reviewed_delta(base,current["source_commit"],delta,CUMULATIVE_MULTI_CONTEXT_CACHE_DELTA),
                 reviewed_production_readback=exact_reviewed_delta(base,current["source_commit"],delta,PRODUCTION_READBACK_DELTA),
                 reviewed_cumulative_production_readback=exact_reviewed_delta(base,current["source_commit"],delta,CUMULATIVE_PRODUCTION_READBACK_DELTA),
-                reviewed_private_intake=exact_reviewed_delta(base,current["source_commit"],delta,PRIVATE_INTAKE_DELTA))
+                reviewed_private_intake=exact_reviewed_delta(base,current["source_commit"],delta,PRIVATE_INTAKE_DELTA),
+                reviewed_bounded_cache_recovery=exact_reviewed_delta(base,current["source_commit"],delta,BOUNDED_CACHE_RECOVERY_DELTA))
         except ValueError:
             continue
         listing=helper.api(f"actions/runs/{rid}/artifacts?per_page=100")
