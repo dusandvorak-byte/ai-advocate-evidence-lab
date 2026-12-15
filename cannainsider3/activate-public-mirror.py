@@ -443,6 +443,18 @@ def cloud_ci_plan(args):
                     "no-op document not live")
         print(json.dumps({"status":"nothing_new","prior_version":anchor}))
         return
+    if args.provider_preflight:
+        require(receipt["status"]=="prepared" and not receipt["r2_readback"] and not receipt["deferred"],
+                "provider preflight requires non-writing prepared sync receipt")
+        require(set(receipt["added"]+receipt["pending_activation"])=={d["id"] for d in capsule["documents"]},
+                "prepared delta differs from capsule")
+        account=os.environ.get("CLOUDFLARE_ACCOUNT_ID");token=os.environ.get("CLOUDFLARE_API_TOKEN")
+        rows=cf_version_api(account,token,"GET","?per_page=1").get("items",[])
+        require(len(rows)==1 and rows[0].get("id")==anchor,"active version is not latest upload; reconcile first")
+        require(parse_active(wr("deployments","status","--json"))==anchor and sync.live_registry()[0]==anchor
+                and sync.branch("gh-pages")==target and sync.branch("main")==head,"production changed before staging")
+        print(json.dumps({"status":"provider_preflight_verified","prior_version":anchor,"target_sha":target}))
+        return
     candidate=(args.sync_dir/"legacy-public-mirror.json").read_bytes()
     require(sha(candidate)==receipt["manifest_sha256"],"candidate manifest differs from exact staged receipt")
     if args.candidate_manifest_ref:
@@ -559,6 +571,7 @@ def main():
     p.add_argument("--prior-manifest-ref")
     p.add_argument("--candidate-manifest-ref")
     p.add_argument("--expected-bindings",type=Path)
+    p.add_argument("--provider-preflight",action="store_true",help="verify live provider before any R2 write")
     p.add_argument("--prepare-version",action="store_true",help="upload an inactive code-only version with retained assets")
     p.add_argument("--attempt-output",type=Path)
     p.add_argument("--activate-prepared",action="store_true")
@@ -569,9 +582,10 @@ def main():
     args=p.parse_args()
     if args.cloud_ci:
         require(not args.state and not args.manifest_pr,"cloud CI does not use local state or manifest PR")
+        require(sum((args.provider_preflight,args.prepare_version,args.activate_prepared))<=1,"choose one cloud phase")
         require(not args.activate,"cloud CI activation disabled until durable attempt handoff is installed")
         return cloud_ci_plan(args)
-    require(not args.prepare_version and not args.activate_prepared and not args.attempt_output,"prepared activation is cloud CI only")
+    require(not args.provider_preflight and not args.prepare_version and not args.activate_prepared and not args.attempt_output,"prepared activation is cloud CI only")
     receipt=load(args.sync_dir/"sync-receipt.json")
     target=args.expected_gh_pages;staging=args.expected_staging
     def guard():
