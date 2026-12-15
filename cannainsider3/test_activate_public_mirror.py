@@ -4,6 +4,8 @@ import pathlib
 import unittest
 from unittest.mock import patch
 import json
+import io
+import zipfile
 HERE=pathlib.Path(__file__).resolve().parent
 spec=importlib.util.spec_from_file_location("activation",HERE/"activate-public-mirror.py")
 a=importlib.util.module_from_spec(spec);spec.loader.exec_module(a)
@@ -127,4 +129,43 @@ class ActivationTests(unittest.TestCase):
             a.sync.capsule_plan(raw,authorization,reg(self.x),reg(self.x,self.y,doc("z")),
                                 manifest(self.mx),frozen,reg(self.x),uni(self.x),
                                 "a"*40,"b"*40,123)
+    def test_trusted_attempt_artifact_identity_and_no_foreign_workflow(self):
+        head="a"*40
+        raw=b"exact receipt"
+        buf=io.BytesIO()
+        with zipfile.ZipFile(buf,"w") as archive:
+            archive.writestr("activation-attempt.json",raw)
+        blob=buf.getvalue()
+        run={"path":a.ATTEMPT_WORKFLOW,"head_branch":"main","head_sha":head,
+             "event":"workflow_dispatch","run_attempt":1,
+             "repository":{"full_name":a.REPO},"head_repository":{"full_name":a.REPO}}
+        item={"id":12,"name":"cannainsider-activation-attempt-7-1","expired":False,
+              "size_in_bytes":len(blob),"digest":"sha256:"+a.sha(blob)}
+        routes={"actions/runs/7":run,"compare/"+head+"..."+head:{"status":"identical"},
+                "actions/runs/7/artifacts?per_page=100":{"total_count":1,"artifacts":[item]},
+                "actions/artifacts/12/zip":blob}
+        with patch.object(a.sync,"api",side_effect=lambda path,**kw:routes[path]),patch.object(a.sync,"branch",return_value=head):
+            self.assertEqual(a.trusted_attempt(7,1,head),raw)
+            item["digest"]="sha256:"+"0"*64
+            with self.assertRaisesRegex(ValueError,"digest mismatch"):
+                a.trusted_attempt(7,1,head)
+            run["head_branch"]="untrusted"
+            with self.assertRaisesRegex(ValueError,"trusted main publisher"):
+                a.trusted_attempt(7,1,head)
+    def test_durable_adapter_reuses_existing_transaction(self):
+        cap={"source_sha":"b"*40,"prior_release_sha":"c"*40,"prior_worker_version":OLD}
+        p=a.sync.capsule_contract
+        attempt=p.make_attempt(cap,"d"*40,"e"*40,b"capsule",b"manifest",b"config",NEW)
+        state=[OLD];calls=[]
+        def deploy(v):
+            calls.append(v);state[0]=v
+        with patch.object(a,"trusted_attempt",return_value=p.attempt_bytes(attempt)):
+            self.assertEqual(a.activate_durable_attempt(attempt,7,1,"f"*40,
+                lambda:state[0],deploy,lambda v:v==NEW,lambda v:v==OLD,lambda:None),True)
+        self.assertEqual(calls,[NEW])
+        with patch.object(a,"trusted_attempt",return_value=b"bad"):
+            with self.assertRaises(ValueError):
+                a.activate_durable_attempt(attempt,7,1,"f"*40,lambda:state[0],
+                    deploy,lambda v:True,lambda v:True,lambda:None)
+        self.assertEqual(calls,[NEW])
 if __name__=="__main__":unittest.main()
