@@ -69,7 +69,7 @@ class Drive:
         return self.read(file_id, {"alt": "media"}, cap)
 
 
-def fetch_pinned(api, file_id, folder, expected_sha, mime, cap):
+def fetch_pinned(api, file_id, folder, expected_sha, mime, cap, *, snapshot=False):
     if not all(ID.fullmatch(v) for v in (file_id, folder)):
         raise ValueError("invalid identity")
     if not SHA.fullmatch(expected_sha):
@@ -89,7 +89,7 @@ def fetch_pinned(api, file_id, folder, expected_sha, mime, cap):
         raise ValueError("download identity mismatch")
     if api.metadata(file_id) != before:
         raise ValueError("Drive object changed during download")
-    return before["name"], raw
+    return (before["name"], raw, before) if snapshot else (before["name"], raw)
 
 
 def unique_fields(pairs):
@@ -101,7 +101,7 @@ def unique_fields(pairs):
     return out
 
 
-def inspect_pair(api, args, inspector):
+def inspect_pair(api, args, inspector, *, approved_receiver=None):
     manifest_name, manifest = fetch_pinned(
         api, args.manifest_id, args.folder_id, args.manifest_sha256,
         "application/json", MAX_MANIFEST)
@@ -109,9 +109,9 @@ def inspect_pair(api, args, inspector):
     if (not isinstance(m, dict)
             or m.get("schema") != "evidence-lab-document-publication-scope-proposal-v1"):
         raise ValueError("invalid manifest schema")
-    pdf_name, pdf = fetch_pinned(
+    pdf_name, pdf, pdf_snapshot = fetch_pinned(
         api, args.pdf_id, args.folder_id, args.pdf_sha256,
-        "application/pdf", MAX_PDF)
+        "application/pdf", MAX_PDF, snapshot=True)
     candidate = m.get("public_candidate")
     if (not isinstance(candidate, dict) or candidate.get("filename") != pdf_name
             or candidate.get("sha256") != args.pdf_sha256
@@ -134,7 +134,61 @@ def inspect_pair(api, args, inspector):
                 or result.get("publication_authorized") is not False
                 or result.get("published") is not False):
             raise ValueError("invalid inspector receipt")
+        if approved_receiver is not None:
+            # Receiver runs only in an authorized private runtime; it gets
+            # immutable inspected bytes, not a mutable path or original manifest.
+            return approved_receiver(result,m,pdf,pdf_snapshot)
         return result
+
+
+PUBLIC_ID = re.compile(r"doc-[a-z0-9-]+")
+PUBLIC_PATH = re.compile(r"documents/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_.-]+[.]pdf")
+
+
+def prepare_approved_handoff(api,args,inspector,approval_lookup,record_private,receive_public):
+    """Private runtime integration seam, not an authorization mechanism.
+
+    approval_lookup must be supplied by the existing authenticated exact-copy
+    approval authority (never the Drive manifest or a caller-supplied boolean).
+    record_private stores provenance in the private zone; receive_public
+    receives only already-approved derivative bytes and a capsule document entry.
+    This adapter never uploads, dispatches workflows or claims published.
+    """
+    if (not sys.platform.startswith("linux") or os.getenv("GITHUB_ACTIONS")
+            or os.getenv("EVIDENCE_LAB_PRIVATE_RUNTIME_APPROVED")!="1"):
+        raise ValueError("private runtime not provisioned")
+    def handoff(inspection,manifest,pdf,snapshot):
+        if not (inspection.get("status")=="inspection_completed"
+                and inspection.get("intake_integrity_verified") is True
+                and inspection.get("authenticated_policy_inspection_completed") is True
+                and inspection.get("machine_inspection_clean") is True
+                and inspection.get("candidate_size_bytes")==len(pdf)
+                and inspection.get("authenticated_private_policy_identity")):
+            raise ValueError("authenticated private inspection not clean")
+        h=digest(pdf)
+        request={"document_id":manifest["document_id"],
+                 "manifest_sha256":args.manifest_sha256,
+                 "candidate_sha256":h,"candidate_size_bytes":len(pdf),
+                 "source_version":snapshot["version"],
+                 "policy_identity":inspection["authenticated_private_policy_identity"]}
+        approval=approval_lookup(request)
+        if not isinstance(approval,dict) or any(approval.get(k)!=v for k,v in request.items()) or not (
+                approval.get("publication_authorized") is True and approval.get("visual_review_completed") is True
+                and approval.get("release_holds_cleared") is True):
+            raise ValueError("exact authenticated release approval absent")
+        doc_id=approval.get("public_id");path=approval.get("public_pdf_path")
+        if not isinstance(doc_id,str) or not PUBLIC_ID.fullmatch(doc_id) or not isinstance(path,str) or not PUBLIC_PATH.fullmatch(path):
+            raise ValueError("approved public identity invalid")
+        # Confirm Drive version and exact hash again before the only outbound handoff.
+        if api.metadata(args.pdf_id)!=snapshot or snapshot.get("sha256Checksum")!=h:
+            raise ValueError("approved Drive version changed before handoff")
+        record_private({**request,"source_file_id":snapshot["id"],"source_sha256":h,
+                        "public_id":doc_id,"public_pdf_path":path})
+        public={"id":doc_id,"pdf":path,"sha256":h,"size":len(pdf)}
+        receive_public(public,pdf)
+        return {"status":"public_derivative_prepared","document":public,
+                "published":False}
+    return inspect_pair(api,args,inspector,approved_receiver=handoff)
 
 
 def inspect_existing(manifest, pdf):
