@@ -1,0 +1,37 @@
+name: CannaInsider publisher migration checks
+
+on:
+  push:
+    branches: ['publisher/cloud-ci']
+    paths:
+      - 'cannainsider3/**'
+      - 'ops/release-pipeline/publisher_capsule.py'
+      - 'ops/release-pipeline/test_publisher_capsule.py'
+      - '.github/workflows/cannainsider-publish.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cannainsider-publisher-migration-tests
+  cancel-in-progress: false
+
+jobs:
+  verify-contract:
+    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/publisher/cloud-ci'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Test capsule and cold-start reconciliation
+        working-directory: ops/release-pipeline
+        run: python3 -m unittest -v test_publisher_capsule
+      - name: Test existing activation and capsule adapter
+        run: python3 cannainsider3/test_activate_public_mirror.py -v
+
+# Migration only: do not add a production write job until the actual
+# production Wrangler configuration and durable activation-attempt handoff
+# are verified. No Cloudflare secrets are available to this workflow.
