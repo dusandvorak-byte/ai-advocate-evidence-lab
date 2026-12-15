@@ -1,0 +1,33 @@
+name: Cloud public sync plan
+on:
+  push:
+    branches: [ops/cloudflare-credential-preflight]
+    paths: ['.github/workflows/cloud-public-sync-plan.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: cannainsider-public-sync-plan
+  cancel-in-progress: false
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      STAGING: 0cc6a6b56df70d70a0f21c39a02911bedf6917fd
+      PUBLIC: b0063618a8d6501308ea4c5f33f48663d5988b98
+    steps:
+      - name: Fetch exact reviewed public tools
+        run: |
+          git init tools
+          git -C tools remote add origin https://github.com/dusandvorak-byte/ai-advocate-evidence-lab.git
+          git -C tools fetch --depth=1 origin "$STAGING"
+          git -C tools checkout --detach FETCH_HEAD
+          test "$(git -C tools rev-parse HEAD)" = "$STAGING"
+      - name: Run existing public sync tests
+        run: python tools/cannainsider3/test_sync_public_mirrors.py -v
+      - name: Prepare exact public delta without writes
+        run: |
+          python tools/cannainsider3/sync-public-mirrors.py --expected-gh-pages "$PUBLIC" --expected-staging "$STAGING" --publication-run 49289903129 --output "$RUNNER_TEMP/public-sync"
