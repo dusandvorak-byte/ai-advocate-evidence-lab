@@ -27,6 +27,15 @@ WORKER="cannainsider-3-production"
 BOOT_CODE="6beea3b53c3d5a697f1fbe1114af5644a50e2221"
 BOOT_VERSION="112255f7-8742-424b-b67d-3c76d8d887a3"
 BOOT_TAG="three-public-mirrors-0df7598"
+# Exact, separately reviewed runtime-only transition. The previous append
+# anchor remains valid until this exact candidate becomes active.
+SLALOM_CODE="0cc6a6b56df70d70a0f21c39a02911bedf6917fd"
+SLALOM_VERSION="e96784ce-64f0-4681-add0-27442adac4ff"
+SLALOM_TAG="slalom-409-0cc6a6b56df7"
+SLALOM_PRIOR_VERSION="e6255b4d-e421-4892-990c-0ed3f3e38aad"
+SLALOM_SOURCE="b0063618a8d6501308ea4c5f33f48663d5988b98"
+SLALOM_MANIFEST_SHA="96413d0c3f7af36ae1cc7ff8a6dcf2eb06a2cd59ffe8d97d50273a66e79cfa73"
+SLALOM_CONFIG_SHA="3dc2ffcc614327e47c7fabe96d2ee9de565b0071aa3af547ec9de2ba8f1e7bf3"
 TEST_FILE="cannainsider3/legacy-public-mirror.test.mjs"
 TEST_REF="8f79ad1fd599dda4a8ccf3d7f8daf15942f36bf7"
 TEST_BLOB="69a630a38500f844f17a93d29814b3eb07948596"
@@ -43,6 +52,26 @@ def git_file(path,ref,expected_blob=None):
     return b
 def version_tag(manifest_bytes):
     return "mirror-"+sha(manifest_bytes)[:40]
+def resolve_anchor(state,version):
+    """Recognize only the old verified chain or the exact runtime-only transition.
+    Migration is in memory; normal successful append persists the new anchor.
+    A foreign version, stale state, or unrelated manifest/config fails closed.
+    """
+    if version==SLALOM_VERSION and state.get("code_commit")==BOOT_CODE:
+        pins={"version":SLALOM_PRIOR_VERSION,"manifest_commit":SLALOM_CODE,
+              "manifest_sha256":SLALOM_MANIFEST_SHA,"config_sha256":SLALOM_CONFIG_SHA,
+              "source_gh_pages_commit":SLALOM_SOURCE,"documents":409}
+        require(all(state.get(k)==v for k,v in pins.items()),"Slalom transition requires exact prior 409 activation state")
+        state={**state,"version":SLALOM_VERSION,"code_commit":SLALOM_CODE,"previous_version":SLALOM_PRIOR_VERSION}
+    require(state.get("version")==version,"active version differs from verified activation state")
+    if state.get("code_commit")==BOOT_CODE:
+        return state,BOOT_CODE,BOOT_VERSION,BOOT_TAG
+    require(state.get("code_commit")==SLALOM_CODE,"active code has no proven mirror-only anchor")
+    if version==SLALOM_VERSION:
+        require(state.get("manifest_commit")==SLALOM_CODE and state.get("manifest_sha256")==SLALOM_MANIFEST_SHA
+                and state.get("config_sha256")==SLALOM_CONFIG_SHA and state.get("source_gh_pages_commit")==SLALOM_SOURCE
+                and state.get("documents")==409,"Slalom anchor state differs")
+    return state,SLALOM_CODE,SLALOM_VERSION,SLALOM_TAG
 def select_append(prior,candidate,receipt,published,canonical,unified):
     old=prior["documents"];new=candidate["documents"]
     require({k:v for k,v in prior.items() if k!="documents"}=={k:v for k,v in candidate.items() if k!="documents"}
@@ -227,7 +256,7 @@ def main():
     require(sha(candidate_bytes)==receipt["manifest_sha256"],"sync manifest digest")
     merged=verify_review(args.manifest_pr,staging,receipt,candidate_bytes)
     state=load(args.state) if args.state.exists() else {"version":BOOT_VERSION,"code_commit":BOOT_CODE,"manifest_commit":BOOT_CODE}
-    require(state["version"]==v and state["code_commit"]==BOOT_CODE,"active code has no proven mirror-only anchor; rebaseline independently")
+    state,code_commit,anchor_version,anchor_tag=resolve_anchor(state,v)
     prior_bytes=git_file(MANIFEST,state["manifest_commit"])
     if state["version"]!=BOOT_VERSION:require(state["manifest_sha256"]==sha(prior_bytes),"previous activation state differs")
     tree=sync.api("git/trees/"+target+"?recursive=1")
@@ -239,7 +268,7 @@ def main():
     b=sync.public_blob("data/documents-2026.json",target,tree)
     require(b==sync.public_blob("web/data/documents-2026.json",target,tree),"registry aliases differ")
     delta=select_append(json.loads(prior_bytes),json.loads(candidate_bytes),receipt,json.loads(b),c,u)
-    report={"status":"activation_prepared","source_gh_pages_commit":target,"manifest_commit":merged,"code_commit":BOOT_CODE,
+    report={"status":"activation_prepared","source_gh_pages_commit":target,"manifest_commit":merged,"code_commit":code_commit,
             "prior_version":v,"new_ids":[m["canonical"]["id"] for m in delta],"deferred":receipt["deferred"],"final_receipt_required":True}
     if not args.activate:
         print(json.dumps(report));return
@@ -261,15 +290,18 @@ def main():
         out=Path(tempfile.mkdtemp(prefix="canna-mirror-activate-"))
         print(json.dumps({"status":"private_activation_workspace","path":str(out)}),flush=True)
         work=out/"checkout"
-        cli(["git","-C",repo,"worktree","add","--detach",work,BOOT_CODE])
-        require(cli(["git","-C",work,"rev-parse","HEAD"]).decode().strip()==BOOT_CODE and not cli(["git","-C",work,"status","--porcelain","--untracked-files=all"]),"production checkout not exact")
+        cli(["git","-C",repo,"worktree","add","--detach",work,code_commit])
+        require(cli(["git","-C",work,"rev-parse","HEAD"]).decode().strip()==code_commit and not cli(["git","-C",work,"status","--porcelain","--untracked-files=all"]),"production checkout not exact")
         verify_assets(assets,load(work/"cannainsider3/archive-baseline-69a15a5.json"))
         (work/MANIFEST).write_bytes(candidate_bytes)
         # Test-only count assertions from the reviewed append tool; no runtime
         # change. Exact Git blob pin prevents pulling unrelated staged code.
-        (work/TEST_FILE).write_bytes(git_file(TEST_FILE,TEST_REF,TEST_BLOB))
+        test_bytes=git_file(TEST_FILE,TEST_REF,TEST_BLOB)
+        expected_changed={MANIFEST}
+        if (work/TEST_FILE).read_bytes()!=test_bytes:expected_changed.add(TEST_FILE)
+        (work/TEST_FILE).write_bytes(test_bytes)
         changed=set(cli(["git","-C",work,"diff","--name-only"]).decode().splitlines())
-        require(changed=={MANIFEST,TEST_FILE},"unexpected candidate code diff")
+        require(changed==expected_changed,"unexpected candidate code diff")
         tests=sorted((work/"cannainsider3").glob("*.test.mjs"))+[work/"scripts/render-latest-records.test.mjs"]
         cli(["node","--test",*tests],cwd=work)
         config=work/"cannainsider3/wrangler.production-cutover.local.json";config.write_bytes(config_bytes)
@@ -282,7 +314,7 @@ def main():
         def metadata(version):return json.loads(wr("versions","view",version,"--json"))
         previous=metadata(v)
         require(previous.get("id")==v and previous.get("annotations",{}).get("workers/tag")==
-                (BOOT_TAG if v==BOOT_VERSION else version_tag(prior_bytes)),"active version tag/provenance mismatch")
+                (anchor_tag if v==anchor_version else version_tag(prior_bytes)),"active version tag/provenance mismatch")
         guard();require(sync.live_registry()[0]==v,"production changed before upload")
         structured=out/"wrangler-upload.ndjson"
         wr("versions","upload","--tag",version_tag(candidate_bytes),"--message","EvidenceLab mirror "+merged,
@@ -305,7 +337,7 @@ def main():
         def readback(version):return verify_live(c,u,delta,version)
         def rollback_readback(version):return verify_live(c,u,[],version)
         total=activate_transaction(active,deploy,readback,rollback_readback,guard,v,new)
-        saved={"version":new,"code_commit":BOOT_CODE,"manifest_commit":merged,"manifest_sha256":sha(candidate_bytes),"config_sha256":sha(config_bytes),
+        saved={"version":new,"code_commit":code_commit,"manifest_commit":merged,"manifest_sha256":sha(candidate_bytes),"config_sha256":sha(config_bytes),
                "source_gh_pages_commit":target,"previous_version":v,"documents":total}
         args.state.parent.mkdir(parents=True,exist_ok=True)
         tmp=args.state.with_name(args.state.name+"."+uuid.uuid4().hex+".tmp")
