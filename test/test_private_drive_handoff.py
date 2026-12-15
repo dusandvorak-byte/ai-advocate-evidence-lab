@@ -1,5 +1,7 @@
 """Synthetic unit tests only; never use private Drive files or credentials in CI."""
 import hashlib
+import base64
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -70,4 +72,65 @@ class HandoffTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 a["prepare_approved_handoff"](self.api,self.args,self.inspect,self.approve,self.record,self.receive)
         self.api.metadata.assert_not_called()
+    def public_row(self):
+        return {"id":"doc-test","user_title":"CZ","title_en":"EN","issue_date":"2026-12-10",
+                "document_type":"user_submission","submission_side":"outgoing_from_user_or_alliance",
+                "public":{"pdf":"documents/test.pdf","sha256":self.args.pdf_sha256,
+                          "source_public_size_bytes":len(self.pdf),"verification_status":"published",
+                          "approval_receipt":"https://example.test/approval"}}
+    def test_exact_record_hash_required_before_outbound_handoff(self):
+        row=self.public_row();h=a["digest"](a["canonical_bytes"](row))
+        def approve(req):
+            return {**req,"publication_authorized":True,"visual_review_completed":True,
+                    "release_holds_cleared":True,"public_id":"doc-test","public_pdf_path":"documents/test.pdf",
+                    "public_record":row,"public_record_sha256":h}
+        self.approve.side_effect=approve
+        with patch.dict(os.environ,{"EVIDENCE_LAB_PRIVATE_RUNTIME_APPROVED":"1"},clear=True):
+            a["prepare_approved_handoff"](self.api,self.args,self.inspect,self.approve,self.record,self.receive,include_record=True)
+        args=self.receive.call_args.args
+        self.assertEqual(args[2:],(row,h))
+        self.receive.reset_mock()
+        row["private_drive_id"]="forbidden"
+        with patch.dict(os.environ,{"EVIDENCE_LAB_PRIVATE_RUNTIME_APPROVED":"1"},clear=True):
+            with self.assertRaises(ValueError):
+                a["prepare_approved_handoff"](self.api,self.args,self.inspect,self.approve,self.record,self.receive,include_record=True)
+        self.receive.assert_not_called()
+    def test_atomic_git_handoff_only_one_nonforce_ref_update(self):
+        spec=importlib.util.spec_from_file_location("sync",ROOT/"cannainsider3/sync-public-mirrors.py")
+        sync=importlib.util.module_from_spec(spec);spec.loader.exec_module(sync)
+        row=self.public_row();doc={"id":"doc-test","pdf":"documents/test.pdf","sha256":self.args.pdf_sha256,"size":len(self.pdf)}
+        approved=a["digest"](a["canonical_bytes"](row))
+        head="1"*40;oldtree="2"*40;version="112255f7-8742-424b-b67d-3c76d8d887a3"
+        ref=[head];trees={oldtree:{"existing.txt":{"mode":"100644","type":"blob","sha":"3"*40}}}
+        commits={head:oldtree};parents={};writes=[];blobs={}
+        def sha(n):return format(n,"040x")
+        def write(method,path,payload):
+            writes.append((method,path,payload))
+            if path=="git/blobs":
+                raw=base64.b64decode(payload["content"]);h=sync.git_object_sha(raw);blobs[h]=raw;return {"sha":h}
+            if path=="git/trees":
+                h=sha(100+len(writes));tree=dict(trees[payload["base_tree"]])
+                for e in payload["tree"]:
+                    if e["sha"] is None:tree.pop(e["path"],None)
+                    else:tree[e["path"]]={k:e[k] for k in ("mode","type","sha")}
+                trees[h]=tree;return {"sha":h}
+            if path=="git/commits":
+                h=sha(1000+len(writes));commits[h]=payload["tree"];parents[h]=payload["parents"];return {"sha":h}
+            self.assertEqual((method,path),("PATCH","git/refs/heads/main"))
+            self.assertIs(payload["force"],False)
+            ref[0]=payload["sha"];return {"object":{"sha":ref[0]}}
+        prior={"target_sha":"c"*40,"runtime_version":version}
+        empty={"documents":[]}
+        with patch.dict(os.environ,{"EVIDENCE_LAB_PRIVATE_RUNTIME_APPROVED":"1"},clear=True),patch.object(sync,"latest_receipt",return_value=(7,prior)),patch.object(sync,"live_registry",return_value=(version,empty,empty)),patch.object(sync,"branch",side_effect=lambda n:ref[0]),patch.object(sync,"api",side_effect=lambda p:{"value":"true"} if p.startswith("actions/variables/") else {"tree":{"sha":commits[p.split("/")[-1]]}}),patch.object(sync,"release_tree",side_effect=lambda c:trees[commits[c]]):
+            result=a["submit_public_capsule"](doc,self.pdf,row,approved,sync=sync,write=write)
+        self.assertEqual(result["status"],"handoff_submitted")
+        self.assertFalse(result["published"])
+        self.assertEqual(sum(m=="PATCH" for m,_,_ in writes),1)
+        source=parents[ref[0]][0]
+        self.assertEqual(parents[source],[head])
+        cap=json.loads(blobs[trees[commits[ref[0]]][sync.CAPSULE_PATH]["sha"]])
+        self.assertEqual(cap["source_sha"],source)
+        self.assertEqual(cap["documents"],[doc])
+        self.assertEqual(blobs[trees[commits[source]][sync.SOURCE_PREFIX+doc["pdf"]]["sha"]],self.pdf)
+        self.assertNotIn(self.args.pdf_id,str(writes))
 if __name__=="__main__":unittest.main()
