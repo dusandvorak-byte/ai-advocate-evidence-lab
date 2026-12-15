@@ -37,6 +37,9 @@ MANIFEST="cannainsider3/legacy-public-mirror.json"
 READBACK=".github/workflows/cannainsider-production-readback.yml"
 PUBLISH=".github/workflows/publish-gh-pages-branch.yml"
 DIRECT_PUBLISH=".github/workflows/cannainsider-publish.yml"
+SOURCE_PREFIX=".release/cannainsider-source/"
+AUTH_PATH=".release/cannainsider-capsule-authorization.json"
+CAPSULE_PATH=".release/cannainsider-public-capsule.json"
 BOOT_CODE="6beea3b53c3d5a697f1fbe1114af5644a50e2221"
 AUDIT=".github/workflows/trusted-pdf-shard-diagnostic.yml"
 MAX_BATCH=50
@@ -118,12 +121,15 @@ def receipt_for(run_id):
             [x["host"] for x in r["hosts"]]==list(HOSTS),"invalid prior production receipt")
     if run["path"]==DIRECT_PUBLISH:
         require(run.get("event") in ("push","workflow_dispatch") and SHA.fullmatch(r.get("manifest_sha256",""))
-                and COMMIT.fullmatch(r.get("authorization_sha","")),"invalid direct publisher receipt")
+                and COMMIT.fullmatch(r.get("authorization_sha",""))
+                and r["authorization_sha"]==run.get("head_sha")
+                and direct_revision(r["authorization_sha"])==r["target_sha"],"invalid direct publisher receipt")
     return r
-def latest_receipt():
+def latest_receipt(include_direct=False):
     version=live_registry()[0]
     runs=[]
-    for workflow in ("cannainsider-production-readback.yml","cannainsider-publish.yml"):
+    workflows=("cannainsider-production-readback.yml","cannainsider-publish.yml") if include_direct else ("cannainsider-production-readback.yml",)
+    for workflow in workflows:
         runs.extend(api("actions/workflows/"+workflow+"/runs?branch=main&status=success&per_page=30")["workflow_runs"])
     for r in sorted(runs,key=lambda v:v.get("updated_at",""),reverse=True):
         arts=api("actions/runs/"+str(r["id"])+"/artifacts?per_page=100")["artifacts"]
@@ -286,18 +292,31 @@ def git_object_sha(data):
 
 def direct_authorization(auth,raw_capsule):
     require(COMMIT.fullmatch(auth) and branch("main")==auth,"authorization is not current protected main")
-    auth_bytes=raw(".release/cannainsider-capsule-authorization.json",auth)
-    require(raw(".release/cannainsider-public-capsule.json",auth)==raw_capsule,"capsule differs from exact main authorization")
+    auth_bytes=raw(AUTH_PATH,auth)
+    require(raw(CAPSULE_PATH,auth)==raw_capsule,"capsule differs from exact main authorization")
     cap=capsule_contract.verify_capsule(raw_capsule,auth_bytes)
-    require(api("compare/"+cap["source_sha"]+"..."+auth)["status"]=="ahead",
-            "source must be an earlier exact ancestor of authorization")
+    source=cap["source_sha"]
+    auth_commit=api("git/commits/"+auth)
+    require([p["sha"] for p in auth_commit["parents"]]==[source],"authorization must be the immediate source commit child")
+    change=api("compare/"+source+"..."+auth)
+    require(change.get("status")=="ahead" and change.get("total_commits")==1 and
+            {f["filename"] for f in change["files"]}=={AUTH_PATH,CAPSULE_PATH} and
+            all(f["status"] in ("added","modified") for f in change["files"]),
+            "authorization commit changes unrelated paths")
+    src=api("git/commits/"+source)
+    require(len(src["parents"])==1,"source handoff must be one isolated commit")
+    changes=api("compare/"+src["parents"][0]["sha"]+"..."+source)
+    require(changes.get("status")=="ahead" and changes.get("total_commits")==1 and
+            0<len(changes["files"])<=101 and
+            all(f["filename"].startswith(SOURCE_PREFIX) and f["status"] in ("added","modified","removed")
+                for f in changes["files"]),"source handoff changes unrelated paths")
     return cap,auth_bytes
 
 def direct_plan(cap,previous,source_registry,canonical,unified):
     """Build only the authorized append; unrelated source rows never enter it."""
     old,source,c,u=map(by_id,(previous,source_registry,canonical,unified))
     ids={d["id"] for d in cap["documents"]}
-    require(ids<=set(source),"authorized document absent from source registry")
+    require(ids==set(source),"source registry is not the exact authorized batch")
     require(all(capsule_contract.public_identity(source[d["id"]])==d for d in cap["documents"]),
             "source public identity differs from authorized capsule")
     require(set(c)==set(u),"live registry identity mismatch")
@@ -311,12 +330,14 @@ def direct_plan(cap,previous,source_registry,canonical,unified):
         return "nothing_new",previous
     require(not ids&set(c),"authorized ID already live but not in prior receipt")
     target={**previous,"documents":[*previous["documents"],*[source[d["id"]] for d in cap["documents"]]]}
+    if isinstance(target.get("counts"),dict) and "total" in target["counts"]:
+        target["counts"]={**target["counts"],"total":len(target["documents"])}
     require(capsule_contract.verify_append(cap,previous,target)=="append","not an exact append")
     return "prepared",target
 
 def direct_inputs(auth,raw_capsule,receipt_run=None):
     cap,auth_bytes=direct_authorization(auth,raw_capsule)
-    rr,receipt=(receipt_run,receipt_for(receipt_run)) if receipt_run else latest_receipt()
+    rr,receipt=(receipt_run,receipt_for(receipt_run)) if receipt_run else latest_receipt(include_direct=True)
     version,c,u=live_registry()
     require(receipt.get("runtime_version")==version,"prior receipt is not the active version")
     prior=receipt["target_sha"]
@@ -325,7 +346,9 @@ def direct_inputs(auth,raw_capsule,receipt_run=None):
     require(git_blob("web/data/documents-2026.json",base)==prev_bytes,"prior registry aliases differ")
     previous=json.loads(prev_bytes)
     source=release_tree(cap["source_sha"])
-    source_registry=json.loads(git_blob("web/data/documents-2026.json",source))
+    expected_source={SOURCE_PREFIX+"data/documents-2026.json",*[SOURCE_PREFIX+d["pdf"] for d in cap["documents"]]}
+    require({p for p in source if p.startswith(SOURCE_PREFIX)}==expected_source,"source handoff contains unrelated objects")
+    source_registry=json.loads(git_blob(SOURCE_PREFIX+"data/documents-2026.json",source))
     status,target=direct_plan(cap,previous,source_registry,c,u)
     if status=="nothing_new":
         return cap,rr,receipt,status,target,base,{},{}
@@ -334,10 +357,9 @@ def direct_inputs(auth,raw_capsule,receipt_run=None):
     for d in cap["documents"]:
         rel=d["pdf"]
         require(rel not in base and "web/"+rel not in base,"public revision path collision")
-        pdf=git_blob("web/"+rel,source)
+        pdf=git_blob(SOURCE_PREFIX+rel,source)
         capsule_contract.verify_pdf(d,pdf,pdf)
-        if rel in source:capsule_contract.verify_pdf(d,pdf,git_blob(rel,source))
-        blob=source["web/"+rel]["sha"]
+        blob=source[SOURCE_PREFIX+rel]["sha"]
         require(blob==git_object_sha(pdf),"public derivative blob mismatch")
         descriptor(by_id(target)[d["id"]],prior,cap["source_sha"],1)
         entries[rel]=entries["web/"+rel]=blob
@@ -437,6 +459,10 @@ def main():
     require(isinstance(commit,str) and COMMIT.fullmatch(commit) and args.publication_run and args.output,"missing exact sync target")
     if args.direct_capsule:
         direct_guard(args.authorization_ref,commit)
+        if args.stage_r2:
+            require(os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_REF")=="refs/heads/main"
+                    and os.environ.get("GITHUB_REPOSITORY")==REPO and os.environ.get("GITHUB_SHA")==args.authorization_ref
+                    and os.environ.get("GITHUB_RUN_ID")==str(args.publication_run),"direct R2 staging requires trusted main run")
         staging=BOOT_CODE
     else:
         require(isinstance(staging,str) and COMMIT.fullmatch(staging) and branch("gh-pages")==commit and branch(STAGING)==staging,"release or staging moved")
@@ -489,6 +515,7 @@ def main():
     b=read("data/documents-2026.json")
     require(read("web/data/documents-2026.json")==b,"registry aliases differ")
     target=json.loads(b)
+    if args.direct_capsule:require(target==expected_target and source==capsule["source_sha"],"direct target registry differs")
     version,c,u=live_registry()
     if cloud:
         mode=capsule_contract.verify_append(capsule,previous,target)
