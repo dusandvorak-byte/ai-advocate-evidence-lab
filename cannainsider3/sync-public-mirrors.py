@@ -244,15 +244,33 @@ def main():
     parser.add_argument("--publication-run",type=int,required=True)
     parser.add_argument("--output",required=True)
     parser.add_argument("--receipt-run",type=int)
+    parser.add_argument("--capsule",type=Path)
+    parser.add_argument("--authorization-ref")
+    parser.add_argument("--prior-manifest-ref")
     parser.add_argument("--stage-r2",action="store_true")
     parser.add_argument("--wrangler",type=Path)
     args=parser.parse_args();commit=args.expected_gh_pages;staging=args.expected_staging
     require(COMMIT.fullmatch(commit) and COMMIT.fullmatch(staging) and branch("gh-pages")==commit and branch(STAGING)==staging,"release or staging moved")
     output=Path(args.output).resolve();require(not output.exists(),"output already exists")
     require(not args.stage_r2 or (args.wrangler and args.wrangler.is_file()),"existing Wrangler executable required for R2 stage")
-    # Reuse exact immutable manifest and frozen baseline from the active staging branch.
-    manifest=json_raw(MANIFEST,staging);frozen=json_raw("cannainsider3/archive-registry-baseline.json",staging)
-    require((HERE/"legacy-public-mirror.json").read_bytes()==raw(MANIFEST,staging),"local manifest differs from pinned staging")
+    # The capsule route pins the prior manifest independently of staging.
+    cloud=any((args.capsule,args.authorization_ref,args.prior_manifest_ref))
+    if cloud:
+        require(all((args.capsule,args.authorization_ref,args.prior_manifest_ref)),
+                "capsule, protected authorization and prior manifest are required together")
+        require(COMMIT.fullmatch(args.authorization_ref) and COMMIT.fullmatch(args.prior_manifest_ref),
+                "exact authorization and prior manifest refs required")
+        head=branch("main")
+        require(api("compare/"+args.authorization_ref+"..."+head)["status"] in ("identical","ahead"),
+                "authorization not on protected main ancestry")
+        capsule_bytes=args.capsule.read_bytes()
+        authorization_bytes=raw(".release/cannainsider-capsule-authorization.json",args.authorization_ref)
+        capsule=capsule_contract.verify_capsule(capsule_bytes,authorization_bytes)
+        manifest=json_raw(MANIFEST,args.prior_manifest_ref)
+        frozen=json_raw("cannainsider3/archive-registry-baseline.json",staging)
+    else:
+        manifest=json_raw(MANIFEST,staging);frozen=json_raw("cannainsider3/archive-registry-baseline.json",staging)
+        require((HERE/"legacy-public-mirror.json").read_bytes()==raw(MANIFEST,staging),"local manifest differs from pinned staging")
     rr,receipt=(args.receipt_run,receipt_for(args.receipt_run)) if args.receipt_run else latest_receipt()
     previous=json_raw("data/documents-2026.json",receipt["target_sha"])
     tree=api("git/trees/"+commit+"?recursive=1")
@@ -265,7 +283,18 @@ def main():
     require(public_blob("web/data/documents-2026.json",commit,tree)==b,"registry aliases differ")
     target=json.loads(b)
     version,c,u=live_registry()
-    next_manifest,added,pending,deferred,already=plan(previous,target,manifest,frozen,c,u,commit,source,args.publication_run)
+    if cloud:
+        mode=capsule_contract.verify_append(capsule,previous,target)
+        if mode=="append":
+            capsule_contract.cold_start_anchor(capsule,version,version,receipt)
+        else:
+            require(receipt["target_sha"]==commit and receipt.get("runtime_version")==version,
+                    "no-op requires exact successful live receipt")
+        next_manifest,added,pending,deferred,already=capsule_plan(
+            capsule_bytes,authorization_bytes,previous,target,manifest,frozen,c,u,
+            commit,source,args.publication_run)
+    else:
+        next_manifest,added,pending,deferred,already=plan(previous,target,manifest,frozen,c,u,commit,source,args.publication_run)
     payloads={}
     for m in added+pending:
         p=m["canonical"]["public"];rel=p["pdf"];h=p["sha256"]
@@ -294,6 +323,10 @@ def main():
             "already_live":already,"deferred":deferred,"verified_pdf_bytes":sum(map(len,payloads.values())),
             "r2_readback":staged,"manifest_sha256":digest((output/"legacy-public-mirror.json").read_bytes()),
             "deployment_authorized":False}
+    if cloud:
+        report.update({"capsule_sha256":digest(capsule_bytes),
+                       "authorization_ref":args.authorization_ref,
+                       "prior_manifest_ref":args.prior_manifest_ref})
     (output/"sync-receipt.json").write_text(json.dumps(report,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
     print(json.dumps(report,ensure_ascii=False))
 if __name__=="__main__":main()
