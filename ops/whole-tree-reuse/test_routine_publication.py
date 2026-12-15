@@ -118,6 +118,30 @@ class RoutineTests(unittest.TestCase):
         for path in ("scripts/publication_redaction.py","scripts/routine_publication.py","project-memory/**","web/**",r.TRUSTED_WORKFLOW):
             self.assertNotIn("      - '"+path+"'",legacy.split("permissions:",1)[0])
 
+    def test_baseline_discovery_paginates_past_route_only_successes(self):
+        from types import SimpleNamespace
+        source="a"*40
+        current={"run_id":999,"source_commit":"b"*40}
+        good={"id":101,"head_sha":source,"run_attempt":1,"event":"push"}
+        recent=[{"id":i,"head_sha":"c"*40,"run_attempt":1,"event":"push"} for i in range(1,101)]
+        calls=[]
+        def api(path):
+            calls.append(path)
+            if "runs?" in path:
+                return {"workflow_runs":recent if path.endswith("page=1") else [good]}
+            if path=="actions/runs/101/artifacts?per_page=100":
+                return {"artifacts":[{"id":i,"name":prefix+source,"expired":False,"digest":"sha256:"+"d"*64}
+                    for i,prefix in enumerate(("trusted-public-tree-","evidence-lab-pdf-shard-diagnostic-"),1)]}
+            return {"artifacts":[]}
+        helper=SimpleNamespace(api=api,fetch=lambda *a,**kw: calls.append("fetch"))
+        with patch.object(r,"import_at",return_value=helper),patch.object(r.subprocess,"run",return_value=SimpleNamespace(returncode=0)), \
+             patch.object(r,"comparison_base",return_value=source),patch.object(r,"changes_between",return_value=[]):
+            prior,actual,base,plan=r.find_baseline(Path("synthetic"),current)
+        self.assertEqual((actual,base),(source,source))
+        self.assertEqual(plan,("new",(set(),set(),set())))
+        self.assertTrue(any(x.endswith("page=2") for x in calls))
+        self.assertEqual(calls[-1],"fetch")
+
     def test_exact_reviewed_private_intake_transport_only(self):
         delta=list(r.PRIVATE_INTAKE_DELTA)
         with self.assertRaises(ValueError):
