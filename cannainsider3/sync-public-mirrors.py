@@ -41,6 +41,11 @@ SOURCE_PREFIX=".release/cannainsider-source/"
 AUTH_PATH=".release/cannainsider-capsule-authorization.json"
 CAPSULE_PATH=".release/cannainsider-public-capsule.json"
 BOOT_CODE="6beea3b53c3d5a697f1fbe1114af5644a50e2221"
+# Observed active Worker and reviewed #447 manifest (409 live records).
+DIRECT_BOOT_VERSION="e6255b4d-e421-4892-990c-0ed3f3e38aad"
+DIRECT_BOOT_MANIFEST="0cc6a6b56df70d70a0f21c39a02911bedf6917fd"
+DIRECT_BOOT_MANIFEST_SHA="96413d0c3f7af36ae1cc7ff8a6dcf2eb06a2cd59ffe8d97d50273a66e79cfa73"
+DIRECT_BOOT_RELEASE="b0063618a8d6501308ea4c5f33f48663d5988b98"
 AUDIT=".github/workflows/trusted-pdf-shard-diagnostic.yml"
 MAX_BATCH=50
 sys.path.insert(0,str(HERE.parent/"ops"/"release-pipeline"))
@@ -122,6 +127,7 @@ def receipt_for(run_id):
     if run["path"]==DIRECT_PUBLISH:
         require(run.get("event") in ("push","workflow_dispatch") and SHA.fullmatch(r.get("manifest_sha256",""))
                 and COMMIT.fullmatch(r.get("authorization_sha",""))
+                and r.get("code_commit")==BOOT_CODE
                 and r["authorization_sha"]==run.get("head_sha")
                 and direct_revision(r["authorization_sha"])==r["target_sha"],"invalid direct publisher receipt")
     return r
@@ -432,8 +438,11 @@ def prior_manifest_bytes(rr,receipt,ref):
         raw_bytes=trusted_artifact(rr,"cannainsider-public-mirror-manifest","legacy-public-mirror.json",8*1024*1024)
         require(digest(raw_bytes)==receipt["manifest_sha256"],"prior manifest artifact differs from production receipt")
         return raw_bytes
-    require(isinstance(ref,str) and COMMIT.fullmatch(ref),"exact prior legacy manifest ref required")
-    return raw(MANIFEST,ref)
+    require(receipt.get("runtime_version")==DIRECT_BOOT_VERSION and receipt.get("target_sha")==DIRECT_BOOT_RELEASE
+            and ref==DIRECT_BOOT_MANIFEST,"legacy anchor differs from observed reviewed #447 production; explicit rebaseline required")
+    b=raw(MANIFEST,ref)
+    require(digest(b)==DIRECT_BOOT_MANIFEST_SHA,"legacy production manifest digest differs")
+    return b
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
