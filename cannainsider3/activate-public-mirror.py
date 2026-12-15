@@ -470,11 +470,11 @@ def make_recovery_context(attempt,receipt,candidate,canonical,unified,probes):
     require(sha(candidate)==attempt["manifest_sha256"],"context manifest identity")
     return {"attempt":attempt,"sync_receipt":receipt,"manifest_base64":base64.b64encode(candidate).decode(),
             "canonical":canonical,"unified":unified,"assets":[{"host":h,"path":p,"sha256":v} for (h,p),v in sorted(probes.items())]}
-def read_recovery_context(run_id,attempt_number,head):
+def read_recovery_context(run_id,attempt_number,head,*,require_terminal=True):
     # The original run may have failed or been cancelled after switching traffic.
     # Trust the exact protected workflow and immutable artifact, never a caller's files.
     original=sync.api("actions/runs/"+str(run_id))
-    require(original.get("status")=="completed","original publication run is not terminal")
+    if require_terminal:require(original.get("status")=="completed","original publication run is not terminal")
     raw=trusted_attempt(run_id,attempt_number,head)
     attempt=sync.capsule_contract.validate_attempt(json.loads(raw))
     sync.capsule_contract.verify_durable_attempt(raw,attempt)
@@ -646,6 +646,10 @@ def cloud_ci_plan(args):
                 require(args.attempt_output and args.attempt_output.is_file() and args.attempt_run and args.attempt_number
                         and args.final_receipt and not args.final_receipt.exists(),"exact durable attempt and output required")
                 attempt=sync.capsule_contract.validate_attempt(load(args.attempt_output))
+                require(str(args.attempt_run)==os.environ.get("GITHUB_RUN_ID") and str(args.attempt_number)==os.environ.get("GITHUB_RUN_ATTEMPT"),"activation context must belong to current run attempt")
+                persisted,context,persisted_candidate,recovered_probes=read_recovery_context(args.attempt_run,args.attempt_number,args.authorization_ref,require_terminal=False)
+                require(persisted==attempt and persisted_candidate==candidate and context["sync_receipt"]==receipt
+                        and context["canonical"]==c and context["unified"]==u,"persisted context does not match live pre-switch state")
             new=attempt["new_version"]
             expected=sync.capsule_contract.make_attempt(capsule,target,args.authorization_ref,
                        args.capsule.read_bytes(),candidate,config.read_bytes(),new)
@@ -671,8 +675,8 @@ def cloud_ci_plan(args):
             with tempfile.TemporaryDirectory(prefix="canna-final-readback-") as tmp:
                 tmp=Path(tmp);oldfile=tmp/"previous.json";newfile=tmp/"target.json"
                 oldfile.write_text(json.dumps(prior_registry));newfile.write_text(json.dumps(target_registry))
-                probes=recovered_probes if recovering else {(host,p):sha(read_public(host,p,anchor)[0])
-                        for host in sync.HOSTS for p in PROBE_PATHS}
+                probes=recovered_probes
+                if not recovering:require(all(sha(read_public(h,p,anchor)[0])==value for (h,p),value in probes.items()),"static assets changed before switch")
                 def check_assets(version):
                     require(all(sha(read_public(host,p,version)[0])==value
                                 for (host,p),value in probes.items()),"retained static asset readback mismatch")
@@ -701,7 +705,13 @@ def cloud_ci_plan(args):
                 if recovering:
                     recovered={}
                     def checked_readback(v):
-                        recovered.update(readback(v));return True
+                        last=None
+                        for _ in range(6):
+                            try:
+                                require(active_version()==v,"active version changed during recovery")
+                                recovered.update(readback(v));return True
+                            except Exception as e:last=e;time.sleep(5)
+                        raise ValueError("recovered release readback not confirmed") from last
                     def checked_rollback(v):
                         last=None
                         for _ in range(6):
