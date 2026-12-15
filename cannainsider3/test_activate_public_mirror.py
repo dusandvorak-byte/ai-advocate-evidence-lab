@@ -168,4 +168,64 @@ class ActivationTests(unittest.TestCase):
                 a.activate_durable_attempt(attempt,7,1,"f"*40,lambda:state[0],
                     deploy,lambda v:True,lambda v:True,lambda:None)
         self.assertEqual(calls,[NEW])
+    def code_only_config(self):
+        return {"name":a.WORKER,"main":"versioned-preview-worker.mjs",
+                "r2_buckets":[{"binding":"PUBLIC_PDF","bucket_name":a.sync.BUCKET,"jurisdiction":"eu"}],
+                "routes":[{"pattern":"cannainsider.eu/*"},{"pattern":"www.cannainsider.eu/*"}],
+                "assets":{"binding":"ASSETS","run_worker_first":True},
+                "version_metadata":{"binding":"CF_VERSION_METADATA"},
+                "d1_databases":[{"binding":"DB","database_id":"example"}],
+                "compatibility_date":"2026-01-01","compatibility_flags":[]}
+    def test_keep_assets_payload_no_local_archive_or_secrets(self):
+        cfg=self.code_only_config()
+        bindings=[{"name":"ASSETS","type":"assets"},{"name":"TOKEN","type":"secret_text","text":"private-value"}]
+        expected=[{"name":"ASSETS","type":"assets"},{"name":"TOKEN","type":"secret_text"}]
+        meta=a.keep_assets_metadata(cfg,bindings,expected,"mirror-"+"a"*40)
+        self.assertIs(meta["keep_assets"],True)
+        self.assertNotIn("assets",meta)
+        self.assertNotIn("private-value",json.dumps(meta))
+        self.assertIn({"name":"TOKEN","type":"inherit"},meta["bindings"])
+        body,ctype=a.version_multipart(meta,b"export default {}")
+        self.assertIn(b'"keep_assets":true',body)
+        self.assertIn(b'export default {}',body)
+        self.assertNotIn(b"private-value",body)
+        self.assertTrue(ctype.startswith("multipart/form-data; boundary="))
+        cfg["assets"]["directory"]="/old/archive"
+        with self.assertRaises(ValueError):
+            a.keep_assets_metadata(cfg,bindings,expected,"mirror-"+"a"*40)
+    def test_keep_assets_upload_guards_and_no_traffic_switch(self):
+        bindings=[{"name":"ASSETS","type":"assets"}]
+        resources={"bindings":bindings,"script_runtime":{"compatibility_date":"2026-01-01"}}
+        tag="mirror-"+"a"*40
+        latest=[OLD]; calls=[]
+        def metadata(v):
+            return {"id":v,"resources":resources,"annotations":{"workers/tag":tag}}
+        def upload(body,ctype):
+            calls.append(body);latest[0]=NEW
+            return {"id":NEW}
+        def go():
+            return a.upload_keep_assets(OLD,lambda:OLD,lambda:latest[0],metadata,upload,
+                self.code_only_config(),bindings,b"export default {}",tag,lambda:None)
+        latest[0]=FOREIGN
+        with self.assertRaisesRegex(ValueError,"not latest"):
+            go()
+        self.assertEqual(calls,[])
+        latest[0]=OLD
+        self.assertEqual(go(),NEW)
+        self.assertEqual(len(calls),1)
+        with self.assertRaises(ValueError):
+            go()
+        self.assertEqual(len(calls),1)
+    def test_keep_assets_reject_provider_runtime_drift(self):
+        bindings=[{"name":"ASSETS","type":"assets"}]; latest=[OLD]
+        tag="mirror-"+"a"*40
+        def meta(v):
+            return {"id":v,"annotations":{"workers/tag":tag},
+                    "resources":{"bindings":bindings,"script_runtime":{"compatibility_date":v}}}
+        def upload(body,ctype):
+            latest[0]=NEW
+            return {"id":NEW}
+        with self.assertRaisesRegex(ValueError,"script_runtime"):
+            a.upload_keep_assets(OLD,lambda:OLD,lambda:latest[0],meta,upload,
+                self.code_only_config(),bindings,b"export default {}",tag,lambda:None)
 if __name__=="__main__":unittest.main()
