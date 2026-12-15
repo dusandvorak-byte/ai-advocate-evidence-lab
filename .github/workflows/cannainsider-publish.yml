@@ -106,6 +106,7 @@ jobs:
           path: |
             ${{ runner.temp }}/production-config/wrangler.production.json
             ${{ runner.temp }}/production-config/production-bindings.json
+            ${{ runner.temp }}/production-config/cloudflare-resource-inventory.json
           if-no-files-found: error
           retention-days: 7
 
