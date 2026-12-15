@@ -77,5 +77,35 @@ class CapsuleTests(unittest.TestCase):
             p.reconcile_interrupted(OLD,NEW,lambda:OLD,lambda v:False,
                                     lambda v:self.fail("redeployment"),lambda v:False)
 
+    def test_durable_attempt_exact_readback_before_write(self):
+        raw=encoded(CAP)
+        attempt=p.make_attempt(CAP,"c"*40,"d"*40,raw,b"manifest",b"config",NEW)
+        persisted=p.attempt_bytes(attempt)
+        calls=[]
+        def transaction(active,deploy,readback,rollback_readback,guard,old,new):
+            calls.append("transaction")
+            deploy(new)
+            return "worker_live_readback_verified"
+        def run(read):
+            return p.run_durable_activation(attempt,read,lambda:OLD,calls.append,
+                                            lambda v:True,lambda v:True,lambda:None,transaction)
+        with self.assertRaises(ValueError):
+            run(lambda:persisted+b" ")
+        self.assertEqual(calls,[])
+        self.assertEqual(run(lambda:persisted),"worker_live_readback_verified")
+        self.assertEqual(calls,["transaction",NEW])
+    def test_durable_recovery_never_deploys_again(self):
+        attempt=p.make_attempt(CAP,"c"*40,"d"*40,encoded(CAP),b"manifest",b"config",NEW)
+        for version,want in ((OLD,"previous_version_verified"),(NEW,"published")):
+            self.assertEqual(p.run_durable_activation(attempt,lambda:p.attempt_bytes(attempt),
+                lambda:version,lambda v:self.fail("duplicate deployment"),lambda v:True,
+                lambda v:True,lambda:None,lambda *a:self.fail("new transaction"),recovery=True),want)
+    def test_durable_attempt_contains_no_private_fields(self):
+        attempt=p.make_attempt(CAP,"c"*40,"d"*40,encoded(CAP),b"manifest",b"config",NEW)
+        with self.assertRaises(ValueError):
+            p.attempt_bytes({**attempt,"secret":"no"})
+        with self.assertRaises(ValueError):
+            p.attempt_bytes({**attempt,"new_version":OLD})
+
 if __name__=="__main__":
     unittest.main()
