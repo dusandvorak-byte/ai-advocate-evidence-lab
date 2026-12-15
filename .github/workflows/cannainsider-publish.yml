@@ -84,7 +84,7 @@ jobs:
           retention-days: 7
 
   verify-release:
-    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && inputs.operation == 'publish') || (github.event_name == 'push' && (contains(github.event.head_commit.added, '.release/cannainsider-capsule-authorization.json') || contains(github.event.head_commit.modified, '.release/cannainsider-capsule-authorization.json'))))
+    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && inputs.operation == 'publish') || github.event_name == 'push')
     needs: verify-contract
     runs-on: ubuntu-24.04
     timeout-minutes: 8
@@ -109,6 +109,15 @@ jobs:
           set -euo pipefail
           [[ "$AUTH_SHA" =~ ^[0-9a-f]{40}$ ]]
           test "$AUTH_SHA" = "$GITHUB_SHA"
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            # The Actions push payload omits added/modified/removed paths.
+            # Only the exact head authorization commit may start publication.
+            gh api "repos/$GITHUB_REPOSITORY/commits/$AUTH_SHA" --paginate --jq '.files[].filename' > "$RUNNER_TEMP/changed-paths.txt"
+            if ! grep -Fxq '.release/cannainsider-capsule-authorization.json' "$RUNNER_TEMP/changed-paths.txt"; then
+              echo "status=not_authorization" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
           gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/.release/cannainsider-public-capsule.json?ref=$AUTH_SHA" > "$RUNNER_TEMP/capsule.json"
           python3 cannainsider3/sync-public-mirrors.py --direct-capsule --plan-revision --capsule "$RUNNER_TEMP/capsule.json" --authorization-ref "$AUTH_SHA" > "$RUNNER_TEMP/plan.json"
           status="$(jq -er .status "$RUNNER_TEMP/plan.json")"
