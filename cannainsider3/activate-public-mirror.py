@@ -15,6 +15,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 import time
 import urllib.request
@@ -269,6 +270,100 @@ def cf_version_api(account,token,method,suffix,body=None,content_type=None):
     require(data.get("success") is True and not data.get("errors"),"Cloudflare version operation failed")
     return data["result"]
 
+def cf_read(account,token,path):
+    require(re.fullmatch(r"[a-f0-9]{32}",account or "") and
+            token and not any(c.isspace() for c in token),"missing Cloudflare read authorization")
+    require(path.startswith("/accounts/"+account+"/workers/") or
+            re.fullmatch(r"/zones/[a-f0-9]{32}/workers/routes",path),"unexpected configuration read path")
+    req=urllib.request.Request("https://api.cloudflare.com/client/v4"+path,
+            headers={"Authorization":"Bearer "+token,"Accept":"application/json"},method="GET")
+    with urllib.request.build_opener(NoRedirect()).open(req,timeout=60) as response:
+        raw=response.read(4*1024*1024+1)
+    require(len(raw)<=4*1024*1024,"oversized provider configuration response")
+    data=json.loads(raw)
+    require(data.get("success") is True and not data.get("errors"),"Cloudflare configuration read failed")
+    return data["result"]
+
+def sanitize_live_config(worker,version,routes,anchor):
+    """Allowlist the live version's deployment contract; never export values
+    from plain_text/json/secret bindings, author metadata or assets JWTs."""
+    require(worker.get("name")==WORKER and version.get("id")==anchor and UUID.fullmatch(anchor),
+            "provider configuration identity mismatch")
+    rows=version.get("bindings")
+    shape=sync.capsule_contract.binding_shape(rows)
+    required={"ASSETS":"assets","DB":"d1","PUBLIC_PDF":"r2_bucket","CF_VERSION_METADATA":"version_metadata"}
+    require(all(shape.get(k)==v for k,v in required.items()),"known production bindings changed")
+    require(all(k in required or v in ("plain_text","json","secret_text") for k,v in shape.items()),
+            "unexpected resource binding; explicit review required")
+    by_name={r["name"]:r for r in rows}
+    db=by_name["DB"].get("database_id") or by_name["DB"].get("id")
+    require(isinstance(db,str) and UUID.fullmatch(db),"missing D1 database identity")
+    r2=by_name["PUBLIC_PDF"]
+    require(r2.get("bucket_name")==sync.BUCKET and r2.get("jurisdiction")=="eu","unexpected R2 resource")
+    selected=[r["pattern"] for r in routes if r.get("script")==WORKER]
+    require(sorted(selected)==["cannainsider.eu/*","www.cannainsider.eu/*"],"unexpected production routes")
+    require(all(isinstance(r.get("pattern"),str) for r in routes),"invalid provider routes")
+    # Read actual assets routing from the version API, not staging defaults.
+    asset=version.get("assets",{}).get("config")
+    require(isinstance(asset,dict) and asset.get("run_worker_first") is True and
+            set(asset)<= {"run_worker_first","html_handling","not_found_handling","base_path"},
+            "missing or unexpected live asset routing")
+    require(all(isinstance(v,str) for k,v in asset.items() if k!="run_worker_first"),
+            "invalid asset routing configuration")
+    date=version.get("compatibility_date","")
+    require(isinstance(date,str) and (sync.valid_date(date) or
+            re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T00:00:00(?:Z|\\+00:00)",date)),
+            "missing live compatibility date")
+    date=date[:10]
+    require(sync.valid_date(date),"invalid live compatibility date")
+    flags=version.get("compatibility_flags")
+    require(isinstance(flags,list) and all(isinstance(v,str) and re.fullmatch(r"[a-z0-9_]+",v) for v in flags),
+            "missing live compatibility flags")
+    require(not version.get("containers") and not version.get("migrations"),"unexpected production runtime features")
+    cfg={"name":WORKER,"main":"versioned-preview-worker.mjs","compatibility_date":date,
+         "compatibility_flags":flags,"routes":[{"pattern":p} for p in sorted(selected)],
+         "assets":{"binding":"ASSETS",**asset},
+         "version_metadata":{"binding":"CF_VERSION_METADATA"},
+         "r2_buckets":[{"binding":"PUBLIC_PDF","bucket_name":sync.BUCKET,"jurisdiction":"eu"}],
+         "d1_databases":[{"binding":"DB","database_id":db}]}
+    for key,allowed in (("limits",{"cpu_ms","subrequests"}),("placement",{"mode"})):
+        value=version.get(key)
+        if value is not None:
+            require(isinstance(value,dict) and set(value)<=allowed,"unexpected live runtime setting: "+key)
+            if key=="limits":require(all(type(v) is int and v>0 for v in value.values()),"invalid limits")
+            else:require(value.get("mode") in ("smart","off"),"invalid placement")
+            cfg[key]=value
+    check_config(cfg,keep_assets=True)
+    return cfg,[{"name":k,"type":v} for k,v in sorted(shape.items())]
+
+def capture_live_configuration(account,token,worker_id,zone_id,reader=cf_read,live=sync.live_registry):
+    require(re.fullmatch(r"[a-f0-9]{32}",worker_id or "") and re.fullmatch(r"[a-f0-9]{32}",zone_id or ""),
+            "exact Worker ID and zone ID required")
+    anchor=live()[0]
+    prefix="/accounts/"+account+"/workers/"
+    worker=reader(account,token,prefix+"workers/"+worker_id)
+    version=reader(account,token,prefix+"workers/"+worker_id+"/versions/"+anchor)
+    deployments=reader(account,token,prefix+"scripts/"+WORKER+"/deployments").get("deployments",[])
+    require(deployments and parse_active(deployments[0])==anchor,"provider traffic differs from public version")
+    routes=reader(account,token,"/zones/"+zone_id+"/workers/routes")
+    cfg,bindings=sanitize_live_config(worker,version,routes,anchor)
+    require(live()[0]==anchor,"production changed during configuration capture")
+    return anchor,cfg,bindings
+
+def capture_config_cli():
+    p=argparse.ArgumentParser(description="Read live production configuration without any provider write")
+    p.add_argument("--capture-production-config",action="store_true",required=True)
+    p.add_argument("--output",type=Path,required=True)
+    args=p.parse_args()
+    require(not args.output.exists(),"new output directory required")
+    anchor,cfg,bindings=capture_live_configuration(
+        os.environ.get("CLOUDFLARE_ACCOUNT_ID"),os.environ.get("CLOUDFLARE_API_TOKEN"),
+        os.environ.get("CANNAINSIDER_WORKER_ID"),os.environ.get("CANNAINSIDER_ZONE_ID"))
+    args.output.mkdir(mode=0o700)
+    for name,value in (("wrangler.production.json",cfg),("production-bindings.json",bindings)):
+        with (args.output/name).open("x",encoding="utf-8") as out:json.dump(value,out,indent=2)
+    print(json.dumps({"status":"live_config_captured","version":anchor,"bindings":len(bindings)}))
+
 def keep_assets_metadata(cfg,provider_bindings,expected_bindings,tag):
     """No assets directory, completion JWT or secret values are transmitted."""
     check_config(cfg,keep_assets=True)
@@ -287,13 +382,15 @@ def keep_assets_metadata(cfg,provider_bindings,expected_bindings,tag):
     metadata={"main_module":"worker.mjs","keep_assets":True,"bindings":bindings,
               "compatibility_date":date,"compatibility_flags":flags,
               "annotations":{"workers/tag":tag}}
-    for key in ("limits","placement","logpush","observability","tail_consumers"):
+    routing={k:v for k,v in cfg["assets"].items() if k in ("run_worker_first","html_handling","not_found_handling","base_path")}
+    metadata["assets"]={"config":routing}
+    for key in ("limits","placement"):
         if key in cfg:metadata[key]=cfg[key]
     return metadata
 
 def version_multipart(metadata,bundle):
     require(isinstance(bundle,bytes) and 0<len(bundle)<=10*1024*1024,"invalid Worker bundle")
-    require(metadata.get("keep_assets") is True and "assets" not in metadata,
+    require(metadata.get("keep_assets") is True and set(metadata.get("assets",{}))<={"config"},
             "asset upload is forbidden in keep_assets mode")
     raw=json.dumps(metadata,separators=(",",":")).encode()
     boundary="canna-"+uuid.uuid4().hex
@@ -693,4 +790,6 @@ def main():
         print(json.dumps({**report,**saved,"status":"worker_live_readback_verified","final_receipt_required":True}))
     finally:
         os.close(fd);lock.unlink()
-if __name__=="__main__":main()
+if __name__=="__main__":
+    if "--capture-production-config" in sys.argv:capture_config_cli()
+    else:main()
