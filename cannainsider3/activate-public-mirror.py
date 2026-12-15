@@ -215,7 +215,7 @@ def trusted_attempt(run_id, run_attempt, expected_head):
     run=sync.api("actions/runs/"+str(run_id))
     require(run.get("path")==ATTEMPT_WORKFLOW and run.get("head_branch")=="main"
             and run.get("head_sha")==expected_head
-            and run.get("event")=="workflow_dispatch"
+            and run.get("event") in ("push","workflow_dispatch")
             and run.get("repository",{}).get("full_name")==REPO
             and run.get("head_repository",{}).get("full_name")==REPO
             and run.get("run_attempt",0)>=run_attempt,
@@ -468,24 +468,30 @@ def cloud_ci_plan(args):
     Read-only provider preflight. The workflow must durably persist the
     candidate version/attempt before enabling the existing activation transaction.
     """
-    require(all((args.capsule,args.authorization_ref,args.prior_manifest_ref,
-                 args.expected_bindings,args.checkout,
+    require(all((args.capsule,args.authorization_ref,args.expected_bindings,args.checkout,
                  args.config,args.wrangler)), "missing cloud CI input")
-    for ref in (args.authorization_ref,args.prior_manifest_ref,
-                args.expected_gh_pages,args.expected_staging):
-        require(sync.COMMIT.fullmatch(ref),"cloud CI requires exact commit identities")
+    refs=(args.authorization_ref,args.expected_gh_pages) if args.direct_capsule else (args.authorization_ref,args.prior_manifest_ref,args.expected_gh_pages,args.expected_staging)
+    for ref in refs:
+        require(isinstance(ref,str) and sync.COMMIT.fullmatch(ref),"cloud CI requires exact commit identities")
     head=sync.branch("main")
     require(sync.api("compare/"+args.authorization_ref+"..."+head)["status"] in ("identical","ahead"),
             "capsule authorization not on protected main ancestry")
-    auth=git_file(".release/cannainsider-capsule-authorization.json",args.authorization_ref)
-    capsule=sync.capsule_contract.verify_capsule(args.capsule.read_bytes(),auth)
+    if args.direct_capsule:
+        capsule,auth=sync.direct_authorization(args.authorization_ref,args.capsule.read_bytes())
+    else:
+        auth=git_file(".release/cannainsider-capsule-authorization.json",args.authorization_ref)
+        capsule=sync.capsule_contract.verify_capsule(args.capsule.read_bytes(),auth)
     receipt=load(args.sync_dir/"sync-receipt.json")
     require(receipt.get("capsule_sha256")==sha(args.capsule.read_bytes()) and
             receipt.get("authorization_ref")==args.authorization_ref and
             receipt.get("prior_manifest_ref")==args.prior_manifest_ref,"sync receipt not bound to exact capsule")
     target=args.expected_gh_pages
-    require(sync.branch("gh-pages")==target and receipt["source_gh_pages_commit"]==target
-            and receipt["source_main_commit"]==capsule["source_sha"],"public source moved")
+    require(bool(receipt.get("direct_capsule"))==args.direct_capsule,"sync receipt route mismatch")
+    def release_guard():
+        if args.direct_capsule:sync.direct_guard(args.authorization_ref,target)
+        else:require(sync.branch("gh-pages")==target and sync.branch(sync.STAGING)==args.expected_staging,"public source moved")
+    release_guard()
+    require(receipt["source_gh_pages_commit"]==target and receipt["source_main_commit"]==capsule["source_sha"],"public source moved")
     prior_receipt=sync.receipt_for(receipt["prior_receipt_run"])
     version,c,u=sync.live_registry()
     require(receipt["live_version"]==version and receipt["live_documents"]==len(c["documents"]),
@@ -509,7 +515,8 @@ def cloud_ci_plan(args):
         anchor=sync.capsule_contract.cold_start_anchor(capsule,active,version,prior_receipt)
     meta=wr("versions","view",anchor,"--json")
     require(meta.get("id")==anchor,"active metadata identity mismatch")
-    prior_bytes=git_file(MANIFEST,args.prior_manifest_ref)
+    prior_bytes=sync.prior_manifest_bytes(receipt["prior_receipt_run"],prior_receipt,args.prior_manifest_ref) if args.direct_capsule else git_file(MANIFEST,args.prior_manifest_ref)
+    if args.direct_capsule:require(sha(prior_bytes)==receipt.get("prior_manifest_sha256"),"prior manifest receipt identity mismatch")
     require(meta.get("annotations",{}).get("workers/tag")==
             (BOOT_TAG if anchor==BOOT_VERSION else version_tag(prior_bytes)),
             "active version tag/provenance mismatch")
@@ -521,12 +528,15 @@ def cloud_ci_plan(args):
     tree=sync.api("git/trees/"+target+"?recursive=1")
     require(not tree["truncated"],"public tree truncated")
     tree={e["path"]:e for e in tree["tree"] if e["type"]=="blob"}
-    source=sync.public_blob(".source-commit",target,tree).decode().strip()
-    require(source==capsule["source_sha"] and
-            sync.public_blob("web/.source-commit",target,tree).decode().strip()==source,
-            "source aliases differ")
-    b=sync.public_blob("data/documents-2026.json",target,tree)
-    require(b==sync.public_blob("web/data/documents-2026.json",target,tree),"registry aliases differ")
+    read=(lambda rel:sync.git_blob(rel,tree)) if args.direct_capsule else (lambda rel:sync.public_blob(rel,target,tree))
+    source=read(".source-commit").decode().strip()
+    require(source==capsule["source_sha"] and read("web/.source-commit").decode().strip()==source,"source aliases differ")
+    b=read("data/documents-2026.json")
+    require(b==read("web/data/documents-2026.json"),"registry aliases differ")
+    if args.direct_capsule:
+        cap,rr,checked,status,expected,base,entries,_=sync.direct_inputs(args.authorization_ref,args.capsule.read_bytes(),receipt["prior_receipt_run"])
+        require(cap==capsule and checked==prior_receipt and status=="prepared" and expected==json.loads(b),"direct revision differs from authorized plan")
+        sync.verify_direct_revision(args.authorization_ref,target,prior_receipt["target_sha"],base,entries)
     target_registry=json.loads(b)
     prior_registry=sync.json_raw("data/documents-2026.json",prior_receipt["target_sha"])
     mode=sync.capsule_contract.verify_append(capsule,prior_registry,target_registry)
@@ -559,8 +569,9 @@ def cloud_ci_plan(args):
         account=os.environ.get("CLOUDFLARE_ACCOUNT_ID");token=os.environ.get("CLOUDFLARE_API_TOKEN")
         rows=cf_version_api(account,token,"GET","?per_page=1").get("items",[])
         require(len(rows)==1 and rows[0].get("id")==anchor,"active version is not latest upload; reconcile first")
+        release_guard()
         require(parse_active(wr("deployments","status","--json"))==anchor and sync.live_registry()[0]==anchor
-                and sync.branch("gh-pages")==target and sync.branch("main")==head,"production changed before staging")
+                and sync.branch("main")==head,"production changed before staging")
         print(json.dumps({"status":"provider_preflight_verified","prior_version":anchor,"target_sha":target}))
         return
     candidate=(args.sync_dir/"legacy-public-mirror.json").read_bytes()
@@ -571,8 +582,8 @@ def cloud_ci_plan(args):
     delta=select_append(json.loads(prior_bytes),json.loads(candidate),receipt,target_registry,c,u)
     require({m["canonical"]["id"] for m in delta}=={d["id"] for d in capsule["documents"]},
             "staged append differs from authorized capsule")
-    require(parse_active(wr("deployments","status","--json"))==anchor and sync.live_registry()[0]==anchor
-            and sync.branch("gh-pages")==target,"production changed during preflight")
+    release_guard()
+    require(parse_active(wr("deployments","status","--json"))==anchor and sync.live_registry()[0]==anchor,"production changed during preflight")
     if args.prepare_version or args.activate_prepared:
         require(not(args.prepare_version and args.activate_prepared),"choose only one activation phase")
         require(os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_REF")=="refs/heads/main"
@@ -587,8 +598,8 @@ def cloud_ci_plan(args):
             require(len(rows)==1 and UUID.fullmatch(rows[0].get("id","")),"latest version identity unavailable")
             return rows[0]["id"]
         def guard():
-            require(sync.branch("gh-pages")==target and sync.branch("main")==head and
-                    sync.live_registry()[0]==anchor,"source or live production changed")
+            release_guard()
+            require(sync.branch("main")==head and sync.live_registry()[0]==anchor,"source or live production changed")
         if args.activate_prepared:
             require(args.attempt_output and args.attempt_output.is_file() and args.attempt_run and args.attempt_number
                     and args.final_receipt and not args.final_receipt.exists(),"exact durable attempt and output required")
@@ -625,8 +636,8 @@ def cloud_ci_plan(args):
                     require(all(sha(read_public(host,p,version)[0])==value
                                 for (host,p),value in probes.items()),"retained static asset readback mismatch")
                 def source_guard():
-                    require(sync.branch("gh-pages")==target and sync.branch("main")==head,
-                            "release source changed during activation")
+                    release_guard()
+                    require(sync.branch("main")==head,"release source changed during activation")
                 def deploy(v):
                     if v==new:source_guard()
                     require(v in (anchor,new) and active_version()==(anchor if v==new else new),"unexpected active version before switch")
@@ -641,7 +652,8 @@ def cloud_ci_plan(args):
                     require(result.get("status")=="live_readback_verified" and result.get("runtime_version")==v
                             and result.get("target_sha")==target and result.get("changed_documents")==len(delta),
                             "final production receipt mismatch")
-                    return result
+                    return {**result,"manifest_sha256":sha(candidate),"authorization_sha":args.authorization_ref,
+                            "capsule_sha256":sha(args.capsule.read_bytes()),"source_sha":capsule["source_sha"]}
                 def rollback_readback(v):
                     verify_live(c,u,[],v);check_assets(v)
                     return True
@@ -674,8 +686,9 @@ def cloud_ci_plan(args):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--sync-dir",type=Path,required=True)
-    p.add_argument("--expected-gh-pages",required=True)
-    p.add_argument("--expected-staging",required=True)
+    p.add_argument("--expected-gh-pages","--expected-public-revision",dest="expected_gh_pages",required=True)
+    p.add_argument("--expected-staging")
+    p.add_argument("--direct-capsule",action="store_true")
     p.add_argument("--manifest-pr",type=int)
     p.add_argument("--checkout",type=Path)
     p.add_argument("--config",type=Path)
@@ -701,7 +714,7 @@ def main():
         require(sum((args.provider_preflight,args.prepare_version,args.activate_prepared))<=1,"choose one cloud phase")
         require(not args.activate,"cloud CI activation disabled until durable attempt handoff is installed")
         return cloud_ci_plan(args)
-    require(not args.provider_preflight and not args.prepare_version and not args.activate_prepared and not args.attempt_output,"prepared activation is cloud CI only")
+    require(not args.direct_capsule and args.expected_staging and not args.provider_preflight and not args.prepare_version and not args.activate_prepared and not args.attempt_output,"prepared activation is cloud CI only")
     receipt=load(args.sync_dir/"sync-receipt.json")
     target=args.expected_gh_pages;staging=args.expected_staging
     def guard():
