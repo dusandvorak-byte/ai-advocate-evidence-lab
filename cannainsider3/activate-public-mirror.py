@@ -316,7 +316,9 @@ def sanitize_live_config(worker,version,routes,anchor):
             "missing live compatibility date")
     date=date[:10]
     require(sync.valid_date(date),"invalid live compatibility date")
-    flags=version.get("compatibility_flags")
+    # The Workers Versions API omits this field when no explicit flags are set.
+    # Preserve explicit flags and reject malformed non-list values.
+    flags=version.get("compatibility_flags",[])
     require(isinstance(flags,list) and all(isinstance(v,str) and re.fullmatch(r"[a-z0-9_]+",v) for v in flags),
             "missing live compatibility flags")
     require(not version.get("containers") and not version.get("migrations"),"unexpected production runtime features")

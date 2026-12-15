@@ -243,6 +243,13 @@ class ActivationTests(unittest.TestCase):
         routes=[{"pattern":p,"script":a.WORKER} for p in ("cannainsider.eu/*","www.cannainsider.eu/*")]
         cfg,bindings=a.sanitize_live_config(worker,v,routes,OLD)
         self.assertEqual(cfg["compatibility_date"],"2026-01-01")
+        omitted={k:value for k,value in v.items() if k!="compatibility_flags"}
+        self.assertEqual(a.sanitize_live_config(worker,omitted,routes,OLD),(cfg,bindings))
+        explicit={**v,"compatibility_flags":["nodejs_compat"]}
+        self.assertEqual(a.sanitize_live_config(worker,explicit,routes,OLD)[0]["compatibility_flags"],["nodejs_compat"])
+        for malformed in (None,"nodejs_compat",[1],["BAD FLAG"]):
+            with self.assertRaises(ValueError):
+                a.sanitize_live_config(worker,{**v,"compatibility_flags":malformed},routes,OLD)
         self.assertEqual(cfg["d1_databases"][0]["database_id"],OLD)
         self.assertEqual(cfg["assets"]["html_handling"],"auto-trailing-slash")
         serial=json.dumps([cfg,bindings])
