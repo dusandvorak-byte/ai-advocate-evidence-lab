@@ -166,3 +166,62 @@ def reconcile_interrupted(old, new, active, readback, rollback, rollback_readbac
         require(active() == old and rollback_readback(old) is True
                 and active() == old, "rollback not verified")
         return "deployment_failed_rolled_back"
+
+# The durable attempt contains public identifiers only; never provider
+# metadata, config contents, original documents or private Drive identifiers.
+ATTEMPT_FIELDS = ("schema_version", "source_sha", "target_sha", "prior_release_sha",
+                  "authorization_sha", "capsule_sha256", "manifest_sha256",
+                  "config_sha256", "prior_version", "new_version")
+
+def make_attempt(capsule, target, authorization_sha, capsule_bytes,
+                 manifest_bytes, config_bytes, new):
+    record = {"schema_version": 1, "source_sha": capsule["source_sha"],
+              "target_sha": target, "prior_release_sha": capsule["prior_release_sha"],
+              "authorization_sha": authorization_sha,
+              "capsule_sha256": digest(capsule_bytes),
+              "manifest_sha256": digest(manifest_bytes),
+              "config_sha256": digest(config_bytes),
+              "prior_version": capsule["prior_worker_version"], "new_version": new}
+    validate_attempt(record)
+    return record
+
+def validate_attempt(record):
+    exact_keys(record, ATTEMPT_FIELDS)
+    require(type(record["schema_version"]) is int and record["schema_version"] == 1,
+            "invalid attempt schema")
+    require(all(matches(COMMIT, record[k]) for k in
+                ("source_sha", "target_sha", "prior_release_sha", "authorization_sha"))
+            and all(matches(SHA, record[k]) for k in
+                    ("capsule_sha256", "manifest_sha256", "config_sha256"))
+            and all(matches(VERSION, record[k]) for k in ("prior_version", "new_version"))
+            and record["prior_version"] != record["new_version"], "invalid attempt identity")
+    return record
+
+def attempt_bytes(record):
+    validate_attempt(record)
+    return (json.dumps(record, sort_keys=True, separators=(",", ":"))+"\n").encode()
+
+def verify_durable_attempt(raw, expected):
+    """Bytes must come from the trusted artifact API, not a local success flag."""
+    record = validate_attempt(parse(raw))
+    require(raw == attempt_bytes(expected) and record == expected,
+            "durable attempt differs from expected transaction")
+    return record
+
+def run_durable_activation(expected, read_durable, active, deploy,
+                           readback, rollback_readback, guard, transaction,
+                           recovery=False):
+    """Require remote readback of exact attempt before switching traffic.
+
+    Recovery never repeats a deployment; when state is ambiguous, stop.
+    The existing transaction supplies bounded provider propagation/rollback.
+    """
+    record = verify_durable_attempt(read_durable(), expected)
+    old, new = record["prior_version"], record["new_version"]
+    guard()
+    current = active()
+    if recovery or current == new:
+        return reconcile_interrupted(old, new, active, readback, deploy,
+                                     rollback_readback)
+    require(current == old, "another version is active; do not overwrite")
+    return transaction(active, deploy, readback, rollback_readback, guard, old, new)
