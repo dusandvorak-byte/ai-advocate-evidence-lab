@@ -194,6 +194,28 @@ class RoutineTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 r.route_delta(delta+repair_delta+[("A",self.s),("A","web/documents/2026-12-15/extra.pdf"),("M",r.TRANSLATIONS)],**{flag:True})
 
+    def test_exact_bounded_cache_recovery_with_private_intake(self):
+        pins = r.BOUNDED_CACHE_RECOVERY_DELTA
+        delta = list(pins) + list(r.PRIVATE_INTAKE_DELTA)
+        def blobs(*args):
+            _,commit,_,path=args
+            before,after=next(v for k,v in pins.items() if k[1]==path)
+            digest=before if commit=="base" else after
+            return f"100644 blob {digest}\t{path}\n".encode()
+        with patch.object(r,"git",side_effect=blobs):
+            self.assertTrue(r.exact_reviewed_delta("base","head",delta,pins))
+            self.assertFalse(r.exact_reviewed_delta("base","head",delta[1:],pins))
+        with patch.object(r,"git",return_value=b"unexpected"):
+            self.assertFalse(r.exact_reviewed_delta("base","head",delta,pins))
+        with self.assertRaises(ValueError):
+            r.route_delta(delta,reviewed_private_intake=True)
+        flags=dict(reviewed_private_intake=True,reviewed_bounded_cache_recovery=True)
+        self.assertEqual(r.route_delta(delta,**flags)[1][:2],(set(),set()))
+        self.assertEqual(r.route_delta(delta+self.delta,**flags)[1][:2],({self.s},{self.p}))
+        for invalid in [("M",self.p),("M","scripts/publication_redaction.py"),("A","ops/release-pipeline/unreviewed.py")]:
+            with self.assertRaises(ValueError):
+                r.route_delta(delta+[invalid],**flags)
+
     def test_exact_cache_preflight_upgrade(self):
         delta=list(r.CACHE_PREFLIGHT_DELTA)
         with self.assertRaises(ValueError):
