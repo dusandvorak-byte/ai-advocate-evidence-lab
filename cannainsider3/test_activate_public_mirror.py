@@ -349,4 +349,21 @@ class ActivationTests(unittest.TestCase):
         for tampered in ({**ctx,"manifest_base64":"eA=="},{**ctx,"assets":ctx["assets"][:-1]},{**ctx,"attempt":{**attempt,"new_version":FOREIGN}}):
             with patch.object(a.sync,"api",return_value={"status":"completed"}),patch.object(a,"trusted_attempt",return_value=raw),patch.object(a.sync,"trusted_artifact",return_value=json.dumps(tampered).encode()):
                 with self.assertRaises(ValueError):a.read_recovery_context(7,2,"d"*40)
+    def test_exact_cloud_slalom_transition_and_foreign_version_refusal(self):
+        s=a.sync
+        c,u=reg(self.x),uni(self.x)
+        old={"status":"live_readback_verified","target_sha":s.DIRECT_BOOT_RELEASE,
+             "runtime_version":s.DIRECT_BOOT_VERSION,"hosts":[{"registry_count":409},{"registry_count":409}]}
+        pr={"merged":True,"merge_commit_sha":s.SLALOM_MERGE,"head":{"sha":s.SLALOM_REVIEWED_HEAD}}
+        with patch.object(s,"SLALOM_CANONICAL_SHA",s.snapshot_digest(c)),patch.object(s,"SLALOM_UNIFIED_SHA",s.snapshot_digest(u)),patch.object(s,"api",return_value=pr):
+            self.assertIs(s.resolve_direct_anchor(old,s.DIRECT_BOOT_VERSION,c,u),old)
+            derived=s.resolve_direct_anchor(old,s.SLALOM_VERSION,c,u)
+            self.assertEqual(derived["code_commit"],s.SLALOM_CODE)
+            self.assertEqual(derived["runtime_transition_from"],s.DIRECT_BOOT_VERSION)
+            self.assertEqual(derived["runtime_version"],s.SLALOM_VERSION)
+            self.assertEqual(old["runtime_version"],s.DIRECT_BOOT_VERSION)
+            for v,canonical,unified in ((FOREIGN,c,u),(s.SLALOM_VERSION,reg(self.y),u),(s.SLALOM_VERSION,c,uni(self.y))):
+                with self.assertRaises(ValueError):s.resolve_direct_anchor(old,v,canonical,unified)
+            pr["merged"]=False
+            with self.assertRaises(ValueError):s.resolve_direct_anchor(old,s.SLALOM_VERSION,c,u)
 if __name__=="__main__":unittest.main()
