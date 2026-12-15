@@ -113,7 +113,7 @@ def parse_active(obj):
     v=versions[0].get("version_id","")
     require(UUID.fullmatch(v),"deployment version identity")
     return v
-def check_config(cfg):
+def check_config(cfg,keep_assets=False):
     require(cfg.get("name")==WORKER and cfg.get("main")=="versioned-preview-worker.mjs"
             and cfg.get("r2_buckets")==[{"binding":"PUBLIC_PDF","bucket_name":sync.BUCKET,"jurisdiction":"eu"}]
             and {r["pattern"] for r in cfg.get("routes",[])}=={"cannainsider.eu/*","www.cannainsider.eu/*"}
@@ -121,6 +121,9 @@ def check_config(cfg):
             and cfg.get("version_metadata",{}).get("binding")=="CF_VERSION_METADATA"
             and len(cfg.get("d1_databases",[]))==1 and cfg["d1_databases"][0].get("binding")=="DB"
             and not any(k in cfg for k in ("kv_namespaces","services","queues","durable_objects","secrets_store_secrets","migrations","triggers","env","build")),"unexpected production configuration")
+    if keep_assets:
+        require("directory" not in cfg["assets"],"cloud keep_assets config must not reference a local archive")
+        return None
     assets=Path(cfg["assets"]["directory"])
     require(assets.is_absolute() and assets.is_dir(),"existing absolute archive path required")
     return assets
@@ -246,6 +249,122 @@ def activate_durable_attempt(expected, run_id, run_attempt, head, active, deploy
         expected,lambda:trusted_attempt(run_id,run_attempt,head),active,deploy,
         readback,rollback_readback,guard,activate_transaction,recovery)
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,*args,**kwargs):
+        raise ValueError("unexpected Cloudflare API redirect")
+
+def cf_version_api(account,token,method,suffix,body=None,content_type=None):
+    require(re.fullmatch(r"[a-f0-9]{32}",account or "") and
+            token and not any(c.isspace() for c in token),"missing Cloudflare environment authorization")
+    require((method,suffix) in (("GET","?per_page=1"),("POST","?bindings_inherit=strict")),
+            "unexpected version API operation")
+    url="https://api.cloudflare.com/client/v4/accounts/"+account+"/workers/scripts/"+WORKER+"/versions"+suffix
+    headers={"Authorization":"Bearer "+token,"Accept":"application/json"}
+    if content_type:headers["Content-Type"]=content_type
+    req=urllib.request.Request(url,data=body,headers=headers,method=method)
+    with urllib.request.build_opener(NoRedirect()).open(req,timeout=120) as response:
+        raw=response.read(4*1024*1024+1)
+    require(len(raw)<=4*1024*1024,"oversized provider response")
+    data=json.loads(raw)
+    require(data.get("success") is True and not data.get("errors"),"Cloudflare version operation failed")
+    return data["result"]
+
+def keep_assets_metadata(cfg,provider_bindings,expected_bindings,tag):
+    """No assets directory, completion JWT or secret values are transmitted."""
+    check_config(cfg,keep_assets=True)
+    sync.capsule_contract.verify_bindings(expected_bindings,provider_bindings)
+    shape=sync.capsule_contract.binding_shape(provider_bindings)
+    require(shape.get("ASSETS")=="assets","missing existing assets binding")
+    require(re.fullmatch(r"mirror-[a-f0-9]{40}",tag),"invalid mirror tag")
+    date=cfg.get("compatibility_date");flags=cfg.get("compatibility_flags",[])
+    require(isinstance(date,str) and sync.valid_date(date) and
+            isinstance(flags,list) and all(isinstance(v,str) for v in flags),
+            "missing exact runtime compatibility configuration")
+    # Only inherit bindings from the verified latest active version, never
+    # read or copy secret values into the request or the public config.
+    bindings=[{"name":name,"type":"assets" if kind=="assets" else "inherit"}
+              for name,kind in sorted(shape.items())]
+    metadata={"main_module":"worker.mjs","keep_assets":True,"bindings":bindings,
+              "compatibility_date":date,"compatibility_flags":flags,
+              "annotations":{"workers/tag":tag}}
+    for key in ("limits","placement","logpush","observability","tail_consumers"):
+        if key in cfg:metadata[key]=cfg[key]
+    return metadata
+
+def version_multipart(metadata,bundle):
+    require(isinstance(bundle,bytes) and 0<len(bundle)<=10*1024*1024,"invalid Worker bundle")
+    require(metadata.get("keep_assets") is True and "assets" not in metadata,
+            "asset upload is forbidden in keep_assets mode")
+    raw=json.dumps(metadata,separators=(",",":")).encode()
+    boundary="canna-"+uuid.uuid4().hex
+    require(boundary.encode() not in raw and boundary.encode() not in bundle,"multipart boundary collision")
+    parts=[]
+    for name,mime,data in (("metadata","application/json",raw),("worker.mjs","application/javascript+module",bundle)):
+        disposition='Content-Disposition: form-data; name="'+name+'"'
+        if name!="metadata":disposition+='; filename="'+name+'"'
+        parts.append(("--"+boundary+"\r\n"+disposition+"\r\nContent-Type: "+mime+"\r\n\r\n").encode()+data+b"\r\n")
+    return b"".join(parts)+("--"+boundary+"--\r\n").encode(),"multipart/form-data; boundary="+boundary
+
+def upload_keep_assets(anchor,active,latest,metadata,upload,config,expected_bindings,bundle,tag,guard):
+    """Create an inactive version. Refuse drift before and after the upload."""
+    guard()
+    require(active()==anchor and latest()==anchor,"active version is not latest upload; reconcile first")
+    previous=metadata(anchor)
+    require(previous.get("id")==anchor,"prior provider version identity")
+    resources=previous.get("resources",{})
+    require(resources.get("script_runtime") is not None,"missing provider runtime metadata")
+    meta=keep_assets_metadata(config,resources.get("bindings"),expected_bindings,tag)
+    body,ctype=version_multipart(meta,bundle)
+    guard()
+    require(active()==anchor and latest()==anchor,"provider version changed before upload")
+    result=upload(body,ctype)
+    new=result.get("id","")
+    require(UUID.fullmatch(new) and new!=anchor,"new version identity unavailable; do not retry")
+    uploaded=metadata(new)
+    require(uploaded.get("id")==new and uploaded.get("annotations",{}).get("workers/tag")==tag,
+            "uploaded version identity mismatch")
+    for key in ("bindings","script_runtime"):
+        before=resources.get(key)
+        require(before is not None and before==uploaded.get("resources",{}).get(key),
+                "Worker resource/runtime settings changed or unavailable: "+key)
+    guard()
+    require(active()==anchor and latest()==new,"provider changed during upload; no deployment")
+    return new
+
+def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes):
+    """Build only the proven runtime plus the new manifest, never the asset tree."""
+    origin=cli(["git","-C",repo,"remote","get-url","origin"]).decode().strip()
+    require(origin in ("https://github.com/"+REPO,"https://github.com/"+REPO+".git","git@github.com:"+REPO+".git"),
+            "unexpected repository origin")
+    with tempfile.TemporaryDirectory(prefix="canna-code-only-") as directory:
+        out=Path(directory);work=out/"checkout"
+        cli(["git","-C",repo,"worktree","add","--detach",work,BOOT_CODE])
+        try:
+            require(cli(["git","-C",work,"rev-parse","HEAD"]).decode().strip()==BOOT_CODE and
+                    not cli(["git","-C",work,"status","--porcelain","--untracked-files=all"]),"production checkout not exact")
+            (work/MANIFEST).write_bytes(candidate_bytes)
+            (work/TEST_FILE).write_bytes(git_file(TEST_FILE,TEST_REF,TEST_BLOB))
+            require(set(cli(["git","-C",work,"diff","--name-only"]).decode().splitlines())=={MANIFEST,TEST_FILE},
+                    "unexpected candidate code diff")
+            tests=sorted((work/"cannainsider3").glob("*.test.mjs"))+[work/"scripts/render-latest-records.test.mjs"]
+            cli(["node","--test",*tests],cwd=work)
+            # Wrangler is used exclusively as the local bundler. No asset
+            # settings, provider credentials or binding values are needed.
+            build=work/"cannainsider3/wrangler.code-only.json"
+            build.write_text(json.dumps({"name":WORKER,"main":"versioned-preview-worker.mjs",
+                                         "compatibility_date":cfg["compatibility_date"],
+                                         "compatibility_flags":cfg.get("compatibility_flags",[])}))
+            dest=out/"bundle"
+            env={k:v for k,v in os.environ.items() if not k.startswith("CLOUDFLARE_")}
+            env["WRANGLER_SEND_METRICS"]="false"
+            cli(["node",wrangler,"versions","upload","--dry-run","--config",build,"--outdir",dest,
+                 "--outfile","worker.mjs"],cwd=work,env=env)
+            modules=[p for p in dest.rglob("*") if p.is_file() and p.suffix not in (".map",)]
+            require(len(modules)==1 and modules[0].name=="worker.mjs","bundle not a single ES module")
+            return modules[0].read_bytes()
+        finally:
+            cli(["git","-C",repo,"worktree","remove","--force",work])
+
 def cloud_ci_plan(args):
     """Resolve the live rollback anchor without persistent VONS state.
 
@@ -275,7 +394,7 @@ def cloud_ci_plan(args):
     require(receipt["live_version"]==version and receipt["live_documents"]==len(c["documents"]),
             "live registry changed since staging")
     config=args.config.resolve()
-    cfg=load(config);check_config(cfg)
+    cfg=load(config);check_config(cfg,keep_assets=True)
     env=dict(os.environ,WRANGLER_SEND_METRICS="false")
     def wr(*cmd):
         return json.loads(cli(["node",args.wrangler.resolve(),*cmd,"--config",config],
@@ -331,6 +450,34 @@ def cloud_ci_plan(args):
             "staged append differs from authorized capsule")
     require(parse_active(wr("deployments","status","--json"))==anchor and sync.live_registry()[0]==anchor
             and sync.branch("gh-pages")==target,"production changed during preflight")
+    if args.prepare_version:
+        require(args.attempt_output and not args.attempt_output.exists(),"new attempt output path required")
+        require(os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_REF")=="refs/heads/main"
+                and os.environ.get("GITHUB_REPOSITORY")==REPO and
+                os.environ.get("GITHUB_EVENT_NAME")=="workflow_dispatch","trusted main publisher required")
+        account=os.environ.get("CLOUDFLARE_ACCOUNT_ID")
+        token=os.environ.get("CLOUDFLARE_API_TOKEN")
+        require(re.fullmatch(r"[a-f0-9]{32}",account or "") and token,"missing production environment authorization")
+        def active_version():return parse_active(wr("deployments","status","--json"))
+        def latest_version():
+            rows=cf_version_api(account,token,"GET","?per_page=1").get("items",[])
+            require(len(rows)==1 and UUID.fullmatch(rows[0].get("id","")),"latest version identity unavailable")
+            return rows[0]["id"]
+        def guard():
+            require(sync.branch("gh-pages")==target and sync.branch("main")==head and
+                    sync.live_registry()[0]==anchor,"source or live production changed")
+        bundle=build_keep_assets_bundle(args.checkout.resolve(),args.wrangler.resolve(),cfg,candidate)
+        new=upload_keep_assets(anchor,active_version,latest_version,
+            lambda v:wr("versions","view",v,"--json"),
+            lambda body,ctype:cf_version_api(account,token,"POST","?bindings_inherit=strict",body,ctype),
+            cfg,load(args.expected_bindings),bundle,version_tag(candidate),guard)
+        attempt=sync.capsule_contract.make_attempt(capsule,target,args.authorization_ref,
+                 args.capsule.read_bytes(),candidate,config.read_bytes(),new)
+        with args.attempt_output.open("xb") as stream:
+            stream.write(sync.capsule_contract.attempt_bytes(attempt))
+        print(json.dumps({"status":"inactive_version_prepared","prior_version":anchor,
+                          "new_version":new,"target_sha":target,"keep_assets":True}))
+        return
     print(json.dumps({"status":"cloud_ci_preflight_verified","prior_version":anchor,
                       "target_sha":target,"manifest_sha256":sha(candidate),
                       "new_ids":[m["canonical"]["id"] for m in delta],
@@ -352,12 +499,15 @@ def main():
     p.add_argument("--prior-manifest-ref")
     p.add_argument("--candidate-manifest-ref")
     p.add_argument("--expected-bindings",type=Path)
+    p.add_argument("--prepare-version",action="store_true",help="upload an inactive code-only version with retained assets")
+    p.add_argument("--attempt-output",type=Path)
     p.add_argument("--activate",action="store_true")
     args=p.parse_args()
     if args.cloud_ci:
         require(not args.state and not args.manifest_pr,"cloud CI does not use local state or manifest PR")
         require(not args.activate,"cloud CI activation disabled until durable attempt handoff is installed")
         return cloud_ci_plan(args)
+    require(not args.prepare_version and not args.attempt_output,"prepare-version is cloud CI only")
     receipt=load(args.sync_dir/"sync-receipt.json")
     target=args.expected_gh_pages;staging=args.expected_staging
     def guard():
