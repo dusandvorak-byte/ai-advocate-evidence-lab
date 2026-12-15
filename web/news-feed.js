@@ -4,6 +4,20 @@
  */
 const cannaNews = [
   {
+    "id": "15122026-014",
+    "dateCs": "15. 12. 2026",
+    "dateEn": "15 December 2026",
+    "score": "—",
+    "titleCs": "CHARTA 77 – 50 LET POTÉ: Cesta ke svobodě nekončí",
+    "titleEn": "CHARTER 77 – 50 YEARS ON: The road to freedom continues",
+    "summaryCs": "Dopis signatářům Charty 77 k setkání 6. ledna 2027: návrh na založení VONS, dobročinnou sbírku Cesta ke svobodě a konopnou amnestii, s jedenácti důkazními poznámkami.",
+    "summaryEn": "Letter to Charter 77 signatories ahead of 6 January 2027: a proposal to establish VONS, a charitable Road to Freedom collection and cannabis amnesty, with eleven documentary notes in the Czech edition.",
+    "keywordsCs": "Charta 77 Hydepark77 VONS Jindřich Štreit Cesta ke svobodě konopná amnestie THC THCA znalecký dohled",
+    "keywordsEn": "Charter 77 Hydepark77 VONS Jindřich Štreit Road to Freedom cannabis amnesty THC THCA forensic oversight",
+    "href": "zpravy/15122026-014.html",
+    "hrefEn": "news/15122026-014.html"
+  },
+  {
     id: '11092026-013',
     dateCs: '11. 9. 2026',
     dateEn: '11 September 2026',
