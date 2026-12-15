@@ -128,7 +128,7 @@ class RestoreTests(unittest.TestCase):
             raise AssertionError(path)
         root=self.root/"restore"
         with patch.object(m,"api",side_effect=api),patch.object(m,"trusted_origin",return_value=origin), \
-             patch.object(m,"private_store",return_value=root),patch.object(m,"derived_key",return_value=b"synthetic-key"), \
+             patch.object(m,"private_store",return_value=root),patch.object(m,"derived_key",return_value=b"s"*32), \
              patch.object(m,"successful_prior",return_value=True),patch.object(m.subprocess,"run",side_effect=OSError), \
              patch.dict(m.os.environ,{"GITHUB_EVENT_NAME":"push","EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_HMAC_KEY":"synthetic"}):
             m.restore(root)

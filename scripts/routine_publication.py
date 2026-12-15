@@ -121,7 +121,7 @@ CUMULATIVE_PRODUCTION_READBACK_DELTA = {
 # Exact cache-discovery-only maintenance; machine-facts engine and MACs unchanged.
 CLOUD_CACHE_DISCOVERY_DELTA = {
     ("M", "ops/release-pipeline/restore_machine_facts.py"): ("ba26d6437120532e5442218473c5cc67c93261f2", "af400a685e727a8809504694f14aeb2a30d81118"),
-    ("M", "ops/release-pipeline/test_restore_machine_facts.py"): ("9d4783d95363c073468a1c1cad8855e70a06d3d9", "4c767cfa84f6acb968ad6ce2d5e7f49f6336079a"),
+    ("M", "ops/release-pipeline/test_restore_machine_facts.py"): ("9d4783d95363c073468a1c1cad8855e70a06d3d9", "67446b7cc7df01fa4789c0870350e59045ab440e"),
 }
 
 
