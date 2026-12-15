@@ -436,8 +436,12 @@ def read_single_worker_bundle(dest):
     """
     files=list(dest.rglob("*"))
     require(not any(p.is_symlink() for p in files),"unexpected symlink in Worker bundle")
-    modules=[p for p in files if p.is_file() and p.suffix!=".map" and p!=dest/"README.md"]
-    require(modules==[dest/"worker.mjs"],"bundle not a single ES module")
+    # Wrangler --outdir uses the configured entry's basename with esbuild's
+    # .js extension. --outfile is an upload-format artifact, not a JS rename.
+    module=dest/"versioned-preview-worker.js"
+    auxiliary={dest/"README.md",dest/"versioned-preview-worker.js.map"}
+    modules=[p for p in files if p.is_file() and p not in auxiliary]
+    require(modules==[module],"bundle not a single ES module: "+", ".join(sorted(str(p.relative_to(dest)) for p in modules)))
     bundle=modules[0].read_bytes()
     require(bool(bundle),"empty Worker module")
     return bundle
@@ -472,8 +476,7 @@ def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_
             dest=out/"bundle"
             env={k:v for k,v in os.environ.items() if not k.startswith("CLOUDFLARE_")}
             env["WRANGLER_SEND_METRICS"]="false"
-            cli(["node",wrangler,"versions","upload","--dry-run","--config",build,"--outdir",dest,
-                 "--outfile","worker.mjs"],cwd=work,env=env)
+            cli(["node",wrangler,"versions","upload","--dry-run","--config",build,"--outdir",dest],cwd=work,env=env)
             return read_single_worker_bundle(dest)
         finally:
             cli(["git","-C",repo,"worktree","remove","--force",work])

@@ -54,6 +54,26 @@ jobs:
         run: python3 cannainsider3/test_activate_public_mirror.py -v
       - name: Test private handoff boundary using synthetic data only
         run: python3 test/test_private_drive_handoff.py -v
+      - name: Test pinned Wrangler output with the reviewed Worker (dry-run only)
+        if: github.ref == 'refs/heads/publisher/cloud-ci'
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/wrangler-smoke" --no-audit --no-fund wrangler@4.173.1
+          git fetch --no-tags --depth=1 origin 0cc6a6b56df70d70a0f21c39a02911bedf6917fd
+          git worktree add --detach "$RUNNER_TEMP/bundle-smoke" 0cc6a6b56df70d70a0f21c39a02911bedf6917fd
+          printf '%s\n' '{"name":"cannainsider-3-production","main":"versioned-preview-worker.mjs","compatibility_date":"2026-12-03","compatibility_flags":[]}' > "$RUNNER_TEMP/bundle-smoke/cannainsider3/wrangler.code-only.json"
+          (cd "$RUNNER_TEMP/bundle-smoke" && WRANGLER_SEND_METRICS=false node "$RUNNER_TEMP/wrangler-smoke/node_modules/wrangler/bin/wrangler.js" versions upload --dry-run --config cannainsider3/wrangler.code-only.json --outdir "$RUNNER_TEMP/bundle-smoke-output")
+          python3 - <<'PY'
+          import importlib.util, os, pathlib, subprocess
+          spec=importlib.util.spec_from_file_location("activation","cannainsider3/activate-public-mirror.py")
+          a=importlib.util.module_from_spec(spec);spec.loader.exec_module(a)
+          dest=pathlib.Path(os.environ["RUNNER_TEMP"])/"bundle-smoke-output"
+          print("Wrangler files:",sorted(str(p.relative_to(dest)) for p in dest.rglob("*") if p.is_file()))
+          raw=a.read_single_worker_bundle(dest)
+          subprocess.run(["node","--input-type=module","--check"],input=raw,check=True)
+          print("Verified single ES module:",len(raw),"bytes")
+          PY
 
   capture-config:
     if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.operation == 'capture_config'

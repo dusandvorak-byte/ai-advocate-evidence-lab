@@ -377,12 +377,12 @@ class ActivationTests(unittest.TestCase):
     def test_wrangler_generated_readme_and_map_not_modules(self):
         with tempfile.TemporaryDirectory() as tmp:
             dest=pathlib.Path(tmp)
-            module=dest/"worker.mjs"
+            module=dest/"versioned-preview-worker.js"
             module.write_bytes(b"export default {}")
             (dest/"README.md").write_text("Wrangler generated build instructions")
-            (dest/"worker.mjs.map").write_text("{}")
+            (dest/"versioned-preview-worker.js.map").write_text("{}")
             self.assertEqual(a.read_single_worker_bundle(dest),b"export default {}")
-            for name in ("extra.mjs","extra.wasm","unknown.txt","nested/README.md"):
+            for name in ("worker.mjs","extra.mjs","extra.wasm","unknown.txt","extra.js.map","nested/README.md"):
                 unexpected=dest/name
                 unexpected.parent.mkdir(exist_ok=True)
                 unexpected.write_bytes(b"unexpected")
