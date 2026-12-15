@@ -192,7 +192,7 @@ def prepare_approved_handoff(api,args,inspector,approval_lookup,record_private,r
             validate_approved_record(row,public,approval.get("public_record_sha256"))
             private["public_record_sha256"]=approval["public_record_sha256"]
             record_private(private)
-            return receive_public(public,pdf,row)
+            return receive_public(public,pdf,row,approval["public_record_sha256"])
         record_private(private)
         receive_public(public,pdf)
         return {"status":"public_derivative_prepared","document":public,"published":False}
@@ -231,6 +231,14 @@ def github_handoff_transport():
     # This never receives or exports the Drive access token.
     spec=importlib.util.spec_from_file_location("public_sync",ROOT/"cannainsider3/sync-public-mirrors.py")
     sync=importlib.util.module_from_spec(spec);spec.loader.exec_module(sync)
+    def read(path,raw=False):
+        env=dict(os.environ);env.pop(TOKEN_ENV,None)
+        cmd=["gh","api","--method","GET","repos/"+sync.REPO+"/"+path]
+        if raw:cmd.extend(["-H","Accept: application/vnd.github.raw+json"])
+        proc=subprocess.run(cmd,capture_output=True,env=env,timeout=120,check=False)
+        if proc.returncode:raise ValueError("GitHub read failed")
+        return proc.stdout if raw else json.loads(proc.stdout)
+    sync.api=read
     def write(method,path,payload):
         if method not in ("POST","PATCH"):raise ValueError("invalid Git transport method")
         env=dict(os.environ);env.pop(TOKEN_ENV,None)
@@ -240,7 +248,7 @@ def github_handoff_transport():
         return json.loads(proc.stdout)
     return sync,write
 
-def submit_public_capsule(doc,pdf,row,*,sync,write):
+def submit_public_capsule(doc,pdf,row,approved_record_sha256,*,sync,write):
     """Atomic public Git handoff after the private authenticated approval.
 
     Called only by the approved-record receiver. The source and authorization
@@ -253,7 +261,7 @@ def submit_public_capsule(doc,pdf,row,*,sync,write):
         raise ValueError("private runtime not provisioned")
     # Validate again at the actual outbound boundary; only the previously
     # authenticated approved receiver may invoke this function.
-    validate_approved_record(row,doc,digest(canonical_bytes(row)))
+    validate_approved_record(row,doc,approved_record_sha256)
     sync.capsule_contract.verify_pdf(doc,pdf,pdf)
     rr,prior=sync.latest_receipt(include_direct=True)
     version,c,u=sync.live_registry()
@@ -294,8 +302,9 @@ def submit_public_capsule(doc,pdf,row,*,sync,write):
     registry_path=sync.SOURCE_PREFIX+"data/documents-2026.json"
     intended={pdf_path:put_blob(pdf),registry_path:put_blob(canonical_bytes({"documents":[row]}))}
     deletions=[entry(p,None) for p in prior_tree if p.startswith(sync.SOURCE_PREFIX) and p not in intended]
-    source_tree=new_tree(sync.api("git/commits/"+head)["tree"]["sha"],deletions+
-                         [entry(p,h) for p,h in sorted(intended.items())])
+    base_sha=sync.api("git/commits/"+head)["tree"]["sha"]
+    source_tree=new_tree(base_sha,deletions+[entry(p,h) for p,h in sorted(intended.items())])
+    if source_tree==base_sha:raise ValueError("identical source already retained; reconcile existing authorization before retry")
     source=new_commit(source_tree,head,"Prepare exact approved CannaInsider public derivative")
     retained={p:e for p,e in prior_tree.items() if not p.startswith(sync.SOURCE_PREFIX)}
     sync.verify_revision_tree(retained,sync.release_tree(source),intended)
@@ -328,7 +337,7 @@ def submit_approved_drive_handoff(api,args,inspector,approval_lookup,record_priv
     """
     sync,write=github_handoff_transport()
     return prepare_approved_handoff(api,args,inspector,approval_lookup,record_private,
-        lambda doc,pdf,row:submit_public_capsule(doc,pdf,row,sync=sync,write=write),include_record=True)
+        lambda doc,pdf,row,approved_sha:submit_public_capsule(doc,pdf,row,approved_sha,sync=sync,write=write),include_record=True)
 
 
 def inspect_existing(manifest, pdf):
