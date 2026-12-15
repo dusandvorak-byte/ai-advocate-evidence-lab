@@ -8,6 +8,8 @@ policy out of band. Never put credentials or private inputs in Git.
 """
 import argparse
 import hashlib
+import base64
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -69,7 +71,7 @@ class Drive:
         return self.read(file_id, {"alt": "media"}, cap)
 
 
-def fetch_pinned(api, file_id, folder, expected_sha, mime, cap):
+def fetch_pinned(api, file_id, folder, expected_sha, mime, cap, *, snapshot=False):
     if not all(ID.fullmatch(v) for v in (file_id, folder)):
         raise ValueError("invalid identity")
     if not SHA.fullmatch(expected_sha):
@@ -89,7 +91,7 @@ def fetch_pinned(api, file_id, folder, expected_sha, mime, cap):
         raise ValueError("download identity mismatch")
     if api.metadata(file_id) != before:
         raise ValueError("Drive object changed during download")
-    return before["name"], raw
+    return (before["name"], raw, before) if snapshot else (before["name"], raw)
 
 
 def unique_fields(pairs):
@@ -101,7 +103,7 @@ def unique_fields(pairs):
     return out
 
 
-def inspect_pair(api, args, inspector):
+def inspect_pair(api, args, inspector, *, approved_receiver=None):
     manifest_name, manifest = fetch_pinned(
         api, args.manifest_id, args.folder_id, args.manifest_sha256,
         "application/json", MAX_MANIFEST)
@@ -109,9 +111,9 @@ def inspect_pair(api, args, inspector):
     if (not isinstance(m, dict)
             or m.get("schema") != "evidence-lab-document-publication-scope-proposal-v1"):
         raise ValueError("invalid manifest schema")
-    pdf_name, pdf = fetch_pinned(
+    pdf_name, pdf, pdf_snapshot = fetch_pinned(
         api, args.pdf_id, args.folder_id, args.pdf_sha256,
-        "application/pdf", MAX_PDF)
+        "application/pdf", MAX_PDF, snapshot=True)
     candidate = m.get("public_candidate")
     if (not isinstance(candidate, dict) or candidate.get("filename") != pdf_name
             or candidate.get("sha256") != args.pdf_sha256
@@ -134,7 +136,208 @@ def inspect_pair(api, args, inspector):
                 or result.get("publication_authorized") is not False
                 or result.get("published") is not False):
             raise ValueError("invalid inspector receipt")
+        if approved_receiver is not None:
+            # Receiver runs only in an authorized private runtime; it gets
+            # immutable inspected bytes, not a mutable path or original manifest.
+            return approved_receiver(result,m,pdf,pdf_snapshot)
         return result
+
+
+PUBLIC_ID = re.compile(r"doc-[a-z0-9-]+")
+PUBLIC_PATH = re.compile(r"documents/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_.-]+[.]pdf")
+
+
+def prepare_approved_handoff(api,args,inspector,approval_lookup,record_private,receive_public,*,include_record=False):
+    """Private runtime integration seam, not an authorization mechanism.
+
+    approval_lookup must be supplied by the existing authenticated exact-copy
+    approval authority (never the Drive manifest or a caller-supplied boolean).
+    record_private stores provenance in the private zone; receive_public
+    receives only already-approved derivative bytes and a capsule document entry.
+    This adapter never uploads, dispatches workflows or claims published.
+    """
+    if (not sys.platform.startswith("linux") or os.getenv("GITHUB_ACTIONS")
+            or os.getenv("EVIDENCE_LAB_PRIVATE_RUNTIME_APPROVED")!="1"):
+        raise ValueError("private runtime not provisioned")
+    def handoff(inspection,manifest,pdf,snapshot):
+        if not (inspection.get("status")=="inspection_completed"
+                and inspection.get("intake_integrity_verified") is True
+                and inspection.get("authenticated_policy_inspection_completed") is True
+                and inspection.get("machine_inspection_clean") is True
+                and inspection.get("candidate_size_bytes")==len(pdf)
+                and inspection.get("authenticated_private_policy_identity")):
+            raise ValueError("authenticated private inspection not clean")
+        h=digest(pdf)
+        request={"document_id":manifest["document_id"],
+                 "manifest_sha256":args.manifest_sha256,
+                 "candidate_sha256":h,"candidate_size_bytes":len(pdf),
+                 "source_version":snapshot["version"],
+                 "policy_identity":inspection["authenticated_private_policy_identity"]}
+        approval=approval_lookup(request)
+        if not isinstance(approval,dict) or any(approval.get(k)!=v for k,v in request.items()) or not (
+                approval.get("publication_authorized") is True and approval.get("visual_review_completed") is True
+                and approval.get("release_holds_cleared") is True):
+            raise ValueError("exact authenticated release approval absent")
+        doc_id=approval.get("public_id");path=approval.get("public_pdf_path")
+        if not isinstance(doc_id,str) or not PUBLIC_ID.fullmatch(doc_id) or not isinstance(path,str) or not PUBLIC_PATH.fullmatch(path):
+            raise ValueError("approved public identity invalid")
+        # Confirm Drive version and exact hash again before the only outbound handoff.
+        if api.metadata(args.pdf_id)!=snapshot or snapshot.get("sha256Checksum")!=h:
+            raise ValueError("approved Drive version changed before handoff")
+        public={"id":doc_id,"pdf":path,"sha256":h,"size":len(pdf)}
+        private={**request,"source_file_id":snapshot["id"],"source_sha256":h,
+                 "public_id":doc_id,"public_pdf_path":path}
+        if include_record:
+            row=approval.get("public_record")
+            validate_approved_record(row,public,approval.get("public_record_sha256"))
+            private["public_record_sha256"]=approval["public_record_sha256"]
+            record_private(private)
+            return receive_public(public,pdf,row,approval["public_record_sha256"])
+        record_private(private)
+        receive_public(public,pdf)
+        return {"status":"public_derivative_prepared","document":public,"published":False}
+    return inspect_pair(api,args,inspector,approved_receiver=handoff)
+
+
+# Only exact public metadata approved alongside the public PDF can leave
+# the private runtime. The approval authority, not the source manifest,
+# determines the row and its hash. The existing public registry fields below
+# intentionally exclude source Drive identifiers and original-byte checksums.
+PUBLIC_RECORD_FIELDS={"id","user_title","title_en","issue_date","received_date",
+    "timeline_date","timeline_date_basis","institution_id","reference","case_ids",
+    "document_type","submission_side","submission_side_basis","topics","relations",
+    "author_cs","author_en","recipients","public"}
+PUBLIC_PDF_FIELDS={"html","pdf","sha256","source_public_size_bytes","source_public_page_count",
+    "verification_status","approval_receipt","public_copy_note"}
+
+def canonical_bytes(value):
+    return json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(",",":")).encode()
+
+def validate_approved_record(row,doc,expected):
+    if (not isinstance(row,dict) or not set(row)<=PUBLIC_RECORD_FIELDS
+            or not isinstance(row.get("public"),dict) or not set(row["public"])<=PUBLIC_PDF_FIELDS
+            or not isinstance(expected,str) or not SHA.fullmatch(expected)
+            or digest(canonical_bytes(row))!=expected):
+        raise ValueError("public metadata not exactly approved")
+    p=row["public"]
+    if (row.get("id")!=doc["id"] or p.get("pdf")!=doc["pdf"] or p.get("sha256")!=doc["sha256"]
+            or p.get("source_public_size_bytes")!=doc["size"] or p.get("verification_status")!="published"
+            or not isinstance(p.get("approval_receipt"),str) or not p["approval_receipt"].strip()
+            or not all(isinstance(row.get(k),str) and row[k].strip() for k in ("user_title","title_en"))):
+        raise ValueError("public record and approved PDF differ")
+
+def github_handoff_transport():
+    # Reuse the public-only contract and existing authenticated GitHub CLI.
+    # This never receives or exports the Drive access token.
+    spec=importlib.util.spec_from_file_location("public_sync",ROOT/"cannainsider3/sync-public-mirrors.py")
+    sync=importlib.util.module_from_spec(spec);spec.loader.exec_module(sync)
+    def read(path,raw=False):
+        env=dict(os.environ);env.pop(TOKEN_ENV,None)
+        cmd=["gh","api","--method","GET","repos/"+sync.REPO+"/"+path]
+        if raw:cmd.extend(["-H","Accept: application/vnd.github.raw+json"])
+        proc=subprocess.run(cmd,capture_output=True,env=env,timeout=120,check=False)
+        if proc.returncode:raise ValueError("GitHub read failed")
+        return proc.stdout if raw else json.loads(proc.stdout)
+    sync.api=read
+    def write(method,path,payload):
+        if method not in ("POST","PATCH"):raise ValueError("invalid Git transport method")
+        env=dict(os.environ);env.pop(TOKEN_ENV,None)
+        proc=subprocess.run(["gh","api","--method",method,"repos/"+sync.REPO+"/"+path,"--input","-"],
+                    input=json.dumps(payload).encode(),capture_output=True,env=env,timeout=120,check=False)
+        if proc.returncode:raise ValueError("GitHub handoff not acknowledged; inspect exact ref before retry")
+        return json.loads(proc.stdout)
+    return sync,write
+
+def submit_public_capsule(doc,pdf,row,approved_record_sha256,*,sync,write):
+    """Atomic public Git handoff after the private authenticated approval.
+
+    Called only by the approved-record receiver. The source and authorization
+    commits become reachable through a single non-force main update. The
+    protected publisher is triggered by that exact authorization commit.
+    This is an internal handoff result, never a production receipt.
+    """
+    if (not sys.platform.startswith("linux") or os.getenv("GITHUB_ACTIONS")
+            or os.getenv("EVIDENCE_LAB_PRIVATE_RUNTIME_APPROVED")!="1"):
+        raise ValueError("private runtime not provisioned")
+    # Validate again at the actual outbound boundary; only the previously
+    # authenticated approved receiver may invoke this function.
+    validate_approved_record(row,doc,approved_record_sha256)
+    sync.capsule_contract.verify_pdf(doc,pdf,pdf)
+    rr,prior=sync.latest_receipt(include_direct=True)
+    version,c,u=sync.live_registry()
+    if prior.get("runtime_version")!=version:raise ValueError("prior receipt not live")
+    existing=sync.by_id(c).get(doc["id"])
+    if existing is not None:
+        live=sync.by_id(u).get(doc["id"])
+        if (sync.canon_equal(row,existing) and live and live.get("pdf")=="/"+doc["pdf"]
+                and live.get("sha256")==doc["sha256"]):
+            return {"status":"nothing_new","published":False}
+        raise ValueError("existing document differs; repair lane required")
+    if any((d.get("public") or {}).get("sha256")==doc["sha256"] or
+           (d.get("public") or {}).get("pdf")==doc["pdf"] for d in c["documents"]):
+        raise ValueError("existing public PDF collision")
+    # No public write if the new production publisher is not enabled.
+    enabled=sync.api("actions/variables/CANNAINSIDER_CLOUD_PUBLISH_ENABLED")
+    if enabled.get("value")!="true":raise ValueError("cloud publisher not enabled")
+    head=sync.branch("main")
+    prior_tree=sync.release_tree(head)
+    def put_blob(data):
+        sha=sync.git_object_sha(data)
+        result=write("POST","git/blobs",{"encoding":"base64","content":base64.b64encode(data).decode()})
+        if result.get("sha")!=sha:raise ValueError("public Git blob identity")
+        return sha
+    def new_tree(base,entries):
+        result=write("POST","git/trees",{"base_tree":base,"tree":entries})
+        sha=result.get("sha","")
+        if not sync.COMMIT.fullmatch(sha):raise ValueError("public Git tree identity")
+        return sha
+    def new_commit(tree,parent,message):
+        result=write("POST","git/commits",{"tree":tree,"parents":[parent],"message":message})
+        sha=result.get("sha","")
+        if not sync.COMMIT.fullmatch(sha):raise ValueError("public Git commit identity")
+        return sha
+    def entry(path,sha):
+        return {"path":path,"type":"blob","mode":"100644","sha":sha}
+    pdf_path=sync.SOURCE_PREFIX+doc["pdf"]
+    registry_path=sync.SOURCE_PREFIX+"data/documents-2026.json"
+    intended={pdf_path:put_blob(pdf),registry_path:put_blob(canonical_bytes({"documents":[row]}))}
+    deletions=[entry(p,None) for p in prior_tree if p.startswith(sync.SOURCE_PREFIX) and p not in intended]
+    base_sha=sync.api("git/commits/"+head)["tree"]["sha"]
+    source_tree=new_tree(base_sha,deletions+[entry(p,h) for p,h in sorted(intended.items())])
+    if source_tree==base_sha:raise ValueError("identical source already retained; reconcile existing authorization before retry")
+    source=new_commit(source_tree,head,"Prepare exact approved CannaInsider public derivative")
+    retained={p:e for p,e in prior_tree.items() if not p.startswith(sync.SOURCE_PREFIX)}
+    sync.verify_revision_tree(retained,sync.release_tree(source),intended)
+    capsule={"schema_version":1,"source_sha":source,"prior_release_sha":prior["target_sha"],
+             "prior_worker_version":version,"documents":[doc]}
+    cap=canonical_bytes(capsule)
+    auth=canonical_bytes({"schema_version":1,"authorization_scope":sync.capsule_contract.SCOPE,
+                         "authorized":True,"authorized_target_sha":source,"capsule_sha256":digest(cap)})
+    sync.capsule_contract.verify_capsule(cap,auth)
+    files={sync.CAPSULE_PATH:put_blob(cap),sync.AUTH_PATH:put_blob(auth)}
+    auth_tree=new_tree(source_tree,[entry(p,h) for p,h in sorted(files.items())])
+    authorization=new_commit(auth_tree,source,"Authorize exact CannaInsider public capsule")
+    sync.verify_revision_tree(sync.release_tree(source),sync.release_tree(authorization),files)
+    if sync.branch("main")!=head or sync.live_registry()[0]!=version:
+        raise ValueError("main or live production changed before handoff")
+    try:
+        result=write("PATCH","git/refs/heads/main",{"sha":authorization,"force":False})
+        if result.get("object",{}).get("sha")!=authorization:
+            raise ValueError("public handoff acknowledgement differs")
+    except Exception:
+        if sync.branch("main")!=authorization:raise
+    if sync.branch("main")!=authorization:raise ValueError("public handoff not confirmed")
+    return {"status":"handoff_submitted","authorization_sha":authorization,"published":False}
+
+def submit_approved_drive_handoff(api,args,inspector,approval_lookup,record_private):
+    """Integration entry point for the existing authorized private plugin runtime.
+
+    The caller must supply the actual existing authenticated approval lookup and
+    private provenance store. Missing authority or runtime is a hard blocker.
+    """
+    sync,write=github_handoff_transport()
+    return prepare_approved_handoff(api,args,inspector,approval_lookup,record_private,
+        lambda doc,pdf,row,approved_sha:submit_public_capsule(doc,pdf,row,approved_sha,sync=sync,write=write),include_record=True)
 
 
 def inspect_existing(manifest, pdf):

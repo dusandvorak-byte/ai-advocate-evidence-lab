@@ -1,0 +1,378 @@
+name: CannaInsider publisher
+
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Authorized publication or one-time read-only configuration capture
+        type: choice
+        options: [publish, capture_config, recover]
+        default: publish
+        required: true
+      authorization_sha:
+        description: Current protected main authorization SHA (defaults to workflow SHA)
+        required: false
+      recovery_run:
+        description: Original completed publisher run ID for recovery only
+        required: false
+      recovery_attempt:
+        description: Original run attempt number for recovery only
+        required: false
+  push:
+    branches: [main, 'publisher/cloud-ci']
+    paths:
+      - '.release/cannainsider-capsule-authorization.json'
+      - '.release/cannainsider-public-capsule.json'
+      - 'cannainsider3/**'
+      - 'scripts/private-drive-intake-adapter.py'
+      - 'test/test_private_drive_handoff.py'
+      - 'ops/release-pipeline/publisher_capsule.py'
+      - 'ops/release-pipeline/test_publisher_capsule.py'
+      - '.github/workflows/cannainsider-publish.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.ref == 'refs/heads/main' && 'evidence-lab-production' || 'cannainsider-publisher-migration-tests' }}
+  cancel-in-progress: false
+
+jobs:
+  verify-contract:
+    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && (github.ref == 'refs/heads/publisher/cloud-ci' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Test capsule and cold-start reconciliation
+        working-directory: ops/release-pipeline
+        run: python3 -m unittest -v test_publisher_capsule
+      - name: Test existing activation and capsule adapter
+        run: python3 cannainsider3/test_activate_public_mirror.py -v
+      - name: Test private handoff boundary using synthetic data only
+        run: python3 test/test_private_drive_handoff.py -v
+
+  capture-config:
+    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.operation == 'capture_config'
+    needs: verify-contract
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: cannainsider-production
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Capture actual production config with existing token (GET only)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CANNAINSIDER_WORKER_ID: ${{ vars.CANNAINSIDER_WORKER_ID || '24a684438a51443b9b6dac70f4d473f1' }}
+          CANNAINSIDER_ZONE_ID: ${{ vars.CANNAINSIDER_ZONE_ID || '3e7705027de76b25b7e94bab3127cf75' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          python3 cannainsider3/activate-public-mirror.py --capture-production-config --output "$RUNNER_TEMP/production-config"
+      - name: Retain only sanitized production configuration
+        uses: actions/upload-artifact@v4
+        with:
+          name: cannainsider-sanitized-production-config
+          path: |
+            ${{ runner.temp }}/production-config/wrangler.production.json
+            ${{ runner.temp }}/production-config/production-bindings.json
+          if-no-files-found: error
+          retention-days: 7
+
+  verify-release:
+    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && inputs.operation == 'publish') || github.event_name == 'push')
+    needs: verify-contract
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      AUTH_SHA: ${{ inputs.authorization_sha || github.sha }}
+    outputs:
+      status: ${{ steps.plan.outputs.status }}
+      prior_receipt_run: ${{ steps.plan.outputs.prior_receipt_run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify exact authorized append without write credentials
+        id: plan
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$AUTH_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$AUTH_SHA" = "$GITHUB_SHA"
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            # The Actions push payload omits added/modified/removed paths.
+            # Only the exact head authorization commit may start publication.
+            gh api "repos/$GITHUB_REPOSITORY/commits/$AUTH_SHA" --paginate --jq '.files[].filename' > "$RUNNER_TEMP/changed-paths.txt"
+            if ! grep -Fxq '.release/cannainsider-capsule-authorization.json' "$RUNNER_TEMP/changed-paths.txt"; then
+              echo "status=not_authorization" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          fi
+          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/.release/cannainsider-public-capsule.json?ref=$AUTH_SHA" > "$RUNNER_TEMP/capsule.json"
+          python3 cannainsider3/sync-public-mirrors.py --direct-capsule --plan-revision --capsule "$RUNNER_TEMP/capsule.json" --authorization-ref "$AUTH_SHA" > "$RUNNER_TEMP/plan.json"
+          status="$(jq -er .status "$RUNNER_TEMP/plan.json")"
+          [[ "$status" == prepared || "$status" == nothing_new ]]
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          echo "prior_receipt_run=$(jq -er .prior_receipt_run "$RUNNER_TEMP/plan.json")" >> "$GITHUB_OUTPUT"
+          if [[ "$status" == nothing_new ]]; then
+            echo 'nothing_new: exact document already live; no new release, R2 write or Worker version.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  create-public-revision:
+    if: github.ref == 'refs/heads/main' && vars.CANNAINSIDER_CLOUD_PUBLISH_ENABLED == 'true' && needs.verify-release.outputs.status == 'prepared'
+    needs: verify-release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      AUTH_SHA: ${{ inputs.authorization_sha || github.sha }}
+      PRIOR_RECEIPT_RUN: ${{ needs.verify-release.outputs.prior_receipt_run }}
+    outputs:
+      public_revision: ${{ steps.create.outputs.public_revision }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Create immutable exact public revision without historical PDF materialization
+        id: create
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$AUTH_SHA" =~ ^[0-9a-f]{40}$ && "$PRIOR_RECEIPT_RUN" =~ ^[1-9][0-9]*$ ]]
+          test "$AUTH_SHA" = "$GITHUB_SHA"
+          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/.release/cannainsider-public-capsule.json?ref=$AUTH_SHA" > "$RUNNER_TEMP/capsule.json"
+          python3 cannainsider3/sync-public-mirrors.py --direct-capsule --create-revision --capsule "$RUNNER_TEMP/capsule.json" --authorization-ref "$AUTH_SHA" --receipt-run "$PRIOR_RECEIPT_RUN" > "$RUNNER_TEMP/revision.json"
+          test "$(jq -er .status "$RUNNER_TEMP/revision.json")" = revision_ready
+          target="$(jq -er .target_sha "$RUNNER_TEMP/revision.json")"
+          [[ "$target" =~ ^[0-9a-f]{40}$ ]]
+          echo "public_revision=$target" >> "$GITHUB_OUTPUT"
+
+  production:
+    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && vars.CANNAINSIDER_CLOUD_PUBLISH_ENABLED == 'true' && needs.verify-release.outputs.status == 'prepared'
+    needs: [verify-release, create-public-revision]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: cannainsider-production
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      AUTH_SHA: ${{ inputs.authorization_sha || github.sha }}
+      PUBLIC_SHA: ${{ needs.create-public-revision.outputs.public_revision }}
+      PRIOR_RECEIPT_RUN: ${{ needs.verify-release.outputs.prior_receipt_run }}
+      PRIOR_MANIFEST_SHA: ${{ vars.CANNAINSIDER_PRIOR_MANIFEST_SHA || '0cc6a6b56df70d70a0f21c39a02911bedf6917fd' }}
+      WRANGLER_VERSION: ${{ vars.CANNAINSIDER_WRANGLER_VERSION }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Load only pinned tools and verified production config
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$WRANGLER_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test -f cannainsider3/wrangler.production.json
+          test -f cannainsider3/production-bindings.json
+          npm install --prefix "$RUNNER_TEMP/wrangler" --no-audit --no-fund "wrangler@$WRANGLER_VERSION"
+          test -f "$RUNNER_TEMP/wrangler/node_modules/wrangler/bin/wrangler.js"
+          for sha in "$AUTH_SHA" "$PUBLIC_SHA" "$PRIOR_MANIFEST_SHA"; do
+            [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          done
+          [[ "$PRIOR_RECEIPT_RUN" =~ ^[1-9][0-9]*$ ]]
+          test "$AUTH_SHA" = "$GITHUB_SHA"
+          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/.release/cannainsider-public-capsule.json?ref=$AUTH_SHA" > "$RUNNER_TEMP/capsule.json"
+      - name: Verify live provider and stage only new immutable R2 objects
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CANNAINSIDER_WORKER_ID: ${{ vars.CANNAINSIDER_WORKER_ID || '24a684438a51443b9b6dac70f4d473f1' }}
+          CANNAINSIDER_ZONE_ID: ${{ vars.CANNAINSIDER_ZONE_ID || '3e7705027de76b25b7e94bab3127cf75' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" && test -n "$CLOUDFLARE_ACCOUNT_ID"
+          wrangler="$RUNNER_TEMP/wrangler/node_modules/wrangler/bin/wrangler.js"
+          sync_args=(--direct-capsule --capsule "$RUNNER_TEMP/capsule.json" --authorization-ref "$AUTH_SHA" --prior-manifest-ref "$PRIOR_MANIFEST_SHA" --expected-public-revision "$PUBLIC_SHA" --receipt-run "$PRIOR_RECEIPT_RUN" --publication-run "$GITHUB_RUN_ID")
+          activation_args=(--cloud-ci --direct-capsule --capsule "$RUNNER_TEMP/capsule.json" --authorization-ref "$AUTH_SHA" --prior-manifest-ref "$PRIOR_MANIFEST_SHA" --expected-public-revision "$PUBLIC_SHA" --checkout "$GITHUB_WORKSPACE" --config cannainsider3/wrangler.production.json --expected-bindings cannainsider3/production-bindings.json --wrangler "$wrangler")
+          python3 cannainsider3/sync-public-mirrors.py "${sync_args[@]}" --output "$RUNNER_TEMP/provider-plan"
+          python3 cannainsider3/activate-public-mirror.py "${activation_args[@]}" --provider-preflight --sync-dir "$RUNNER_TEMP/provider-plan"
+          python3 cannainsider3/sync-public-mirrors.py "${sync_args[@]}" --output "$RUNNER_TEMP/staged" --stage-r2 --wrangler "$wrangler"
+          mkdir "$RUNNER_TEMP/attempt"
+          python3 cannainsider3/activate-public-mirror.py "${activation_args[@]}" --prepare-version --sync-dir "$RUNNER_TEMP/staged" --attempt-output "$RUNNER_TEMP/attempt/activation-attempt.json" --context-output "$RUNNER_TEMP/attempt/activation-context.json"
+      - name: Persist activation attempt BEFORE switching traffic
+        uses: actions/upload-artifact@v4
+        with:
+          name: cannainsider-activation-attempt-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/attempt/activation-attempt.json
+          if-no-files-found: error
+          retention-days: 90
+      - name: Persist pre-switch public recovery context
+        uses: actions/upload-artifact@v4
+        with:
+          name: cannainsider-activation-context-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/attempt/activation-context.json
+          if-no-files-found: error
+          retention-days: 90
+      - name: Activate prepared version and verify production, or roll back
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CANNAINSIDER_WORKER_ID: ${{ vars.CANNAINSIDER_WORKER_ID || '24a684438a51443b9b6dac70f4d473f1' }}
+          CANNAINSIDER_ZONE_ID: ${{ vars.CANNAINSIDER_ZONE_ID || '3e7705027de76b25b7e94bab3127cf75' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/final"
+          python3 cannainsider3/activate-public-mirror.py --cloud-ci --direct-capsule --activate-prepared --sync-dir "$RUNNER_TEMP/staged" --capsule "$RUNNER_TEMP/capsule.json" --authorization-ref "$AUTH_SHA" --prior-manifest-ref "$PRIOR_MANIFEST_SHA" --expected-public-revision "$PUBLIC_SHA" --checkout "$GITHUB_WORKSPACE" --config cannainsider3/wrangler.production.json --expected-bindings cannainsider3/production-bindings.json --wrangler "$RUNNER_TEMP/wrangler/node_modules/wrangler/bin/wrangler.js" --attempt-output "$RUNNER_TEMP/attempt/activation-attempt.json" --attempt-run "$GITHUB_RUN_ID" --attempt-number "$GITHUB_RUN_ATTEMPT" --final-receipt "$RUNNER_TEMP/final/receipt.json"
+      - name: Retain exact public mirror manifest for subsequent releases
+        uses: actions/upload-artifact@v4
+        with:
+          name: cannainsider-public-mirror-manifest
+          path: ${{ runner.temp }}/staged/legacy-public-mirror.json
+          if-no-files-found: error
+          retention-days: 90
+      - name: Persist final production receipt
+        uses: actions/upload-artifact@v4
+        with:
+          name: cannainsider-production-receipt
+          path: ${{ runner.temp }}/final/receipt.json
+          if-no-files-found: error
+          retention-days: 90
+
+  final-readback:
+    if: github.ref == 'refs/heads/main'
+    needs: [create-public-revision, production]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      AUTH_SHA: ${{ inputs.authorization_sha || github.sha }}
+      PUBLIC_SHA: ${{ needs.create-public-revision.outputs.public_revision }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Confirm exact receipt still matches both production hosts
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import importlib.util, json, os
+          spec=importlib.util.spec_from_file_location("sync","cannainsider3/sync-public-mirrors.py")
+          s=importlib.util.module_from_spec(spec);spec.loader.exec_module(s)
+          r=int(os.environ["GITHUB_RUN_ID"])
+          receipt=json.loads(s.trusted_artifact(r,"cannainsider-production-receipt","receipt.json"))
+          manifest=s.trusted_artifact(r,"cannainsider-public-mirror-manifest","legacy-public-mirror.json",8*1024*1024)
+          target=os.environ["PUBLIC_SHA"];auth=os.environ["AUTH_SHA"]
+          s.direct_guard(auth,target)
+          s.require(receipt["status"]=="live_readback_verified" and receipt["target_sha"]==target
+                    and receipt["authorization_sha"]==auth and receipt["manifest_sha256"]==s.digest(manifest)
+                    and receipt["runtime_version"]==s.live_registry()[0],"final production receipt mismatch")
+          print("published "+target)
+          PY
+
+  recover-production:
+    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.operation == 'recover' && vars.CANNAINSIDER_CLOUD_PUBLISH_ENABLED == 'true'
+    needs: verify-contract
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    environment: cannainsider-production
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      AUTH_SHA: ${{ inputs.authorization_sha || github.sha }}
+      ORIGINAL_RUN: ${{ inputs.recovery_run }}
+      ORIGINAL_ATTEMPT: ${{ inputs.recovery_attempt }}
+      PRIOR_MANIFEST_SHA: ${{ vars.CANNAINSIDER_PRIOR_MANIFEST_SHA || '0cc6a6b56df70d70a0f21c39a02911bedf6917fd' }}
+      WRANGLER_VERSION: ${{ vars.CANNAINSIDER_WRANGLER_VERSION }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Load pinned tools and exact original public release
+        id: prepare
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$ORIGINAL_RUN" =~ ^[1-9][0-9]*$ && "$ORIGINAL_ATTEMPT" =~ ^[1-9][0-9]*$ ]]
+          [[ "$AUTH_SHA" =~ ^[0-9a-f]{40}$ && "$AUTH_SHA" == "$GITHUB_SHA" ]]
+          [[ "$WRANGLER_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          npm install --prefix "$RUNNER_TEMP/wrangler" --no-audit --no-fund "wrangler@$WRANGLER_VERSION"
+          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/.release/cannainsider-public-capsule.json?ref=$AUTH_SHA" > "$RUNNER_TEMP/capsule.json"
+          python3 - <<'PY'
+          import importlib.util, os
+          spec=importlib.util.spec_from_file_location("activation","cannainsider3/activate-public-mirror.py")
+          a=importlib.util.module_from_spec(spec);spec.loader.exec_module(a)
+          attempt,_,_,_=a.read_recovery_context(int(os.environ["ORIGINAL_RUN"]),int(os.environ["ORIGINAL_ATTEMPT"]),os.environ["AUTH_SHA"])
+          a.sync.direct_guard(os.environ["AUTH_SHA"],attempt["target_sha"])
+          with open(os.environ["GITHUB_OUTPUT"],"a") as out:out.write("target="+attempt["target_sha"]+"\n")
+          PY
+      - name: Reconcile exact interrupted release without new upload or forward deployment
+        id: recovery
+        env:
+          PUBLIC_SHA: ${{ steps.prepare.outputs.target }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CANNAINSIDER_WORKER_ID: ${{ vars.CANNAINSIDER_WORKER_ID || '24a684438a51443b9b6dac70f4d473f1' }}
+          CANNAINSIDER_ZONE_ID: ${{ vars.CANNAINSIDER_ZONE_ID || '3e7705027de76b25b7e94bab3127cf75' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/final"
+          python3 cannainsider3/activate-public-mirror.py --cloud-ci --direct-capsule --recover --sync-dir "$RUNNER_TEMP/recovered" --capsule "$RUNNER_TEMP/capsule.json" --authorization-ref "$AUTH_SHA" --prior-manifest-ref "$PRIOR_MANIFEST_SHA" --expected-public-revision "$PUBLIC_SHA" --checkout "$GITHUB_WORKSPACE" --config cannainsider3/wrangler.production.json --expected-bindings cannainsider3/production-bindings.json --wrangler "$RUNNER_TEMP/wrangler/node_modules/wrangler/bin/wrangler.js" --attempt-run "$ORIGINAL_RUN" --attempt-number "$ORIGINAL_ATTEMPT" --final-receipt "$RUNNER_TEMP/final/receipt.json" > "$RUNNER_TEMP/recovery-result.json"
+          status="$(jq -er .status "$RUNNER_TEMP/recovery-result.json")"
+          [[ "$status" == published || "$status" == previous_version_verified || "$status" == deployment_failed_rolled_back ]]
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          echo "Recovery: $status" >> "$GITHUB_STEP_SUMMARY"
+      - name: Retain verified recovered manifest
+        if: steps.recovery.outputs.status == 'published'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cannainsider-public-mirror-manifest
+          path: ${{ runner.temp }}/recovered/legacy-public-mirror.json
+          if-no-files-found: error
+          retention-days: 90
+      - name: Retain verified recovered production receipt
+        if: steps.recovery.outputs.status == 'published'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cannainsider-production-receipt
+          path: ${{ runner.temp }}/final/receipt.json
+          if-no-files-found: error
+          retention-days: 90

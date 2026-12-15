@@ -1,0 +1,923 @@
+"""Activate only a reviewed append-only public manifest on known production code.
+
+Default: plan, no Cloudflare write. --activate uses the existing Wrangler
+credentials/configuration. Never deploy arbitrary staging code, repair a PDF,
+change storage bindings, or claim the final CannaInsider production receipt.
+"""
+import argparse
+import base64
+import hashlib
+import importlib.util
+import json
+import io
+import zipfile
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+import uuid
+
+HERE=Path(__file__).resolve().parent
+spec=importlib.util.spec_from_file_location("public_sync",HERE/"sync-public-mirrors.py")
+sync=importlib.util.module_from_spec(spec);spec.loader.exec_module(sync)
+REPO=sync.REPO
+MANIFEST=sync.MANIFEST
+WORKER="cannainsider-3-production"
+BOOT_CODE="6beea3b53c3d5a697f1fbe1114af5644a50e2221"
+BOOT_VERSION="112255f7-8742-424b-b67d-3c76d8d887a3"
+BOOT_TAG="three-public-mirrors-0df7598"
+TEST_FILE="cannainsider3/legacy-public-mirror.test.mjs"
+TEST_REF="8f79ad1fd599dda4a8ccf3d7f8daf15942f36bf7"
+TEST_BLOB="69a630a38500f844f17a93d29814b3eb07948596"
+UUID=re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+require=sync.require
+sha=sync.digest
+def load(path):return json.loads(Path(path).read_bytes())
+def git_file(path,ref,expected_blob=None):
+    item=sync.api("contents/"+path+"?ref="+ref)
+    require(item["type"]=="file" and item["encoding"]=="base64" and item["size"]<=8*1024*1024,"public Git file identity")
+    b=base64.b64decode("".join(item["content"].split()),validate=True)
+    h=hashlib.sha1(b"blob "+str(len(b)).encode()+b"\x00"+b).hexdigest()
+    require(len(b)==item["size"] and h==item["sha"] and (expected_blob is None or h==expected_blob),"public Git blob mismatch")
+    return b
+def version_tag(manifest_bytes):
+    return "mirror-"+sha(manifest_bytes)[:40]
+def select_append(prior,candidate,receipt,published,canonical,unified):
+    old=prior["documents"];new=candidate["documents"]
+    require({k:v for k,v in prior.items() if k!="documents"}=={k:v for k,v in candidate.items() if k!="documents"}
+            and new[:len(old)]==old,"existing public descriptors changed")
+    delta=new[len(old):]
+    ids=[m["canonical"]["id"] for m in delta]
+    expected=receipt["added"]+receipt["pending_activation"]
+    require(len(ids)==len(set(ids)) and len(expected)==len(set(expected)) and set(ids)==set(expected),"manifest delta differs from staged receipt")
+    require(receipt["status"]=="staged" and 0<len(delta)<=sync.MAX_BATCH,"not a nonempty staged append")
+    c,u,p=map(sync.by_id,(canonical,unified,published))
+    require(set(c)==set(u),"pre-deployment registry identity")
+    known={m["canonical"]["id"]:m for m in old}
+    require(len(known)==len(old) and not set(ids)&set(c),"candidate already live or duplicate")
+    for id,m in known.items():
+        d=m["canonical"];r=u.get(id)
+        require(r is not None and sync.canon_equal(d,c[id]) and r["sha256"]==d["public"]["sha256"]
+                and r["pdf"]=="/"+d["public"]["pdf"],"old mirror not exact in live registry")
+    keys={m["object_key"] for m in old}
+    require(len(keys)==len(old),"duplicate prior object key")
+    paths={r["pdf"] for r in u.values() if r.get("pdf")}
+    proofs={x["id"]:x for x in receipt["r2_readback"]}
+    require(len(proofs)==len(receipt["r2_readback"])==len(delta) and set(proofs)==set(ids),"R2 readback coverage")
+    for m in delta:
+        d=m["canonical"];id=d["id"];pub=d["public"];h=pub["sha256"]
+        require(p.get(id)==d,"candidate differs from current exact published canonical record")
+        validated=sync.descriptor(d,m["source_gh_pages_commit"],m["source_main_commit"],m["publication_workflow_run"])
+        require(validated==m and m["object_key"] not in keys and "/"+pub["pdf"] not in paths,"candidate descriptor or path collision")
+        require(proofs[id]["sha256"]==h and proofs[id]["size"]==m["size"] and proofs[id]["action"] in ("uploaded","retained"),"R2 staged identity mismatch")
+        if id in receipt["added"]:
+            require(m["source_gh_pages_commit"]==receipt["source_gh_pages_commit"] and m["source_main_commit"]==receipt["source_main_commit"]
+                    and m["publication_workflow_run"]==receipt["publication_workflow_run"],"new descriptor provenance mismatch")
+        keys.add(m["object_key"]);paths.add("/"+pub["pdf"])
+    return delta
+def verify_review(pr_number,staging,receipt,manifest_bytes):
+    p=sync.api("pulls/"+str(pr_number))
+    require(p["merged"] and p["base"]["ref"]==sync.STAGING and p["head"]["repo"]["full_name"]==REPO,"manifest PR not merged into staging")
+    merge=p["merge_commit_sha"];head=p["head"]["sha"]
+    require(sync.COMMIT.fullmatch(merge) and sync.COMMIT.fullmatch(head),"PR identity")
+    mc=sync.api("git/commits/"+merge)
+    require(len(mc["parents"])==2 and mc["parents"][1]["sha"]==head,"expected reviewed merge commit")
+    # New append must be a one-file merge on the exact staging base.
+    # Pending activation can reuse that merged manifest, with no duplicate PR.
+    if receipt["added"]:
+        require(mc["parents"][0]["sha"]==receipt["staging_commit"] and merge==staging,"manifest merge base or staging changed")
+    else:
+        require(sync.api("compare/"+merge+"..."+staging)["status"] in ("identical","ahead"),"manifest merge not retained")
+    files=sync.api("pulls/"+str(pr_number)+"/files?per_page=100")
+    require(len(files)==1 and files[0]["filename"]==MANIFEST,"manifest PR includes unrelated changes")
+    comments=sync.api("issues/"+str(pr_number)+"/comments?per_page=100")
+    states=[]
+    for c in comments:
+        # The existing review bot is the authority, never a hand-written
+        # comment claiming that the review succeeded.
+        if c.get("user",{}).get("login")!="chatgpt-codex-connector[bot]":continue
+        for match in re.finditer(r"<!-- codex-review-state:v1 (\{[^\n]+\}) -->",c.get("body","")):
+            states.append(json.loads(match.group(1)).get("code_review",{}))
+    require(states and states[-1].get("commit_sha")==head and states[-1].get("status")=="completed"
+            and states[-1].get("has_unresolved_findings") is False,"exact independent manifest review not confirmed")
+    require(git_file(MANIFEST,merge)==manifest_bytes and git_file(MANIFEST,staging)==manifest_bytes,"reviewed manifest bytes differ")
+    return merge
+def parse_active(obj):
+    # Wrangler deployments status --json returns a deployment with versions.
+    require(isinstance(obj,dict),"invalid deployment status")
+    versions=obj.get("versions")
+    require(isinstance(versions,list) and len(versions)==1 and versions[0].get("percentage")==100,"production not a single 100% version")
+    v=versions[0].get("version_id","")
+    require(UUID.fullmatch(v),"deployment version identity")
+    return v
+def check_config(cfg,keep_assets=False):
+    require(cfg.get("name")==WORKER and cfg.get("main")=="versioned-preview-worker.mjs"
+            and cfg.get("r2_buckets")==[{"binding":"PUBLIC_PDF","bucket_name":sync.BUCKET,"jurisdiction":"eu"}]
+            and {r["pattern"] for r in cfg.get("routes",[])}=={"cannainsider.eu/*","www.cannainsider.eu/*"}
+            and cfg.get("assets",{}).get("binding")=="ASSETS" and cfg["assets"].get("run_worker_first") is True
+            and cfg.get("version_metadata",{}).get("binding")=="CF_VERSION_METADATA"
+            and len(cfg.get("d1_databases",[]))==1 and cfg["d1_databases"][0].get("binding")=="DB"
+            and not any(k in cfg for k in ("kv_namespaces","services","queues","durable_objects","secrets_store_secrets","migrations","triggers","env","build")),"unexpected production configuration")
+    if keep_assets:
+        require("directory" not in cfg["assets"],"cloud keep_assets config must not reference a local archive")
+        return None
+    assets=Path(cfg["assets"]["directory"])
+    require(assets.is_absolute() and assets.is_dir(),"existing absolute archive path required")
+    return assets
+def verify_assets(assets,manifest):
+    expected={f["path"]:f for f in manifest["files"]}
+    require(len(expected)==len(manifest["files"])==1867,"frozen asset identity")
+    actual={p.relative_to(assets).as_posix():p for p in assets.rglob("*") if p.is_file()}
+    require(set(actual)==set(expected),"frozen asset inventory changed")
+    for rel,p in actual.items():
+        f=expected[rel]
+        require(not p.is_symlink() and p.stat().st_size==f["size"] and sha(p.read_bytes())==f["sha256"],"frozen asset differs: "+rel)
+def read_public(host,path,version):
+    url=host+path
+    req=urllib.request.Request(url,headers={"Cache-Control":"no-cache","User-Agent":"CannaInsider-public-sync-readback/1.0"})
+    with urllib.request.urlopen(req,timeout=30) as r:
+        require(r.status==200 and r.geturl()==url and r.headers.get("X-CannaInsider-Version")==version,"runtime/status mismatch "+host+path)
+        b=r.read(64*1024*1024+1)
+        require(len(b)<=64*1024*1024,"response too large")
+        return b,r.headers
+def verify_live(previous_c,previous_u,delta,version):
+    c0,u0=map(sync.by_id,(previous_c,previous_u))
+    additions={m["canonical"]["id"]:m for m in delta}
+    for host in sync.HOSTS:
+        c=sync.by_id(json.loads(read_public(host,"/data/documents-2026.json",version)[0]))
+        uj=json.loads(read_public(host,"/api/registry",version)[0]);u=sync.by_id(uj)
+        require(set(c)==set(u)==set(c0)|set(additions) and uj["counts"]["total"]==len(u),"live registry count or identity mismatch: "+host)
+        require(all(c[id]==v for id,v in c0.items()) and all(u[id]==v for id,v in u0.items()),"prior registry row changed: "+host)
+        for id,m in additions.items():
+            d=m["canonical"];p=d["public"]
+            require(sync.canon_equal(d,c[id]) and u[id]["pdf"]=="/"+p["pdf"] and u[id]["sha256"]==p["sha256"],"new record differs: "+id)
+            for prefix in ("/","/web/"):
+                b,h=read_public(host,prefix+p["pdf"],version)
+                require(len(b)==m["size"] and sha(b)==p["sha256"] and h.get("Content-Type","").lower().startswith("application/pdf"),"PDF readback mismatch: "+id)
+    return len(c0)+len(delta)
+def activate_transaction(active,deploy,readback,rollback_readback,guard,old,new,wait=time.sleep):
+    # Recheck the control plane, not only lagging edge responses. Never
+    # retry an ambiguous deployment or roll back somebody else's version.
+    guard();require(active()==old,"active production changed before activation")
+    acknowledged=False
+    try:
+        deploy(new);acknowledged=True
+        last=None
+        for _ in range(6):
+            try:
+                require(active()==new,"provider deployment not yet visible")
+                result=readback(new)
+                guard();require(active()==new,"production changed after readback")
+                return result
+            except Exception as e:
+                last=e;wait(5)
+        raise ValueError("production readback failed: "+str(last))
+    except Exception as failure:
+        try:v=active()
+        except Exception as e:raise RuntimeError("activation outcome unconfirmed; inspect Cloudflare before any retry") from e
+        if v==new:
+            try:
+                require(active()==new,"another deployment appeared; do not roll back")
+                deploy(old)
+                last=None
+                for _ in range(6):
+                    try:
+                        require(active()==old,"rollback provider status not yet visible")
+                        rollback_readback(old)
+                        require(active()==old,"production changed during rollback")
+                        break
+                    except Exception as e:last=e;wait(5)
+                else:raise RuntimeError("rollback live readback not confirmed") from last
+            except Exception as e:raise RuntimeError("rollback outcome unconfirmed; inspect Cloudflare before any retry") from e
+            raise ValueError("activation failed; previous version restored and verified on both hosts") from failure
+        if v==old and acknowledged:
+            raise ValueError("activation failed; provider reports previous version; verify both hosts") from failure
+        if v==old:
+            raise RuntimeError("activation acknowledgement lost; provider currently reports old version; inspect before retry") from failure
+        raise ValueError("activation failed; another version is active; do not overwrite") from failure
+def cli(args,cwd=None,env=None,timeout=180):
+    return subprocess.check_output([str(x) for x in args],cwd=cwd,env=env,timeout=timeout,stderr=subprocess.PIPE)
+ATTEMPT_WORKFLOW=".github/workflows/cannainsider-publish.yml"
+
+def trusted_attempt(run_id, run_attempt, expected_head):
+    """Read immutable attempt bytes directly from the trusted Actions API.
+
+    An in-progress run can read back its own uploaded v4 artifact. Recovery
+    can read an earlier run, but cannot select arbitrary artifact producers.
+    No private config, provider metadata or original PDF is in this artifact.
+    """
+    require(type(run_id) is int and run_id>0 and type(run_attempt) is int and run_attempt>0
+            and sync.COMMIT.fullmatch(expected_head),"invalid attempt run identity")
+    run=sync.api("actions/runs/"+str(run_id))
+    require(run.get("path")==ATTEMPT_WORKFLOW and run.get("head_branch")=="main"
+            and run.get("head_sha")==expected_head
+            and run.get("event") in ("push","workflow_dispatch")
+            and run.get("repository",{}).get("full_name")==REPO
+            and run.get("head_repository",{}).get("full_name")==REPO
+            and run.get("run_attempt",0)>=run_attempt,
+            "attempt is not from the trusted main publisher")
+    require(sync.api("compare/"+expected_head+"..."+sync.branch("main"))["status"] in
+            ("identical","ahead"),"attempt workflow revision not retained on main")
+    name="cannainsider-activation-attempt-"+str(run_id)+"-"+str(run_attempt)
+    artifacts=sync.api("actions/runs/"+str(run_id)+"/artifacts?per_page=100")
+    require(artifacts.get("total_count",101)<=100,"attempt artifact enumeration incomplete")
+    found=[a for a in artifacts["artifacts"] if a.get("name")==name and not a.get("expired")]
+    require(len(found)==1,"missing unique durable activation attempt")
+    item=found[0]
+    require(type(item.get("size_in_bytes")) is int and 0<item["size_in_bytes"]<=1048576,
+            "invalid attempt artifact size")
+    raw=sync.api("actions/artifacts/"+str(item["id"])+"/zip",raw=True)
+    require(len(raw)==item["size_in_bytes"] and item.get("digest")=="sha256:"+sha(raw),
+            "attempt artifact digest mismatch")
+    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+        require(archive.namelist()==["activation-attempt.json"] and
+                archive.getinfo("activation-attempt.json").file_size<=65536,
+                "unexpected attempt archive contents")
+        return archive.read("activation-attempt.json")
+
+def activate_durable_attempt(expected, run_id, run_attempt, head, active, deploy,
+                             readback, rollback_readback, guard, recovery=False):
+    """Adapter to the existing bounded activation transaction.
+
+    The caller must supply independently verified candidate/prior version
+    metadata and exact live readback callbacks; no new upload on recovery.
+    """
+    return sync.capsule_contract.run_durable_activation(
+        expected,lambda:trusted_attempt(run_id,run_attempt,head),active,deploy,
+        readback,rollback_readback,guard,activate_transaction,recovery)
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,*args,**kwargs):
+        raise ValueError("unexpected Cloudflare API redirect")
+
+def cf_version_api(account,token,method,suffix,body=None,content_type=None):
+    require(re.fullmatch(r"[a-f0-9]{32}",account or "") and
+            token and not any(c.isspace() for c in token),"missing Cloudflare environment authorization")
+    require((method,suffix) in (("GET","?per_page=1"),("POST","?bindings_inherit=strict")),
+            "unexpected version API operation")
+    url="https://api.cloudflare.com/client/v4/accounts/"+account+"/workers/scripts/"+WORKER+"/versions"+suffix
+    headers={"Authorization":"Bearer "+token,"Accept":"application/json"}
+    if content_type:headers["Content-Type"]=content_type
+    req=urllib.request.Request(url,data=body,headers=headers,method=method)
+    with urllib.request.build_opener(NoRedirect()).open(req,timeout=120) as response:
+        raw=response.read(4*1024*1024+1)
+    require(len(raw)<=4*1024*1024,"oversized provider response")
+    data=json.loads(raw)
+    require(data.get("success") is True and not data.get("errors"),"Cloudflare version operation failed")
+    return data["result"]
+
+def cf_read(account,token,path):
+    require(re.fullmatch(r"[a-f0-9]{32}",account or "") and
+            token and not any(c.isspace() for c in token),"missing Cloudflare read authorization")
+    require(path.startswith("/accounts/"+account+"/workers/") or
+            re.fullmatch(r"/zones/[a-f0-9]{32}/workers/routes",path),"unexpected configuration read path")
+    req=urllib.request.Request("https://api.cloudflare.com/client/v4"+path,
+            headers={"Authorization":"Bearer "+token,"Accept":"application/json"},method="GET")
+    with urllib.request.build_opener(NoRedirect()).open(req,timeout=60) as response:
+        raw=response.read(4*1024*1024+1)
+    require(len(raw)<=4*1024*1024,"oversized provider configuration response")
+    data=json.loads(raw)
+    require(data.get("success") is True and not data.get("errors"),"Cloudflare configuration read failed")
+    return data["result"]
+
+def sanitize_live_config(worker,version,routes,anchor):
+    """Allowlist the live version's deployment contract; never export values
+    from plain_text/json/secret bindings, author metadata or assets JWTs."""
+    require(worker.get("name")==WORKER and version.get("id")==anchor and UUID.fullmatch(anchor),
+            "provider configuration identity mismatch")
+    rows=version.get("bindings")
+    shape=sync.capsule_contract.binding_shape(rows)
+    required={"ASSETS":"assets","DB":"d1","PUBLIC_PDF":"r2_bucket","CF_VERSION_METADATA":"version_metadata"}
+    require(all(shape.get(k)==v for k,v in required.items()),"known production bindings changed")
+    require(all(k in required or v in ("plain_text","json","secret_text") for k,v in shape.items()),
+            "unexpected resource binding; explicit review required")
+    by_name={r["name"]:r for r in rows}
+    db=by_name["DB"].get("database_id") or by_name["DB"].get("id")
+    require(isinstance(db,str) and UUID.fullmatch(db),"missing D1 database identity")
+    r2=by_name["PUBLIC_PDF"]
+    require(r2.get("bucket_name")==sync.BUCKET and r2.get("jurisdiction")=="eu","unexpected R2 resource")
+    selected=[r["pattern"] for r in routes if r.get("script")==WORKER]
+    require(sorted(selected)==["cannainsider.eu/*","www.cannainsider.eu/*"],"unexpected production routes")
+    require(all(isinstance(r.get("pattern"),str) for r in routes),"invalid provider routes")
+    # Read actual assets routing from the version API, not staging defaults.
+    asset=version.get("assets",{}).get("config")
+    require(isinstance(asset,dict) and asset.get("run_worker_first") is True and
+            set(asset)<= {"run_worker_first","html_handling","not_found_handling","base_path"},
+            "missing or unexpected live asset routing")
+    require(all(isinstance(v,str) for k,v in asset.items() if k!="run_worker_first"),
+            "invalid asset routing configuration")
+    date=version.get("compatibility_date","")
+    require(isinstance(date,str) and (sync.valid_date(date) or
+            re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T00:00:00(?:Z|\\+00:00)",date)),
+            "missing live compatibility date")
+    date=date[:10]
+    require(sync.valid_date(date),"invalid live compatibility date")
+    flags=version.get("compatibility_flags")
+    require(isinstance(flags,list) and all(isinstance(v,str) and re.fullmatch(r"[a-z0-9_]+",v) for v in flags),
+            "missing live compatibility flags")
+    require(not version.get("containers") and not version.get("migrations"),"unexpected production runtime features")
+    cfg={"name":WORKER,"main":"versioned-preview-worker.mjs","compatibility_date":date,
+         "compatibility_flags":flags,"routes":[{"pattern":p} for p in sorted(selected)],
+         "assets":{"binding":"ASSETS",**asset},
+         "version_metadata":{"binding":"CF_VERSION_METADATA"},
+         "r2_buckets":[{"binding":"PUBLIC_PDF","bucket_name":sync.BUCKET,"jurisdiction":"eu"}],
+         "d1_databases":[{"binding":"DB","database_id":db}]}
+    for key,allowed in (("limits",{"cpu_ms","subrequests"}),("placement",{"mode"})):
+        value=version.get(key)
+        if value is not None:
+            require(isinstance(value,dict) and set(value)<=allowed,"unexpected live runtime setting: "+key)
+            if key=="limits":require(all(type(v) is int and v>0 for v in value.values()),"invalid limits")
+            else:require(value.get("mode") in ("smart","off"),"invalid placement")
+            cfg[key]=value
+    check_config(cfg,keep_assets=True)
+    return cfg,[{"name":k,"type":v} for k,v in sorted(shape.items())]
+
+def capture_live_configuration(account,token,worker_id,zone_id,reader=cf_read,live=sync.live_registry):
+    require(re.fullmatch(r"[a-f0-9]{32}",worker_id or "") and re.fullmatch(r"[a-f0-9]{32}",zone_id or ""),
+            "exact Worker ID and zone ID required")
+    anchor=live()[0]
+    prefix="/accounts/"+account+"/workers/"
+    worker=reader(account,token,prefix+"workers/"+worker_id)
+    version=reader(account,token,prefix+"workers/"+worker_id+"/versions/"+anchor)
+    deployments=reader(account,token,prefix+"scripts/"+WORKER+"/deployments").get("deployments",[])
+    require(deployments and parse_active(deployments[0])==anchor,"provider traffic differs from public version")
+    routes=reader(account,token,"/zones/"+zone_id+"/workers/routes")
+    cfg,bindings=sanitize_live_config(worker,version,routes,anchor)
+    require(live()[0]==anchor,"production changed during configuration capture")
+    return anchor,cfg,bindings
+
+def capture_config_cli():
+    p=argparse.ArgumentParser(description="Read live production configuration without any provider write")
+    p.add_argument("--capture-production-config",action="store_true",required=True)
+    p.add_argument("--output",type=Path,required=True)
+    args=p.parse_args()
+    require(not args.output.exists(),"new output directory required")
+    anchor,cfg,bindings=capture_live_configuration(
+        os.environ.get("CLOUDFLARE_ACCOUNT_ID"),os.environ.get("CLOUDFLARE_API_TOKEN"),
+        os.environ.get("CANNAINSIDER_WORKER_ID"),os.environ.get("CANNAINSIDER_ZONE_ID"))
+    args.output.mkdir(mode=0o700)
+    for name,value in (("wrangler.production.json",cfg),("production-bindings.json",bindings)):
+        with (args.output/name).open("x",encoding="utf-8") as out:json.dump(value,out,indent=2)
+    print(json.dumps({"status":"live_config_captured","version":anchor,"bindings":len(bindings)}))
+
+def keep_assets_metadata(cfg,provider_bindings,expected_bindings,tag):
+    """No assets directory, completion JWT or secret values are transmitted."""
+    check_config(cfg,keep_assets=True)
+    sync.capsule_contract.verify_bindings(expected_bindings,provider_bindings)
+    shape=sync.capsule_contract.binding_shape(provider_bindings)
+    require(shape.get("ASSETS")=="assets","missing existing assets binding")
+    require(re.fullmatch(r"mirror-[a-f0-9]{40}",tag),"invalid mirror tag")
+    date=cfg.get("compatibility_date");flags=cfg.get("compatibility_flags",[])
+    require(isinstance(date,str) and sync.valid_date(date) and
+            isinstance(flags,list) and all(isinstance(v,str) for v in flags),
+            "missing exact runtime compatibility configuration")
+    # Only inherit bindings from the verified latest active version, never
+    # read or copy secret values into the request or the public config.
+    bindings=[{"name":name,"type":"assets" if kind=="assets" else "inherit"}
+              for name,kind in sorted(shape.items())]
+    metadata={"main_module":"worker.mjs","keep_assets":True,"bindings":bindings,
+              "compatibility_date":date,"compatibility_flags":flags,
+              "annotations":{"workers/tag":tag}}
+    routing={k:v for k,v in cfg["assets"].items() if k in ("run_worker_first","html_handling","not_found_handling","base_path")}
+    metadata["assets"]={"config":routing}
+    for key in ("limits","placement"):
+        if key in cfg:metadata[key]=cfg[key]
+    return metadata
+
+def version_multipart(metadata,bundle):
+    require(isinstance(bundle,bytes) and 0<len(bundle)<=10*1024*1024,"invalid Worker bundle")
+    require(metadata.get("keep_assets") is True and set(metadata.get("assets",{}))<={"config"},
+            "asset upload is forbidden in keep_assets mode")
+    raw=json.dumps(metadata,separators=(",",":")).encode()
+    boundary="canna-"+uuid.uuid4().hex
+    require(boundary.encode() not in raw and boundary.encode() not in bundle,"multipart boundary collision")
+    parts=[]
+    for name,mime,data in (("metadata","application/json",raw),("worker.mjs","application/javascript+module",bundle)):
+        disposition='Content-Disposition: form-data; name="'+name+'"'
+        if name!="metadata":disposition+='; filename="'+name+'"'
+        parts.append(("--"+boundary+"\r\n"+disposition+"\r\nContent-Type: "+mime+"\r\n\r\n").encode()+data+b"\r\n")
+    return b"".join(parts)+("--"+boundary+"--\r\n").encode(),"multipart/form-data; boundary="+boundary
+
+def upload_keep_assets(anchor,active,latest,metadata,upload,config,expected_bindings,bundle,tag,guard):
+    """Create an inactive version. Refuse drift before and after the upload."""
+    guard()
+    require(active()==anchor and latest()==anchor,"active version is not latest upload; reconcile first")
+    previous=metadata(anchor)
+    require(previous.get("id")==anchor,"prior provider version identity")
+    resources=previous.get("resources",{})
+    require(resources.get("script_runtime") is not None,"missing provider runtime metadata")
+    meta=keep_assets_metadata(config,resources.get("bindings"),expected_bindings,tag)
+    body,ctype=version_multipart(meta,bundle)
+    guard()
+    require(active()==anchor and latest()==anchor,"provider version changed before upload")
+    result=upload(body,ctype)
+    new=result.get("id","")
+    require(UUID.fullmatch(new) and new!=anchor,"new version identity unavailable; do not retry")
+    uploaded=metadata(new)
+    require(uploaded.get("id")==new and uploaded.get("annotations",{}).get("workers/tag")==tag,
+            "uploaded version identity mismatch")
+    for key in ("bindings","script_runtime"):
+        before=resources.get(key)
+        require(before is not None and before==uploaded.get("resources",{}).get(key),
+                "Worker resource/runtime settings changed or unavailable: "+key)
+    guard()
+    require(active()==anchor and latest()==new,"provider changed during upload; no deployment")
+    return new
+
+def read_single_worker_bundle(dest):
+    """Wrangler generates root README.md and source maps alongside its bundle.
+    Ignore only these known auxiliary files; any other module/file is an error.
+    """
+    files=list(dest.rglob("*"))
+    require(not any(p.is_symlink() for p in files),"unexpected symlink in Worker bundle")
+    modules=[p for p in files if p.is_file() and p.suffix!=".map" and p!=dest/"README.md"]
+    require(modules==[dest/"worker.mjs"],"bundle not a single ES module")
+    bundle=modules[0].read_bytes()
+    require(bool(bundle),"empty Worker module")
+    return bundle
+
+def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_CODE):
+    """Build only the proven runtime plus the new manifest, never the asset tree."""
+    require(code_commit in (BOOT_CODE,sync.SLALOM_CODE),"unapproved runtime source")
+    origin=cli(["git","-C",repo,"remote","get-url","origin"]).decode().strip()
+    require(origin in ("https://github.com/"+REPO,"https://github.com/"+REPO+".git","git@github.com:"+REPO+".git"),
+            "unexpected repository origin")
+    with tempfile.TemporaryDirectory(prefix="canna-code-only-") as directory:
+        out=Path(directory);work=out/"checkout"
+        cli(["git","-C",repo,"worktree","add","--detach",work,code_commit])
+        try:
+            require(cli(["git","-C",work,"rev-parse","HEAD"]).decode().strip()==code_commit and
+                    not cli(["git","-C",work,"status","--porcelain","--untracked-files=all"]),"production checkout not exact")
+            (work/MANIFEST).write_bytes(candidate_bytes)
+            test_bytes=git_file(TEST_FILE,TEST_REF,TEST_BLOB)
+            expected_changed={MANIFEST}
+            if (work/TEST_FILE).read_bytes()!=test_bytes:expected_changed.add(TEST_FILE)
+            (work/TEST_FILE).write_bytes(test_bytes)
+            require(set(cli(["git","-C",work,"diff","--name-only"]).decode().splitlines())==expected_changed,
+                    "unexpected candidate code diff")
+            tests=sorted((work/"cannainsider3").glob("*.test.mjs"))+[work/"scripts/render-latest-records.test.mjs"]
+            cli(["node","--test",*tests],cwd=work)
+            # Wrangler is used exclusively as the local bundler. No asset
+            # settings, provider credentials or binding values are needed.
+            build=work/"cannainsider3/wrangler.code-only.json"
+            build.write_text(json.dumps({"name":WORKER,"main":"versioned-preview-worker.mjs",
+                                         "compatibility_date":cfg["compatibility_date"],
+                                         "compatibility_flags":cfg.get("compatibility_flags",[])}))
+            dest=out/"bundle"
+            env={k:v for k,v in os.environ.items() if not k.startswith("CLOUDFLARE_")}
+            env["WRANGLER_SEND_METRICS"]="false"
+            cli(["node",wrangler,"versions","upload","--dry-run","--config",build,"--outdir",dest,
+                 "--outfile","worker.mjs"],cwd=work,env=env)
+            return read_single_worker_bundle(dest)
+        finally:
+            cli(["git","-C",repo,"worktree","remove","--force",work])
+
+PROBE_PATHS=("/brand.css","/assets/konopi-je-lek-logo.jpg")
+def recovery_context_name(run_id,attempt_number):
+    require(type(run_id) is int and run_id>0 and type(attempt_number) is int and attempt_number>0,"invalid recovery artifact identity")
+    return "cannainsider-activation-context-"+str(run_id)+"-"+str(attempt_number)
+def make_recovery_context(attempt,receipt,candidate,canonical,unified,probes):
+    require(sha(candidate)==attempt["manifest_sha256"],"context manifest identity")
+    return {"attempt":attempt,"sync_receipt":receipt,"manifest_base64":base64.b64encode(candidate).decode(),
+            "canonical":canonical,"unified":unified,"assets":[{"host":h,"path":p,"sha256":v} for (h,p),v in sorted(probes.items())]}
+def read_recovery_context(run_id,attempt_number,head,*,require_terminal=True):
+    # The original run may have failed or been cancelled after switching traffic.
+    # Trust the exact protected workflow and immutable artifact, never a caller's files.
+    original=sync.api("actions/runs/"+str(run_id))
+    if require_terminal:require(original.get("status")=="completed","original publication run is not terminal")
+    raw=trusted_attempt(run_id,attempt_number,head)
+    attempt=sync.capsule_contract.validate_attempt(json.loads(raw))
+    sync.capsule_contract.verify_durable_attempt(raw,attempt)
+    context=json.loads(sync.trusted_artifact(run_id,recovery_context_name(run_id,attempt_number),"activation-context.json",16*1024*1024))
+    require(set(context)=={"attempt","sync_receipt","manifest_base64","canonical","unified","assets"} and context["attempt"]==attempt,
+            "recovery context differs from authenticated attempt")
+    candidate=base64.b64decode(context["manifest_base64"],validate=True)
+    require(sha(candidate)==attempt["manifest_sha256"],"recovery manifest identity")
+    probes={(p["host"],p["path"]):p["sha256"] for p in context["assets"]}
+    require(len(probes)==len(context["assets"]) and set(probes)=={(h,p) for h in sync.HOSTS for p in PROBE_PATHS}
+            and all(sync.SHA.fullmatch(v) for v in probes.values()),"recovery asset probe identity")
+    return attempt,context,candidate,probes
+
+def cloud_ci_plan(args):
+    """Resolve the live rollback anchor without persistent VONS state.
+
+    Read-only provider preflight. The workflow must durably persist the
+    candidate version/attempt before enabling the existing activation transaction.
+    """
+    require(all((args.capsule,args.authorization_ref,args.expected_bindings,args.checkout,
+                 args.config,args.wrangler)), "missing cloud CI input")
+    refs=(args.authorization_ref,args.expected_gh_pages) if args.direct_capsule else (args.authorization_ref,args.prior_manifest_ref,args.expected_gh_pages,args.expected_staging)
+    for ref in refs:
+        require(isinstance(ref,str) and sync.COMMIT.fullmatch(ref),"cloud CI requires exact commit identities")
+    head=sync.branch("main")
+    require(sync.api("compare/"+args.authorization_ref+"..."+head)["status"] in ("identical","ahead"),
+            "capsule authorization not on protected main ancestry")
+    if args.direct_capsule:
+        capsule,auth=sync.direct_authorization(args.authorization_ref,args.capsule.read_bytes())
+    else:
+        auth=git_file(".release/cannainsider-capsule-authorization.json",args.authorization_ref)
+        capsule=sync.capsule_contract.verify_capsule(args.capsule.read_bytes(),auth)
+    recovering=args.recover
+    if recovering:
+        require(args.direct_capsule and args.attempt_run and args.attempt_number and args.final_receipt and not args.final_receipt.exists(),"exact original attempt and new receipt output required")
+        require(os.environ.get("GITHUB_EVENT_NAME")=="workflow_dispatch","recovery requires protected manual invocation")
+        recovered_attempt,context,recovered_candidate,recovered_probes=read_recovery_context(args.attempt_run,args.attempt_number,args.authorization_ref)
+        receipt=context["sync_receipt"]
+        require(not args.sync_dir.exists(),"recovery output directory must be new")
+    else:receipt=load(args.sync_dir/"sync-receipt.json")
+    require(receipt.get("capsule_sha256")==sha(args.capsule.read_bytes()) and
+            receipt.get("authorization_ref")==args.authorization_ref and
+            receipt.get("prior_manifest_ref")==args.prior_manifest_ref,"sync receipt not bound to exact capsule")
+    target=args.expected_gh_pages
+    require(bool(receipt.get("direct_capsule"))==args.direct_capsule,"sync receipt route mismatch")
+    def release_guard():
+        if args.direct_capsule:sync.direct_guard(args.authorization_ref,target)
+        else:require(sync.branch("gh-pages")==target and sync.branch(sync.STAGING)==args.expected_staging,"public source moved")
+    release_guard()
+    require(receipt["source_gh_pages_commit"]==target and receipt["source_main_commit"]==capsule["source_sha"],"public source moved")
+    prior_receipt=sync.receipt_for(receipt["prior_receipt_run"])
+    version,live_c,live_u=sync.live_registry()
+    if recovering:
+        c,u=context["canonical"],context["unified"]
+        require(version in (recovered_attempt["prior_version"],recovered_attempt["new_version"]),"foreign active version; stop recovery")
+    else:c,u=live_c,live_u
+    require(receipt["live_version"]==(recovered_attempt["prior_version"] if recovering else version) and receipt["live_documents"]==len(c["documents"]),
+            "live registry changed since staging")
+    config=args.config.resolve()
+    cfg=load(config);check_config(cfg,keep_assets=True)
+    env=dict(os.environ,WRANGLER_SEND_METRICS="false")
+    # Read/deploy commands address the existing Worker by name. Do not feed
+    # Wrangler an assets config without a directory, which is not an upload config.
+    def wr(*cmd):
+        return json.loads(cli(["node",args.wrangler.resolve(),*cmd,"--name",WORKER],
+                              cwd=args.checkout.resolve(),env=env))
+    active=parse_active(wr("deployments","status","--json"))
+    require(active==version,"provider and live version differ")
+    no_op=receipt["status"]=="no_append_delta"
+    if args.direct_capsule:
+        prior_receipt=sync.resolve_direct_anchor(prior_receipt,recovered_attempt["prior_version"] if recovering else version,c,u)
+    code_commit=prior_receipt.get("code_commit",BOOT_CODE)
+    require(code_commit in (BOOT_CODE,sync.SLALOM_CODE),"unknown runtime source in trusted prior anchor")
+    if no_op:
+        require(prior_receipt["target_sha"]==target and prior_receipt.get("runtime_version")==version,
+                "no-op requires exact successful live receipt")
+        anchor=version
+    else:
+        old=recovered_attempt["prior_version"] if recovering else active
+        anchor=sync.capsule_contract.cold_start_anchor(capsule,old,old if recovering else version,prior_receipt)
+    meta=wr("versions","view",anchor,"--json")
+    require(meta.get("id")==anchor,"active metadata identity mismatch")
+    prior_bytes=sync.prior_manifest_bytes(receipt["prior_receipt_run"],prior_receipt,args.prior_manifest_ref) if args.direct_capsule else git_file(MANIFEST,args.prior_manifest_ref)
+    if args.direct_capsule:require(sha(prior_bytes)==receipt.get("prior_manifest_sha256"),"prior manifest receipt identity mismatch")
+    require(meta.get("annotations",{}).get("workers/tag")==
+            (BOOT_TAG if anchor==BOOT_VERSION else sync.SLALOM_TAG if anchor==sync.SLALOM_VERSION else version_tag(prior_bytes)),
+            "active version tag/provenance mismatch")
+    if anchor==sync.SLALOM_VERSION:require(code_commit==sync.SLALOM_CODE,"Slalom code anchor missing")
+    if anchor==BOOT_VERSION:
+        require(args.prior_manifest_ref==BOOT_CODE,"bootstrap manifest anchor mismatch")
+    resources=meta.get("resources",{})
+    require(resources.get("script_runtime") is not None,"missing provider runtime metadata")
+    sync.capsule_contract.verify_bindings(load(args.expected_bindings),resources.get("bindings"))
+    tree=sync.api("git/trees/"+target+"?recursive=1")
+    require(not tree["truncated"],"public tree truncated")
+    tree={e["path"]:e for e in tree["tree"] if e["type"]=="blob"}
+    read=(lambda rel:sync.git_blob(rel,tree)) if args.direct_capsule else (lambda rel:sync.public_blob(rel,target,tree))
+    source=read(".source-commit").decode().strip()
+    require(source==capsule["source_sha"] and read("web/.source-commit").decode().strip()==source,"source aliases differ")
+    b=read("data/documents-2026.json")
+    require(b==read("web/data/documents-2026.json"),"registry aliases differ")
+    if args.direct_capsule:
+        cap,rr,checked,status,expected,base,entries,_=sync.direct_inputs(args.authorization_ref,args.capsule.read_bytes(),receipt["prior_receipt_run"],recovery_snapshot=(anchor,c,u) if recovering else None)
+        require(cap==capsule and checked==prior_receipt and status=="prepared" and expected==json.loads(b),"direct revision differs from authorized plan")
+        sync.verify_direct_revision(args.authorization_ref,target,prior_receipt["target_sha"],base,entries)
+    target_registry=json.loads(b)
+    prior_registry=sync.json_raw("data/documents-2026.json",prior_receipt["target_sha"])
+    mode=sync.capsule_contract.verify_append(capsule,prior_registry,target_registry)
+    if mode=="nothing_new":
+        require(receipt["status"]=="no_append_delta" and
+                not any(receipt[k] for k in ("added","pending_activation","deferred","r2_readback")),
+                "inconsistent no-op receipt")
+        live=sync.by_id(c)
+        for doc in capsule["documents"]:
+            require(doc["id"] in live and sync.capsule_contract.public_identity(live[doc["id"]])==doc,
+                    "no-op document not live")
+        print(json.dumps({"status":"nothing_new","prior_version":anchor}))
+        return
+    if args.provider_preflight or args.prepare_version or args.activate_prepared or recovering:
+        # Compare actual version routing and resource IDs too, not only
+        # names/types returned by legacy Wrangler metadata.
+        account=os.environ.get("CLOUDFLARE_ACCOUNT_ID")
+        token=os.environ.get("CLOUDFLARE_API_TOKEN")
+        worker_id=os.environ.get("CANNAINSIDER_WORKER_ID")
+        zone_id=os.environ.get("CANNAINSIDER_ZONE_ID")
+        captured_version,live_cfg,live_bindings=capture_live_configuration(account,token,worker_id,zone_id)
+        require(captured_version==(version if recovering else anchor) and live_cfg==cfg,
+                "approved production config differs from actual live version")
+        sync.capsule_contract.verify_bindings(load(args.expected_bindings),live_bindings)
+    if args.provider_preflight:
+        require(receipt["status"]=="prepared" and not receipt["r2_readback"] and not receipt["deferred"],
+                "provider preflight requires non-writing prepared sync receipt")
+        require(set(receipt["added"]+receipt["pending_activation"])=={d["id"] for d in capsule["documents"]},
+                "prepared delta differs from capsule")
+        account=os.environ.get("CLOUDFLARE_ACCOUNT_ID");token=os.environ.get("CLOUDFLARE_API_TOKEN")
+        rows=cf_version_api(account,token,"GET","?per_page=1").get("items",[])
+        require(len(rows)==1 and rows[0].get("id")==anchor,"active version is not latest upload; reconcile first")
+        release_guard()
+        require(parse_active(wr("deployments","status","--json"))==anchor and sync.live_registry()[0]==anchor
+                and sync.branch("main")==head,"production changed before staging")
+        print(json.dumps({"status":"provider_preflight_verified","prior_version":anchor,"target_sha":target}))
+        return
+    candidate=recovered_candidate if recovering else (args.sync_dir/"legacy-public-mirror.json").read_bytes()
+    require(sha(candidate)==receipt["manifest_sha256"],"candidate manifest differs from exact staged receipt")
+    if args.candidate_manifest_ref:
+        require(sync.COMMIT.fullmatch(args.candidate_manifest_ref) and
+                candidate==git_file(MANIFEST,args.candidate_manifest_ref),"candidate manifest differs from pinned public revision")
+    delta=select_append(json.loads(prior_bytes),json.loads(candidate),receipt,target_registry,c,u)
+    require({m["canonical"]["id"] for m in delta}=={d["id"] for d in capsule["documents"]},
+            "staged append differs from authorized capsule")
+    release_guard()
+    expected_active=version if recovering else anchor
+    require(parse_active(wr("deployments","status","--json"))==expected_active and sync.live_registry()[0]==expected_active,"production changed during preflight")
+    if args.prepare_version or args.activate_prepared or recovering:
+        require(not(args.prepare_version and args.activate_prepared),"choose only one activation phase")
+        require(os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_REF")=="refs/heads/main"
+                and os.environ.get("GITHUB_REPOSITORY")==REPO and
+                os.environ.get("GITHUB_EVENT_NAME") in ("push","workflow_dispatch")
+                and os.environ.get("GITHUB_SHA")==args.authorization_ref==head,"trusted exact main publisher required")
+        account=os.environ.get("CLOUDFLARE_ACCOUNT_ID")
+        token=os.environ.get("CLOUDFLARE_API_TOKEN")
+        require(re.fullmatch(r"[a-f0-9]{32}",account or "") and token,"missing production environment authorization")
+        def active_version():return parse_active(wr("deployments","status","--json"))
+        def latest_version():
+            rows=cf_version_api(account,token,"GET","?per_page=1").get("items",[])
+            require(len(rows)==1 and UUID.fullmatch(rows[0].get("id","")),"latest version identity unavailable")
+            return rows[0]["id"]
+        def guard():
+            release_guard()
+            require(sync.branch("main")==head and sync.live_registry()[0]==anchor,"source or live production changed")
+        if args.activate_prepared or recovering:
+            if recovering:attempt=recovered_attempt
+            else:
+                require(args.attempt_output and args.attempt_output.is_file() and args.attempt_run and args.attempt_number
+                        and args.final_receipt and not args.final_receipt.exists(),"exact durable attempt and output required")
+                attempt=sync.capsule_contract.validate_attempt(load(args.attempt_output))
+                require(str(args.attempt_run)==os.environ.get("GITHUB_RUN_ID") and str(args.attempt_number)==os.environ.get("GITHUB_RUN_ATTEMPT"),"activation context must belong to current run attempt")
+                persisted,context,persisted_candidate,recovered_probes=read_recovery_context(args.attempt_run,args.attempt_number,args.authorization_ref,require_terminal=False)
+                require(persisted==attempt and persisted_candidate==candidate and context["sync_receipt"]==receipt
+                        and context["canonical"]==c and context["unified"]==u,"persisted context does not match live pre-switch state")
+            new=attempt["new_version"]
+            expected=sync.capsule_contract.make_attempt(capsule,target,args.authorization_ref,
+                       args.capsule.read_bytes(),candidate,config.read_bytes(),new)
+            require(attempt==expected and (recovering or latest_version()==new) and active_version()==expected_active,
+                    "prepared version does not match exact expected transaction")
+            uploaded=wr("versions","view",new,"--json")
+            require(uploaded.get("id")==new and
+                    uploaded.get("annotations",{}).get("workers/tag")==version_tag(candidate),
+                    "uploaded version identity mismatch")
+            for key in ("bindings","script_runtime"):
+                require(resources.get(key) is not None and resources[key]==uploaded.get("resources",{}).get(key),
+                        "Worker resource/runtime settings changed or unavailable: "+key)
+            # Validate the new version asset routing without activating it.
+            api_prefix="/accounts/"+account+"/workers/workers/"+worker_id
+            new_details=cf_read(account,token,api_prefix+"/versions/"+new)
+            worker_details=cf_read(account,token,api_prefix)
+            routes=cf_read(account,token,"/zones/"+zone_id+"/workers/routes")
+            new_cfg,new_bindings=sanitize_live_config(worker_details,new_details,routes,new)
+            require(new_cfg==cfg,"candidate asset routing or resource IDs changed")
+            sync.capsule_contract.verify_bindings(load(args.expected_bindings),new_bindings)
+            # Keep the existing final independent gate inside the transaction
+            # so CZ/EN chronology failure also triggers verified rollback.
+            with tempfile.TemporaryDirectory(prefix="canna-final-readback-") as tmp:
+                tmp=Path(tmp);oldfile=tmp/"previous.json";newfile=tmp/"target.json"
+                oldfile.write_text(json.dumps(prior_registry));newfile.write_text(json.dumps(target_registry))
+                probes=recovered_probes
+                if not recovering:require(all(sha(read_public(h,p,anchor)[0])==value for (h,p),value in probes.items()),"static assets changed before switch")
+                def check_assets(version):
+                    require(all(sha(read_public(host,p,version)[0])==value
+                                for (host,p),value in probes.items()),"retained static asset readback mismatch")
+                def source_guard():
+                    release_guard()
+                    require(sync.branch("main")==head,"release source changed during activation")
+                def deploy(v):
+                    if v==new:source_guard()
+                    require(v in (anchor,new) and active_version()==(anchor if v==new else new),"unexpected active version before switch")
+                    cli(["node",args.wrangler.resolve(),"versions","deploy",v+"@100","--yes","--name",WORKER],
+                        cwd=args.checkout.resolve(),env=env)
+                def readback(v):
+                    verify_live(c,u,delta,v);check_assets(v)
+                    output=tmp/("final-"+uuid.uuid4().hex+".json")
+                    cli(["node",args.checkout.resolve()/"scripts/verify-cannainsider-production.mjs",
+                         oldfile,newfile,prior_receipt["target_sha"],target,output],cwd=args.checkout.resolve())
+                    result=load(output)
+                    require(result.get("status")=="live_readback_verified" and result.get("runtime_version")==v
+                            and result.get("target_sha")==target and result.get("changed_documents")==len(delta),
+                            "final production receipt mismatch")
+                    return {**result,"manifest_sha256":sha(candidate),"authorization_sha":args.authorization_ref,
+                            "capsule_sha256":sha(args.capsule.read_bytes()),"source_sha":capsule["source_sha"],"code_commit":code_commit}
+                def rollback_readback(v):
+                    verify_live(c,u,[],v);check_assets(v)
+                    return True
+                if recovering:
+                    recovered={}
+                    def checked_readback(v):
+                        last=None
+                        for _ in range(6):
+                            try:
+                                require(active_version()==v,"active version changed during recovery")
+                                recovered.update(readback(v));return True
+                            except Exception as e:last=e;time.sleep(5)
+                        raise ValueError("recovered release readback not confirmed") from last
+                    def checked_rollback(v):
+                        last=None
+                        for _ in range(6):
+                            try:return rollback_readback(v)
+                            except Exception as e:last=e;time.sleep(5)
+                        raise ValueError("rollback readback not confirmed") from last
+                    status=activate_durable_attempt(expected,args.attempt_run,args.attempt_number,
+                        args.authorization_ref,active_version,deploy,checked_readback,checked_rollback,source_guard,recovery=True)
+                    if status!="published":
+                        print(json.dumps({"status":status,"runtime_version":anchor}));return
+                    result=recovered
+                    args.sync_dir.mkdir()
+                    (args.sync_dir/"legacy-public-mirror.json").write_bytes(candidate)
+                else:
+                    result=activate_durable_attempt(expected,args.attempt_run,args.attempt_number,
+                        os.environ.get("GITHUB_SHA",""),active_version,deploy,readback,rollback_readback,source_guard)
+                require(isinstance(result,dict) and result.get("status")=="live_readback_verified",
+                        "final production receipt not verified")
+                with args.final_receipt.open("x",encoding="utf-8") as stream:
+                    json.dump(result,stream,indent=2)
+                print(json.dumps({"status":"published","target_sha":target,"runtime_version":new}))
+                return
+        require(args.attempt_output and not args.attempt_output.exists(),"new attempt output path required")
+        bundle=build_keep_assets_bundle(args.checkout.resolve(),args.wrangler.resolve(),cfg,candidate,code_commit)
+        new=upload_keep_assets(anchor,active_version,latest_version,
+            lambda v:wr("versions","view",v,"--json"),
+            lambda body,ctype:cf_version_api(account,token,"POST","?bindings_inherit=strict",body,ctype),
+            cfg,load(args.expected_bindings),bundle,version_tag(candidate),guard)
+        attempt=sync.capsule_contract.make_attempt(capsule,target,args.authorization_ref,
+                 args.capsule.read_bytes(),candidate,config.read_bytes(),new)
+        with args.attempt_output.open("xb") as stream:
+            stream.write(sync.capsule_contract.attempt_bytes(attempt))
+        require(args.context_output and not args.context_output.exists(),"new recovery context output required")
+        probes={(h,p):sha(read_public(h,p,anchor)[0]) for h in sync.HOSTS for p in PROBE_PATHS}
+        guard()
+        require(active_version()==anchor,"active changed before context capture")
+        with args.context_output.open("x",encoding="utf-8") as stream:
+            json.dump(make_recovery_context(attempt,receipt,candidate,c,u,probes),stream,separators=(",",":"))
+        print(json.dumps({"status":"inactive_version_prepared","prior_version":anchor,
+                          "new_version":new,"target_sha":target,"keep_assets":True}))
+        return
+    print(json.dumps({"status":"cloud_ci_preflight_verified","prior_version":anchor,
+                      "target_sha":target,"manifest_sha256":sha(candidate),
+                      "new_ids":[m["canonical"]["id"] for m in delta],
+                      "deployment_authorized":False}))
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--sync-dir",type=Path,required=True)
+    p.add_argument("--expected-gh-pages","--expected-public-revision",dest="expected_gh_pages",required=True)
+    p.add_argument("--expected-staging")
+    p.add_argument("--direct-capsule",action="store_true")
+    p.add_argument("--manifest-pr",type=int)
+    p.add_argument("--checkout",type=Path)
+    p.add_argument("--config",type=Path)
+    p.add_argument("--wrangler",type=Path)
+    p.add_argument("--state",type=Path)
+    p.add_argument("--cloud-ci",action="store_true",help="stateless exact capsule preflight")
+    p.add_argument("--capsule",type=Path)
+    p.add_argument("--authorization-ref",help="protected main ancestor containing capsule authorization")
+    p.add_argument("--prior-manifest-ref")
+    p.add_argument("--candidate-manifest-ref")
+    p.add_argument("--expected-bindings",type=Path)
+    p.add_argument("--provider-preflight",action="store_true",help="verify live provider before any R2 write")
+    p.add_argument("--prepare-version",action="store_true",help="upload an inactive code-only version with retained assets")
+    p.add_argument("--attempt-output",type=Path)
+    p.add_argument("--activate-prepared",action="store_true")
+    p.add_argument("--recover",action="store_true")
+    p.add_argument("--context-output",type=Path)
+    p.add_argument("--attempt-run",type=int)
+    p.add_argument("--attempt-number",type=int)
+    p.add_argument("--final-receipt",type=Path)
+    p.add_argument("--activate",action="store_true")
+    args=p.parse_args()
+    if args.cloud_ci:
+        require(not args.state and not args.manifest_pr,"cloud CI does not use local state or manifest PR")
+        require(sum((args.provider_preflight,args.prepare_version,args.activate_prepared,args.recover))<=1,"choose one cloud phase")
+        require(not args.activate,"cloud CI activation disabled until durable attempt handoff is installed")
+        return cloud_ci_plan(args)
+    require(not args.direct_capsule and args.expected_staging and not args.provider_preflight and not args.prepare_version and not args.activate_prepared and not args.recover and not args.attempt_output,"prepared activation is cloud CI only")
+    receipt=load(args.sync_dir/"sync-receipt.json")
+    target=args.expected_gh_pages;staging=args.expected_staging
+    def guard():
+        require(sync.COMMIT.fullmatch(target) and sync.COMMIT.fullmatch(staging) and sync.branch("gh-pages")==target and sync.branch(sync.STAGING)==staging,"source or staging changed")
+    guard()
+    require(receipt["source_gh_pages_commit"]==target,"sync receipt target differs")
+    v,c,u=sync.live_registry()
+    require(receipt["live_version"]==v and receipt["live_documents"]==len(c["documents"]),"production changed since sync")
+    prior_receipt=sync.receipt_for(receipt["prior_receipt_run"])
+    require(prior_receipt["target_sha"]==receipt["prior_receipt_target"],"prior production receipt differs")
+    if receipt["status"]=="no_append_delta":
+        require(not any(receipt[k] for k in ("added","pending_activation","deferred","r2_readback")),"inconsistent no-op")
+        print(json.dumps({"status":"no_activation_needed","version":v,"documents":len(c["documents"]),"target":target,"final_receipt_required":receipt["prior_receipt_target"]!=target or prior_receipt.get("runtime_version")!=v}))
+        return
+    require(receipt["status"]=="staged","sync has no staged append; retain any deferred IDs")
+    require(args.manifest_pr and all(x is not None for x in (args.checkout,args.config,args.wrangler,args.state)),"reviewed manifest PR and existing executor/config/state required")
+    candidate_bytes=(args.sync_dir/"legacy-public-mirror.json").read_bytes()
+    require(sha(candidate_bytes)==receipt["manifest_sha256"],"sync manifest digest")
+    merged=verify_review(args.manifest_pr,staging,receipt,candidate_bytes)
+    state=load(args.state) if args.state.exists() else {"version":BOOT_VERSION,"code_commit":BOOT_CODE,"manifest_commit":BOOT_CODE}
+    require(state["version"]==v and state["code_commit"]==BOOT_CODE,"active code has no proven mirror-only anchor; rebaseline independently")
+    prior_bytes=git_file(MANIFEST,state["manifest_commit"])
+    if state["version"]!=BOOT_VERSION:require(state["manifest_sha256"]==sha(prior_bytes),"previous activation state differs")
+    tree=sync.api("git/trees/"+target+"?recursive=1")
+    require(not tree["truncated"],"public tree truncated")
+    tree={e["path"]:e for e in tree["tree"] if e["type"]=="blob"}
+    source=sync.public_blob(".source-commit",target,tree).decode().strip()
+    require(source==receipt["source_main_commit"] and sync.public_blob("web/.source-commit",target,tree).decode().strip()==source,"source identity mismatch")
+    require(sync.transport_proof(receipt["publication_workflow_run"],target,source)==receipt["trusted_audit_run"],"exact audit provenance changed")
+    b=sync.public_blob("data/documents-2026.json",target,tree)
+    require(b==sync.public_blob("web/data/documents-2026.json",target,tree),"registry aliases differ")
+    delta=select_append(json.loads(prior_bytes),json.loads(candidate_bytes),receipt,json.loads(b),c,u)
+    report={"status":"activation_prepared","source_gh_pages_commit":target,"manifest_commit":merged,"code_commit":BOOT_CODE,
+            "prior_version":v,"new_ids":[m["canonical"]["id"] for m in delta],"deferred":receipt["deferred"],"final_receipt_required":True}
+    if not args.activate:
+        print(json.dumps(report));return
+    # Hold the same local publication lock through upload/deploy/readback.
+    # This is not a distributed lock: the established single-writer rule and
+    # provider checks are still required. Never automatically retry a timeout.
+    lock=Path(tempfile.gettempdir())/"cannainsider-public-mirror-sync.lock"
+    fd=os.open(lock,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
+    try:
+        require(args.wrangler.is_file() and args.config.is_file(),"existing authorized Wrangler/config not available")
+        config_bytes=args.config.read_bytes()
+        if state["version"]!=BOOT_VERSION:require(state["config_sha256"]==sha(config_bytes),"production config changed")
+        cfg=json.loads(config_bytes.decode("utf-8-sig"));assets=check_config(cfg)
+        # Exact active production tree, NOT the staging tree with Slalom changes.
+        repo=args.checkout.resolve()
+        origin=cli(["git","-C",repo,"remote","get-url","origin"]).decode().strip()
+        require(origin in ("https://github.com/"+REPO,"https://github.com/"+REPO+".git","git@github.com:"+REPO+".git"),"unexpected repository origin")
+        cli(["git","-C",repo,"fetch","origin","refs/heads/"+sync.STAGING])
+        out=Path(tempfile.mkdtemp(prefix="canna-mirror-activate-"))
+        print(json.dumps({"status":"private_activation_workspace","path":str(out)}),flush=True)
+        work=out/"checkout"
+        cli(["git","-C",repo,"worktree","add","--detach",work,BOOT_CODE])
+        require(cli(["git","-C",work,"rev-parse","HEAD"]).decode().strip()==BOOT_CODE and not cli(["git","-C",work,"status","--porcelain","--untracked-files=all"]),"production checkout not exact")
+        verify_assets(assets,load(work/"cannainsider3/archive-baseline-69a15a5.json"))
+        (work/MANIFEST).write_bytes(candidate_bytes)
+        # Test-only count assertions from the reviewed append tool; no runtime
+        # change. Exact Git blob pin prevents pulling unrelated staged code.
+        (work/TEST_FILE).write_bytes(git_file(TEST_FILE,TEST_REF,TEST_BLOB))
+        changed=set(cli(["git","-C",work,"diff","--name-only"]).decode().splitlines())
+        require(changed=={MANIFEST,TEST_FILE},"unexpected candidate code diff")
+        tests=sorted((work/"cannainsider3").glob("*.test.mjs"))+[work/"scripts/render-latest-records.test.mjs"]
+        cli(["node","--test",*tests],cwd=work)
+        config=work/"cannainsider3/wrangler.production-cutover.local.json";config.write_bytes(config_bytes)
+        env=dict(os.environ,WRANGLER_SEND_METRICS="false")
+        def wr(*args,extra=None):
+            return cli(["node",args0,*args,"--config",config],cwd=work,env={**env,**(extra or {})})
+        args0=args.wrangler.resolve()
+        def active():return parse_active(json.loads(wr("deployments","status","--json")))
+        require(active()==v,"Cloudflare control plane differs from live version")
+        def metadata(version):return json.loads(wr("versions","view",version,"--json"))
+        previous=metadata(v)
+        require(previous.get("id")==v and previous.get("annotations",{}).get("workers/tag")==
+                (BOOT_TAG if v==BOOT_VERSION else version_tag(prior_bytes)),"active version tag/provenance mismatch")
+        guard();require(sync.live_registry()[0]==v,"production changed before upload")
+        structured=out/"wrangler-upload.ndjson"
+        wr("versions","upload","--tag",version_tag(candidate_bytes),"--message","EvidenceLab mirror "+merged,
+           "--keep-vars","--strict",extra={"WRANGLER_OUTPUT_FILE_PATH":str(structured)})
+        records=[json.loads(line) for line in structured.read_text(encoding="utf-8").splitlines()]
+        records=[r for r in records if r.get("type")=="version-upload" and r.get("worker_name")==WORKER]
+        require(len(records)==1 and UUID.fullmatch(records[0].get("version_id","")),"upload identity unavailable; no deployment")
+        new=records[0]["version_id"];uploaded=metadata(new)
+        require(uploaded.get("id")==new and uploaded.get("annotations",{}).get("workers/tag")==version_tag(candidate_bytes),"uploaded version identity mismatch")
+        # Never change live resource bindings or runtime settings as part of a
+        # document-only deployment; fail closed if the provider omits metadata.
+        for key in ("bindings","script_runtime"):
+            a=previous.get("resources",{}).get(key);b=uploaded.get("resources",{}).get(key)
+            require(a is not None and a==b,"Worker resource/runtime settings changed or unavailable: "+key)
+        # Durable private attempt receipt before any live change; never
+        # reconstruct a lost acknowledgement by starting another deployment.
+        attempt={**report,"new_version":new,"manifest_sha256":sha(candidate_bytes),"config_sha256":sha(config_bytes)}
+        (out/"activation-attempt.json").write_text(json.dumps(attempt,indent=2)+"\n",encoding="utf-8")
+        def deploy(version):wr("versions","deploy",version+"@100","--yes","--message","Exact public mirror activation")
+        def readback(version):return verify_live(c,u,delta,version)
+        def rollback_readback(version):return verify_live(c,u,[],version)
+        total=activate_transaction(active,deploy,readback,rollback_readback,guard,v,new)
+        saved={"version":new,"code_commit":BOOT_CODE,"manifest_commit":merged,"manifest_sha256":sha(candidate_bytes),"config_sha256":sha(config_bytes),
+               "source_gh_pages_commit":target,"previous_version":v,"documents":total}
+        args.state.parent.mkdir(parents=True,exist_ok=True)
+        tmp=args.state.with_name(args.state.name+"."+uuid.uuid4().hex+".tmp")
+        tmp.write_text(json.dumps(saved,indent=2)+"\n",encoding="utf-8")
+        os.replace(tmp,args.state)
+        print(json.dumps({**report,**saved,"status":"worker_live_readback_verified","final_receipt_required":True}))
+    finally:
+        os.close(fd);lock.unlink()
+if __name__=="__main__":
+    if "--capture-production-config" in sys.argv:capture_config_cli()
+    else:main()
