@@ -247,7 +247,7 @@ CLOUD_ROUTING_WORKFLOW_BEFORE = frozenset({
     "f7bacb12879eb5535b6e870dce1f6fd13925d08c",
     "f76089963becae35690f4094fb33c845e1bf4828",
 })
-CLOUD_ROUTING_WORKFLOW_AFTER = "5354784ed4668fa74c954b07515bbc45542957ba"
+CLOUD_ROUTING_WORKFLOW_AFTER = "7d891d7cef25fa08e044d9bd816240c3a56978e8"
 
 
 def legacy_source_delta(base, head, changes):
@@ -267,6 +267,25 @@ def legacy_source_delta(base, head, changes):
                 continue
         retained.append((status, rel))
     return retained
+
+
+def cloud_only_push(base, head):
+    """No-secret preflight for the actual push, not an audit or approval.
+
+    Unknown ancestry, empty changes, nonregular files, deletions, shared
+    code and any inspection error must run the existing legacy audit.
+    """
+    if not (SHA.fullmatch(base) and SHA.fullmatch(head)
+            and base != "0"*40 and base != head):
+        return False
+    try:
+        if git("rev-parse","HEAD").decode().strip() != head:
+            return False
+        git("merge-base","--is-ancestor",base,head)
+        changes = changes_between(base,head)
+        return bool(changes) and all(rel in CLOUD_ONLY_CODE for _,rel in changes) and not legacy_source_delta(base,head,changes)
+    except (OSError, ValueError, UnicodeError, subprocess.SubprocessError):
+        return False
 
 
 def exact_reviewed_delta(base,head,changes,expected_delta):

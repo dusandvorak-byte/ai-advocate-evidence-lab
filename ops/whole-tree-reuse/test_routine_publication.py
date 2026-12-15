@@ -80,12 +80,39 @@ class RoutineTests(unittest.TestCase):
             self.assertEqual(r.legacy_source_delta("base","head",delta),delta)
             with self.assertRaises(ValueError):r.route_delta(delta)
 
-    def test_cloud_trigger_paths_match_legacy_exclusions(self):
+    def test_cloud_push_gate_is_status_mode_and_ancestry_aware(self):
+        base,head="a"*40,"b"*40
+        path="scripts/private-drive-intake-adapter.py"
+        def ls(*args):
+            if args[0]=="rev-parse":return (head+"\n").encode()
+            if args[0]=="merge-base":return b""
+            return f"100644 blob {'c'*40}\t{path}\n".encode()
+        with patch.object(r,"git",side_effect=ls):
+            for delta,expected in [([("M",path)],True),([("D",path)],False),
+                                  ([("T",path)],False),([],False),
+                                  ([("M",path),("M",self.p)],False),
+                                  ([("M",path),("M",r.TRUSTED_WORKFLOW)],False)]:
+                with patch.object(r,"changes_between",return_value=delta):
+                    self.assertEqual(r.cloud_only_push(base,head),expected)
+            self.assertFalse(r.cloud_only_push("0"*40,head))
+            self.assertFalse(r.cloud_only_push(head,head))
+        def symlink(*args):
+            if args[0]=="ls-tree":return f"120000 blob {'c'*40}\t{path}\n".encode()
+            return ls(*args)
+        with patch.object(r,"git",side_effect=symlink),patch.object(r,"changes_between",return_value=[("M",path)]):
+            self.assertFalse(r.cloud_only_push(base,head))
+        with patch.object(r,"git",side_effect=subprocess.CalledProcessError(1,"git")):
+            self.assertFalse(r.cloud_only_push(base,head))
+
+    def test_cloud_trigger_uses_lightweight_routing_not_path_ignore(self):
         root=Path(__file__).resolve().parents[2]
         legacy=(root/r.TRUSTED_WORKFLOW).read_text("utf-8")
         cloud=(root/".github/workflows/cannainsider-publish.yml").read_text("utf-8")
         for path in r.CLOUD_ONLY_CODE:
-            self.assertIn("      - '"+path+"'",legacy)
+            self.assertNotIn("      - '"+path+"'",legacy.split("permissions:",1)[0])
+        self.assertIn("from routine_publication import cloud_only_push",legacy)
+        self.assertIn("needs.route.outputs.audit_required == 'true'",legacy)
+        self.assertIn("persist-credentials: false",legacy.split("  audit:",1)[0])
         for path in ("scripts/scoped_owner_v2.py","scripts/private-drive-intake-adapter.py","test/test_private_drive_handoff.py"):
             self.assertIn("      - '"+path+"'",cloud)
         for path in ("scripts/publication_redaction.py","scripts/routine_publication.py","project-memory/**","web/**",r.TRUSTED_WORKFLOW):

@@ -16,20 +16,6 @@ on:
       - '.release/cannainsider-source/**'
       - '.release/cannainsider-capsule-authorization.json'
       - '.release/cannainsider-public-capsule.json'
-      # Dedicated cloud code has its own contract tests and never supplies
-      # the legacy public tree. Mixed changes still trigger this audit.
-      - '.github/workflows/cannainsider-publish.yml'
-      - 'cannainsider3/activate-public-mirror.py'
-      - 'cannainsider3/prepare-archive-repairs.py'
-      - 'cannainsider3/production-bindings.json'
-      - 'cannainsider3/sync-public-mirrors.py'
-      - 'cannainsider3/test_activate_public_mirror.py'
-      - 'cannainsider3/wrangler.production.json'
-      - 'ops/release-pipeline/publisher_capsule.py'
-      - 'ops/release-pipeline/test_publisher_capsule.py'
-      - 'scripts/private-drive-intake-adapter.py'
-      - 'scripts/scoped_owner_v2.py'
-      - 'test/test_private_drive_handoff.py'
 
 permissions:
   contents: read
@@ -42,8 +28,40 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  audit:
+  route:
     if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      audit_required: ${{ steps.classify.outputs.audit_required }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Route regular cloud-only code changes without accessing secrets
+        id: classify
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          python3 - <<'PY'
+          import os, sys
+          sys.path.insert(0, "scripts")
+          from routine_publication import cloud_only_push
+          skip = (os.environ["GITHUB_EVENT_NAME"] == "push"
+                  and cloud_only_push(os.environ.get("BEFORE",""), os.environ["AFTER"]))
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write("audit_required=" + ("false" if skip else "true") + "\n")
+          print("Cloud-only code; no legacy audit or audit artifact." if skip else "Legacy audit required.")
+          PY
+
+  audit:
+    needs: route
+    if: github.ref == 'refs/heads/main' && needs.route.outputs.audit_required == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     steps:
