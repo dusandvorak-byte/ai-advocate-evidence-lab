@@ -22,6 +22,8 @@ on:
     branches: ['publisher/cloud-ci']
     paths:
       - 'cannainsider3/**'
+      - 'scripts/private-drive-intake-adapter.py'
+      - 'test/test_private_drive_handoff.py'
       - 'ops/release-pipeline/publisher_capsule.py'
       - 'ops/release-pipeline/test_publisher_capsule.py'
       - '.github/workflows/cannainsider-publish.yml'
@@ -48,6 +50,8 @@ jobs:
         run: python3 -m unittest -v test_publisher_capsule
       - name: Test existing activation and capsule adapter
         run: python3 cannainsider3/test_activate_public_mirror.py -v
+      - name: Test private handoff boundary using synthetic data only
+        run: python3 test/test_private_drive_handoff.py -v
 
   verify-release:
     if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
@@ -133,6 +137,8 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CANNAINSIDER_WORKER_ID: ${{ vars.CANNAINSIDER_WORKER_ID }}
+          CANNAINSIDER_ZONE_ID: ${{ vars.CANNAINSIDER_ZONE_ID }}
         shell: bash
         run: |
           set -euo pipefail
@@ -154,6 +160,8 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CANNAINSIDER_WORKER_ID: ${{ vars.CANNAINSIDER_WORKER_ID }}
+          CANNAINSIDER_ZONE_ID: ${{ vars.CANNAINSIDER_ZONE_ID }}
         shell: bash
         run: |
           set -euo pipefail
