@@ -431,13 +431,15 @@ def upload_keep_assets(anchor,active,latest,metadata,upload,config,expected_bind
     return new
 
 def read_single_worker_bundle(dest):
-    """Wrangler generates root README.md and source maps alongside its bundle.
-    Ignore only these known auxiliary files; any other module/file is an error.
+    """Accept only the known single-module Wrangler output layouts.
+    --outfile is serialized upload form data, not the JavaScript entry.
     """
     files=list(dest.rglob("*"))
     require(not any(p.is_symlink() for p in files),"unexpected symlink in Worker bundle")
     modules=[p for p in files if p.is_file() and p.suffix!=".map" and p!=dest/"README.md"]
-    require(modules==[dest/"worker.mjs"],"bundle not a single ES module")
+    expected={dest/"worker.mjs",dest/"versioned-preview-worker.js"}
+    require(len(modules)==1 and modules[0] in expected,
+            "bundle not a single ES module: "+repr(sorted(p.relative_to(dest).as_posix() for p in modules)))
     bundle=modules[0].read_bytes()
     require(bool(bundle),"empty Worker module")
     return bundle
