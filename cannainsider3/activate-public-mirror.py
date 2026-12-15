@@ -372,9 +372,9 @@ def cloud_ci_plan(args):
     candidate version/attempt before enabling the existing activation transaction.
     """
     require(all((args.capsule,args.authorization_ref,args.prior_manifest_ref,
-                 args.candidate_manifest_ref,args.expected_bindings,args.checkout,
+                 args.expected_bindings,args.checkout,
                  args.config,args.wrangler)), "missing cloud CI input")
-    for ref in (args.authorization_ref,args.prior_manifest_ref,args.candidate_manifest_ref,
+    for ref in (args.authorization_ref,args.prior_manifest_ref,
                 args.expected_gh_pages,args.expected_staging):
         require(sync.COMMIT.fullmatch(ref),"cloud CI requires exact commit identities")
     head=sync.branch("main")
@@ -396,8 +396,10 @@ def cloud_ci_plan(args):
     config=args.config.resolve()
     cfg=load(config);check_config(cfg,keep_assets=True)
     env=dict(os.environ,WRANGLER_SEND_METRICS="false")
+    # Read/deploy commands address the existing Worker by name. Do not feed
+    # Wrangler an assets config without a directory, which is not an upload config.
     def wr(*cmd):
-        return json.loads(cli(["node",args.wrangler.resolve(),*cmd,"--config",config],
+        return json.loads(cli(["node",args.wrangler.resolve(),*cmd,"--name",WORKER],
                               cwd=args.checkout.resolve(),env=env))
     active=parse_active(wr("deployments","status","--json"))
     require(active==version,"provider and live version differ")
@@ -442,9 +444,10 @@ def cloud_ci_plan(args):
         print(json.dumps({"status":"nothing_new","prior_version":anchor}))
         return
     candidate=(args.sync_dir/"legacy-public-mirror.json").read_bytes()
-    require(sha(candidate)==receipt["manifest_sha256"] and
-            candidate==git_file(MANIFEST,args.candidate_manifest_ref),
-            "candidate manifest differs from exact public revision")
+    require(sha(candidate)==receipt["manifest_sha256"],"candidate manifest differs from exact staged receipt")
+    if args.candidate_manifest_ref:
+        require(sync.COMMIT.fullmatch(args.candidate_manifest_ref) and
+                candidate==git_file(MANIFEST,args.candidate_manifest_ref),"candidate manifest differs from pinned public revision")
     delta=select_append(json.loads(prior_bytes),json.loads(candidate),receipt,target_registry,c,u)
     require({m["canonical"]["id"] for m in delta}=={d["id"] for d in capsule["documents"]},
             "staged append differs from authorized capsule")
@@ -497,9 +500,9 @@ def cloud_ci_plan(args):
                     require(sync.branch("gh-pages")==target and sync.branch("main")==head,
                             "release source changed during activation")
                 def deploy(v):
-                    source_guard()
-                    require(active_version()==(anchor if v==new else new),"unexpected active version before switch")
-                    cli(["node",args.wrangler.resolve(),"versions","deploy",v+"@100","--yes","--config",config],
+                    if v==new:source_guard()
+                    require(v in (anchor,new) and active_version()==(anchor if v==new else new),"unexpected active version before switch")
+                    cli(["node",args.wrangler.resolve(),"versions","deploy",v+"@100","--yes","--name",WORKER],
                         cwd=args.checkout.resolve(),env=env)
                 def readback(v):
                     verify_live(c,u,delta,v);check_assets(v)
