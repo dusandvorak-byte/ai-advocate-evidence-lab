@@ -62,12 +62,12 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Capture actual production config using read-only API token
+      - name: Capture actual production config with existing token (GET only)
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_READ_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          CANNAINSIDER_WORKER_ID: ${{ vars.CANNAINSIDER_WORKER_ID }}
-          CANNAINSIDER_ZONE_ID: ${{ vars.CANNAINSIDER_ZONE_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CANNAINSIDER_WORKER_ID: ${{ vars.CANNAINSIDER_WORKER_ID || '24a684438a51443b9b6dac70f4d473f1' }}
+          CANNAINSIDER_ZONE_ID: ${{ vars.CANNAINSIDER_ZONE_ID || '3e7705027de76b25b7e94bab3127cf75' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -166,7 +166,7 @@ jobs:
       AUTH_SHA: ${{ inputs.authorization_sha || github.sha }}
       PUBLIC_SHA: ${{ needs.create-public-revision.outputs.public_revision }}
       PRIOR_RECEIPT_RUN: ${{ needs.verify-release.outputs.prior_receipt_run }}
-      PRIOR_MANIFEST_SHA: ${{ vars.CANNAINSIDER_PRIOR_MANIFEST_SHA || '6beea3b53c3d5a697f1fbe1114af5644a50e2221' }}
+      PRIOR_MANIFEST_SHA: ${{ vars.CANNAINSIDER_PRIOR_MANIFEST_SHA || '0cc6a6b56df70d70a0f21c39a02911bedf6917fd' }}
       WRANGLER_VERSION: ${{ vars.CANNAINSIDER_WRANGLER_VERSION }}
     steps:
       - uses: actions/checkout@v4
@@ -195,9 +195,9 @@ jobs:
       - name: Verify live provider and stage only new immutable R2 objects
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          CANNAINSIDER_WORKER_ID: ${{ vars.CANNAINSIDER_WORKER_ID }}
-          CANNAINSIDER_ZONE_ID: ${{ vars.CANNAINSIDER_ZONE_ID }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CANNAINSIDER_WORKER_ID: ${{ vars.CANNAINSIDER_WORKER_ID || '24a684438a51443b9b6dac70f4d473f1' }}
+          CANNAINSIDER_ZONE_ID: ${{ vars.CANNAINSIDER_ZONE_ID || '3e7705027de76b25b7e94bab3127cf75' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -220,9 +220,9 @@ jobs:
       - name: Activate prepared version and verify production, or roll back
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          CANNAINSIDER_WORKER_ID: ${{ vars.CANNAINSIDER_WORKER_ID }}
-          CANNAINSIDER_ZONE_ID: ${{ vars.CANNAINSIDER_ZONE_ID }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CANNAINSIDER_WORKER_ID: ${{ vars.CANNAINSIDER_WORKER_ID || '24a684438a51443b9b6dac70f4d473f1' }}
+          CANNAINSIDER_ZONE_ID: ${{ vars.CANNAINSIDER_ZONE_ID || '3e7705027de76b25b7e94bab3127cf75' }}
         shell: bash
         run: |
           set -euo pipefail
