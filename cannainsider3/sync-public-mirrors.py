@@ -46,6 +46,15 @@ DIRECT_BOOT_VERSION="e6255b4d-e421-4892-990c-0ed3f3e38aad"
 DIRECT_BOOT_MANIFEST="0cc6a6b56df70d70a0f21c39a02911bedf6917fd"
 DIRECT_BOOT_MANIFEST_SHA="96413d0c3f7af36ae1cc7ff8a6dcf2eb06a2cd59ffe8d97d50273a66e79cfa73"
 DIRECT_BOOT_RELEASE="b0063618a8d6501308ea4c5f33f48663d5988b98"
+# Reviewed #448 runtime-only transition. Read-only run 49588661692
+# captured both identical public 409 registries and exact candidate resources.
+SLALOM_VERSION="e96784ce-64f0-4681-add0-27442adac4ff"
+SLALOM_CODE=DIRECT_BOOT_MANIFEST
+SLALOM_TAG="slalom-409-0cc6a6b56df7"
+SLALOM_REVIEWED_HEAD="2f40949c681c5af133b4b08ed4b068c3343dee02"
+SLALOM_MERGE="2679195b7b001fba67e4edde5d2dace8f7a9a988"
+SLALOM_CANONICAL_SHA="5ffc2b9ed93372744ed0cfcdf6fe18c4137e02b5b4788a3903682c08709a6148"
+SLALOM_UNIFIED_SHA="74cb987cdc649ec5c1be421dffe92abd14993981f80c0de7866fd5bf18f80254"
 AUDIT=".github/workflows/trusted-pdf-shard-diagnostic.yml"
 MAX_BATCH=50
 sys.path.insert(0,str(HERE.parent/"ops"/"release-pipeline"))
@@ -127,12 +136,38 @@ def receipt_for(run_id):
     if run["path"]==DIRECT_PUBLISH:
         require(run.get("event") in ("push","workflow_dispatch") and SHA.fullmatch(r.get("manifest_sha256",""))
                 and COMMIT.fullmatch(r.get("authorization_sha",""))
-                and r.get("code_commit")==BOOT_CODE
+                and r.get("code_commit") in (BOOT_CODE,SLALOM_CODE)
                 and r["authorization_sha"]==run.get("head_sha")
                 and direct_revision(r["authorization_sha"])==r["target_sha"],"invalid direct publisher receipt")
     return r
+def snapshot_digest(reg):
+    return digest(json.dumps(reg,ensure_ascii=False,sort_keys=True,separators=(",",":")).encode())
+
+def resolve_direct_anchor(receipt,version,canonical,unified):
+    """Derive a runtime anchor; never mint a replacement document receipt.
+
+    The only permitted runtime-only transition is the exact independently
+    reviewed and merged #448 candidate. Its live registries must still be
+    byte-equivalent as canonical JSON to the separately captured 409 state.
+    The activator additionally checks the actual provider version/tag/resources.
+    """
+    if receipt.get("runtime_version")==version:return receipt
+    require(version==SLALOM_VERSION and receipt.get("runtime_version")==DIRECT_BOOT_VERSION
+            and receipt.get("target_sha")==DIRECT_BOOT_RELEASE and receipt.get("status")=="live_readback_verified"
+            and [h.get("registry_count") for h in receipt.get("hosts",[])]==[409,409],
+            "prior receipt is not the active version or exact reviewed runtime transition")
+    require(snapshot_digest(canonical)==SLALOM_CANONICAL_SHA and snapshot_digest(unified)==SLALOM_UNIFIED_SHA,
+            "Slalom runtime transition changed the exact 409 public baseline")
+    pr=api("pulls/448")
+    require(pr.get("merged") is True and pr.get("merge_commit_sha")==SLALOM_MERGE
+            and pr.get("head",{}).get("sha")==SLALOM_REVIEWED_HEAD,"reviewed Slalom transition merge differs")
+    # Keep the original receipt evidence intact; this copy is an internal
+    # derived runtime anchor, never a new receipt artifact.
+    return {**receipt,"runtime_version":version,"runtime_transition_from":DIRECT_BOOT_VERSION,
+            "code_commit":SLALOM_CODE}
+
 def latest_receipt(include_direct=False):
-    version=live_registry()[0]
+    version,canonical,unified=live_registry()
     runs=[]
     workflows=("cannainsider-production-readback.yml","cannainsider-publish.yml") if include_direct else ("cannainsider-production-readback.yml",)
     for workflow in workflows:
@@ -142,6 +177,8 @@ def latest_receipt(include_direct=False):
         if any(a["name"]=="cannainsider-production-receipt" and not a["expired"] for a in arts):
             receipt=receipt_for(r["id"])
             if receipt.get("runtime_version")==version:return r["id"],receipt
+            if include_direct and version==SLALOM_VERSION and receipt.get("runtime_version")==DIRECT_BOOT_VERSION and receipt.get("target_sha")==DIRECT_BOOT_RELEASE:
+                return r["id"],resolve_direct_anchor(receipt,version,canonical,unified)
     raise ValueError("no exact successful receipt for current live Worker")
 def read_host(host,path):
     url=host+path
@@ -345,6 +382,7 @@ def direct_inputs(auth,raw_capsule,receipt_run=None,*,recovery_snapshot=None):
     cap,auth_bytes=direct_authorization(auth,raw_capsule)
     rr,receipt=(receipt_run,receipt_for(receipt_run)) if receipt_run else latest_receipt(include_direct=True)
     version,c,u=live_registry() if recovery_snapshot is None else recovery_snapshot
+    receipt=resolve_direct_anchor(receipt,version,c,u)
     require(receipt.get("runtime_version")==version,"prior receipt does not match the authorized prior version")
     prior=receipt["target_sha"]
     base=release_tree(prior)
@@ -438,7 +476,9 @@ def prior_manifest_bytes(rr,receipt,ref):
         raw_bytes=trusted_artifact(rr,"cannainsider-public-mirror-manifest","legacy-public-mirror.json",8*1024*1024)
         require(digest(raw_bytes)==receipt["manifest_sha256"],"prior manifest artifact differs from production receipt")
         return raw_bytes
-    require(receipt.get("runtime_version")==DIRECT_BOOT_VERSION and receipt.get("target_sha")==DIRECT_BOOT_RELEASE
+    require((receipt.get("runtime_version")==DIRECT_BOOT_VERSION or
+             (receipt.get("runtime_version")==SLALOM_VERSION and receipt.get("runtime_transition_from")==DIRECT_BOOT_VERSION
+              and receipt.get("code_commit")==SLALOM_CODE)) and receipt.get("target_sha")==DIRECT_BOOT_RELEASE
             and ref==DIRECT_BOOT_MANIFEST,"legacy anchor differs from observed reviewed #447 production; explicit rebaseline required")
     b=raw(MANIFEST,ref)
     require(digest(b)==DIRECT_BOOT_MANIFEST_SHA,"legacy production manifest digest differs")
@@ -487,6 +527,8 @@ def main():
         capsule_bytes=args.capsule.read_bytes()
         capsule,authorization_bytes=direct_authorization(args.authorization_ref,capsule_bytes)
         rr,receipt=args.receipt_run,receipt_for(args.receipt_run)
+        live_version,live_c,live_u=live_registry()
+        receipt=resolve_direct_anchor(receipt,live_version,live_c,live_u)
         manifest_bytes=prior_manifest_bytes(rr,receipt,args.prior_manifest_ref)
         manifest=json.loads(manifest_bytes)
         frozen=json_raw("cannainsider3/archive-registry-baseline.json",BOOT_CODE)
@@ -526,6 +568,7 @@ def main():
     target=json.loads(b)
     if args.direct_capsule:require(target==expected_target and source==capsule["source_sha"],"direct target registry differs")
     version,c,u=live_registry()
+    if args.direct_capsule:require(version==live_version and c==live_c and u==live_u,"live registry changed during direct preparation")
     if cloud:
         mode=capsule_contract.verify_append(capsule,previous,target)
         if mode=="append":
