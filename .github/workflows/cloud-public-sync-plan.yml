@@ -30,4 +30,4 @@ jobs:
         run: python tools/cannainsider3/test_sync_public_mirrors.py -v
       - name: Prepare exact public delta without writes
         run: |
-          python tools/cannainsider3/sync-public-mirrors.py --expected-gh-pages "$PUBLIC" --expected-staging "$STAGING" --publication-run 49289903129 --output "$RUNNER_TEMP/public-sync"
+          python tools/cannainsider3/sync-public-mirrors.py --expected-gh-pages "$PUBLIC" --expected-staging "$STAGING" --publication-run 49290121179 --output "$RUNNER_TEMP/public-sync"
