@@ -34,15 +34,23 @@ class HandoffTest(unittest.TestCase):
         self.api.download.side_effect=lambda i,cap:self.raw[i]
         self.inspect=Mock(return_value={"schema":"private-drive-intake-inspection-v1",
             "manifest_sha256":self.args.manifest_sha256,"candidate_sha256":self.args.pdf_sha256,
-            "candidate_size_bytes":len(pdf),"intake_integrity_verified":True,
+            "candidate_size_bytes":len(pdf),"expected_page_count":1,"intake_integrity_verified":True,
             "authenticated_policy_inspection_completed":True,
             "authenticated_private_policy_identity":{"policy":"synthetic-only"},
             "machine_inspection_clean":True,"publication_authorized":False,"published":False,
             "status":"inspection_completed"})
-        self.approve=Mock(side_effect=lambda req:{**req,"publication_authorized":True,
-            "visual_review_completed":True,"release_holds_cleared":True,
-            "public_id":"doc-test","public_pdf_path":"documents/test.pdf"})
+        self.approve=Mock(side_effect=self.publisher_approval)
         self.record=Mock();self.receive=Mock()
+    def publisher_approval(self,req):
+        review={**req,"reviewer_type":"publisher_document_specific_contextual_review",
+                "independent_human_review_claimed":False,"context_review_completed":True,
+                "owner_identity_preserved":True,"third_party_privacy_review_completed":True,
+                "legacy_findings_all_owner_or_remediated":True,"necessary_third_party_redactions_verified":True,
+                "native_text_pages_reviewed":[1],"image_pages_reviewed":[1]}
+        return {**req,"publication_authorized":True,"visual_review_completed":True,
+                "release_holds_cleared":True,"public_id":"doc-test","public_pdf_path":"documents/test.pdf",
+                "publisher_context_review":review,
+                "publisher_context_review_sha256":a["digest"](a["canonical_bytes"](review))}
     def handoff(self):
         # Simulate the private-runtime condition only in this isolated test.
         with patch.dict(os.environ,{"EVIDENCE_LAB_PRIVATE_RUNTIME_APPROVED":"1"},clear=True):
@@ -62,11 +70,35 @@ class HandoffTest(unittest.TestCase):
         self.receive.assert_not_called()
         def drift(req):
             self.meta[self.args.pdf_id]["version"]="8"
-            return {**req,"publication_authorized":True,"visual_review_completed":True,
-                    "release_holds_cleared":True,"public_id":"doc-test","public_pdf_path":"documents/test.pdf"}
+            return self.publisher_approval(req)
         self.approve.side_effect=drift
         with self.assertRaises(ValueError):self.handoff()
         self.receive.assert_not_called()
+    def test_publisher_review_no_second_account_but_exact_context_required(self):
+        for patch_fields in (
+            {"independent_human_review_claimed":True},
+            {"third_party_privacy_review_completed":False},
+            {"native_text_pages_reviewed":[],"image_pages_reviewed":[]},
+            {"candidate_sha256":"f"*64},
+            {"policy_identity":"not-the-inspected-policy"},
+            {"page_count":2}):
+            def bad(req):
+                approval=self.publisher_approval(req)
+                approval["publisher_context_review"].update(patch_fields)
+                approval["publisher_context_review_sha256"]=a["digest"](a["canonical_bytes"](approval["publisher_context_review"]))
+                return approval
+            self.approve.side_effect=bad
+            with self.assertRaises(ValueError):self.handoff()
+            self.receive.assert_not_called()
+        def tamper(req):
+            return {**self.publisher_approval(req),"publisher_context_review_sha256":"f"*64}
+        self.approve.side_effect=tamper
+        with self.assertRaises(ValueError):self.handoff()
+        self.receive.assert_not_called()
+        self.approve.side_effect=self.publisher_approval
+        self.assertEqual(self.handoff()["status"],"public_derivative_prepared")
+        self.assertIn("publisher_context_review_sha256",self.record.call_args.args[0])
+        self.assertEqual(len(self.receive.call_args.args),2)
     def test_ci_refused_before_any_private_read(self):
         with patch.dict(os.environ,{"GITHUB_ACTIONS":"true","EVIDENCE_LAB_PRIVATE_RUNTIME_APPROVED":"1"}):
             with self.assertRaises(ValueError):
@@ -81,9 +113,7 @@ class HandoffTest(unittest.TestCase):
     def test_exact_record_hash_required_before_outbound_handoff(self):
         row=self.public_row();h=a["digest"](a["canonical_bytes"](row))
         def approve(req):
-            return {**req,"publication_authorized":True,"visual_review_completed":True,
-                    "release_holds_cleared":True,"public_id":"doc-test","public_pdf_path":"documents/test.pdf",
-                    "public_record":row,"public_record_sha256":h}
+            return {**self.publisher_approval(req),"public_record":row,"public_record_sha256":h}
         self.approve.side_effect=approve
         with patch.dict(os.environ,{"EVIDENCE_LAB_PRIVATE_RUNTIME_APPROVED":"1"},clear=True):
             a["prepare_approved_handoff"](self.api,self.args,self.inspect,self.approve,self.record,self.receive,include_record=True)

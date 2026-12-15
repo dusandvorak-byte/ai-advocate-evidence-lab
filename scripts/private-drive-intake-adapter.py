@@ -151,7 +151,9 @@ def prepare_approved_handoff(api,args,inspector,approval_lookup,record_private,r
     """Private runtime integration seam, not an authorization mechanism.
 
     approval_lookup must be supplied by the existing authenticated exact-copy
-    approval authority (never the Drive manifest or a caller-supplied boolean).
+    owner/publisher approval authority (never the Drive manifest or a caller-supplied boolean).
+    It may return actual publisher contextual review evidence; no separate human
+    reviewer account is required. Review claims must bind the inspected PDF.
     record_private stores provenance in the private zone; receive_public
     receives only already-approved derivative bytes and a capsule document entry.
     This adapter never uploads, dispatches workflows or claims published.
@@ -167,8 +169,13 @@ def prepare_approved_handoff(api,args,inspector,approval_lookup,record_private,r
                 and inspection.get("candidate_size_bytes")==len(pdf)
                 and inspection.get("authenticated_private_policy_identity")):
             raise ValueError("authenticated private inspection not clean")
+        pages=inspection.get("expected_page_count")
+        if (type(pages) is not int or not 0 < pages <= 10000
+                or manifest["public_candidate"].get("page_count")!=pages):
+            raise ValueError("inspected page identity differs")
         h=digest(pdf)
         request={"document_id":manifest["document_id"],
+                 "page_count":pages,
                  "manifest_sha256":args.manifest_sha256,
                  "candidate_sha256":h,"candidate_size_bytes":len(pdf),
                  "source_version":snapshot["version"],
@@ -178,6 +185,18 @@ def prepare_approved_handoff(api,args,inspector,approval_lookup,record_private,r
                 approval.get("publication_authorized") is True and approval.get("visual_review_completed") is True
                 and approval.get("release_holds_cleared") is True):
             raise ValueError("exact authenticated release approval absent")
+        # Same trusted owner/publisher authority, with truthful all-page
+        # review evidence. Neither a manifest nor the machine scan alone
+        # can supply this receipt. Keep review evidence private.
+        spec=importlib.util.spec_from_file_location("publisher_context_review",ROOT/"scripts/scoped_owner_v2.py")
+        reviewer=importlib.util.module_from_spec(spec);spec.loader.exec_module(reviewer)
+        review=approval.get("publisher_context_review")
+        reviewer.require_publisher_context_review(review,pages)
+        if any(review.get(k)!=v for k,v in request.items()):
+            raise ValueError("publisher review identity differs")
+        review_sha=approval.get("publisher_context_review_sha256")
+        if not isinstance(review_sha,str) or not SHA.fullmatch(review_sha) or digest(canonical_bytes(review))!=review_sha:
+            raise ValueError("publisher review evidence digest differs")
         doc_id=approval.get("public_id");path=approval.get("public_pdf_path")
         if not isinstance(doc_id,str) or not PUBLIC_ID.fullmatch(doc_id) or not isinstance(path,str) or not PUBLIC_PATH.fullmatch(path):
             raise ValueError("approved public identity invalid")
@@ -186,7 +205,8 @@ def prepare_approved_handoff(api,args,inspector,approval_lookup,record_private,r
             raise ValueError("approved Drive version changed before handoff")
         public={"id":doc_id,"pdf":path,"sha256":h,"size":len(pdf)}
         private={**request,"source_file_id":snapshot["id"],"source_sha256":h,
-                 "public_id":doc_id,"public_pdf_path":path}
+                 "public_id":doc_id,"public_pdf_path":path,
+                 "publisher_context_review_sha256":review_sha}
         if include_record:
             row=approval.get("public_record")
             validate_approved_record(row,public,approval.get("public_record_sha256"))
