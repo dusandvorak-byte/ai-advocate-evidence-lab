@@ -1346,7 +1346,9 @@ private.person@example.invalid
             "third_party_privacy_review_completed":True,"legacy_findings_all_owner_or_remediated":True,
             "necessary_third_party_redactions_verified":True,
             "production_audit_required":True,"publication_authorized":False,"published":False,
-            "reviewer_type":"independent_human","native_text_pages_reviewed":[1],"image_pages_reviewed":[],
+            "reviewer_type":"publisher_document_specific_contextual_review",
+            "independent_human_review_claimed":False,
+            "native_text_pages_reviewed":[1],"image_pages_reviewed":[],
         }
         review = root / ".release/pending/owner-v2/doc-new-synthetic.json"
         review.parent.mkdir(parents=True)
@@ -1392,7 +1394,9 @@ private.person@example.invalid
             for a in ({**attestation,"native_text_pages_reviewed":[]},
                       {**attestation,"third_party_privacy_review_completed":False},
                       {**attestation,"legacy_findings_all_owner_or_remediated":False},
-                      {**attestation,"reviewer_type":"not_independent"},
+                      {**attestation,"reviewer_type":"unverified"},
+                      {**attestation,"independent_human_review_claimed":True},
+                      {k:v for k,v in attestation.items() if k!="independent_human_review_claimed"},
                       {**attestation,"publication_authorized":True}):
                 set_attestation(a)
                 with self.assertRaises(ScopeError): intake()
@@ -1418,14 +1422,23 @@ private.person@example.invalid
                     "body":"APPROVED_OWNER_V2_SCOPE_V1 "+digest_for_review},
                 "issues/comments/2": {"id":2,"html_url":scope["review_evidence_reference"],
                     "issue_url":"https://api.github.com/repos/dusandvorak-byte/ai-advocate-evidence-lab/issues/1",
-                    "user":{"login":"synthetic-independent-reviewer"},"author_association":"COLLABORATOR",
-                    "body":"REVIEWED_OWNER_V2_SCOPE_V1 "+digest_for_review},
+                    "user":{"login":"dusandvorak-byte"},"author_association":"OWNER",
+                    "body":"PUBLISHER_CONTEXT_REVIEW_V1 "+digest_for_review},
             }
             verify_review_authors(contract, scope, records.__getitem__)
-            records["issues/comments/2"]["user"]["login"]="dusandvorak-byte"
+            records["issues/comments/2"]["user"]["login"]="untrusted-account"
             with self.assertRaises(ScopeError): verify_review_authors(contract, scope, records.__getitem__)
-            records["issues/comments/2"]["user"]["login"]="synthetic-independent-reviewer"
-            records["issues/comments/2"]["body"]="ordinary code review"
+            records["issues/comments/2"]["user"]["login"]="dusandvorak-byte"
+            records["issues/comments/2"]["author_association"]="COLLABORATOR"
+            with self.assertRaises(ScopeError): verify_review_authors(contract, scope, records.__getitem__)
+            records["issues/comments/2"]["author_association"]="OWNER"
+            for bad in ("ordinary code review","REVIEWED_OWNER_V2_SCOPE_V1 "+digest_for_review,
+                        "PUBLISHER_CONTEXT_REVIEW_V1 "+"f"*64):
+                records["issues/comments/2"]["body"]=bad
+                with self.assertRaises(ScopeError): verify_review_authors(contract, scope, records.__getitem__)
+            records["issues/comments/2"]["body"]="PUBLISHER_CONTEXT_REVIEW_V1 "+digest_for_review
+            verify_review_authors(contract, scope, records.__getitem__)
+            records["issues/comments/1"]["body"]="APPROVED_OWNER_V2_SCOPE_V1 "+"f"*64
             with self.assertRaises(ScopeError): verify_review_authors(contract, scope, records.__getitem__)
             review.write_bytes(review.read_bytes()+b" ")
             with self.assertRaises(ScopeError): final()

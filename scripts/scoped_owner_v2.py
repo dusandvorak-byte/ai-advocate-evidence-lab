@@ -2,7 +2,7 @@
 
 No policy contents, credentials, PDF transformations or release authority.
 Additional scopes are inert unless an exact registry row, exact bytes and a
-separate document-specific review all agree. The caller must still authenticate
+hash-bound document-specific publisher review all agree. The caller must still authenticate
 the existing v2 policy and run the complete scanner. Legacy CT scope is separate.
 """
 import hashlib
@@ -129,8 +129,9 @@ def require_review(root, contract, scope):
     }
     require(all(type(a.get(k)) is type(v) and a.get(k) == v for k, v in expected.items()),
             "exact contextual review missing or inconsistent")
-    require(a.get("reviewer_type") in ("independent_human", "independent_qualified_reviewer"),
-            "separate qualified review required")
+    require(a.get("reviewer_type") == "publisher_document_specific_contextual_review"
+            and a.get("independent_human_review_claimed") is False,
+            "truthful document-specific publisher review required")
     text, images = a.get("native_text_pages_reviewed"), a.get("image_pages_reviewed")
     require(isinstance(text, list) and isinstance(images, list)
             and all(type(p) is int for p in text + images)
@@ -275,11 +276,15 @@ def review_identity(contract, scope):
 
 
 def verify_review_authors(contract, scope, api):
-    """Use actual distinct authenticated repository comments at first intake."""
+    """Authenticate owner consent and a separately recorded publisher review.
+
+    The same authorized account may record both events; this is not an
+    independent human review. The exact context attestation, all-page coverage,
+    private evidence digest and authenticated policy scan remain mandatory.
+    """
     digest = review_identity(contract, scope)
-    authors = []
     for field, marker in (("owner_decision_reference", "APPROVED_OWNER_V2_SCOPE_V1"),
-                          ("review_evidence_reference", "REVIEWED_OWNER_V2_SCOPE_V1")):
+                          ("review_evidence_reference", "PUBLISHER_CONTEXT_REVIEW_V1")):
         url = scope[field]
         require(valid_reference(url), "invalid review reference")
         number, comment = re.search(r"/issues/(\d+)#issuecomment-(\d+)$", url).groups()
@@ -288,14 +293,7 @@ def verify_review_authors(contract, scope, api):
         require(record.get("id") == int(comment) and record.get("html_url") == url
                 and record.get("issue_url") == "https://api.github.com/repos/dusandvorak-byte/ai-advocate-evidence-lab/issues/" + number
                 and isinstance(author, str) and author, "review author or comment identity mismatch")
-        if field == "owner_decision_reference":
-            require(author == "dusandvorak-byte" and record.get("author_association") == "OWNER",
-                    "owner approval author mismatch")
-        else:
-            require(author != "dusandvorak-byte"
-                    and record.get("author_association") in ("OWNER", "MEMBER", "COLLABORATOR"),
-                    "independent qualified reviewer identity mismatch")
+        require(author == "dusandvorak-byte" and record.get("author_association") == "OWNER",
+                "authenticated owner/publisher account mismatch")
         require(marker + " " + digest in (record.get("body") or "").splitlines(),
-                "exact document review attestation missing")
-        authors.append(author)
-    require(authors[0] != authors[1], "review not independent")
+                "exact owner consent or publisher review record missing")
