@@ -105,4 +105,26 @@ class ActivationTests(unittest.TestCase):
             routes["pulls/7/files?per_page=100"].pop()
             comments[0]["user"]["login"]="ordinary-user"
             with self.assertRaisesRegex(ValueError,"review not confirmed"):a.verify_review(7,merge,r,manifest_bytes)
+    def test_capsule_adapter_reuses_incremental_plan(self):
+        contract=a.sync.capsule_contract
+        capsule={"schema_version":1,"source_sha":"b"*40,"prior_release_sha":"c"*40,
+                 "prior_worker_version":OLD,"documents":[contract.public_identity(self.y)]}
+        raw=json.dumps(capsule).encode()
+        authorization=json.dumps({"schema_version":1,"authorization_scope":contract.SCOPE,
+                                  "authorized":True,"authorized_target_sha":"b"*40,
+                                  "capsule_sha256":contract.digest(raw)}).encode()
+        frozen={"archive_pdf_paths":[]}
+        result=a.sync.capsule_plan(raw,authorization,reg(self.x),reg(self.x,self.y),
+                                  manifest(self.mx),frozen,reg(self.x),uni(self.x),
+                                  "a"*40,"b"*40,123)
+        self.assertEqual(result[1],[self.my])
+        self.assertEqual(result[2:],[[],[],[]] if isinstance(result[2:],list) else ([],[],[]))
+        target=reg(self.x,self.y)
+        result=a.sync.capsule_plan(raw,authorization,target,target,manifest(self.mx,self.my),
+                                  frozen,target,uni(self.x,self.y),"a"*40,"b"*40,123)
+        self.assertEqual(result[1:],([],[],[],["doc-y"]))
+        with self.assertRaises(ValueError):
+            a.sync.capsule_plan(raw,authorization,reg(self.x),reg(self.x,self.y,doc("z")),
+                                manifest(self.mx),frozen,reg(self.x),uni(self.x),
+                                "a"*40,"b"*40,123)
 if __name__=="__main__":unittest.main()
