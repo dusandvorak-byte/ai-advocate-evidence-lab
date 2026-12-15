@@ -332,4 +332,21 @@ class ActivationTests(unittest.TestCase):
         with patch.object(s,"trusted_artifact",return_value=raw):
             self.assertEqual(s.prior_manifest_bytes(7,{"manifest_sha256":s.digest(raw)},None),raw)
             with self.assertRaises(ValueError):s.prior_manifest_bytes(7,{"manifest_sha256":"0"*64},None)
+    def test_recovery_context_exact_artifact_and_terminal_run(self):
+        cap=self.direct_cap()
+        candidate=b'{"documents":[]}'
+        attempt=a.sync.capsule_contract.make_attempt(cap,"a"*40,"d"*40,b"capsule",candidate,b"config",NEW)
+        probes={(h,p):"e"*64 for h in a.sync.HOSTS for p in a.PROBE_PATHS}
+        ctx=a.make_recovery_context(attempt,{"status":"staged"},candidate,reg(self.x),uni(self.x),probes)
+        raw=a.sync.capsule_contract.attempt_bytes(attempt)
+        with patch.object(a.sync,"api",return_value={"status":"completed"}),patch.object(a,"trusted_attempt",return_value=raw),patch.object(a.sync,"trusted_artifact",return_value=json.dumps(ctx).encode()):
+            rec,loaded,b,hashes=a.read_recovery_context(7,2,"d"*40)
+            self.assertEqual((rec,loaded,b,hashes),(attempt,ctx,candidate,probes))
+        with patch.object(a.sync,"api",return_value={"status":"in_progress"}),patch.object(a,"trusted_attempt",return_value=raw),patch.object(a.sync,"trusted_artifact",return_value=json.dumps(ctx).encode()):
+            with self.assertRaisesRegex(ValueError,"not terminal"):
+                a.read_recovery_context(7,2,"d"*40)
+            self.assertEqual(a.read_recovery_context(7,2,"d"*40,require_terminal=False)[0],attempt)
+        for tampered in ({**ctx,"manifest_base64":"eA=="},{**ctx,"assets":ctx["assets"][:-1]},{**ctx,"attempt":{**attempt,"new_version":FOREIGN}}):
+            with patch.object(a.sync,"api",return_value={"status":"completed"}),patch.object(a,"trusted_attempt",return_value=raw),patch.object(a.sync,"trusted_artifact",return_value=json.dumps(tampered).encode()):
+                with self.assertRaises(ValueError):a.read_recovery_context(7,2,"d"*40)
 if __name__=="__main__":unittest.main()
