@@ -540,6 +540,17 @@ def cloud_ci_plan(args):
                     "no-op document not live")
         print(json.dumps({"status":"nothing_new","prior_version":anchor}))
         return
+    if args.provider_preflight or args.prepare_version or args.activate_prepared:
+        # Compare actual version routing and resource IDs too, not only
+        # names/types returned by legacy Wrangler metadata.
+        account=os.environ.get("CLOUDFLARE_ACCOUNT_ID")
+        token=os.environ.get("CLOUDFLARE_API_TOKEN")
+        worker_id=os.environ.get("CANNAINSIDER_WORKER_ID")
+        zone_id=os.environ.get("CANNAINSIDER_ZONE_ID")
+        captured_version,live_cfg,live_bindings=capture_live_configuration(account,token,worker_id,zone_id)
+        require(captured_version==anchor and live_cfg==cfg,
+                "approved production config differs from actual live version")
+        sync.capsule_contract.verify_bindings(load(args.expected_bindings),live_bindings)
     if args.provider_preflight:
         require(receipt["status"]=="prepared" and not receipt["r2_readback"] and not receipt["deferred"],
                 "provider preflight requires non-writing prepared sync receipt")
@@ -594,6 +605,14 @@ def cloud_ci_plan(args):
             for key in ("bindings","script_runtime"):
                 require(resources.get(key) is not None and resources[key]==uploaded.get("resources",{}).get(key),
                         "Worker resource/runtime settings changed or unavailable: "+key)
+            # Validate the new version asset routing without activating it.
+            api_prefix="/accounts/"+account+"/workers/workers/"+worker_id
+            new_details=cf_read(account,token,api_prefix+"/versions/"+new)
+            worker_details=cf_read(account,token,api_prefix)
+            routes=cf_read(account,token,"/zones/"+zone_id+"/workers/routes")
+            new_cfg,new_bindings=sanitize_live_config(worker_details,new_details,routes,new)
+            require(new_cfg==cfg,"candidate asset routing or resource IDs changed")
+            sync.capsule_contract.verify_bindings(load(args.expected_bindings),new_bindings)
             # Keep the existing final independent gate inside the transaction
             # so CZ/EN chronology failure also triggers verified rollback.
             with tempfile.TemporaryDirectory(prefix="canna-final-readback-") as tmp:
