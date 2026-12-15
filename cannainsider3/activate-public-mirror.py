@@ -462,6 +462,32 @@ def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes):
         finally:
             cli(["git","-C",repo,"worktree","remove","--force",work])
 
+PROBE_PATHS=("/brand.css","/assets/konopi-je-lek-logo.jpg")
+def recovery_context_name(run_id,attempt_number):
+    require(type(run_id) is int and run_id>0 and type(attempt_number) is int and attempt_number>0,"invalid recovery artifact identity")
+    return "cannainsider-activation-context-"+str(run_id)+"-"+str(attempt_number)
+def make_recovery_context(attempt,receipt,candidate,canonical,unified,probes):
+    require(sha(candidate)==attempt["manifest_sha256"],"context manifest identity")
+    return {"attempt":attempt,"sync_receipt":receipt,"manifest_base64":base64.b64encode(candidate).decode(),
+            "canonical":canonical,"unified":unified,"assets":[{"host":h,"path":p,"sha256":v} for (h,p),v in sorted(probes.items())]}
+def read_recovery_context(run_id,attempt_number,head):
+    # The original run may have failed or been cancelled after switching traffic.
+    # Trust the exact protected workflow and immutable artifact, never a caller's files.
+    original=sync.api("actions/runs/"+str(run_id))
+    require(original.get("status")=="completed","original publication run is not terminal")
+    raw=trusted_attempt(run_id,attempt_number,head)
+    attempt=sync.capsule_contract.validate_attempt(json.loads(raw))
+    sync.capsule_contract.verify_durable_attempt(raw,attempt)
+    context=json.loads(sync.trusted_artifact(run_id,recovery_context_name(run_id,attempt_number),"activation-context.json",16*1024*1024))
+    require(set(context)=={"attempt","sync_receipt","manifest_base64","canonical","unified","assets"} and context["attempt"]==attempt,
+            "recovery context differs from authenticated attempt")
+    candidate=base64.b64decode(context["manifest_base64"],validate=True)
+    require(sha(candidate)==attempt["manifest_sha256"],"recovery manifest identity")
+    probes={(p["host"],p["path"]):p["sha256"] for p in context["assets"]}
+    require(len(probes)==len(context["assets"]) and set(probes)=={(h,p) for h in sync.HOSTS for p in PROBE_PATHS}
+            and all(sync.SHA.fullmatch(v) for v in probes.values()),"recovery asset probe identity")
+    return attempt,context,candidate,probes
+
 def cloud_ci_plan(args):
     """Resolve the live rollback anchor without persistent VONS state.
 
@@ -481,7 +507,14 @@ def cloud_ci_plan(args):
     else:
         auth=git_file(".release/cannainsider-capsule-authorization.json",args.authorization_ref)
         capsule=sync.capsule_contract.verify_capsule(args.capsule.read_bytes(),auth)
-    receipt=load(args.sync_dir/"sync-receipt.json")
+    recovering=args.recover
+    if recovering:
+        require(args.direct_capsule and args.attempt_run and args.attempt_number and args.final_receipt and not args.final_receipt.exists(),"exact original attempt and new receipt output required")
+        require(os.environ.get("GITHUB_EVENT_NAME")=="workflow_dispatch","recovery requires protected manual invocation")
+        recovered_attempt,context,recovered_candidate,recovered_probes=read_recovery_context(args.attempt_run,args.attempt_number,args.authorization_ref)
+        receipt=context["sync_receipt"]
+        require(not args.sync_dir.exists(),"recovery output directory must be new")
+    else:receipt=load(args.sync_dir/"sync-receipt.json")
     require(receipt.get("capsule_sha256")==sha(args.capsule.read_bytes()) and
             receipt.get("authorization_ref")==args.authorization_ref and
             receipt.get("prior_manifest_ref")==args.prior_manifest_ref,"sync receipt not bound to exact capsule")
@@ -493,8 +526,12 @@ def cloud_ci_plan(args):
     release_guard()
     require(receipt["source_gh_pages_commit"]==target and receipt["source_main_commit"]==capsule["source_sha"],"public source moved")
     prior_receipt=sync.receipt_for(receipt["prior_receipt_run"])
-    version,c,u=sync.live_registry()
-    require(receipt["live_version"]==version and receipt["live_documents"]==len(c["documents"]),
+    version,live_c,live_u=sync.live_registry()
+    if recovering:
+        c,u=context["canonical"],context["unified"]
+        require(version in (recovered_attempt["prior_version"],recovered_attempt["new_version"]),"foreign active version; stop recovery")
+    else:c,u=live_c,live_u
+    require(receipt["live_version"]==(recovered_attempt["prior_version"] if recovering else version) and receipt["live_documents"]==len(c["documents"]),
             "live registry changed since staging")
     config=args.config.resolve()
     cfg=load(config);check_config(cfg,keep_assets=True)
@@ -512,7 +549,8 @@ def cloud_ci_plan(args):
                 "no-op requires exact successful live receipt")
         anchor=version
     else:
-        anchor=sync.capsule_contract.cold_start_anchor(capsule,active,version,prior_receipt)
+        old=recovered_attempt["prior_version"] if recovering else active
+        anchor=sync.capsule_contract.cold_start_anchor(capsule,old,old if recovering else version,prior_receipt)
     meta=wr("versions","view",anchor,"--json")
     require(meta.get("id")==anchor,"active metadata identity mismatch")
     prior_bytes=sync.prior_manifest_bytes(receipt["prior_receipt_run"],prior_receipt,args.prior_manifest_ref) if args.direct_capsule else git_file(MANIFEST,args.prior_manifest_ref)
@@ -534,7 +572,7 @@ def cloud_ci_plan(args):
     b=read("data/documents-2026.json")
     require(b==read("web/data/documents-2026.json"),"registry aliases differ")
     if args.direct_capsule:
-        cap,rr,checked,status,expected,base,entries,_=sync.direct_inputs(args.authorization_ref,args.capsule.read_bytes(),receipt["prior_receipt_run"])
+        cap,rr,checked,status,expected,base,entries,_=sync.direct_inputs(args.authorization_ref,args.capsule.read_bytes(),receipt["prior_receipt_run"],recovery_snapshot=(anchor,c,u) if recovering else None)
         require(cap==capsule and checked==prior_receipt and status=="prepared" and expected==json.loads(b),"direct revision differs from authorized plan")
         sync.verify_direct_revision(args.authorization_ref,target,prior_receipt["target_sha"],base,entries)
     target_registry=json.loads(b)
@@ -550,7 +588,7 @@ def cloud_ci_plan(args):
                     "no-op document not live")
         print(json.dumps({"status":"nothing_new","prior_version":anchor}))
         return
-    if args.provider_preflight or args.prepare_version or args.activate_prepared:
+    if args.provider_preflight or args.prepare_version or args.activate_prepared or recovering:
         # Compare actual version routing and resource IDs too, not only
         # names/types returned by legacy Wrangler metadata.
         account=os.environ.get("CLOUDFLARE_ACCOUNT_ID")
@@ -558,7 +596,7 @@ def cloud_ci_plan(args):
         worker_id=os.environ.get("CANNAINSIDER_WORKER_ID")
         zone_id=os.environ.get("CANNAINSIDER_ZONE_ID")
         captured_version,live_cfg,live_bindings=capture_live_configuration(account,token,worker_id,zone_id)
-        require(captured_version==anchor and live_cfg==cfg,
+        require(captured_version==(version if recovering else anchor) and live_cfg==cfg,
                 "approved production config differs from actual live version")
         sync.capsule_contract.verify_bindings(load(args.expected_bindings),live_bindings)
     if args.provider_preflight:
@@ -574,7 +612,7 @@ def cloud_ci_plan(args):
                 and sync.branch("main")==head,"production changed before staging")
         print(json.dumps({"status":"provider_preflight_verified","prior_version":anchor,"target_sha":target}))
         return
-    candidate=(args.sync_dir/"legacy-public-mirror.json").read_bytes()
+    candidate=recovered_candidate if recovering else (args.sync_dir/"legacy-public-mirror.json").read_bytes()
     require(sha(candidate)==receipt["manifest_sha256"],"candidate manifest differs from exact staged receipt")
     if args.candidate_manifest_ref:
         require(sync.COMMIT.fullmatch(args.candidate_manifest_ref) and
@@ -583,8 +621,9 @@ def cloud_ci_plan(args):
     require({m["canonical"]["id"] for m in delta}=={d["id"] for d in capsule["documents"]},
             "staged append differs from authorized capsule")
     release_guard()
-    require(parse_active(wr("deployments","status","--json"))==anchor and sync.live_registry()[0]==anchor,"production changed during preflight")
-    if args.prepare_version or args.activate_prepared:
+    expected_active=version if recovering else anchor
+    require(parse_active(wr("deployments","status","--json"))==expected_active and sync.live_registry()[0]==expected_active,"production changed during preflight")
+    if args.prepare_version or args.activate_prepared or recovering:
         require(not(args.prepare_version and args.activate_prepared),"choose only one activation phase")
         require(os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_REF")=="refs/heads/main"
                 and os.environ.get("GITHUB_REPOSITORY")==REPO and
@@ -601,15 +640,17 @@ def cloud_ci_plan(args):
         def guard():
             release_guard()
             require(sync.branch("main")==head and sync.live_registry()[0]==anchor,"source or live production changed")
-        if args.activate_prepared:
-            require(args.attempt_output and args.attempt_output.is_file() and args.attempt_run and args.attempt_number
-                    and args.final_receipt and not args.final_receipt.exists(),"exact durable attempt and output required")
-            attempt=sync.capsule_contract.validate_attempt(load(args.attempt_output))
+        if args.activate_prepared or recovering:
+            if recovering:attempt=recovered_attempt
+            else:
+                require(args.attempt_output and args.attempt_output.is_file() and args.attempt_run and args.attempt_number
+                        and args.final_receipt and not args.final_receipt.exists(),"exact durable attempt and output required")
+                attempt=sync.capsule_contract.validate_attempt(load(args.attempt_output))
             new=attempt["new_version"]
             expected=sync.capsule_contract.make_attempt(capsule,target,args.authorization_ref,
                        args.capsule.read_bytes(),candidate,config.read_bytes(),new)
-            require(attempt==expected and latest_version()==new and active_version()==anchor,
-                    "prepared version is not the expected inactive version")
+            require(attempt==expected and (recovering or latest_version()==new) and active_version()==expected_active,
+                    "prepared version does not match exact expected transaction")
             uploaded=wr("versions","view",new,"--json")
             require(uploaded.get("id")==new and
                     uploaded.get("annotations",{}).get("workers/tag")==version_tag(candidate),
@@ -630,9 +671,8 @@ def cloud_ci_plan(args):
             with tempfile.TemporaryDirectory(prefix="canna-final-readback-") as tmp:
                 tmp=Path(tmp);oldfile=tmp/"previous.json";newfile=tmp/"target.json"
                 oldfile.write_text(json.dumps(prior_registry));newfile.write_text(json.dumps(target_registry))
-                probe_paths=("/brand.css","/assets/konopi-je-lek-logo.jpg")
-                probes={(host,p):sha(read_public(host,p,anchor)[0])
-                        for host in sync.HOSTS for p in probe_paths}
+                probes=recovered_probes if recovering else {(host,p):sha(read_public(host,p,anchor)[0])
+                        for host in sync.HOSTS for p in PROBE_PATHS}
                 def check_assets(version):
                     require(all(sha(read_public(host,p,version)[0])==value
                                 for (host,p),value in probes.items()),"retained static asset readback mismatch")
@@ -658,8 +698,26 @@ def cloud_ci_plan(args):
                 def rollback_readback(v):
                     verify_live(c,u,[],v);check_assets(v)
                     return True
-                result=activate_durable_attempt(expected,args.attempt_run,args.attempt_number,
-                    os.environ.get("GITHUB_SHA",""),active_version,deploy,readback,rollback_readback,source_guard)
+                if recovering:
+                    recovered={}
+                    def checked_readback(v):
+                        recovered.update(readback(v));return True
+                    def checked_rollback(v):
+                        last=None
+                        for _ in range(6):
+                            try:return rollback_readback(v)
+                            except Exception as e:last=e;time.sleep(5)
+                        raise ValueError("rollback readback not confirmed") from last
+                    status=activate_durable_attempt(expected,args.attempt_run,args.attempt_number,
+                        args.authorization_ref,active_version,deploy,checked_readback,checked_rollback,source_guard,recovery=True)
+                    if status!="published":
+                        print(json.dumps({"status":status,"runtime_version":anchor}));return
+                    result=recovered
+                    args.sync_dir.mkdir()
+                    (args.sync_dir/"legacy-public-mirror.json").write_bytes(candidate)
+                else:
+                    result=activate_durable_attempt(expected,args.attempt_run,args.attempt_number,
+                        os.environ.get("GITHUB_SHA",""),active_version,deploy,readback,rollback_readback,source_guard)
                 require(isinstance(result,dict) and result.get("status")=="live_readback_verified",
                         "final production receipt not verified")
                 with args.final_receipt.open("x",encoding="utf-8") as stream:
@@ -676,6 +734,12 @@ def cloud_ci_plan(args):
                  args.capsule.read_bytes(),candidate,config.read_bytes(),new)
         with args.attempt_output.open("xb") as stream:
             stream.write(sync.capsule_contract.attempt_bytes(attempt))
+        require(args.context_output and not args.context_output.exists(),"new recovery context output required")
+        probes={(h,p):sha(read_public(h,p,anchor)[0]) for h in sync.HOSTS for p in PROBE_PATHS}
+        guard()
+        require(active_version()==anchor,"active changed before context capture")
+        with args.context_output.open("x",encoding="utf-8") as stream:
+            json.dump(make_recovery_context(attempt,receipt,candidate,c,u,probes),stream,separators=(",",":"))
         print(json.dumps({"status":"inactive_version_prepared","prior_version":anchor,
                           "new_version":new,"target_sha":target,"keep_assets":True}))
         return
@@ -705,6 +769,8 @@ def main():
     p.add_argument("--prepare-version",action="store_true",help="upload an inactive code-only version with retained assets")
     p.add_argument("--attempt-output",type=Path)
     p.add_argument("--activate-prepared",action="store_true")
+    p.add_argument("--recover",action="store_true")
+    p.add_argument("--context-output",type=Path)
     p.add_argument("--attempt-run",type=int)
     p.add_argument("--attempt-number",type=int)
     p.add_argument("--final-receipt",type=Path)
@@ -712,10 +778,10 @@ def main():
     args=p.parse_args()
     if args.cloud_ci:
         require(not args.state and not args.manifest_pr,"cloud CI does not use local state or manifest PR")
-        require(sum((args.provider_preflight,args.prepare_version,args.activate_prepared))<=1,"choose one cloud phase")
+        require(sum((args.provider_preflight,args.prepare_version,args.activate_prepared,args.recover))<=1,"choose one cloud phase")
         require(not args.activate,"cloud CI activation disabled until durable attempt handoff is installed")
         return cloud_ci_plan(args)
-    require(not args.direct_capsule and args.expected_staging and not args.provider_preflight and not args.prepare_version and not args.activate_prepared and not args.attempt_output,"prepared activation is cloud CI only")
+    require(not args.direct_capsule and args.expected_staging and not args.provider_preflight and not args.prepare_version and not args.activate_prepared and not args.recover and not args.attempt_output,"prepared activation is cloud CI only")
     receipt=load(args.sync_dir/"sync-receipt.json")
     target=args.expected_gh_pages;staging=args.expected_staging
     def guard():
