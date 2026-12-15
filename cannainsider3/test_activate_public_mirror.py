@@ -254,4 +254,82 @@ class ActivationTests(unittest.TestCase):
             a.sanitize_live_config(worker,v,routes[:1],OLD)
         with self.assertRaises(ValueError):
             a.sanitize_live_config(worker,{**v,"assets":{"config":{}}},routes,OLD)
+    def direct_cap(self):
+        return {"schema_version":1,"source_sha":"b"*40,"prior_release_sha":"c"*40,
+                "prior_worker_version":OLD,"documents":[a.sync.capsule_contract.public_identity(self.y)]}
+    def test_direct_plan_exact_append_and_noop(self):
+        cap=self.direct_cap()
+        status,target=a.sync.direct_plan(cap,reg(self.x),reg(self.y),reg(self.x),uni(self.x))
+        self.assertEqual(status,"prepared")
+        self.assertEqual(target,reg(self.x,self.y))
+        self.assertEqual(a.sync.direct_plan(cap,target,reg(self.y),target,uni(self.x,self.y)),
+                         ("nothing_new",target))
+        for source in (reg(self.y,doc("z")),reg({**self.y,"public":{**self.y["public"],"sha256":"0"*64}})):
+            with self.assertRaises(ValueError):
+                a.sync.direct_plan(cap,reg(self.x),source,reg(self.x),uni(self.x))
+        with self.assertRaises(ValueError):
+            a.sync.direct_plan(cap,target,reg(self.y),reg(self.x),uni(self.x))
+    def test_direct_source_reads_only_new_pdf_and_reuses_alias_blob(self):
+        s=a.sync;cap=self.direct_cap();auth="a"*40;prior="c"*40
+        pdf=b"%PDF-1.4 y";blob=s.git_object_sha(pdf)
+        old=json.dumps(reg(self.x)).encode()
+        base={"documents/x.pdf":{"type":"blob","mode":"100644","sha":"d"*40}}
+        source={s.SOURCE_PREFIX+"data/documents-2026.json":{"type":"blob","mode":"100644","sha":"e"*40},
+                s.SOURCE_PREFIX+"documents/y.pdf":{"type":"blob","mode":"100644","sha":blob}}
+        receipt={"status":"live_readback_verified","target_sha":prior,"runtime_version":OLD}
+        reads=[]
+        def get(rel,tree):
+            reads.append(rel)
+            if tree is base:
+                self.assertIn(rel,("data/documents-2026.json","web/data/documents-2026.json"))
+                return old
+            if rel.endswith("documents-2026.json"):return json.dumps(reg(self.y)).encode()
+            self.assertEqual(rel,s.SOURCE_PREFIX+"documents/y.pdf")
+            return pdf
+        with patch.object(s,"direct_authorization",return_value=(cap,b"auth")),patch.object(s,"receipt_for",return_value=receipt),patch.object(s,"live_registry",return_value=(OLD,reg(self.x),uni(self.x))),patch.object(s,"release_tree",side_effect=lambda ref:base if ref==prior else source),patch.object(s,"git_blob",side_effect=get):
+            _,_,_,status,target,_,entries,new_blobs=s.direct_inputs(auth,b"capsule",7)
+        self.assertEqual(status,"prepared")
+        self.assertEqual(entries["documents/y.pdf"],blob)
+        self.assertEqual(entries["web/documents/y.pdf"],blob)
+        self.assertEqual(len(entries),6)
+        self.assertEqual(len(new_blobs),2)
+        self.assertNotIn("documents/x.pdf",reads)
+        self.assertEqual(target,reg(self.x,self.y))
+    def test_direct_revision_preserves_every_other_tree_entry(self):
+        s=a.sync
+        old={"documents/x.pdf":{"mode":"100644","type":"blob","sha":"a"*40}}
+        entries={"documents/y.pdf":"b"*40,"web/documents/y.pdf":"b"*40}
+        actual={**old,**{p:{"mode":"100644","type":"blob","sha":h} for p,h in entries.items()}}
+        s.verify_revision_tree(old,actual,entries)
+        with self.assertRaises(ValueError):
+            s.verify_revision_tree(old,{**actual,"unrelated":{"mode":"100644","type":"blob","sha":"c"*40}},entries)
+        with self.assertRaises(ValueError):
+            s.verify_revision_tree(old,{**actual,"documents/x.pdf":{"mode":"100644","type":"blob","sha":"c"*40}},entries)
+    def test_direct_authorization_isolated_source_and_authorization_commits(self):
+        s=a.sync;cap=self.direct_cap();auth="a"*40;source="b"*40;parent="f"*40
+        raw=json.dumps(cap).encode()
+        authorization=json.dumps({"schema_version":1,"authorization_scope":s.capsule_contract.SCOPE,
+              "authorized":True,"authorized_target_sha":source,"capsule_sha256":s.digest(raw)}).encode()
+        routes={"git/commits/"+auth:{"parents":[{"sha":source}]},
+                "compare/"+source+"..."+auth:{"status":"ahead","total_commits":1,"files":[
+                    {"filename":s.AUTH_PATH,"status":"modified"},{"filename":s.CAPSULE_PATH,"status":"modified"}]},
+                "git/commits/"+source:{"parents":[{"sha":parent}]},
+                "compare/"+parent+"..."+source:{"status":"ahead","total_commits":1,"files":[
+                    {"filename":s.SOURCE_PREFIX+"documents/y.pdf","status":"added"}]}}
+        with patch.object(s,"branch",return_value=auth),patch.object(s,"raw",side_effect=lambda p,ref:authorization if p==s.AUTH_PATH else raw),patch.object(s,"api",side_effect=lambda p:routes[p]):
+            self.assertEqual(s.direct_authorization(auth,raw)[0],cap)
+            routes["compare/"+parent+"..."+source]["files"].append({"filename":"unrelated.py","status":"modified"})
+            with self.assertRaisesRegex(ValueError,"source handoff changes unrelated"):
+                s.direct_authorization(auth,raw)
+    def test_direct_noop_creates_no_git_objects(self):
+        s=a.sync;cap=self.direct_cap()
+        with patch.object(s,"direct_inputs",return_value=(cap,7,{"target_sha":"c"*40},"nothing_new",reg(self.x,self.y),{}, {},{})),patch.object(s,"write_api") as write:
+            result=s.make_direct_revision("a"*40,b"capsule",7,True)
+            self.assertEqual(result["status"],"nothing_new")
+            write.assert_not_called()
+    def test_prior_manifest_is_bound_to_successful_receipt(self):
+        s=a.sync;raw=b"exact manifest"
+        with patch.object(s,"trusted_artifact",return_value=raw):
+            self.assertEqual(s.prior_manifest_bytes(7,{"manifest_sha256":s.digest(raw)},None),raw)
+            with self.assertRaises(ValueError):s.prior_manifest_bytes(7,{"manifest_sha256":"0"*64},None)
 if __name__=="__main__":unittest.main()
