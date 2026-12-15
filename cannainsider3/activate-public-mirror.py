@@ -9,6 +9,8 @@ import base64
 import hashlib
 import importlib.util
 import json
+import io
+import zipfile
 import os
 from pathlib import Path
 import re
@@ -195,6 +197,55 @@ def activate_transaction(active,deploy,readback,rollback_readback,guard,old,new,
         raise ValueError("activation failed; another version is active; do not overwrite") from failure
 def cli(args,cwd=None,env=None,timeout=180):
     return subprocess.check_output([str(x) for x in args],cwd=cwd,env=env,timeout=timeout,stderr=subprocess.PIPE)
+ATTEMPT_WORKFLOW=".github/workflows/cannainsider-publish.yml"
+
+def trusted_attempt(run_id, run_attempt, expected_head):
+    """Read immutable attempt bytes directly from the trusted Actions API.
+
+    An in-progress run can read back its own uploaded v4 artifact. Recovery
+    can read an earlier run, but cannot select arbitrary artifact producers.
+    No private config, provider metadata or original PDF is in this artifact.
+    """
+    require(type(run_id) is int and run_id>0 and type(run_attempt) is int and run_attempt>0
+            and sync.COMMIT.fullmatch(expected_head),"invalid attempt run identity")
+    run=sync.api("actions/runs/"+str(run_id))
+    require(run.get("path")==ATTEMPT_WORKFLOW and run.get("head_branch")=="main"
+            and run.get("head_sha")==expected_head
+            and run.get("event")=="workflow_dispatch"
+            and run.get("repository",{}).get("full_name")==REPO
+            and run.get("head_repository",{}).get("full_name")==REPO
+            and run.get("run_attempt",0)>=run_attempt,
+            "attempt is not from the trusted main publisher")
+    require(sync.api("compare/"+expected_head+"..."+sync.branch("main"))["status"] in
+            ("identical","ahead"),"attempt workflow revision not retained on main")
+    name="cannainsider-activation-attempt-"+str(run_id)+"-"+str(run_attempt)
+    artifacts=sync.api("actions/runs/"+str(run_id)+"/artifacts?per_page=100")
+    require(artifacts.get("total_count",101)<=100,"attempt artifact enumeration incomplete")
+    found=[a for a in artifacts["artifacts"] if a.get("name")==name and not a.get("expired")]
+    require(len(found)==1,"missing unique durable activation attempt")
+    item=found[0]
+    require(type(item.get("size_in_bytes")) is int and 0<item["size_in_bytes"]<=1048576,
+            "invalid attempt artifact size")
+    raw=sync.api("actions/artifacts/"+str(item["id"])+"/zip",raw=True)
+    require(len(raw)==item["size_in_bytes"] and item.get("digest")=="sha256:"+sha(raw),
+            "attempt artifact digest mismatch")
+    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+        require(archive.namelist()==["activation-attempt.json"] and
+                archive.getinfo("activation-attempt.json").file_size<=65536,
+                "unexpected attempt archive contents")
+        return archive.read("activation-attempt.json")
+
+def activate_durable_attempt(expected, run_id, run_attempt, head, active, deploy,
+                             readback, rollback_readback, guard, recovery=False):
+    """Adapter to the existing bounded activation transaction.
+
+    The caller must supply independently verified candidate/prior version
+    metadata and exact live readback callbacks; no new upload on recovery.
+    """
+    return sync.capsule_contract.run_durable_activation(
+        expected,lambda:trusted_attempt(run_id,run_attempt,head),active,deploy,
+        readback,rollback_readback,guard,activate_transaction,recovery)
+
 def cloud_ci_plan(args):
     """Resolve the live rollback anchor without persistent VONS state.
 
@@ -213,6 +264,9 @@ def cloud_ci_plan(args):
     auth=git_file(".release/cannainsider-capsule-authorization.json",args.authorization_ref)
     capsule=sync.capsule_contract.verify_capsule(args.capsule.read_bytes(),auth)
     receipt=load(args.sync_dir/"sync-receipt.json")
+    require(receipt.get("capsule_sha256")==sha(args.capsule.read_bytes()) and
+            receipt.get("authorization_ref")==args.authorization_ref and
+            receipt.get("prior_manifest_ref")==args.prior_manifest_ref,"sync receipt not bound to exact capsule")
     target=args.expected_gh_pages
     require(sync.branch("gh-pages")==target and receipt["source_gh_pages_commit"]==target
             and receipt["source_main_commit"]==capsule["source_sha"],"public source moved")
@@ -227,7 +281,14 @@ def cloud_ci_plan(args):
         return json.loads(cli(["node",args.wrangler.resolve(),*cmd,"--config",config],
                               cwd=args.checkout.resolve(),env=env))
     active=parse_active(wr("deployments","status","--json"))
-    anchor=sync.capsule_contract.cold_start_anchor(capsule,active,version,prior_receipt)
+    require(active==version,"provider and live version differ")
+    no_op=receipt["status"]=="no_append_delta"
+    if no_op:
+        require(prior_receipt["target_sha"]==target and prior_receipt.get("runtime_version")==version,
+                "no-op requires exact successful live receipt")
+        anchor=version
+    else:
+        anchor=sync.capsule_contract.cold_start_anchor(capsule,active,version,prior_receipt)
     meta=wr("versions","view",anchor,"--json")
     require(meta.get("id")==anchor,"active metadata identity mismatch")
     prior_bytes=git_file(MANIFEST,args.prior_manifest_ref)
@@ -249,7 +310,7 @@ def cloud_ci_plan(args):
     b=sync.public_blob("data/documents-2026.json",target,tree)
     require(b==sync.public_blob("web/data/documents-2026.json",target,tree),"registry aliases differ")
     target_registry=json.loads(b)
-    prior_registry=sync.json_raw("data/documents-2026.json",capsule["prior_release_sha"])
+    prior_registry=sync.json_raw("data/documents-2026.json",prior_receipt["target_sha"])
     mode=sync.capsule_contract.verify_append(capsule,prior_registry,target_registry)
     if mode=="nothing_new":
         require(receipt["status"]=="no_append_delta" and
