@@ -11,6 +11,11 @@ on:
     branches: [main]
     paths-ignore:
       - '.release/evidence-lab-publication-authorization.json'
+      # The new publisher independently verifies already privacy-authorized
+      # public derivatives. All other legacy changes keep the existing audit.
+      - '.release/cannainsider-source/**'
+      - '.release/cannainsider-capsule-authorization.json'
+      - '.release/cannainsider-public-capsule.json'
 
 permissions:
   contents: read
