@@ -182,7 +182,8 @@ class ActivationTests(unittest.TestCase):
         expected=[{"name":"ASSETS","type":"assets"},{"name":"TOKEN","type":"secret_text"}]
         meta=a.keep_assets_metadata(cfg,bindings,expected,"mirror-"+"a"*40)
         self.assertIs(meta["keep_assets"],True)
-        self.assertNotIn("assets",meta)
+        self.assertEqual(meta["assets"],{"config":{"run_worker_first":True}})
+        self.assertNotIn("jwt",meta["assets"])
         self.assertNotIn("private-value",json.dumps(meta))
         self.assertIn({"name":"TOKEN","type":"inherit"},meta["bindings"])
         body,ctype=a.version_multipart(meta,b"export default {}")
@@ -228,4 +229,29 @@ class ActivationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"script_runtime"):
             a.upload_keep_assets(OLD,lambda:OLD,lambda:latest[0],meta,upload,
                 self.code_only_config(),bindings,b"export default {}",tag,lambda:None)
+    def test_sanitize_exact_live_config(self):
+        rows=[{"name":"ASSETS","type":"assets"},{"name":"DB","type":"d1","database_id":OLD},
+              {"name":"PUBLIC_PDF","type":"r2_bucket","bucket_name":a.sync.BUCKET,"jurisdiction":"eu"},
+              {"name":"CF_VERSION_METADATA","type":"version_metadata"},
+              {"name":"PRIVATE_VALUE","type":"plain_text","text":"do-not-export"},
+              {"name":"SECRET","type":"secret_text","text":"private-secret"}]
+        worker={"name":a.WORKER}
+        v={"id":OLD,"bindings":rows,"compatibility_date":"2026-01-01T00:00:00Z",
+           "compatibility_flags":[],"assets":{"config":{"run_worker_first":True,
+           "html_handling":"auto-trailing-slash"},"jwt":"never-export"},"author_email":"private@example.test"}
+        routes=[{"pattern":p,"script":a.WORKER} for p in ("cannainsider.eu/*","www.cannainsider.eu/*")]
+        cfg,bindings=a.sanitize_live_config(worker,v,routes,OLD)
+        self.assertEqual(cfg["compatibility_date"],"2026-01-01")
+        self.assertEqual(cfg["d1_databases"][0]["database_id"],OLD)
+        self.assertEqual(cfg["assets"]["html_handling"],"auto-trailing-slash")
+        serial=json.dumps([cfg,bindings])
+        for private in ("do-not-export","private-secret","never-export","private@example.test"):
+            self.assertNotIn(private,serial)
+        self.assertIn({"name":"SECRET","type":"secret_text"},bindings)
+        with self.assertRaises(ValueError):
+            a.sanitize_live_config(worker,{**v,"id":NEW},routes,OLD)
+        with self.assertRaises(ValueError):
+            a.sanitize_live_config(worker,v,routes[:1],OLD)
+        with self.assertRaises(ValueError):
+            a.sanitize_live_config(worker,{**v,"assets":{"config":{}}},routes,OLD)
 if __name__=="__main__":unittest.main()
