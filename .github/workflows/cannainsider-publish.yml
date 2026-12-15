@@ -3,21 +3,27 @@ name: CannaInsider publisher
 on:
   workflow_dispatch:
     inputs:
+      operation:
+        description: One-time read-only configuration capture or authorized publication
+        type: choice
+        options: [publish, capture_config]
+        default: publish
+        required: true
       authorization_sha:
         description: Protected main commit containing public capsule and exact authorization
-        required: true
+        required: false
       public_revision:
         description: Exact existing gh-pages transport revision (migration pilot)
-        required: true
+        required: false
       staging_sha:
         description: Exact retained staging reference (migration pilot)
-        required: true
+        required: false
       prior_manifest_sha:
         description: Exact manifest of the active Worker
-        required: true
+        required: false
       transport_run:
         description: Trusted actual existing transport run ID (migration pilot)
-        required: true
+        required: false
   push:
     branches: ['publisher/cloud-ci']
     paths:
@@ -53,8 +59,42 @@ jobs:
       - name: Test private handoff boundary using synthetic data only
         run: python3 test/test_private_drive_handoff.py -v
 
+  capture-config:
+    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.operation == 'capture_config'
+    needs: verify-contract
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: cannainsider-production
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Capture actual production config using read-only API token
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_READ_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CANNAINSIDER_WORKER_ID: ${{ vars.CANNAINSIDER_WORKER_ID }}
+          CANNAINSIDER_ZONE_ID: ${{ vars.CANNAINSIDER_ZONE_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          python3 cannainsider3/activate-public-mirror.py --capture-production-config --output "$RUNNER_TEMP/production-config"
+      - name: Retain only sanitized production configuration
+        uses: actions/upload-artifact@v4
+        with:
+          name: cannainsider-sanitized-production-config
+          path: |
+            ${{ runner.temp }}/production-config/wrangler.production.json
+            ${{ runner.temp }}/production-config/production-bindings.json
+          if-no-files-found: error
+          retention-days: 7
+
   verify-release:
-    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.operation == 'publish'
     needs: verify-contract
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -93,7 +133,7 @@ jobs:
   # Deliberately opt-in after real live config, independent review and
   # single-writer cutover. Legacy transport is still required by this pilot.
   production:
-    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && vars.CANNAINSIDER_CLOUD_PUBLISH_ENABLED == 'true' && needs.verify-release.outputs.status == 'prepared'
+    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.operation == 'publish' && vars.CANNAINSIDER_CLOUD_PUBLISH_ENABLED == 'true' && needs.verify-release.outputs.status == 'prepared'
     needs: verify-release
     runs-on: ubuntu-24.04
     timeout-minutes: 20
