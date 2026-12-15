@@ -341,11 +341,11 @@ def direct_plan(cap,previous,source_registry,canonical,unified):
     require(capsule_contract.verify_append(cap,previous,target)=="append","not an exact append")
     return "prepared",target
 
-def direct_inputs(auth,raw_capsule,receipt_run=None):
+def direct_inputs(auth,raw_capsule,receipt_run=None,*,recovery_snapshot=None):
     cap,auth_bytes=direct_authorization(auth,raw_capsule)
     rr,receipt=(receipt_run,receipt_for(receipt_run)) if receipt_run else latest_receipt(include_direct=True)
-    version,c,u=live_registry()
-    require(receipt.get("runtime_version")==version,"prior receipt is not the active version")
+    version,c,u=live_registry() if recovery_snapshot is None else recovery_snapshot
+    require(receipt.get("runtime_version")==version,"prior receipt does not match the authorized prior version")
     prior=receipt["target_sha"]
     base=release_tree(prior)
     prev_bytes=git_blob("data/documents-2026.json",base)
