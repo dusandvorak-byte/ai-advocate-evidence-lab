@@ -6,11 +6,17 @@ on:
       operation:
         description: Authorized publication or one-time read-only configuration capture
         type: choice
-        options: [publish, capture_config]
+        options: [publish, capture_config, recover]
         default: publish
         required: true
       authorization_sha:
         description: Current protected main authorization SHA (defaults to workflow SHA)
+        required: false
+      recovery_run:
+        description: Original completed publisher run ID for recovery only
+        required: false
+      recovery_attempt:
+        description: Original run attempt number for recovery only
         required: false
   push:
     branches: [main, 'publisher/cloud-ci']
@@ -218,12 +224,19 @@ jobs:
           python3 cannainsider3/activate-public-mirror.py "${activation_args[@]}" --provider-preflight --sync-dir "$RUNNER_TEMP/provider-plan"
           python3 cannainsider3/sync-public-mirrors.py "${sync_args[@]}" --output "$RUNNER_TEMP/staged" --stage-r2 --wrangler "$wrangler"
           mkdir "$RUNNER_TEMP/attempt"
-          python3 cannainsider3/activate-public-mirror.py "${activation_args[@]}" --prepare-version --sync-dir "$RUNNER_TEMP/staged" --attempt-output "$RUNNER_TEMP/attempt/activation-attempt.json"
+          python3 cannainsider3/activate-public-mirror.py "${activation_args[@]}" --prepare-version --sync-dir "$RUNNER_TEMP/staged" --attempt-output "$RUNNER_TEMP/attempt/activation-attempt.json" --context-output "$RUNNER_TEMP/attempt/activation-context.json"
       - name: Persist activation attempt BEFORE switching traffic
         uses: actions/upload-artifact@v4
         with:
           name: cannainsider-activation-attempt-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/attempt/activation-attempt.json
+          if-no-files-found: error
+          retention-days: 90
+      - name: Persist pre-switch public recovery context
+        uses: actions/upload-artifact@v4
+        with:
+          name: cannainsider-activation-context-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/attempt/activation-context.json
           if-no-files-found: error
           retention-days: 90
       - name: Activate prepared version and verify production, or roll back
@@ -287,3 +300,79 @@ jobs:
                     and receipt["runtime_version"]==s.live_registry()[0],"final production receipt mismatch")
           print("published "+target)
           PY
+
+  recover-production:
+    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.operation == 'recover' && vars.CANNAINSIDER_CLOUD_PUBLISH_ENABLED == 'true'
+    needs: verify-contract
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    environment: cannainsider-production
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      AUTH_SHA: ${{ inputs.authorization_sha || github.sha }}
+      ORIGINAL_RUN: ${{ inputs.recovery_run }}
+      ORIGINAL_ATTEMPT: ${{ inputs.recovery_attempt }}
+      PRIOR_MANIFEST_SHA: ${{ vars.CANNAINSIDER_PRIOR_MANIFEST_SHA || '0cc6a6b56df70d70a0f21c39a02911bedf6917fd' }}
+      WRANGLER_VERSION: ${{ vars.CANNAINSIDER_WRANGLER_VERSION }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Load pinned tools and exact original public release
+        id: prepare
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$ORIGINAL_RUN" =~ ^[1-9][0-9]*$ && "$ORIGINAL_ATTEMPT" =~ ^[1-9][0-9]*$ ]]
+          [[ "$AUTH_SHA" =~ ^[0-9a-f]{40}$ && "$AUTH_SHA" == "$GITHUB_SHA" ]]
+          [[ "$WRANGLER_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          npm install --prefix "$RUNNER_TEMP/wrangler" --no-audit --no-fund "wrangler@$WRANGLER_VERSION"
+          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/.release/cannainsider-public-capsule.json?ref=$AUTH_SHA" > "$RUNNER_TEMP/capsule.json"
+          python3 - <<'PY'
+          import importlib.util, os
+          spec=importlib.util.spec_from_file_location("activation","cannainsider3/activate-public-mirror.py")
+          a=importlib.util.module_from_spec(spec);spec.loader.exec_module(a)
+          attempt,_,_,_=a.read_recovery_context(int(os.environ["ORIGINAL_RUN"]),int(os.environ["ORIGINAL_ATTEMPT"]),os.environ["AUTH_SHA"])
+          a.sync.direct_guard(os.environ["AUTH_SHA"],attempt["target_sha"])
+          with open(os.environ["GITHUB_OUTPUT"],"a") as out:out.write("target="+attempt["target_sha"]+"\n")
+          PY
+      - name: Reconcile exact interrupted release without new upload or forward deployment
+        id: recovery
+        env:
+          PUBLIC_SHA: ${{ steps.prepare.outputs.target }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CANNAINSIDER_WORKER_ID: ${{ vars.CANNAINSIDER_WORKER_ID || '24a684438a51443b9b6dac70f4d473f1' }}
+          CANNAINSIDER_ZONE_ID: ${{ vars.CANNAINSIDER_ZONE_ID || '3e7705027de76b25b7e94bab3127cf75' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/final"
+          python3 cannainsider3/activate-public-mirror.py --cloud-ci --direct-capsule --recover --sync-dir "$RUNNER_TEMP/recovered" --capsule "$RUNNER_TEMP/capsule.json" --authorization-ref "$AUTH_SHA" --prior-manifest-ref "$PRIOR_MANIFEST_SHA" --expected-public-revision "$PUBLIC_SHA" --checkout "$GITHUB_WORKSPACE" --config cannainsider3/wrangler.production.json --expected-bindings cannainsider3/production-bindings.json --wrangler "$RUNNER_TEMP/wrangler/node_modules/wrangler/bin/wrangler.js" --attempt-run "$ORIGINAL_RUN" --attempt-number "$ORIGINAL_ATTEMPT" --final-receipt "$RUNNER_TEMP/final/receipt.json" > "$RUNNER_TEMP/recovery-result.json"
+          status="$(jq -er .status "$RUNNER_TEMP/recovery-result.json")"
+          [[ "$status" == published || "$status" == previous_version_verified || "$status" == deployment_failed_rolled_back ]]
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+          echo "Recovery: $status" >> "$GITHUB_STEP_SUMMARY"
+      - name: Retain verified recovered manifest
+        if: steps.recovery.outputs.status == 'published'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cannainsider-public-mirror-manifest
+          path: ${{ runner.temp }}/recovered/legacy-public-mirror.json
+          if-no-files-found: error
+          retention-days: 90
+      - name: Retain verified recovered production receipt
+        if: steps.recovery.outputs.status == 'published'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cannainsider-production-receipt
+          path: ${{ runner.temp }}/final/receipt.json
+          if-no-files-found: error
+          retention-days: 90
