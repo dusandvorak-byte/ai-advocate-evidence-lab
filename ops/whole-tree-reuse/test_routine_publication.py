@@ -42,6 +42,25 @@ class RoutineTests(unittest.TestCase):
             with self.subTest(invalid=invalid),self.assertRaises(ValueError):
                 r.classify_delta(delta+[invalid])
 
+    def test_exact_reviewed_private_intake_transport_only(self):
+        delta=list(r.PRIVATE_INTAKE_DELTA)
+        with self.assertRaises(ValueError):
+            r.classify_delta(delta)
+        def blobs(*args):
+            _,commit,_,path=args
+            before,after=next(v for k,v in r.PRIVATE_INTAKE_DELTA.items() if k[1]==path)
+            digest=before if commit=="base" else after
+            return f"100644 blob {digest}\t{path}\n".encode() if digest else b""
+        with patch.object(r,"git",side_effect=blobs):
+            self.assertTrue(r.exact_reviewed_delta("base","head",delta,r.PRIVATE_INTAKE_DELTA))
+        with patch.object(r,"git",return_value=b"unexpected"):
+            self.assertFalse(r.exact_reviewed_delta("base","head",delta,r.PRIVATE_INTAKE_DELTA))
+        self.assertEqual(r.classify_delta(delta,reviewed_private_intake=True)[:2],(set(),set()))
+        self.assertEqual(r.classify_delta(delta+self.delta,reviewed_private_intake=True)[:2],({self.s},{self.p}))
+        for invalid in [("M",delta[0][1]),("D",delta[0][1]),("A","scripts/unreviewed.py"),("M","project-memory/private-redaction-policy-contract.json")]:
+            with self.subTest(invalid=invalid),self.assertRaises(ValueError):
+                r.classify_delta([invalid],reviewed_private_intake=True)
+
     def test_exact_reviewed_presentation_only(self):
         delta=list(r.PRESENTATION_DELTA)
         with self.assertRaises(ValueError):
@@ -175,29 +194,27 @@ class RoutineTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 r.route_delta(delta+repair_delta+[("A",self.s),("A","web/documents/2026-12-15/extra.pdf"),("M",r.TRANSLATIONS)],**{flag:True})
 
-    def test_exact_owner_v2_migration_and_scope_append_route(self):
-        delta=list(r.OWNER_V2_MIGRATION_DELTA)
-        review=".release/pending/owner-v2/doc-new-synthetic.json"
-        changes=delta+self.delta+[("A",r.OWNER_V2_INDEX),("A",review)]
-        with self.assertRaises(ValueError): r.route_delta(changes)
-        with self.assertRaises(ValueError): r.route_delta(changes,reviewed_owner_v2_migration=True)
-        with self.assertRaises(ValueError): r.route_delta(changes,reviewed_owner_v2_scope_append=True)
-        lane,plan=r.route_delta(changes,reviewed_owner_v2_migration=True,reviewed_owner_v2_scope_append=True)
-        self.assertEqual(lane,"new")
-        self.assertEqual(plan[:2],({self.s},{self.p}))
-        for invalid in [("M","scripts/publication_redaction.py"),
-                        ("M","project-memory/private-redaction-policy-v2-contract.json"),
-                        ("M",".release/pending/owner-v2/doc-historical.json")]:
-            with self.assertRaises(ValueError):
-                r.route_delta(changes+[invalid],reviewed_owner_v2_migration=True,reviewed_owner_v2_scope_append=True)
+    def test_exact_bounded_cache_recovery_with_private_intake(self):
+        pins = r.BOUNDED_CACHE_RECOVERY_DELTA
+        delta = list(pins) + list(r.PRIVATE_INTAKE_DELTA)
         def blobs(*args):
             _,commit,_,path=args
-            before,after=next(v for k,v in r.OWNER_V2_MIGRATION_DELTA.items() if k[1]==path)
+            before,after=next(v for k,v in pins.items() if k[1]==path)
             digest=before if commit=="base" else after
-            return f"100644 blob {digest}\t{path}\n".encode() if digest else b""
+            return f"100644 blob {digest}\t{path}\n".encode()
         with patch.object(r,"git",side_effect=blobs):
-            self.assertTrue(r.exact_reviewed_delta("base","head",changes,r.OWNER_V2_MIGRATION_DELTA))
-            self.assertFalse(r.exact_reviewed_delta("base","head",changes[1:],r.OWNER_V2_MIGRATION_DELTA))
+            self.assertTrue(r.exact_reviewed_delta("base","head",delta,pins))
+            self.assertFalse(r.exact_reviewed_delta("base","head",delta[1:],pins))
+        with patch.object(r,"git",return_value=b"unexpected"):
+            self.assertFalse(r.exact_reviewed_delta("base","head",delta,pins))
+        with self.assertRaises(ValueError):
+            r.route_delta(delta,reviewed_private_intake=True)
+        flags=dict(reviewed_private_intake=True,reviewed_bounded_cache_recovery=True)
+        self.assertEqual(r.route_delta(delta,**flags)[1][:2],(set(),set()))
+        self.assertEqual(r.route_delta(delta+self.delta,**flags)[1][:2],({self.s},{self.p}))
+        for invalid in [("M",self.p),("M","scripts/publication_redaction.py"),("A","ops/release-pipeline/unreviewed.py")]:
+            with self.assertRaises(ValueError):
+                r.route_delta(delta+[invalid],**flags)
 
     def test_exact_cache_preflight_upgrade(self):
         delta=list(r.CACHE_PREFLIGHT_DELTA)

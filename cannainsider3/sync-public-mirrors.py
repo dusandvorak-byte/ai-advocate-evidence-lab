@@ -1,0 +1,619 @@
+"""Incremental, already-public append-only mirror preparation and R2 transfer.
+
+Use the existing authorized GitHub transport, production receipt, public
+registry, EU R2 bucket and reviewed Worker manifest. No private input, new
+audit, DB write or deployment. Default read-only. --stage-r2 stages only
+missing content-addressed public bytes and verifies fresh readback.
+"""
+import argparse
+import base64
+import datetime
+import hashlib
+import importlib.util
+import io
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import urllib.request
+import zipfile
+
+HERE=Path(__file__).resolve().parent
+spec=importlib.util.spec_from_file_location("public_transport",HERE/"prepare-archive-repairs.py")
+transport=importlib.util.module_from_spec(spec);spec.loader.exec_module(transport)
+api,require,digest=transport.api,transport.require,transport.digest
+REPO=transport.REPO
+SHA=transport.SHA
+COMMIT=transport.COMMIT
+PATH=re.compile(r"documents/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_.-]+\.pdf")
+ID=re.compile(r"doc-[a-z0-9-]+")
+HOSTS=("https://cannainsider.eu","https://www.cannainsider.eu")
+BUCKET="cannainsider-production-public"
+STAGING="cannainsider-3-staging"
+MANIFEST="cannainsider3/legacy-public-mirror.json"
+READBACK=".github/workflows/cannainsider-production-readback.yml"
+PUBLISH=".github/workflows/publish-gh-pages-branch.yml"
+DIRECT_PUBLISH=".github/workflows/cannainsider-publish.yml"
+SOURCE_PREFIX=".release/cannainsider-source/"
+AUTH_PATH=".release/cannainsider-capsule-authorization.json"
+CAPSULE_PATH=".release/cannainsider-public-capsule.json"
+BOOT_CODE="6beea3b53c3d5a697f1fbe1114af5644a50e2221"
+# Observed active Worker and reviewed #447 manifest (409 live records).
+DIRECT_BOOT_VERSION="e6255b4d-e421-4892-990c-0ed3f3e38aad"
+DIRECT_BOOT_MANIFEST="0cc6a6b56df70d70a0f21c39a02911bedf6917fd"
+DIRECT_BOOT_MANIFEST_SHA="96413d0c3f7af36ae1cc7ff8a6dcf2eb06a2cd59ffe8d97d50273a66e79cfa73"
+DIRECT_BOOT_RELEASE="b0063618a8d6501308ea4c5f33f48663d5988b98"
+# Reviewed #448 runtime-only transition. Read-only run 49588661692
+# captured both identical public 409 registries and exact candidate resources.
+SLALOM_VERSION="e96784ce-64f0-4681-add0-27442adac4ff"
+SLALOM_CODE=DIRECT_BOOT_MANIFEST
+SLALOM_TAG="slalom-409-0cc6a6b56df7"
+SLALOM_REVIEWED_HEAD="2f40949c681c5af133b4b08ed4b068c3343dee02"
+SLALOM_MERGE="2679195b7b001fba67e4edde5d2dace8f7a9a988"
+SLALOM_CANONICAL_SHA="5ffc2b9ed93372744ed0cfcdf6fe18c4137e02b5b4788a3903682c08709a6148"
+SLALOM_UNIFIED_SHA="74cb987cdc649ec5c1be421dffe92abd14993981f80c0de7866fd5bf18f80254"
+AUDIT=".github/workflows/trusted-pdf-shard-diagnostic.yml"
+MAX_BATCH=50
+sys.path.insert(0,str(HERE.parent/"ops"/"release-pipeline"))
+import publisher_capsule as capsule_contract
+def branch(name):return api("git/ref/heads/"+name)["object"]["sha"]
+def raw(path,commit):return api("contents/"+path+"?ref="+commit,raw=True)
+def json_raw(path,commit):return json.loads(raw(path,commit))
+def git_blob(rel,tree):
+    # gh.exe raw binary stdout can be transformed by the Windows terminal
+    # encoding layer. Fetch the exact Git blob as JSON/Base64 instead.
+    e=tree.get(rel)
+    require(e and e["type"]=="blob" and e["mode"]=="100644" and
+            type(e["size"]) is int and 0<=e["size"]<=64*1024*1024,"missing or oversized public Git blob")
+    obj=api("git/blobs/"+e["sha"])
+    require(obj["sha"]==e["sha"] and obj["size"]==e["size"] and obj["encoding"]=="base64","Git blob descriptor mismatch")
+    b=base64.b64decode("".join(obj["content"].split()),validate=True)
+    require(len(b)==e["size"] and hashlib.sha1(b"blob "+str(len(b)).encode()+b"\x00"+b).hexdigest()==e["sha"],"Git blob differs")
+    return b
+
+def public_blob(rel,commit,tree):
+    b=git_blob(rel,tree)
+    require(transport.live(rel)==b,"live GitHub Pages differs from pinned branch")
+    return b
+def by_id(reg):
+    docs=reg["documents"];out={d["id"]:d for d in docs}
+    require(len(out)==len(docs) and all(ID.fullmatch(k) for k in out),"invalid or duplicate document ID")
+    return out
+def run_checked(run_id,path):
+    r=api("actions/runs/"+str(run_id))
+    require(r["path"]==path and r["head_branch"]=="main" and
+            r["repository"]["full_name"]==REPO and r["head_repository"]["full_name"]==REPO and
+            r["status"]=="completed" and r["conclusion"]=="success","not a successful trusted main workflow")
+    return r
+def transport_proof(run_id,commit,source):
+    run_checked(run_id,PUBLISH)
+    j=api("actions/runs/"+str(run_id)+"/jobs?per_page=100")
+    jobs=[j for j in j["jobs"] if j["conclusion"]=="success" and
+          any(s["name"]=="Publikovat ověřené soubory do jediné větve gh-pages" and s["conclusion"]=="success" for s in j["steps"]) and
+          any(s["name"] in ("Ověřit živou produkci po publikaci","Ověřit mezikrok GitHub Pages po přenosu") and s["conclusion"]=="success" for s in j["steps"])]
+    require(len(jobs)==1,"no successful actual transport and readback job (green skip is not release)")
+    logs=subprocess.check_output(["gh","run","view",str(run_id),"--repo",REPO,"--job",str(jobs[0]["id"]),"--log"],timeout=120).decode("utf-8","replace")
+    events=[]
+    for line in logs.splitlines():
+        if '"event": "release-completion-selection"' not in line:continue
+        try:events.append(json.loads(line[line.index('{"event":'):].strip()))
+        except (ValueError,TypeError):continue
+    ev=[e for e in events if e.get("mode")=="publish" and e.get("audit_target")==source]
+    require(len(ev)==1,"exact source not selected by release gate")
+    ar=run_checked(ev[0]["audit_run_id"],AUDIT)
+    require(ar["head_sha"]==source,"trusted audit source differs")
+    msg=api("git/commits/"+commit)["message"]
+    require(msg=="Publish verified Evidence Lab 2.0 from "+source and
+            re.search(r"\b[0-9a-f]{7,40}\.\.\."+commit[:8]+r"[0-9a-f]* HEAD -> gh-pages",logs),
+            "transport did not publish pinned gh-pages commit")
+    return ev[0]["audit_run_id"]
+def trusted_artifact(run_id,name,filename,limit=1048576):
+    result=api("actions/runs/"+str(run_id)+"/artifacts?per_page=100")
+    require(result.get("total_count",101)<=100,"artifact enumeration incomplete")
+    a=result["artifacts"]
+    a=[x for x in a if x["name"]==name and not x["expired"]]
+    require(len(a)==1,"missing live production receipt")
+    item=a[0]
+    require(0<item["size_in_bytes"]<=limit,"receipt archive size")
+    # Download through the already authenticated CLI; verify the provider's
+    # advertised artifact digest before extracting only receipt.json.
+    b=api("actions/artifacts/"+str(item["id"])+"/zip",raw=True)
+    require(len(b)==item["size_in_bytes"] and item.get("digest")=="sha256:"+digest(b),"receipt artifact digest")
+    with zipfile.ZipFile(io.BytesIO(b)) as z:
+        require(z.namelist()==[filename] and z.getinfo(filename).file_size<=limit,"receipt archive shape")
+        return z.read(filename)
+
+def receipt_for(run_id):
+    run=api("actions/runs/"+str(run_id))
+    require(run.get("path") in (READBACK,DIRECT_PUBLISH),"unknown production receipt authority")
+    run_checked(run_id,run["path"])
+    r=json.loads(trusted_artifact(run_id,"cannainsider-production-receipt","receipt.json"))
+    require(r.get("status")=="live_readback_verified" and COMMIT.fullmatch(r.get("target_sha","")) and
+            [x["host"] for x in r["hosts"]]==list(HOSTS),"invalid prior production receipt")
+    if run["path"]==DIRECT_PUBLISH:
+        require(run.get("event") in ("push","workflow_dispatch") and SHA.fullmatch(r.get("manifest_sha256",""))
+                and COMMIT.fullmatch(r.get("authorization_sha",""))
+                and r.get("code_commit") in (BOOT_CODE,SLALOM_CODE)
+                and r["authorization_sha"]==run.get("head_sha")
+                and direct_revision(r["authorization_sha"])==r["target_sha"],"invalid direct publisher receipt")
+    return r
+def snapshot_digest(reg):
+    return digest(json.dumps(reg,ensure_ascii=False,sort_keys=True,separators=(",",":")).encode())
+
+def resolve_direct_anchor(receipt,version,canonical,unified):
+    """Derive a runtime anchor; never mint a replacement document receipt.
+
+    The only permitted runtime-only transition is the exact independently
+    reviewed and merged #448 candidate. Its live registries must still be
+    byte-equivalent as canonical JSON to the separately captured 409 state.
+    The activator additionally checks the actual provider version/tag/resources.
+    """
+    if receipt.get("runtime_version")==version:return receipt
+    require(version==SLALOM_VERSION and receipt.get("runtime_version")==DIRECT_BOOT_VERSION
+            and receipt.get("target_sha")==DIRECT_BOOT_RELEASE and receipt.get("status")=="live_readback_verified"
+            and [h.get("registry_count") for h in receipt.get("hosts",[])]==[409,409],
+            "prior receipt is not the active version or exact reviewed runtime transition")
+    require(snapshot_digest(canonical)==SLALOM_CANONICAL_SHA and snapshot_digest(unified)==SLALOM_UNIFIED_SHA,
+            "Slalom runtime transition changed the exact 409 public baseline")
+    pr=api("pulls/448")
+    require(pr.get("merged") is True and pr.get("merge_commit_sha")==SLALOM_MERGE
+            and pr.get("head",{}).get("sha")==SLALOM_REVIEWED_HEAD,"reviewed Slalom transition merge differs")
+    # Keep the original receipt evidence intact; this copy is an internal
+    # derived runtime anchor, never a new receipt artifact.
+    return {**receipt,"runtime_version":version,"runtime_transition_from":DIRECT_BOOT_VERSION,
+            "code_commit":SLALOM_CODE}
+
+def latest_receipt(include_direct=False):
+    version,canonical,unified=live_registry()
+    runs=[]
+    workflows=("cannainsider-production-readback.yml","cannainsider-publish.yml") if include_direct else ("cannainsider-production-readback.yml",)
+    for workflow in workflows:
+        runs.extend(api("actions/workflows/"+workflow+"/runs?branch=main&status=success&per_page=30")["workflow_runs"])
+    for r in sorted(runs,key=lambda v:v.get("updated_at",""),reverse=True):
+        arts=api("actions/runs/"+str(r["id"])+"/artifacts?per_page=100")["artifacts"]
+        if any(a["name"]=="cannainsider-production-receipt" and not a["expired"] for a in arts):
+            receipt=receipt_for(r["id"])
+            if receipt.get("runtime_version")==version:return r["id"],receipt
+            if include_direct and version==SLALOM_VERSION and receipt.get("runtime_version")==DIRECT_BOOT_VERSION and receipt.get("target_sha")==DIRECT_BOOT_RELEASE:
+                return r["id"],resolve_direct_anchor(receipt,version,canonical,unified)
+    raise ValueError("no exact successful receipt for current live Worker")
+def read_host(host,path):
+    url=host+path
+    req=urllib.request.Request(url,headers={"Cache-Control":"no-cache","User-Agent":"CannaInsider-public-sync-readback/1.0"})
+    with urllib.request.urlopen(req,timeout=45) as r:
+        require(r.status==200 and r.geturl()==url,"live registry URL/status mismatch")
+        b=r.read(8*1024*1024+1)
+        require(len(b)<=8*1024*1024,"registry too large")
+        return json.loads(b),r.headers.get("X-CannaInsider-Version")
+def live_registry():
+    snapshots=[]
+    for host in HOSTS:
+        version,v=read_host(host,"/api/release")
+        canonical,cv=read_host(host,"/data/documents-2026.json")
+        unified,uv=read_host(host,"/api/registry")
+        require(version.get("version") and v==cv==uv==version["version"],"runtime version changed")
+        c,u=by_id(canonical),by_id(unified)
+        require(set(c)==set(u) and unified["counts"]["total"]==len(u),"live registry identity mismatch")
+        snapshots.append((version["version"],canonical,unified))
+    require(snapshots[0]==snapshots[1],"apex/www disagree")
+    return snapshots[0]
+def valid_date(x):
+    try:return isinstance(x,str) and datetime.date.fromisoformat(x).isoformat()==x
+    except ValueError:return False
+def descriptor(d,commit,source,run_id):
+    p=d.get("public") or {};rel=p.get("pdf","");h=p.get("sha256","");size=p.get("source_public_size_bytes")
+    attachment=(d.get("document_type")=="state_record_attachment" and
+                d.get("submission_side")=="incoming_from_state_or_public_institution" and valid_date(d.get("timeline_date")) and
+                isinstance(d.get("timeline_date_basis"),str) and d["timeline_date_basis"].strip())
+    require(ID.fullmatch(d["id"]) and isinstance(rel,str) and PATH.fullmatch(rel) and
+            isinstance(h,str) and SHA.fullmatch(h) and type(size) is int and 0<size<=64*1024*1024 and
+            p.get("verification_status")=="published" and isinstance(p.get("approval_receipt"),str) and p["approval_receipt"].strip() and
+            isinstance(d.get("user_title"),str) and d["user_title"].strip() and isinstance(d.get("title_en"),str) and d["title_en"].strip() and
+            (valid_date(d.get("issue_date")) or (d.get("issue_date") is None and attachment)) and
+            not d.get("release_excluded") and not p.get("repair_history"),"new document lacks exact public approval/identity: "+d["id"])
+    return {"object_key":"legacy-public-mirror/"+h+".pdf","size":size,"source_gh_pages_commit":commit,
+            "source_main_commit":source,"publication_workflow_run":run_id,"canonical":d}
+def canon_equal(d,c):
+    return d=={k:v for k,v in c.items() if k!="publication_origin"}
+def plan(previous,target,manifest,frozen,canonical,unified,commit,source,run_id):
+    old,new,c,u=map(by_id,(previous,target,canonical,unified))
+    require(set(c)==set(u),"live registry mismatch")
+    prior=manifest["documents"]
+    retained={m["canonical"]["id"]:m for m in prior}
+    require(len(retained)==len(prior),"duplicate retained manifest")
+    paths={m["canonical"]["public"]["pdf"] for m in prior}
+    keys={m["object_key"] for m in prior}
+    require(len(paths)==len(keys)==len(prior),"duplicate retained path or key")
+    livepaths={r["pdf"]:r["id"] for r in u.values() if r.get("pdf")}
+    archivepaths=set(frozen["archive_pdf_paths"])
+    # Previous receipt is the delta boundary, not a new whole-archive audit.
+    # Preserve all previously accepted IDs. Historical differing SHA/metadata
+    # not changed since that receipt belong to the separate repair lane.
+    require(set(old)<=set(new) and set(old)<=set(c),"previously accepted ID removed")
+    for id,m in retained.items():
+        d=m["canonical"];p=d["public"];r=u.get(id)
+        require(id in new and (r is None or (r.get("pdf")=="/"+p["pdf"] and r.get("sha256")==p["sha256"] and canon_equal(d,c[id]))),
+                "existing mirror lost or changed: "+id)
+    pending=[];deferred=[];added=[];already=[]
+    for id,d in new.items():
+        p=d.get("public") or {};o=old.get(id)
+        if o is not None:
+            if o!=d:deferred.append({"id":id,"reason":"existing_id_change_separate_lane"})
+            continue
+        if id in c:
+            if canon_equal(d,c[id]) and u[id].get("pdf")==("/"+p["pdf"] if p.get("pdf") else None) and u[id].get("sha256")==p.get("sha256"):already.append(id)
+            else:deferred.append({"id":id,"reason":"existing_live_identity_requires_review"})
+            continue
+        if id in retained:
+            require(canon_equal(d,retained[id]["canonical"]),"staged descriptor differs from source")
+            pending.append(retained[id]);continue
+        if not p.get("pdf"):
+            deferred.append({"id":id,"reason":"no_public_pdf"});continue
+        try:m=descriptor(d,commit,source,run_id)
+        except (ValueError,TypeError):
+            deferred.append({"id":id,"reason":"new_document_requires_exact_public_identity"});continue
+        rel=p["pdf"]
+        require(rel not in paths and m["object_key"] not in keys and "/"+rel not in livepaths and
+                "/"+rel not in archivepaths and "/web/"+rel not in archivepaths,"new public path or key collision")
+        paths.add(rel);keys.add(m["object_key"]);added.append(m)
+    require(len(added)+len(pending)<=MAX_BATCH,"batch limit; split release intentionally")
+    return {**manifest,"documents":[*prior,*added]},added,pending,deferred,already
+def stage_objects(items,payloads,wrangler,output):
+    results=[]
+    env=dict(os.environ,WRANGLER_SEND_METRICS="false")
+    def cli(*args):
+        return subprocess.run(["node",str(wrangler),"r2","object",*args,"--remote","--jurisdiction","eu"],
+                              env=env,capture_output=True,text=True,encoding="utf-8",errors="replace",timeout=120)
+    for m in items:
+        h=m["canonical"]["public"]["sha256"];b=payloads[h]
+        path=output/(h+".pdf");path.write_bytes(b)
+        read=output/("readback-"+h+".pdf")
+        key=BUCKET+"/"+m["object_key"]
+        r=cli("get",key,"--file",str(read));action="retained"
+        if r.returncode:
+            msg=r.stdout+"\n"+r.stderr
+            require(re.search(r"does not exist|object not found|NoSuchKey|no such key",msg,re.I) and not re.search(r"403|unauthorized|authentication|permission denied",msg,re.I),"R2 read failed without explicit object absence")
+            read.unlink(missing_ok=True)
+            r=cli("put",key,"--file",str(path),"--content-type","application/pdf")
+            require(r.returncode==0,"R2 upload failed")
+            r=cli("get",key,"--file",str(read));action="uploaded"
+        require(r.returncode==0 and read.is_file() and read.read_bytes()==b,"R2 exact readback mismatch; do not overwrite")
+        results.append({"id":m["canonical"]["id"],"sha256":h,"size":len(b),"action":action})
+    return results
+def capsule_plan(capsule_bytes, authorization_bytes, previous, target, manifest,
+                 frozen, canonical, unified, commit, source, run_id):
+    """Reuse the existing incremental planner for an exact authorized append."""
+    capsule=capsule_contract.verify_capsule(capsule_bytes,authorization_bytes)
+    require(capsule["source_sha"]==source,"capsule source differs")
+    mode=capsule_contract.verify_append(capsule,previous,target)
+    if mode=="nothing_new":
+        # A previous receipt is not a substitute for checking current live IDs.
+        c,u=map(by_id,(canonical,unified))
+        for d in capsule["documents"]:
+            key=d["id"]
+            require(key in c and key in u and
+                    capsule_contract.public_identity(c[key])==d and
+                    u[key].get("sha256")==d["sha256"] and
+                    u[key].get("pdf")=="/"+d["pdf"],"no-op document not live")
+        return manifest,[],[],[],[d["id"] for d in capsule["documents"]]
+    result=plan(previous,target,manifest,frozen,canonical,unified,commit,source,run_id)
+    _,added,pending,deferred,already=result
+    expected={d["id"] for d in capsule["documents"]}
+    require(not deferred and set(already)|{m["canonical"]["id"] for m in added+pending}==expected,
+            "incremental planner differs from authorized capsule")
+    return result
+
+def release_tree(commit):
+    require(COMMIT.fullmatch(commit),"invalid exact release revision")
+    result=api("git/trees/"+commit+"?recursive=1")
+    require(result.get("truncated") is False,"public tree truncated")
+    return {e["path"]:e for e in result["tree"] if e["type"]!="tree"}
+
+def direct_ref(auth):
+    require(COMMIT.fullmatch(auth),"invalid exact authorization")
+    return "refs/tags/cannainsider-release/"+auth
+
+def direct_revision(auth):
+    ref=direct_ref(auth)
+    rows=api("git/matching-refs/"+ref.removeprefix("refs/"))
+    exact=[r for r in rows if r.get("ref")==ref]
+    require(len(exact)<=1,"duplicate release ref")
+    if not exact:return None
+    obj=exact[0]["object"]
+    require(obj.get("type")=="commit" and COMMIT.fullmatch(obj.get("sha","")),"invalid immutable release reference")
+    return obj["sha"]
+
+def direct_guard(auth,target):
+    require(branch("main")==auth and direct_revision(auth)==target,
+            "authorized main or immutable public release moved")
+
+def git_object_sha(data):
+    return hashlib.sha1(b"blob "+str(len(data)).encode()+b"\x00"+data).hexdigest()
+
+def direct_authorization(auth,raw_capsule):
+    require(COMMIT.fullmatch(auth) and branch("main")==auth,"authorization is not current protected main")
+    auth_bytes=raw(AUTH_PATH,auth)
+    require(raw(CAPSULE_PATH,auth)==raw_capsule,"capsule differs from exact main authorization")
+    cap=capsule_contract.verify_capsule(raw_capsule,auth_bytes)
+    source=cap["source_sha"]
+    auth_commit=api("git/commits/"+auth)
+    require([p["sha"] for p in auth_commit["parents"]]==[source],"authorization must be the immediate source commit child")
+    change=api("compare/"+source+"..."+auth)
+    require(change.get("status")=="ahead" and change.get("total_commits")==1 and
+            {f["filename"] for f in change["files"]}=={AUTH_PATH,CAPSULE_PATH} and
+            all(f["status"] in ("added","modified") for f in change["files"]),
+            "authorization commit changes unrelated paths")
+    src=api("git/commits/"+source)
+    require(len(src["parents"])==1,"source handoff must be one isolated commit")
+    changes=api("compare/"+src["parents"][0]["sha"]+"..."+source)
+    require(changes.get("status")=="ahead" and changes.get("total_commits")==1 and
+            0<len(changes["files"])<=101 and
+            all(f["filename"].startswith(SOURCE_PREFIX) and f["status"] in ("added","modified","removed")
+                for f in changes["files"]),"source handoff changes unrelated paths")
+    return cap,auth_bytes
+
+def direct_plan(cap,previous,source_registry,canonical,unified):
+    """Build only the authorized append; unrelated source rows never enter it."""
+    old,source,c,u=map(by_id,(previous,source_registry,canonical,unified))
+    ids={d["id"] for d in cap["documents"]}
+    require(ids==set(source),"source registry is not the exact authorized batch")
+    require(all(capsule_contract.public_identity(source[d["id"]])==d for d in cap["documents"]),
+            "source public identity differs from authorized capsule")
+    require(set(c)==set(u),"live registry identity mismatch")
+    existing=ids&set(old)
+    if existing:
+        require(existing==ids and all(old[k]==source[k] for k in ids),"mixed or changed existing release")
+        require(all(k in c and canon_equal(old[k],c[k]) and
+                    u[k].get("sha256")==old[k]["public"]["sha256"] and
+                    u[k].get("pdf")=="/"+old[k]["public"]["pdf"] for k in ids),"no-op documents not exact in production")
+        require(capsule_contract.verify_append(cap,previous,previous)=="nothing_new","invalid no-op")
+        return "nothing_new",previous
+    require(not ids&set(c),"authorized ID already live but not in prior receipt")
+    target={**previous,"documents":[*previous["documents"],*[source[d["id"]] for d in cap["documents"]]]}
+    if isinstance(target.get("counts"),dict) and "total" in target["counts"]:
+        target["counts"]={**target["counts"],"total":len(target["documents"])}
+    require(capsule_contract.verify_append(cap,previous,target)=="append","not an exact append")
+    return "prepared",target
+
+def direct_inputs(auth,raw_capsule,receipt_run=None,*,recovery_snapshot=None):
+    cap,auth_bytes=direct_authorization(auth,raw_capsule)
+    rr,receipt=(receipt_run,receipt_for(receipt_run)) if receipt_run else latest_receipt(include_direct=True)
+    version,c,u=live_registry() if recovery_snapshot is None else recovery_snapshot
+    receipt=resolve_direct_anchor(receipt,version,c,u)
+    require(receipt.get("runtime_version")==version,"prior receipt does not match the authorized prior version")
+    prior=receipt["target_sha"]
+    base=release_tree(prior)
+    prev_bytes=git_blob("data/documents-2026.json",base)
+    require(git_blob("web/data/documents-2026.json",base)==prev_bytes,"prior registry aliases differ")
+    previous=json.loads(prev_bytes)
+    source=release_tree(cap["source_sha"])
+    expected_source={SOURCE_PREFIX+"data/documents-2026.json",*[SOURCE_PREFIX+d["pdf"] for d in cap["documents"]]}
+    require({p for p in source if p.startswith(SOURCE_PREFIX)}==expected_source,"source handoff contains unrelated objects")
+    source_registry=json.loads(git_blob(SOURCE_PREFIX+"data/documents-2026.json",source))
+    status,target=direct_plan(cap,previous,source_registry,c,u)
+    if status=="nothing_new":
+        return cap,rr,receipt,status,target,base,{},{}
+    capsule_contract.cold_start_anchor(cap,version,version,receipt)
+    entries={};new_blobs={}
+    for d in cap["documents"]:
+        rel=d["pdf"]
+        require(rel not in base and "web/"+rel not in base,"public revision path collision")
+        pdf=git_blob(SOURCE_PREFIX+rel,source)
+        capsule_contract.verify_pdf(d,pdf,pdf)
+        blob=source[SOURCE_PREFIX+rel]["sha"]
+        require(blob==git_object_sha(pdf),"public derivative blob mismatch")
+        descriptor(by_id(target)[d["id"]],prior,cap["source_sha"],1)
+        entries[rel]=entries["web/"+rel]=blob
+    registry=(json.dumps(target,ensure_ascii=False,indent=2)+"\n").encode()
+    marker=(cap["source_sha"]+"\n").encode()
+    for raw_bytes,paths in ((registry,("data/documents-2026.json","web/data/documents-2026.json")),
+                            (marker,(".source-commit","web/.source-commit"))):
+        blob=git_object_sha(raw_bytes);new_blobs[blob]=raw_bytes
+        for path in paths:entries[path]=blob
+    return cap,rr,receipt,status,target,base,entries,new_blobs
+
+def verify_revision_tree(base,actual,entries):
+    expected={k:(e["mode"],e["type"],e["sha"]) for k,e in base.items()}
+    for path,blob in entries.items():expected[path]=("100644","blob",blob)
+    observed={k:(e["mode"],e["type"],e["sha"]) for k,e in actual.items()}
+    require(expected==observed,"public revision changed unexpected tree paths or modes")
+
+def verify_direct_revision(auth,target,prior,base,entries):
+    direct_guard(auth,target)
+    commit=api("git/commits/"+target)
+    require([p["sha"] for p in commit["parents"]]==[prior] and
+            commit["message"]=="CannaInsider exact public capsule "+auth,"unexpected release parent or identity")
+    verify_revision_tree(base,release_tree(target),entries)
+    direct_guard(auth,target)
+
+def write_api(path,payload):
+    # This function is called only by the protected main workflow's public
+    # revision job. Its token has GitHub contents:write, never Cloudflare access.
+    data=subprocess.check_output(["gh","api","--method","POST","repos/"+REPO+"/"+path,"--input","-"],
+        input=json.dumps(payload).encode(),timeout=120)
+    return json.loads(data)
+
+def make_direct_revision(auth,raw_capsule,receipt_run,create=False):
+    cap,rr,receipt,status,target,base,entries,new_blobs=direct_inputs(auth,raw_capsule,receipt_run)
+    report={"status":status,"prior_receipt_run":rr,"prior_release_sha":receipt["target_sha"],
+            "source_sha":cap["source_sha"],"capsule_sha256":digest(raw_capsule)}
+    if status=="nothing_new":return report
+    if not create:return report
+    require(os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_REF")=="refs/heads/main"
+            and os.environ.get("GITHUB_REPOSITORY")==REPO and os.environ.get("GITHUB_SHA")==auth
+            and os.environ.get("GITHUB_EVENT_NAME") in ("push","workflow_dispatch"),
+            "only trusted main may create public revision")
+    prior=receipt["target_sha"]
+    require(branch("main")==auth and live_registry()[0]==receipt["runtime_version"],"release anchor moved")
+    existing=direct_revision(auth)
+    if existing:
+        verify_direct_revision(auth,existing,prior,base,entries)
+        return {**report,"status":"revision_ready","target_sha":existing}
+    for blob,data in new_blobs.items():
+        result=write_api("git/blobs",{"encoding":"base64","content":base64.b64encode(data).decode()})
+        require(result.get("sha")==blob,"new public Git blob identity")
+    base_sha=api("git/commits/"+prior)["tree"]["sha"]
+    tree=write_api("git/trees",{"base_tree":base_sha,"tree":[
+        {"path":p,"mode":"100644","type":"blob","sha":h} for p,h in sorted(entries.items())]})
+    require(COMMIT.fullmatch(tree.get("sha","")),"public tree identity")
+    commit=write_api("git/commits",{"message":"CannaInsider exact public capsule "+auth,
+        "tree":tree["sha"],"parents":[prior]})
+    new=commit.get("sha","")
+    require(COMMIT.fullmatch(new),"public commit identity")
+    verify_revision_tree(base,release_tree(new),entries)
+    require(branch("main")==auth and live_registry()[0]==receipt["runtime_version"] and
+            direct_revision(auth) is None,"release anchor changed before public ref")
+    ref=write_api("git/refs",{"ref":direct_ref(auth),"sha":new})
+    require(ref.get("ref")==direct_ref(auth) and ref["object"]["sha"]==new,"immutable public ref identity")
+    verify_direct_revision(auth,new,prior,base,entries)
+    return {**report,"status":"revision_ready","target_sha":new}
+
+def prior_manifest_bytes(rr,receipt,ref):
+    if receipt.get("manifest_sha256"):
+        raw_bytes=trusted_artifact(rr,"cannainsider-public-mirror-manifest","legacy-public-mirror.json",8*1024*1024)
+        require(digest(raw_bytes)==receipt["manifest_sha256"],"prior manifest artifact differs from production receipt")
+        return raw_bytes
+    require((receipt.get("runtime_version")==DIRECT_BOOT_VERSION or
+             (receipt.get("runtime_version")==SLALOM_VERSION and receipt.get("runtime_transition_from")==DIRECT_BOOT_VERSION
+              and receipt.get("code_commit")==SLALOM_CODE)) and receipt.get("target_sha")==DIRECT_BOOT_RELEASE
+            and ref==DIRECT_BOOT_MANIFEST,"legacy anchor differs from observed reviewed #447 production; explicit rebaseline required")
+    b=raw(MANIFEST,ref)
+    require(digest(b)==DIRECT_BOOT_MANIFEST_SHA,"legacy production manifest digest differs")
+    return b
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--expected-gh-pages","--expected-public-revision",dest="expected_gh_pages")
+    parser.add_argument("--expected-staging")
+    parser.add_argument("--publication-run",type=int)
+    parser.add_argument("--output")
+    parser.add_argument("--direct-capsule",action="store_true")
+    parser.add_argument("--plan-revision",action="store_true")
+    parser.add_argument("--create-revision",action="store_true")
+    parser.add_argument("--receipt-run",type=int)
+    parser.add_argument("--capsule",type=Path)
+    parser.add_argument("--authorization-ref")
+    parser.add_argument("--prior-manifest-ref")
+    parser.add_argument("--stage-r2",action="store_true")
+    parser.add_argument("--wrangler",type=Path)
+    args=parser.parse_args();commit=args.expected_gh_pages;staging=args.expected_staging
+    if args.plan_revision or args.create_revision:
+        require(args.direct_capsule and args.capsule and args.authorization_ref and not args.stage_r2 and
+                not(args.plan_revision and args.create_revision),"invalid revision operation")
+        print(json.dumps(make_direct_revision(args.authorization_ref,args.capsule.read_bytes(),args.receipt_run,args.create_revision)))
+        return
+    require(isinstance(commit,str) and COMMIT.fullmatch(commit) and args.publication_run and args.output,"missing exact sync target")
+    if args.direct_capsule:
+        direct_guard(args.authorization_ref,commit)
+        if args.stage_r2:
+            require(os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_REF")=="refs/heads/main"
+                    and os.environ.get("GITHUB_REPOSITORY")==REPO and os.environ.get("GITHUB_SHA")==args.authorization_ref
+                    and os.environ.get("GITHUB_RUN_ID")==str(args.publication_run),"direct R2 staging requires trusted main run")
+        staging=BOOT_CODE
+    else:
+        require(isinstance(staging,str) and COMMIT.fullmatch(staging) and branch("gh-pages")==commit and branch(STAGING)==staging,"release or staging moved")
+    def guard():
+        if args.direct_capsule:direct_guard(args.authorization_ref,commit)
+        else:require(branch("gh-pages")==commit and branch(STAGING)==staging,"release or staging moved")
+    output=Path(args.output).resolve();require(not output.exists(),"output already exists")
+    require(not args.stage_r2 or (args.wrangler and args.wrangler.is_file()),"existing Wrangler executable required for R2 stage")
+    # The capsule route pins the prior manifest independently of staging.
+    cloud=any((args.capsule,args.authorization_ref,args.prior_manifest_ref))
+    if args.direct_capsule:
+        require(args.capsule and args.authorization_ref and args.receipt_run,"direct capsule and exact prior receipt required")
+        capsule_bytes=args.capsule.read_bytes()
+        capsule,authorization_bytes=direct_authorization(args.authorization_ref,capsule_bytes)
+        rr,receipt=args.receipt_run,receipt_for(args.receipt_run)
+        live_version,live_c,live_u=live_registry()
+        receipt=resolve_direct_anchor(receipt,live_version,live_c,live_u)
+        manifest_bytes=prior_manifest_bytes(rr,receipt,args.prior_manifest_ref)
+        manifest=json.loads(manifest_bytes)
+        frozen=json_raw("cannainsider3/archive-registry-baseline.json",BOOT_CODE)
+    elif cloud:
+        require(all((args.capsule,args.authorization_ref,args.prior_manifest_ref)),
+                "capsule, protected authorization and prior manifest are required together")
+        require(COMMIT.fullmatch(args.authorization_ref) and COMMIT.fullmatch(args.prior_manifest_ref),
+                "exact authorization and prior manifest refs required")
+        head=branch("main")
+        require(api("compare/"+args.authorization_ref+"..."+head)["status"] in ("identical","ahead"),
+                "authorization not on protected main ancestry")
+        capsule_bytes=args.capsule.read_bytes()
+        authorization_bytes=raw(".release/cannainsider-capsule-authorization.json",args.authorization_ref)
+        capsule=capsule_contract.verify_capsule(capsule_bytes,authorization_bytes)
+        manifest=json_raw(MANIFEST,args.prior_manifest_ref)
+        frozen=json_raw("cannainsider3/archive-registry-baseline.json",staging)
+    else:
+        manifest=json_raw(MANIFEST,staging);frozen=json_raw("cannainsider3/archive-registry-baseline.json",staging)
+        require((HERE/"legacy-public-mirror.json").read_bytes()==raw(MANIFEST,staging),"local manifest differs from pinned staging")
+    if not args.direct_capsule:
+        rr,receipt=(args.receipt_run,receipt_for(args.receipt_run)) if args.receipt_run else latest_receipt()
+    previous=json_raw("data/documents-2026.json",receipt["target_sha"])
+    tree=api("git/trees/"+commit+"?recursive=1")
+    require(not tree["truncated"],"public tree truncated")
+    tree={e["path"]:e for e in tree["tree"] if e["type"]=="blob"}
+    read=(lambda rel:git_blob(rel,tree)) if args.direct_capsule else (lambda rel:public_blob(rel,commit,tree))
+    source=read(".source-commit").decode().strip()
+    require(COMMIT.fullmatch(source) and read("web/.source-commit").decode().strip()==source,"source identity mismatch")
+    if args.direct_capsule:
+        cap,checked_rr,checked_receipt,status,expected_target,base,entries,_=direct_inputs(args.authorization_ref,capsule_bytes,rr)
+        require(status=="prepared" and checked_receipt==receipt and checked_rr==rr and cap==capsule,"direct plan changed")
+        verify_direct_revision(args.authorization_ref,commit,receipt["target_sha"],base,entries)
+        audit=None
+    else:audit=transport_proof(args.publication_run,commit,source)
+    b=read("data/documents-2026.json")
+    require(read("web/data/documents-2026.json")==b,"registry aliases differ")
+    target=json.loads(b)
+    if args.direct_capsule:require(target==expected_target and source==capsule["source_sha"],"direct target registry differs")
+    version,c,u=live_registry()
+    if args.direct_capsule:require(version==live_version and c==live_c and u==live_u,"live registry changed during direct preparation")
+    if cloud:
+        mode=capsule_contract.verify_append(capsule,previous,target)
+        if mode=="append":
+            capsule_contract.cold_start_anchor(capsule,version,version,receipt)
+        else:
+            require(receipt["target_sha"]==commit and receipt.get("runtime_version")==version,
+                    "no-op requires exact successful live receipt")
+        next_manifest,added,pending,deferred,already=capsule_plan(
+            capsule_bytes,authorization_bytes,previous,target,manifest,frozen,c,u,
+            commit,source,args.publication_run)
+    else:
+        next_manifest,added,pending,deferred,already=plan(previous,target,manifest,frozen,c,u,commit,source,args.publication_run)
+    payloads={}
+    for m in added+pending:
+        p=m["canonical"]["public"];rel=p["pdf"];h=p["sha256"]
+        b=read(rel)
+        require(len(b)==m["size"] and b.startswith(b"%PDF-") and digest(b)==h and read("web/"+rel)==b,"published PDF identity mismatch")
+        payloads[h]=b
+    guard()
+    output.mkdir()
+    (output/"legacy-public-mirror.json").write_text(json.dumps(next_manifest,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+    staged=[]
+    if args.stage_r2 and payloads:
+        # Exclusive local lock, plus exact source/staging checks. Never run
+        # parallel deployment sessions; existing distributed writer policy remains.
+        lock=Path(tempfile.gettempdir())/"cannainsider-public-mirror-sync.lock"
+        fd=os.open(lock,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
+        try:
+            guard();require(live_registry()[0]==version,"release moved before R2 stage")
+            staged=stage_objects(added+pending,payloads,args.wrangler,output)
+        finally:os.close(fd);lock.unlink()
+    guard()
+    report={"status":"staged" if staged else "prepared" if payloads else "deferred_only" if deferred else "no_append_delta",
+            "source_gh_pages_commit":commit,"source_main_commit":source,"staging_commit":staging,
+            "publication_workflow_run":args.publication_run,"trusted_audit_run":audit,"prior_receipt_run":rr,
+            "prior_receipt_target":receipt["target_sha"],"live_version":version,"live_documents":len(c["documents"]),
+            "added":[m["canonical"]["id"] for m in added],"pending_activation":[m["canonical"]["id"] for m in pending],
+            "already_live":already,"deferred":deferred,"verified_pdf_bytes":sum(map(len,payloads.values())),
+            "r2_readback":staged,"manifest_sha256":digest((output/"legacy-public-mirror.json").read_bytes()),
+            "deployment_authorized":False}
+    if cloud:
+        report.update({"capsule_sha256":digest(capsule_bytes),
+                       "authorization_ref":args.authorization_ref,
+                       "prior_manifest_ref":args.prior_manifest_ref})
+    if args.direct_capsule:report.update({"direct_capsule":True,"prior_manifest_sha256":digest(manifest_bytes)})
+    (output/"sync-receipt.json").write_text(json.dumps(report,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+    print(json.dumps(report,ensure_ascii=False))
+if __name__=="__main__":main()

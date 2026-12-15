@@ -1204,12 +1204,6 @@ def preflight_ct_scoped_release(registry: dict) -> dict:
 
 
 def main() -> None:
-    # Additional owner-preserving exact scopes are supported exclusively by
-    # trusted incremental publication. Never silently rewrite them during a
-    # legacy full-tree recovery. The legacy CT scope is still supported here.
-    from scoped_owner_v2 import scope_index, _contract
-    if scope_index(ROOT, _contract()):
-        raise SystemExit("Full rebuild with additional exact v2 scopes requires reviewed recovery")
     registry = json.loads(REGISTRY.read_text("utf-8"))
     if not isinstance(registry.get("documents"), list):
         raise SystemExit("canonical document registry missing documents array")

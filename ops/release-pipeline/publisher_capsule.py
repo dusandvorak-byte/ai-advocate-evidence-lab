@@ -1,0 +1,227 @@
+"""Public-only capsule and cold-start reconciliation primitives.
+
+Callers must obtain the authorization from a trusted protected release source,
+not from an arbitrary capsule producer. This module never authorizes privacy
+by itself, reads private Drive data, uploads objects or deploys a Worker.
+"""
+import hashlib
+import json
+import re
+
+SHA = re.compile(r"[0-9a-f]{64}")
+COMMIT = re.compile(r"[0-9a-f]{40}")
+VERSION = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+ID = re.compile(r"doc-[a-z0-9-]+")
+PATH = re.compile(r"documents/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_.-]+[.]pdf")
+SCOPE = "publish-cannainsider-capsule"
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+def digest(raw):
+    return hashlib.sha256(raw).hexdigest()
+
+def unique(pairs):
+    out = {}
+    for key, value in pairs:
+        require(key not in out, "duplicate JSON key")
+        out[key] = value
+    return out
+
+def parse(raw):
+    require(isinstance(raw, bytes) and 0 < len(raw) <= 256 * 1024,
+            "invalid public contract size")
+    return json.loads(raw, object_pairs_hook=unique)
+
+def matches(pattern, value):
+    return isinstance(value, str) and pattern.fullmatch(value) is not None
+
+def exact_keys(obj, keys):
+    require(isinstance(obj, dict) and set(obj) == set(keys),
+            "unexpected contract fields")
+
+def verify_capsule(raw, trusted_authorization):
+    """Validate exact public capsule against independently authenticated bytes."""
+    c = parse(raw)
+    a = parse(trusted_authorization)
+    exact_keys(c, ("schema_version", "source_sha", "prior_release_sha",
+                   "prior_worker_version", "documents"))
+    exact_keys(a, ("schema_version", "authorization_scope", "authorized",
+                   "authorized_target_sha", "capsule_sha256"))
+    require(type(c["schema_version"]) is int and c["schema_version"] == 1
+            and type(a["schema_version"]) is int and a["schema_version"] == 1
+            and a["authorization_scope"] == SCOPE and a["authorized"] is True
+            and a["capsule_sha256"] == digest(raw)
+            and a["authorized_target_sha"] == c["source_sha"],
+            "capsule is not exactly authorized")
+    require(matches(COMMIT, c["source_sha"])
+            and matches(COMMIT, c["prior_release_sha"])
+            and matches(VERSION, c["prior_worker_version"]), "invalid anchor")
+    docs = c["documents"]
+    require(isinstance(docs, list) and 0 < len(docs) <= 50, "invalid batch")
+    ids, paths, hashes = set(), set(), set()
+    for d in docs:
+        exact_keys(d, ("id", "pdf", "sha256", "size"))
+        require(matches(ID, d["id"]) and matches(PATH, d["pdf"])
+                and matches(SHA, d["sha256"]) and type(d["size"]) is int
+                and 0 < d["size"] <= 64 * 1024 * 1024, "invalid public PDF identity")
+        require(d["id"] not in ids and d["pdf"] not in paths
+                and d["sha256"] not in hashes, "duplicate public identity")
+        ids.add(d["id"]); paths.add(d["pdf"]); hashes.add(d["sha256"])
+    return c
+
+def by_id(registry):
+    rows = registry["documents"]
+    out = {}
+    for row in rows:
+        key = row["id"]
+        require(matches(ID, key) and key not in out, "invalid registry identity")
+        out[key] = row
+    return out
+
+def public_identity(row):
+    p = row.get("public") or {}
+    return {"id": row["id"], "pdf": p.get("pdf"), "sha256": p.get("sha256"),
+            "size": p.get("source_public_size_bytes")}
+
+def verify_append(capsule, prior, target):
+    """No historical PDF download: compare exact rows and authorized delta."""
+    old, new = by_id(prior), by_id(target)
+    expected = {d["id"]: d for d in capsule["documents"]}
+    require(set(old) <= set(new) and all(new[k] == v for k, v in old.items()),
+            "historical registry changed")
+    delta = set(new) - set(old)
+    if not delta:
+        require(set(expected) <= set(old)
+                and all(public_identity(old[k]) == d for k, d in expected.items()),
+                "empty delta does not match the authorized batch")
+        return "nothing_new"
+    require(delta == set(expected), "unexpected append delta")
+    prior_paths = {public_identity(r)["pdf"] for r in old.values()}
+    prior_hashes = {public_identity(r)["sha256"] for r in old.values()}
+    for key, d in expected.items():
+        row = new[key]; p = row.get("public") or {}
+        require(public_identity(row) == d
+                and p.get("verification_status") == "published"
+                and isinstance(p.get("approval_receipt"), str)
+                and p["approval_receipt"].strip()
+                and all(isinstance(row.get(k), str) and row[k].strip()
+                        for k in ("user_title", "title_en"))
+                and d["pdf"] not in prior_paths and d["sha256"] not in prior_hashes
+                and not row.get("release_excluded") and not p.get("repair_history"),
+                "unapproved or colliding public record")
+    return "append"
+
+def verify_pdf(d, root_alias, web_alias):
+    require(isinstance(root_alias, bytes) and root_alias.startswith(b"%PDF-")
+            and root_alias == web_alias and len(root_alias) == d["size"]
+            and digest(root_alias) == d["sha256"], "public PDF aliases differ")
+
+def binding_shape(rows):
+    require(isinstance(rows, list) and rows, "missing provider bindings")
+    shape = {}
+    for row in rows:
+        name, kind = row.get("name"), row.get("type")
+        require(isinstance(name, str) and name and isinstance(kind, str)
+                and kind and name not in shape, "invalid provider binding")
+        shape[name] = kind
+    return shape
+
+def verify_bindings(expected, live):
+    require(binding_shape(expected) == binding_shape(live),
+            "production binding names or types changed")
+
+def cold_start_anchor(capsule, active, public_version, prior_receipt):
+    """Call only with a trusted prior receipt and freshly fetched live data."""
+    old = capsule["prior_worker_version"]
+    require(matches(VERSION, old) and active == public_version == old
+            and prior_receipt.get("status") == "live_readback_verified"
+            and prior_receipt.get("target_sha") == capsule["prior_release_sha"]
+            and prior_receipt.get("runtime_version") == old,
+            "live production or prior receipt does not match rollback anchor")
+    return old
+
+def reconcile_interrupted(old, new, active, readback, rollback, rollback_readback):
+    """Reconcile an authenticated attempt, never blindly deploy again.
+
+    All callbacks must address the exact expected provider/hosts. Rollback
+    must also enforce the single-writer rule and provider-side current-version
+    guard. An ambiguous result raises instead of claiming a terminal state.
+    """
+    require(matches(VERSION, old) and matches(VERSION, new) and old != new,
+            "invalid attempt versions")
+    current = active()
+    if current == old:
+        require(rollback_readback(old) is True and active() == old,
+                "previous version not verified")
+        return "previous_version_verified"
+    require(current == new, "another deployment is active; do not overwrite")
+    try:
+        require(readback(new) is True and active() == new, "new readback failed")
+        return "published"
+    except Exception:
+        require(active() == new, "another deployment is active; do not overwrite")
+        rollback(old)
+        require(active() == old and rollback_readback(old) is True
+                and active() == old, "rollback not verified")
+        return "deployment_failed_rolled_back"
+
+# The durable attempt contains public identifiers only; never provider
+# metadata, config contents, original documents or private Drive identifiers.
+ATTEMPT_FIELDS = ("schema_version", "source_sha", "target_sha", "prior_release_sha",
+                  "authorization_sha", "capsule_sha256", "manifest_sha256",
+                  "config_sha256", "prior_version", "new_version")
+
+def make_attempt(capsule, target, authorization_sha, capsule_bytes,
+                 manifest_bytes, config_bytes, new):
+    record = {"schema_version": 1, "source_sha": capsule["source_sha"],
+              "target_sha": target, "prior_release_sha": capsule["prior_release_sha"],
+              "authorization_sha": authorization_sha,
+              "capsule_sha256": digest(capsule_bytes),
+              "manifest_sha256": digest(manifest_bytes),
+              "config_sha256": digest(config_bytes),
+              "prior_version": capsule["prior_worker_version"], "new_version": new}
+    validate_attempt(record)
+    return record
+
+def validate_attempt(record):
+    exact_keys(record, ATTEMPT_FIELDS)
+    require(type(record["schema_version"]) is int and record["schema_version"] == 1,
+            "invalid attempt schema")
+    require(all(matches(COMMIT, record[k]) for k in
+                ("source_sha", "target_sha", "prior_release_sha", "authorization_sha"))
+            and all(matches(SHA, record[k]) for k in
+                    ("capsule_sha256", "manifest_sha256", "config_sha256"))
+            and all(matches(VERSION, record[k]) for k in ("prior_version", "new_version"))
+            and record["prior_version"] != record["new_version"], "invalid attempt identity")
+    return record
+
+def attempt_bytes(record):
+    validate_attempt(record)
+    return (json.dumps(record, sort_keys=True, separators=(",", ":"))+"\n").encode()
+
+def verify_durable_attempt(raw, expected):
+    """Bytes must come from the trusted artifact API, not a local success flag."""
+    record = validate_attempt(parse(raw))
+    require(raw == attempt_bytes(expected) and record == expected,
+            "durable attempt differs from expected transaction")
+    return record
+
+def run_durable_activation(expected, read_durable, active, deploy,
+                           readback, rollback_readback, guard, transaction,
+                           recovery=False):
+    """Require remote readback of exact attempt before switching traffic.
+
+    Recovery never repeats a deployment; when state is ambiguous, stop.
+    The existing transaction supplies bounded provider propagation/rollback.
+    """
+    record = verify_durable_attempt(read_durable(), expected)
+    old, new = record["prior_version"], record["new_version"]
+    guard()
+    current = active()
+    if recovery or current == new:
+        return reconcile_interrupted(old, new, active, readback, deploy,
+                                     rollback_readback)
+    require(current == old, "another version is active; do not overwrite")
+    return transaction(active, deploy, readback, rollback_readback, guard, old, new)

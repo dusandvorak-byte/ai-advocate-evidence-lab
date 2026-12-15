@@ -8,8 +8,7 @@ import fitz
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-from publication_redaction import forbidden_public_identifiers, forbidden_public_identifier_byte_hits, prepared_private_byte_matchers, sealed_v2_pdf_snapshot
-from scoped_owner_v2 import scoped_v2_release_matchers
+from publication_redaction import forbidden_public_identifiers, forbidden_public_identifier_byte_hits, prepared_private_byte_matchers, scoped_v2_release_matchers, sealed_v2_pdf_snapshot
 from provenance_hardening_bridge import is_okte_structural_repair, verify_hardening_bridge, qpdf_decoded_bytes_sealed
 from live_release_sha import accepted_live_public_sha
 import signed_original_revisions as signed_original

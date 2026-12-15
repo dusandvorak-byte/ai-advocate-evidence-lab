@@ -30,6 +30,18 @@ class CoverageTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 m.strict_mode(receipt | bad, "head", [], [])
 
+    def test_bounded_cache_recovery(self):
+        for missing in (0, 1, 2):
+            self.assertTrue(m.bounded_cache_recovery({"hits": 450, "missing": missing, "engine_unavailable": False}))
+        for result in (
+            {"hits": 449, "missing": 3, "engine_unavailable": False},
+            {"hits": 450, "missing": 2, "engine_unavailable": True},
+            {"hits": 0, "missing": 2, "engine_unavailable": False},
+            {"hits": 450, "missing": True, "engine_unavailable": False},
+            {"hits": 450, "missing": -1, "engine_unavailable": False},
+        ):
+            self.assertFalse(m.bounded_cache_recovery(result))
+
     def test_exact_cache_only_never_scans_on_miss(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

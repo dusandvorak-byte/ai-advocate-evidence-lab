@@ -99,6 +99,32 @@ def validate_index(data, contract):
     return data["scopes"]
 
 
+def require_publisher_context_review(attestation, page_count):
+    """Validate actual authenticated publisher evidence, not a second person.
+
+    This validates the evidence fields and exact page coverage. It does not
+    perform a review, authenticate a caller, or grant permission to publish.
+    The private caller remains responsible for authenticating the evidence.
+    """
+    require(isinstance(attestation, dict) and type(page_count) is int
+            and 0 < page_count <= 10000, "invalid publisher review identity")
+    require(attestation.get("reviewer_type") == "publisher_document_specific_contextual_review"
+            and attestation.get("independent_human_review_claimed") is False,
+            "truthful document-specific publisher review required")
+    require(all(attestation.get(k) is True for k in (
+        "context_review_completed", "owner_identity_preserved",
+        "third_party_privacy_review_completed",
+        "legacy_findings_all_owner_or_remediated",
+        "necessary_third_party_redactions_verified")),
+        "publisher contextual privacy review incomplete")
+    text, images = attestation.get("native_text_pages_reviewed"), attestation.get("image_pages_reviewed")
+    require(isinstance(text, list) and isinstance(images, list)
+            and all(type(p) is int for p in text + images)
+            and len(text) == len(set(text)) and len(images) == len(set(images))
+            and set(text + images) == set(range(1, page_count + 1)),
+            "incomplete exact page review")
+
+
 def require_review(root, contract, scope):
     root = Path(root)
     path = root / ".release/pending/owner-v2" / (scope["document_id"] + ".json")
@@ -129,15 +155,7 @@ def require_review(root, contract, scope):
     }
     require(all(type(a.get(k)) is type(v) and a.get(k) == v for k, v in expected.items()),
             "exact contextual review missing or inconsistent")
-    require(a.get("reviewer_type") == "publisher_document_specific_contextual_review"
-            and a.get("independent_human_review_claimed") is False,
-            "truthful document-specific publisher review required")
-    text, images = a.get("native_text_pages_reviewed"), a.get("image_pages_reviewed")
-    require(isinstance(text, list) and isinstance(images, list)
-            and all(type(p) is int for p in text + images)
-            and len(text) == len(set(text)) and len(images) == len(set(images))
-            and set(text + images) == set(range(1, scope["page_count"] + 1)),
-            "incomplete exact page review")
+    require_publisher_context_review(a, scope['page_count'])
 
 
 def require_row(scope, row):
