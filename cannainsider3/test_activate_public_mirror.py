@@ -1,6 +1,7 @@
 """Isolated tests for the exact append-only Worker activation contract."""
 import importlib.util
 import pathlib
+import tempfile
 import unittest
 from unittest.mock import patch
 import json
@@ -366,4 +367,25 @@ class ActivationTests(unittest.TestCase):
                 with self.assertRaises(ValueError):s.resolve_direct_anchor(old,v,canonical,unified)
             pr["merged"]=False
             with self.assertRaises(ValueError):s.resolve_direct_anchor(old,s.SLALOM_VERSION,c,u)
+    def test_wrangler_generated_readme_and_map_not_modules(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dest=pathlib.Path(tmp)
+            module=dest/"worker.mjs"
+            module.write_bytes(b"export default {}")
+            (dest/"README.md").write_text("Wrangler generated build instructions")
+            (dest/"worker.mjs.map").write_text("{}")
+            self.assertEqual(a.read_single_worker_bundle(dest),b"export default {}")
+            for name in ("extra.mjs","extra.wasm","unknown.txt","nested/README.md"):
+                unexpected=dest/name
+                unexpected.parent.mkdir(exist_ok=True)
+                unexpected.write_bytes(b"unexpected")
+                with self.assertRaisesRegex(ValueError,"not a single ES module"):
+                    a.read_single_worker_bundle(dest)
+                unexpected.unlink()
+            module.unlink()
+            with self.assertRaisesRegex(ValueError,"not a single ES module"):
+                a.read_single_worker_bundle(dest)
+            module.write_bytes(b"")
+            with self.assertRaisesRegex(ValueError,"empty Worker"):
+                a.read_single_worker_bundle(dest)
 if __name__=="__main__":unittest.main()

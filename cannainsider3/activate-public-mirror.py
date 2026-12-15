@@ -428,6 +428,18 @@ def upload_keep_assets(anchor,active,latest,metadata,upload,config,expected_bind
     require(active()==anchor and latest()==new,"provider changed during upload; no deployment")
     return new
 
+def read_single_worker_bundle(dest):
+    """Wrangler generates root README.md and source maps alongside its bundle.
+    Ignore only these known auxiliary files; any other module/file is an error.
+    """
+    files=list(dest.rglob("*"))
+    require(not any(p.is_symlink() for p in files),"unexpected symlink in Worker bundle")
+    modules=[p for p in files if p.is_file() and p.suffix!=".map" and p!=dest/"README.md"]
+    require(modules==[dest/"worker.mjs"],"bundle not a single ES module")
+    bundle=modules[0].read_bytes()
+    require(bool(bundle),"empty Worker module")
+    return bundle
+
 def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_CODE):
     """Build only the proven runtime plus the new manifest, never the asset tree."""
     require(code_commit in (BOOT_CODE,sync.SLALOM_CODE),"unapproved runtime source")
@@ -460,9 +472,7 @@ def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_
             env["WRANGLER_SEND_METRICS"]="false"
             cli(["node",wrangler,"versions","upload","--dry-run","--config",build,"--outdir",dest,
                  "--outfile","worker.mjs"],cwd=work,env=env)
-            modules=[p for p in dest.rglob("*") if p.is_file() and p.suffix not in (".map",)]
-            require(len(modules)==1 and modules[0].name=="worker.mjs","bundle not a single ES module")
-            return modules[0].read_bytes()
+            return read_single_worker_bundle(dest)
         finally:
             cli(["git","-C",repo,"worktree","remove","--force",work])
 
