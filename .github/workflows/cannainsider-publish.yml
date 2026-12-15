@@ -30,7 +30,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: evidence-lab-production
+  group: ${{ github.event_name == 'workflow_dispatch' && 'evidence-lab-production' || 'cannainsider-publisher-migration-tests' }}
   cancel-in-progress: false
 
 jobs:
@@ -157,6 +157,13 @@ jobs:
           set -euo pipefail
           mkdir "$RUNNER_TEMP/final"
           python3 cannainsider3/activate-public-mirror.py --cloud-ci --activate-prepared --sync-dir "$RUNNER_TEMP/staged" --capsule "$RUNNER_TEMP/capsule.json" --authorization-ref "$AUTH_SHA" --prior-manifest-ref "$PRIOR_MANIFEST_SHA" --expected-gh-pages "$PUBLIC_SHA" --expected-staging "$STAGING_SHA" --checkout "$GITHUB_WORKSPACE" --config cannainsider3/wrangler.production.json --expected-bindings cannainsider3/production-bindings.json --wrangler "$RUNNER_TEMP/wrangler/node_modules/wrangler/bin/wrangler.js" --attempt-output "$RUNNER_TEMP/attempt/activation-attempt.json" --attempt-run "$GITHUB_RUN_ID" --attempt-number "$GITHUB_RUN_ATTEMPT" --final-receipt "$RUNNER_TEMP/final/receipt.json"
+      - name: Retain exact public mirror manifest for subsequent releases
+        uses: actions/upload-artifact@v4
+        with:
+          name: cannainsider-public-mirror-manifest
+          path: ${{ runner.temp }}/staged/legacy-public-mirror.json
+          if-no-files-found: error
+          retention-days: 90
       - name: Persist final production receipt
         uses: actions/upload-artifact@v4
         with:
