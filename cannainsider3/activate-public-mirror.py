@@ -653,7 +653,7 @@ def cloud_ci_plan(args):
                             and result.get("target_sha")==target and result.get("changed_documents")==len(delta),
                             "final production receipt mismatch")
                     return {**result,"manifest_sha256":sha(candidate),"authorization_sha":args.authorization_ref,
-                            "capsule_sha256":sha(args.capsule.read_bytes()),"source_sha":capsule["source_sha"]}
+                            "capsule_sha256":sha(args.capsule.read_bytes()),"source_sha":capsule["source_sha"],"code_commit":BOOT_CODE}
                 def rollback_readback(v):
                     verify_live(c,u,[],v);check_assets(v)
                     return True
