@@ -450,8 +450,8 @@ def cloud_ci_plan(args):
             "staged append differs from authorized capsule")
     require(parse_active(wr("deployments","status","--json"))==anchor and sync.live_registry()[0]==anchor
             and sync.branch("gh-pages")==target,"production changed during preflight")
-    if args.prepare_version:
-        require(args.attempt_output and not args.attempt_output.exists(),"new attempt output path required")
+    if args.prepare_version or args.activate_prepared:
+        require(not(args.prepare_version and args.activate_prepared),"choose only one activation phase")
         require(os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_REF")=="refs/heads/main"
                 and os.environ.get("GITHUB_REPOSITORY")==REPO and
                 os.environ.get("GITHUB_EVENT_NAME")=="workflow_dispatch","trusted main publisher required")
@@ -466,6 +466,63 @@ def cloud_ci_plan(args):
         def guard():
             require(sync.branch("gh-pages")==target and sync.branch("main")==head and
                     sync.live_registry()[0]==anchor,"source or live production changed")
+        if args.activate_prepared:
+            require(args.attempt_output and args.attempt_output.is_file() and args.attempt_run and args.attempt_number
+                    and args.final_receipt and not args.final_receipt.exists(),"exact durable attempt and output required")
+            attempt=sync.capsule_contract.validate_attempt(load(args.attempt_output))
+            new=attempt["new_version"]
+            expected=sync.capsule_contract.make_attempt(capsule,target,args.authorization_ref,
+                       args.capsule.read_bytes(),candidate,config.read_bytes(),new)
+            require(attempt==expected and latest_version()==new and active_version()==anchor,
+                    "prepared version is not the expected inactive version")
+            uploaded=wr("versions","view",new,"--json")
+            require(uploaded.get("id")==new and
+                    uploaded.get("annotations",{}).get("workers/tag")==version_tag(candidate),
+                    "uploaded version identity mismatch")
+            for key in ("bindings","script_runtime"):
+                require(resources.get(key) is not None and resources[key]==uploaded.get("resources",{}).get(key),
+                        "Worker resource/runtime settings changed or unavailable: "+key)
+            # Keep the existing final independent gate inside the transaction
+            # so CZ/EN chronology failure also triggers verified rollback.
+            with tempfile.TemporaryDirectory(prefix="canna-final-readback-") as tmp:
+                tmp=Path(tmp);oldfile=tmp/"previous.json";newfile=tmp/"target.json"
+                oldfile.write_text(json.dumps(prior_registry));newfile.write_text(json.dumps(target_registry))
+                probe_paths=("/brand.css","/assets/konopi-je-lek-logo.jpg")
+                probes={(host,p):sha(read_public(host,p,anchor)[0])
+                        for host in sync.HOSTS for p in probe_paths}
+                def check_assets(version):
+                    require(all(sha(read_public(host,p,version)[0])==value
+                                for (host,p),value in probes.items()),"retained static asset readback mismatch")
+                def source_guard():
+                    require(sync.branch("gh-pages")==target and sync.branch("main")==head,
+                            "release source changed during activation")
+                def deploy(v):
+                    source_guard()
+                    require(active_version()==(anchor if v==new else new),"unexpected active version before switch")
+                    cli(["node",args.wrangler.resolve(),"versions","deploy",v+"@100","--yes","--config",config],
+                        cwd=args.checkout.resolve(),env=env)
+                def readback(v):
+                    verify_live(c,u,delta,v);check_assets(v)
+                    output=tmp/("final-"+uuid.uuid4().hex+".json")
+                    cli(["node",args.checkout.resolve()/"scripts/verify-cannainsider-production.mjs",
+                         oldfile,newfile,prior_receipt["target_sha"],target,output],cwd=args.checkout.resolve())
+                    result=load(output)
+                    require(result.get("status")=="live_readback_verified" and result.get("runtime_version")==v
+                            and result.get("target_sha")==target and result.get("changed_documents")==len(delta),
+                            "final production receipt mismatch")
+                    return result
+                def rollback_readback(v):
+                    verify_live(c,u,[],v);check_assets(v)
+                    return True
+                result=activate_durable_attempt(expected,args.attempt_run,args.attempt_number,
+                    os.environ.get("GITHUB_SHA",""),active_version,deploy,readback,rollback_readback,source_guard)
+                require(isinstance(result,dict) and result.get("status")=="live_readback_verified",
+                        "final production receipt not verified")
+                with args.final_receipt.open("x",encoding="utf-8") as stream:
+                    json.dump(result,stream,indent=2)
+                print(json.dumps({"status":"published","target_sha":target,"runtime_version":new}))
+                return
+        require(args.attempt_output and not args.attempt_output.exists(),"new attempt output path required")
         bundle=build_keep_assets_bundle(args.checkout.resolve(),args.wrangler.resolve(),cfg,candidate)
         new=upload_keep_assets(anchor,active_version,latest_version,
             lambda v:wr("versions","view",v,"--json"),
@@ -501,13 +558,17 @@ def main():
     p.add_argument("--expected-bindings",type=Path)
     p.add_argument("--prepare-version",action="store_true",help="upload an inactive code-only version with retained assets")
     p.add_argument("--attempt-output",type=Path)
+    p.add_argument("--activate-prepared",action="store_true")
+    p.add_argument("--attempt-run",type=int)
+    p.add_argument("--attempt-number",type=int)
+    p.add_argument("--final-receipt",type=Path)
     p.add_argument("--activate",action="store_true")
     args=p.parse_args()
     if args.cloud_ci:
         require(not args.state and not args.manifest_pr,"cloud CI does not use local state or manifest PR")
         require(not args.activate,"cloud CI activation disabled until durable attempt handoff is installed")
         return cloud_ci_plan(args)
-    require(not args.prepare_version and not args.attempt_output,"prepare-version is cloud CI only")
+    require(not args.prepare_version and not args.activate_prepared and not args.attempt_output,"prepared activation is cloud CI only")
     receipt=load(args.sync_dir/"sync-receipt.json")
     target=args.expected_gh_pages;staging=args.expected_staging
     def guard():
