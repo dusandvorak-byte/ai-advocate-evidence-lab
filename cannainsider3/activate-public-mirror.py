@@ -588,7 +588,8 @@ def cloud_ci_plan(args):
         require(not(args.prepare_version and args.activate_prepared),"choose only one activation phase")
         require(os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_REF")=="refs/heads/main"
                 and os.environ.get("GITHUB_REPOSITORY")==REPO and
-                os.environ.get("GITHUB_EVENT_NAME")=="workflow_dispatch","trusted main publisher required")
+                os.environ.get("GITHUB_EVENT_NAME") in ("push","workflow_dispatch")
+                and os.environ.get("GITHUB_SHA")==args.authorization_ref==head,"trusted exact main publisher required")
         account=os.environ.get("CLOUDFLARE_ACCOUNT_ID")
         token=os.environ.get("CLOUDFLARE_API_TOKEN")
         require(re.fullmatch(r"[a-f0-9]{32}",account or "") and token,"missing production environment authorization")
