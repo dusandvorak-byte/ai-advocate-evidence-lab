@@ -428,20 +428,24 @@ def upload_keep_assets(anchor,active,latest,metadata,upload,config,expected_bind
     require(active()==anchor and latest()==new,"provider changed during upload; no deployment")
     return new
 
-def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes):
+def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_CODE):
     """Build only the proven runtime plus the new manifest, never the asset tree."""
+    require(code_commit in (BOOT_CODE,sync.SLALOM_CODE),"unapproved runtime source")
     origin=cli(["git","-C",repo,"remote","get-url","origin"]).decode().strip()
     require(origin in ("https://github.com/"+REPO,"https://github.com/"+REPO+".git","git@github.com:"+REPO+".git"),
             "unexpected repository origin")
     with tempfile.TemporaryDirectory(prefix="canna-code-only-") as directory:
         out=Path(directory);work=out/"checkout"
-        cli(["git","-C",repo,"worktree","add","--detach",work,BOOT_CODE])
+        cli(["git","-C",repo,"worktree","add","--detach",work,code_commit])
         try:
-            require(cli(["git","-C",work,"rev-parse","HEAD"]).decode().strip()==BOOT_CODE and
+            require(cli(["git","-C",work,"rev-parse","HEAD"]).decode().strip()==code_commit and
                     not cli(["git","-C",work,"status","--porcelain","--untracked-files=all"]),"production checkout not exact")
             (work/MANIFEST).write_bytes(candidate_bytes)
-            (work/TEST_FILE).write_bytes(git_file(TEST_FILE,TEST_REF,TEST_BLOB))
-            require(set(cli(["git","-C",work,"diff","--name-only"]).decode().splitlines())=={MANIFEST,TEST_FILE},
+            test_bytes=git_file(TEST_FILE,TEST_REF,TEST_BLOB)
+            expected_changed={MANIFEST}
+            if (work/TEST_FILE).read_bytes()!=test_bytes:expected_changed.add(TEST_FILE)
+            (work/TEST_FILE).write_bytes(test_bytes)
+            require(set(cli(["git","-C",work,"diff","--name-only"]).decode().splitlines())==expected_changed,
                     "unexpected candidate code diff")
             tests=sorted((work/"cannainsider3").glob("*.test.mjs"))+[work/"scripts/render-latest-records.test.mjs"]
             cli(["node","--test",*tests],cwd=work)
@@ -544,6 +548,10 @@ def cloud_ci_plan(args):
     active=parse_active(wr("deployments","status","--json"))
     require(active==version,"provider and live version differ")
     no_op=receipt["status"]=="no_append_delta"
+    if args.direct_capsule:
+        prior_receipt=sync.resolve_direct_anchor(prior_receipt,recovered_attempt["prior_version"] if recovering else version,c,u)
+    code_commit=prior_receipt.get("code_commit",BOOT_CODE)
+    require(code_commit in (BOOT_CODE,sync.SLALOM_CODE),"unknown runtime source in trusted prior anchor")
     if no_op:
         require(prior_receipt["target_sha"]==target and prior_receipt.get("runtime_version")==version,
                 "no-op requires exact successful live receipt")
@@ -556,8 +564,9 @@ def cloud_ci_plan(args):
     prior_bytes=sync.prior_manifest_bytes(receipt["prior_receipt_run"],prior_receipt,args.prior_manifest_ref) if args.direct_capsule else git_file(MANIFEST,args.prior_manifest_ref)
     if args.direct_capsule:require(sha(prior_bytes)==receipt.get("prior_manifest_sha256"),"prior manifest receipt identity mismatch")
     require(meta.get("annotations",{}).get("workers/tag")==
-            (BOOT_TAG if anchor==BOOT_VERSION else version_tag(prior_bytes)),
+            (BOOT_TAG if anchor==BOOT_VERSION else sync.SLALOM_TAG if anchor==sync.SLALOM_VERSION else version_tag(prior_bytes)),
             "active version tag/provenance mismatch")
+    if anchor==sync.SLALOM_VERSION:require(code_commit==sync.SLALOM_CODE,"Slalom code anchor missing")
     if anchor==BOOT_VERSION:
         require(args.prior_manifest_ref==BOOT_CODE,"bootstrap manifest anchor mismatch")
     resources=meta.get("resources",{})
@@ -698,7 +707,7 @@ def cloud_ci_plan(args):
                             and result.get("target_sha")==target and result.get("changed_documents")==len(delta),
                             "final production receipt mismatch")
                     return {**result,"manifest_sha256":sha(candidate),"authorization_sha":args.authorization_ref,
-                            "capsule_sha256":sha(args.capsule.read_bytes()),"source_sha":capsule["source_sha"],"code_commit":BOOT_CODE}
+                            "capsule_sha256":sha(args.capsule.read_bytes()),"source_sha":capsule["source_sha"],"code_commit":code_commit}
                 def rollback_readback(v):
                     verify_live(c,u,[],v);check_assets(v)
                     return True
@@ -735,7 +744,7 @@ def cloud_ci_plan(args):
                 print(json.dumps({"status":"published","target_sha":target,"runtime_version":new}))
                 return
         require(args.attempt_output and not args.attempt_output.exists(),"new attempt output path required")
-        bundle=build_keep_assets_bundle(args.checkout.resolve(),args.wrangler.resolve(),cfg,candidate)
+        bundle=build_keep_assets_bundle(args.checkout.resolve(),args.wrangler.resolve(),cfg,candidate,code_commit)
         new=upload_keep_assets(anchor,active_version,latest_version,
             lambda v:wr("versions","view",v,"--json"),
             lambda body,ctype:cf_version_api(account,token,"POST","?bindings_inherit=strict",body,ctype),
