@@ -17615,6 +17615,50 @@
         "II. ÚS 3407/26"
       ],
       "user_title": "Ústavní soud – výzva k odstranění vad návrhu ve věci II. ÚS 3407/26"
+    },
+    {
+      "id": "doc-cz-mk-2026-11-27-mk-66428-2026-olp",
+      "user_title": "Rozhodnutí ministra kultury o zamítnutí rozkladu ve věci registrace Universal Church of Cannabis",
+      "title_en": "Decision of the Minister of Culture dismissing the administrative appeal concerning the registration of Universal Church of Cannabis",
+      "issue_date": "2026-11-27",
+      "received_date": null,
+      "timeline_date": "2026-11-27",
+      "timeline_date_basis": "Datum rozhodnutí doložené zobrazeným údajem o elektronickém podpisu originálu; datum doručení nedoloženo.",
+      "institution_id": "CZ-MK",
+      "reference": "MK 66428/2026 OLP",
+      "case_ids": [
+        "MK-S 6893/2026 SOCNS",
+        "MK-S 8978/2016 OC"
+      ],
+      "document_type": "state_record",
+      "topics": [
+        "Universal Church of Cannabis",
+        "Konopná církev",
+        "registrace náboženské společnosti",
+        "rozklad"
+      ],
+      "relations": [
+        {
+          "type": "navazuje_na",
+          "target_id": "doc-cz-mk-2026-08-31-mk-53547-2026-socns"
+        },
+        {
+          "type": "reakce_na",
+          "target_id": "doc-cz-dd-2026-10-28-mk-dodatek-rozkladu-universal-church-of-cannabis"
+        }
+      ],
+      "submission_side": "incoming_from_state_or_public_institution",
+      "submission_side_basis": "Rozhodnutí vydal ministr kultury.",
+      "public": {
+        "html": "listiny/doc-cz-mk-2026-11-27-mk-66428-2026-olp.html",
+        "pdf": "documents/2026-11-27/mk-66428-2026-olp-verejna-kopie.pdf",
+        "sha256": "30dcd3dc1f7dfde8c8d28757ca6e77297795637a769e09e095918fb42f67a42a",
+        "source_public_page_count": 15,
+        "source_public_size_bytes": 706281,
+        "verification_status": "published",
+        "approval_receipt": "https://github.com/dusandvorak-byte/ai-advocate-evidence-lab/issues/293#issuecomment-7750232066",
+        "public_copy_note": "Redigovaná veřejná kopie, nikoli bitově totožný originál. Údaje soukromých třetích osob odstraněny; údaj o elektronickém podpisu je zachovaným zobrazením z originálu, nikoli platným elektronickým podpisem této kopie."
+      }
     }
   ],
   "reconciliation": {
