@@ -16,6 +16,20 @@ on:
       - '.release/cannainsider-source/**'
       - '.release/cannainsider-capsule-authorization.json'
       - '.release/cannainsider-public-capsule.json'
+      # Dedicated cloud code has its own contract tests and never supplies
+      # the legacy public tree. Mixed changes still trigger this audit.
+      - '.github/workflows/cannainsider-publish.yml'
+      - 'cannainsider3/activate-public-mirror.py'
+      - 'cannainsider3/prepare-archive-repairs.py'
+      - 'cannainsider3/production-bindings.json'
+      - 'cannainsider3/sync-public-mirrors.py'
+      - 'cannainsider3/test_activate_public_mirror.py'
+      - 'cannainsider3/wrangler.production.json'
+      - 'ops/release-pipeline/publisher_capsule.py'
+      - 'ops/release-pipeline/test_publisher_capsule.py'
+      - 'scripts/private-drive-intake-adapter.py'
+      - 'scripts/scoped_owner_v2.py'
+      - 'test/test_private_drive_handoff.py'
 
 permissions:
   contents: read

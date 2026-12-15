@@ -225,6 +225,50 @@ def is_experimental_cleanup(before,after):
     return (before.count(EXPERIMENTAL_BASELINE_BLOCK)==1 and
             before.replace(EXPERIMENTAL_BASELINE_BLOCK,b'',1)==after)
 
+# Isolate only named, cloud-exclusive implementation paths from the legacy
+# baseline comparison. Never ignore a public tree, policy, shared scanner,
+# actual capsule, arbitrary directory, deletion or rename. Keep the existing
+# audit gates for every remaining change.
+CLOUD_ONLY_CODE = frozenset({
+    ".github/workflows/cannainsider-publish.yml",
+    "cannainsider3/activate-public-mirror.py",
+    "cannainsider3/prepare-archive-repairs.py",
+    "cannainsider3/production-bindings.json",
+    "cannainsider3/sync-public-mirrors.py",
+    "cannainsider3/test_activate_public_mirror.py",
+    "cannainsider3/wrangler.production.json",
+    "ops/release-pipeline/publisher_capsule.py",
+    "ops/release-pipeline/test_publisher_capsule.py",
+    "scripts/private-drive-intake-adapter.py",
+    "scripts/scoped_owner_v2.py",
+    "test/test_private_drive_handoff.py",
+})
+CLOUD_ROUTING_WORKFLOW_BEFORE = frozenset({
+    "f7bacb12879eb5535b6e870dce1f6fd13925d08c",
+    "f76089963becae35690f4094fb33c845e1bf4828",
+})
+CLOUD_ROUTING_WORKFLOW_AFTER = "5354784ed4668fa74c954b07515bbc45542957ba"
+
+
+def legacy_source_delta(base, head, changes):
+    require(len({rel for _, rel in changes}) == len(changes), "duplicate delta path")
+    retained = []
+    for status, rel in changes:
+        if rel in CLOUD_ONLY_CODE and status in ("A", "M"):
+            before, after = git("ls-tree", base, "--", rel), git("ls-tree", head, "--", rel)
+            regular = rb"100644 blob [0-9a-f]{40}\t" + re.escape(rel.encode("utf-8")) + rb"\n"
+            if ((status == "A" and before == b"") or
+                    (status == "M" and re.fullmatch(regular, before))) and re.fullmatch(regular, after):
+                continue
+        if status == "M" and rel == TRUSTED_WORKFLOW:
+            before, after = git("ls-tree", base, "--", rel), git("ls-tree", head, "--", rel)
+            expected = lambda h: f"100644 blob {h}\t{rel}\n".encode()
+            if before in {expected(h) for h in CLOUD_ROUTING_WORKFLOW_BEFORE} and after == expected(CLOUD_ROUTING_WORKFLOW_AFTER):
+                continue
+        retained.append((status, rel))
+    return retained
+
+
 def exact_reviewed_delta(base,head,changes,expected_delta):
     paths={rel for _,rel in expected_delta}
     actual={x for x in changes if x[1] in paths}
@@ -410,7 +454,7 @@ def find_baseline(root,current):
             continue
         try:
             base=comparison_base(source,current["source_commit"])
-            delta=changes_between(base,current["source_commit"])
+            delta=legacy_source_delta(base,current["source_commit"],changes_between(base,current["source_commit"]))
             cleanup=False
             if ("M",TRUSTED_WORKFLOW) in delta:
                 cleanup=is_experimental_cleanup(git("show",base+":"+TRUSTED_WORKFLOW),
