@@ -883,7 +883,8 @@ def cloud_ci_plan(args):
     target_registry=json.loads(b)
     prior_registry=sync.json_raw("data/documents-2026.json",prior_receipt["target_sha"])
     mode=sync.capsule_contract.verify_append(capsule,prior_registry,target_registry)
-    if mode=="nothing_new":
+    web_only=bool(args.direct_capsule and not capsule["documents"] and capsule.get("web_assets"))
+    if mode=="nothing_new" and not web_only:
         require(receipt["status"]=="no_append_delta" and
                 not any(receipt[k] for k in ("added","pending_activation","deferred","r2_readback")),
                 "inconsistent no-op receipt")
@@ -905,8 +906,9 @@ def cloud_ci_plan(args):
                 "approved production config differs from actual live version")
         sync.capsule_contract.verify_bindings(load(args.expected_bindings),live_bindings)
     if args.provider_preflight:
-        require(receipt["status"]=="prepared" and not receipt["r2_readback"] and not receipt["deferred"],
-                "provider preflight requires non-writing prepared sync receipt")
+        expected_status="no_append_delta" if web_only else "prepared"
+        require(receipt["status"]==expected_status and not receipt["r2_readback"] and not receipt["deferred"],
+                "provider preflight requires exact non-writing sync receipt")
         require(set(receipt["added"]+receipt["pending_activation"])=={d["id"] for d in capsule["documents"]},
                 "prepared delta differs from capsule")
         account=os.environ.get("CLOUDFLARE_ACCOUNT_ID");token=os.environ.get("CLOUDFLARE_API_TOKEN")
