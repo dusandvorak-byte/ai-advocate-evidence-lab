@@ -144,10 +144,13 @@ def read_public(host,path,version):
         b=r.read(64*1024*1024+1)
         require(len(b)<=64*1024*1024,"response too large")
         return b,r.headers
-def verify_live(previous_c,previous_u,delta,version):
+def verify_live(previous_c,previous_u,delta,version,expected_revision=None):
     c0,u0=map(sync.by_id,(previous_c,previous_u))
     additions={m["canonical"]["id"]:m for m in delta}
     for host in sync.HOSTS:
+        if expected_revision:
+            release=json.loads(read_public(host,"/api/release",version)[0])
+            require(release.get("runtime_revision")==expected_revision,"D1 runtime revision mismatch: "+host)
         c=sync.by_id(json.loads(read_public(host,"/data/documents-2026.json",version)[0]))
         uj=json.loads(read_public(host,"/api/registry",version)[0]);u=sync.by_id(uj)
         require(set(c)==set(u)==set(c0)|set(additions) and uj["counts"]["total"]==len(u),"live registry count or identity mismatch: "+host)
@@ -581,6 +584,13 @@ def install_d1_runtime_authority(work):
  return state;
 }"""
     slalom.write_text(text[:start]+new+text[end:])
+    entry=work/"cannainsider3/versioned-preview-worker.mjs";text=entry.read_text()
+    old="return new Response(request.method==='HEAD'?null:JSON.stringify({version:valid?version:null,scope:'migration-preview'}),{status:valid?200:503,headers:h});"
+    new="""const q=valid?await env.DB.prepare('SELECT revision,snapshot_sha256 FROM runtime_release WHERE active=1').all():{results:[]};
+   const state=Array.isArray(q.results)&&q.results.length===1?q.results[0]:null;
+   return new Response(request.method==='HEAD'?null:JSON.stringify({version:valid?version:null,runtime_revision:state?.revision??null,runtime_snapshot_sha256:state?.snapshot_sha256??null,scope:'d1-authoritative'}),{status:valid&&state?200:503,headers:h});"""
+    require(text.count(old)==1,"release identity patch boundary changed")
+    entry.write_text(text.replace(old,new))
 
 def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_CODE):
     """Build only the proven runtime plus the new manifest, never the asset tree."""
@@ -597,7 +607,7 @@ def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_
             (work/MANIFEST).write_bytes(candidate_bytes)
             install_d1_runtime_authority(work)
             test_bytes=git_file(TEST_FILE,TEST_REF,TEST_BLOB)
-            expected_changed={MANIFEST,"cannainsider3/canonical-live.mjs","cannainsider3/native-slalom.mjs"}
+            expected_changed={MANIFEST,"cannainsider3/canonical-live.mjs","cannainsider3/native-slalom.mjs","cannainsider3/versioned-preview-worker.mjs"}
             if (work/TEST_FILE).read_bytes()!=test_bytes:expected_changed.add(TEST_FILE)
             (work/TEST_FILE).write_bytes(test_bytes)
             require(set(cli(["git","-C",work,"diff","--name-only"]).decode().splitlines())==expected_changed,
@@ -850,7 +860,7 @@ def cloud_ci_plan(args):
                     cli(["node",args.wrangler.resolve(),"versions","deploy",v+"@100","--yes","--name",WORKER],
                         cwd=args.checkout.resolve(),env=env)
                 def readback(v):
-                    verify_live(c,u,delta,v);check_assets(v)
+                    verify_live(c,u,delta,v,target);check_assets(v)
                     output=tmp/("final-"+uuid.uuid4().hex+".json")
                     cli(["node",args.checkout.resolve()/"scripts/verify-cannainsider-production.mjs",
                          oldfile,newfile,prior_receipt["target_sha"],target,output],cwd=args.checkout.resolve())
