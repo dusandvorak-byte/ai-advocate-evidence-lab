@@ -272,7 +272,7 @@ def r2_object_absent(object_key):
     account=os.environ.get("CLOUDFLARE_ACCOUNT_ID","")
     token=os.environ.get("CLOUDFLARE_API_TOKEN","")
     require(re.fullmatch(r"[0-9a-f]{32}",account) and token,"missing R2 provider credentials")
-    require(re.fullmatch(r"legacy-public-mirror/[0-9a-f]{64}\\.pdf",object_key),"invalid R2 object key")
+    require(re.fullmatch(r"legacy-public-mirror/[0-9a-f]{64}\.pdf",object_key),"invalid R2 object key")
     url="https://api.cloudflare.com/client/v4/accounts/"+account+"/r2/buckets/"+BUCKET+"/objects/"+urllib.parse.quote(object_key,safe="")
     req=urllib.request.Request(url,headers={"Authorization":"Bearer "+token,"cf-r2-jurisdiction":"eu"},method="GET")
     try:
