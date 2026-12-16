@@ -461,8 +461,9 @@ def capture_config_cli():
     args.output.mkdir(mode=0o700)
     for name,value in (("wrangler.production.json",cfg),("production-bindings.json",bindings)):
         with (args.output/name).open("x",encoding="utf-8") as out:json.dump(value,out,indent=2)
-    inventory = capture_resource_inventory(os.environ.get("CLOUDFLARE_ACCOUNT_ID"),
-                                           os.environ.get("CLOUDFLARE_API_TOKEN"), cfg)
+    audit_token = os.environ.get("CLOUDFLARE_AUDIT_API_TOKEN")
+    require(audit_token and audit_token != os.environ.get("CLOUDFLARE_API_TOKEN"), "separate audit token required")
+    inventory = capture_resource_inventory(os.environ.get("CLOUDFLARE_ACCOUNT_ID"), audit_token, cfg)
     with (args.output/"cloudflare-resource-inventory.json").open("x", encoding="utf-8") as out:
         json.dump(inventory, out, indent=2)
     print(json.dumps({"status":"live_config_captured","version":anchor,"bindings":len(bindings)}))
