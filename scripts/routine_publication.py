@@ -176,7 +176,7 @@ PUBLISHER_WEB_CLASSIFIER_BOUNDARY = "5b0aebee5fce77167079b6461ad095114994302f"
 PUBLISHER_WEB_ASSETS_SOURCE = "dead0627804ecf89e198bdfaa9ab0fefa1041034"
 PUBLISHER_WEB_ASSETS_BOUNDARY = "756aeeccbda76424a88e9e5eef1bdcf6c825d104"
 DIRECT_PUBLISHER_SOURCE = "2fe6e584747dedd96f4e21969b1e30feff583d1c"
-DIRECT_PUBLISHER_BOUNDARY = "3650016bef2473d1a68716790c528cac22d14cfb"
+DIRECT_PUBLISHER_BOUNDARY = "3650016bef2473d1a68716790c528cac22d14cfb"\nWEB_ONLY_PUBLISHER_SOURCE = "52ee7a344599c5f3aa57f6d855f2cb1bdf422ace"\nWEB_ONLY_PUBLISHER_BOUNDARY = "02ed80d8cf9e6887d9a0c3d0890ef66aa2c0e743"
 # Exact reviewed post-boundary navigation repair from PR #471. This is not a
 # wildcard for JavaScript changes: both old and new Git blob identities bind it.
 CURRENT_NAV_REPAIR_DELTA = {
@@ -221,7 +221,7 @@ def changes_between(base,head):
     require(parts[-1]==b"" and len(parts)%2==1,"invalid source delta")
     return [(parts[i].decode("ascii"),parts[i+1].decode("utf-8")) for i in range(0,len(parts)-1,2)]
 
-def comparison_base(source,head):
+def comparison_base(source,head):\n    if source == WEB_ONLY_PUBLISHER_SOURCE:\n        status=subprocess.run(["git","-C",str(ROOT),"merge-base","--is-ancestor",WEB_ONLY_PUBLISHER_BOUNDARY,head],\n                              stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=30).returncode\n        require(status in (0,1),"cannot establish reviewed web-only Publisher ancestry")\n        if status == 0:\n            return WEB_ONLY_PUBLISHER_BOUNDARY
     if source == DIRECT_PUBLISHER_SOURCE:
         status=subprocess.run(["git","-C",str(ROOT),"merge-base","--is-ancestor",DIRECT_PUBLISHER_BOUNDARY,head],
                               stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=30).returncode
