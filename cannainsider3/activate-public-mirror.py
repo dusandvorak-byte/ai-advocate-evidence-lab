@@ -660,6 +660,24 @@ def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_
         finally:
             cli(["git","-C",repo,"worktree","remove","--force",work])
 
+WEB_ASSET_EXACT = {"index.html","en.html","news-feed.js","kc/index.html"}
+WEB_ASSET_PREFIXES = ("zpravy/","news/")
+
+def classify_asset_release(changed_paths):
+    """Keep the ordinary document publisher on the zero-asset fast path.
+
+    Only an already audited public-tree transport may request an asset refresh,
+    and only for the narrow article/navigation surface. Everything else fails
+    closed instead of silently turning a document release into a site deploy.
+    """
+    paths=set(changed_paths)
+    web={p for p in paths if p in WEB_ASSET_EXACT or p.startswith(WEB_ASSET_PREFIXES)}
+    ordinary={p for p in paths if p not in web}
+    forbidden={p for p in ordinary if not (p.startswith("documents/") or p.startswith("web/documents/") or
+        p.startswith("data/") or p.startswith("web/data/") or p in {".source-commit","web/.source-commit"})}
+    require(not forbidden,"unreviewed asset release scope: "+", ".join(sorted(forbidden)))
+    return "approved-web-change" if web else "document-only"
+
 PROBE_PATHS=("/brand.css","/assets/konopi-je-lek-logo.jpg")
 def recovery_context_name(run_id,attempt_number):
     require(type(run_id) is int and run_id>0 and type(attempt_number) is int and attempt_number>0,"invalid recovery artifact identity")
