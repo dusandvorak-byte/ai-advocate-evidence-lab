@@ -66,6 +66,15 @@ class CapsuleTests(unittest.TestCase):
         changed=reg({**old,"title_en":"tampered"},first,second)
         with self.assertRaises(ValueError): p.verify_append(cap2,after_first,changed)
 
+    def test_historical_pdf_change_and_removal_rejected(self):
+        old=row({**DOC,"id":"doc-old","pdf":"documents/old.pdf","sha256":"1"*64})
+        prior=reg(old)
+        changed={**old,"public":{**old["public"],"sha256":"9"*64}}
+        with self.assertRaisesRegex(ValueError,"historical registry changed"):
+            p.verify_append(CAP,prior,reg(changed,row(DOC)))
+        with self.assertRaisesRegex(ValueError,"historical registry changed"):
+            p.verify_append(CAP,prior,reg(row(DOC)))
+
     def test_forged_authorization_bad_sha_and_unexpected_document_fail(self):
         raw=encoded(CAP)
         forged=json.loads(auth(raw));forged["authorized_target_sha"]="f"*40
