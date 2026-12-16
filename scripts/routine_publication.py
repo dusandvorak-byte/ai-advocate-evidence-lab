@@ -182,12 +182,10 @@ WEB_ONLY_PUBLISHER_BOUNDARY = "aee12e957a8c9f598709edf1ece426eba017246d"
 # Exact reviewed post-boundary navigation repair from PR #471. This is not a
 # wildcard for JavaScript changes: both old and new Git blob identities bind it.
 WEB_ONLY_INFRA_DELTA = {
-    ("M", ".github/workflows/cannainsider-publish.yml"): ("ebc8feff627e9f6a8dbdb79507881f4af4edb759", "9969947daf818cf012f58be2a57e5a91dd1e903f"),
-    ("M", "cannainsider3/sync-public-mirrors.py"): ("9248e4281fa5fd47b66b673e51001d770f820bc4", "2638e6530e3e3928dfc0fa2383e092e9db2d16f6"),
+    ("M", ".github/workflows/cannainsider-publish.yml"): ("ebb6cca970e8b8c6ab477ad634198ae21a533d8a", "9969947daf818cf012f58be2a57e5a91dd1e903f"),
+    ("M", "cannainsider3/sync-public-mirrors.py"): ("e4b49f7508c048ff792346eef2c29067dd42ac25", "2638e6530e3e3928dfc0fa2383e092e9db2d16f6"),
     ("M", "cannainsider3/activate-public-mirror.py"): ("ac2cded723810b14583b801d782d5169d807ae66", "f12cfc1a779695c3a9c253838d1abd877442bfe5"),
     ("M", "cannainsider3/test_activate_public_mirror.py"): ("751a8f78d1cbb2564a686489ac44955734436193", "d6f1c846f3258744ac23a0267487c639e1e6fe5a"),
-    ("M", "ops/release-pipeline/publisher_capsule.py"): ("1394d28aa4abb4eb78d42367cbc075c80155bfb7", "465624ed8421516eb5bef01f00fe48719fc30e39"),
-    ("M", "ops/release-pipeline/test_publisher_capsule.py"): ("453ba6b02ef85fa88d8652358e6cba40d88b9823", "814a2091e2d59d58d151bbfbd51847f2e28263bf"),
 }
 CURRENT_NAV_REPAIR_DELTA = {
     ("M", "scripts/sync-public-surfaces.mjs"): (
