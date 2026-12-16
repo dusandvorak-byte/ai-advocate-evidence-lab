@@ -2,6 +2,6 @@
   "schema_version": 1,
   "authorization_scope": "publish-evidence-lab-gh-pages",
   "authorized": true,
-  "authorized_target_sha": "144f114a8e89e531abdb616a2f7544ed77102672",
-  "note": "Owner-approved publication of the exact trusted incremental public tree audited successfully in run 49860521149, including the already approved Charter 77 CZ/EN article surfaces and current-article navigation. Existing privacy, integrity, exact-tree and production readback gates remain mandatory. No additional document content is authorized by this transport authorization."
+  "authorized_target_sha": "bb69186dc6dd5fe3377f587f1f777eb9f58d5a78",
+  "note": "Owner-approved exact publication of trusted audit run 49862469949 after the reviewed public-tree retention repair. Includes the already approved Charter 77 CZ/EN article surfaces and current navigation. Existing privacy, integrity and production readback gates remain mandatory; no document content is newly authorized."
 }
