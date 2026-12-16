@@ -352,6 +352,103 @@ def capture_live_configuration(account,token,worker_id,zone_id,reader=cf_read,li
     require(live()[0]==anchor,"production changed during configuration capture")
     return anchor,cfg,bindings
 
+def capture_resource_inventory(account, token, cfg):
+    """Read resource metadata only; never export provider secrets or raw responses."""
+    import datetime
+    prefix = "/accounts/" + account
+    report = {"captured_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+              "r2": {}, "d1": {}, "complete": False}
+    def read(path, query="", jurisdiction=None):
+        require(re.fullmatch(r"[a-f0-9]{32}", account or "") and token
+                and not any(c.isspace() for c in token), "missing read authorization")
+        require(path in ("/r2/buckets", "/d1/database") or
+                re.fullmatch(r"/d1/database/[a-f0-9-]{36}", path), "unexpected inventory path")
+        headers = {"Authorization": "Bearer " + token, "Accept": "application/json"}
+        if jurisdiction:
+            headers["cf-r2-jurisdiction"] = jurisdiction
+        req = urllib.request.Request("https://api.cloudflare.com/client/v4" + prefix + path + query,
+                                     headers=headers, method="GET")
+        with urllib.request.build_opener(NoRedirect()).open(req, timeout=60) as response:
+            raw = response.read(4*1024*1024+1)
+        require(len(raw)<=4*1024*1024, "oversized inventory response")
+        data = json.loads(raw)
+        require(data.get("success") is True and not data.get("errors"), "inventory read failed")
+        return data
+    for jurisdiction in ("default", "eu", "us", "fedramp", "fedramp-high"):
+        try:
+            rows, cursor, seen = [], "", set()
+            for _ in range(100):
+                from urllib.parse import urlencode
+                query = "?" + urlencode({"per_page": 1000, **({"cursor": cursor} if cursor else {})})
+                data = read("/r2/buckets", query, jurisdiction)
+                result = data["result"]
+                rows.extend({k: r[k] for k in ("name", "jurisdiction", "location", "storage_class") if k in r}
+                            for r in result["buckets"])
+                cursor = result.get("cursor") or data.get("result_info", {}).get("cursor")
+                if not cursor:
+                    total = data.get("result_info", {}).get("total_count")
+                    require(type(total) is int and total == len(rows), "R2 inventory count mismatch")
+                    require(len({r.get("name") for r in rows}) == len(rows) and all(r.get("name") for r in rows), "duplicate or missing R2 identity")
+                    break
+                require(cursor not in seen, "repeated R2 cursor")
+                seen.add(cursor)
+            else:
+                raise ValueError("R2 pagination limit")
+            report["r2"][jurisdiction] = {"status": "ok", "buckets": rows}
+        except Exception as exc:
+            report["r2"][jurisdiction] = {"status": "unverified", "error_type": type(exc).__name__}
+    try:
+        rows = []
+        for page in range(1, 101):
+            data = read("/d1/database", "?per_page=100&page=" + str(page))
+            batch = data["result"]
+            rows.extend({k: r[k] for k in ("uuid", "name", "jurisdiction", "primary_location_hint") if k in r}
+                        for r in batch)
+            info = data.get("result_info", {})
+            total = info.get("total_count")
+            require(type(total) is int and total >= len(rows), "invalid D1 total count")
+            require(info.get("page") == page, "unexpected D1 page")
+            if len(rows) == total:
+                require(len({r.get("uuid") for r in rows}) == len(rows) and all(r.get("uuid") for r in rows), "duplicate or missing D1 identity")
+                break
+            require(bool(batch), "premature end of D1 inventory")
+        else:
+            raise ValueError("D1 pagination limit")
+        report["d1"] = {"status": "ok", "databases": rows}
+    except Exception as exc:
+        report["d1"] = {"status": "unverified", "error_type": type(exc).__name__}
+    db = cfg["d1_databases"][0]["database_id"]
+    try:
+        detail = read("/d1/database/" + db)["result"]
+        report["production_d1"] = {"status": "ok", **{k: detail[k] for k in
+            ("uuid", "name", "jurisdiction", "primary_location_hint") if k in detail}}
+    except Exception as exc:
+        report["production_d1"] = {"status": "unverified", "error_type": type(exc).__name__}
+    report["complete"] = (all(v["status"]=="ok" for v in report["r2"].values())
+                          and report["d1"]["status"]=="ok"
+                          and report["production_d1"]["status"]=="ok")
+    return sanitize_resource_inventory(report, cfg)
+
+def sanitize_resource_inventory(report, cfg):
+    """Public artifact: counts and explicit jurisdictions, never private identities."""
+    def counts(rows):
+        out = {}
+        for row in rows:
+            value = row.get("jurisdiction")
+            key = value if value in ("eu", "fedramp", "default", "us", "fedramp-high") else "unverified"
+            out[key] = out.get(key, 0) + 1
+        return out
+    result = {"captured_at": report["captured_at"], "complete": report["complete"], "r2": {}}
+    for scope, entry in report["r2"].items():
+        result["r2"][scope] = {"status": entry["status"], "jurisdiction_counts": counts(entry.get("buckets", []))}
+    entry = report["d1"]
+    result["d1"] = {"status": entry["status"], "jurisdiction_counts": counts(entry.get("databases", []))}
+    detail = report["production_d1"]
+    value = detail.get("jurisdiction")
+    result["production_d1"] = {"status": detail["status"],
+        "jurisdiction": value if value in ("eu", "fedramp", "default", "us", "fedramp-high") else "unverified"}
+    return result
+
 def capture_config_cli():
     p=argparse.ArgumentParser(description="Read live production configuration without any provider write")
     p.add_argument("--capture-production-config",action="store_true",required=True)
@@ -364,6 +461,10 @@ def capture_config_cli():
     args.output.mkdir(mode=0o700)
     for name,value in (("wrangler.production.json",cfg),("production-bindings.json",bindings)):
         with (args.output/name).open("x",encoding="utf-8") as out:json.dump(value,out,indent=2)
+    inventory = capture_resource_inventory(os.environ.get("CLOUDFLARE_ACCOUNT_ID"),
+                                           os.environ.get("CLOUDFLARE_API_TOKEN"), cfg)
+    with (args.output/"cloudflare-resource-inventory.json").open("x", encoding="utf-8") as out:
+        json.dump(inventory, out, indent=2)
     print(json.dumps({"status":"live_config_captured","version":anchor,"bindings":len(bindings)}))
 
 def keep_assets_metadata(cfg,provider_bindings,expected_bindings,tag):

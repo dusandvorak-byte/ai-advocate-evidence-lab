@@ -395,4 +395,64 @@ class ActivationTests(unittest.TestCase):
             module.write_bytes(b"")
             with self.assertRaisesRegex(ValueError,"empty Worker"):
                 a.read_single_worker_bundle(dest)
+class ResourceInventoryTests(unittest.TestCase):
+    def test_inventory_pagination(self):
+        from urllib.parse import urlparse, parse_qs
+        from unittest.mock import MagicMock
+        db = "12345678-1234-1234-1234-123456789abc"
+        calls = []
+        def response(req, timeout):
+            url = urlparse(req.full_url)
+            q = parse_qs(url.query)
+            scope = req.get_header("Cf-r2-jurisdiction")
+            calls.append((url.path, q, scope))
+            self.assertEqual(req.get_method(), "GET")
+            if url.path.endswith("/r2/buckets"):
+                if scope == "eu":
+                    second = "cursor" in q
+                    result = {"buckets":[{"name":"private-b" if second else "private-a","jurisdiction":"eu"}]}
+                    info = {"total_count":2, **({} if second else {"cursor":"next"})}
+                else:
+                    result, info = {"buckets":[]}, {"total_count":0}
+            elif url.path.endswith("/d1/database"):
+                page = int(q["page"][0])
+                result = [{"uuid":db if page==1 else "other-id","jurisdiction":"eu"}]
+                info = {"page":page,"total_count":2,"per_page":100}
+            else:
+                result, info = {"uuid":db,"jurisdiction":"eu"}, {}
+            cm = MagicMock()
+            cm.__enter__.return_value.read.return_value = json.dumps(
+                {"success":True,"result":result,"result_info":info}).encode()
+            return cm
+        with patch.object(a.urllib.request, "build_opener") as opener:
+            opener.return_value.open.side_effect = response
+            report = a.capture_resource_inventory("a"*32,"fake-token",{"d1_databases":[{"database_id":db}]})
+        self.assertTrue(report["complete"])
+        self.assertEqual(report["r2"]["eu"]["jurisdiction_counts"], {"eu":2})
+        self.assertEqual(report["d1"]["jurisdiction_counts"], {"eu":2})
+        self.assertEqual(len(calls), 9)
+        self.assertNotIn("private-", json.dumps(report))
+
+
+    def test_public_inventory_redacts_private_metadata(self):
+        report = {"captured_at":"2026-12-16", "complete":True,
+                  "r2":{"eu":{"status":"ok","buckets":[{"name":"PRIVATE_BUCKET","jurisdiction":"eu"}]}},
+                  "d1":{"status":"ok","databases":[{"uuid":"PRIVATE_UUID","name":"PRIVATE_DB"}]},
+                  "production_d1":{"status":"ok","uuid":"PRIVATE_UUID","name":"PRIVATE_DB"}}
+        result = a.sanitize_resource_inventory(report, {})
+        self.assertNotIn("PRIVATE", json.dumps(result))
+        self.assertEqual(result["r2"]["eu"]["jurisdiction_counts"], {"eu":1})
+        self.assertEqual(result["d1"]["jurisdiction_counts"], {"unverified":1})
+        self.assertEqual(result["production_d1"]["jurisdiction"], "unverified")
+
+    def test_permission_failure_does_not_confirm_eu(self):
+        report = {"captured_at":"2026-12-16", "complete":False,
+                  "r2":{"eu":{"status":"unverified"}},
+                  "d1":{"status":"unverified"},
+                  "production_d1":{"status":"unverified"}}
+        result = a.sanitize_resource_inventory(report, {})
+        self.assertFalse(result["complete"])
+        self.assertEqual(result["r2"]["eu"]["jurisdiction_counts"], {})
+        self.assertEqual(result["production_d1"]["jurisdiction"], "unverified")
+
 if __name__=="__main__":unittest.main()
