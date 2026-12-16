@@ -160,7 +160,8 @@ HEX = re.compile(r"[0-9a-f]{64}")
 SHA = re.compile(r"[0-9a-f]{40}")
 TEMPLATES = ("index.html","en.html","kc/index.html","kc/en.html",
              "zpravy/04082026-010.html","news/04082026-010.html",
-             "zpravy/index.html","news/index.html","zpravy/07082026-011.html")
+             "zpravy/index.html","news/index.html","zpravy/07082026-011.html",
+             "zpravy/15122026-014.html","news/15122026-014.html")
 
 # Two exact known audited source commits differ only in reviewed guard/audit
 # implementation, not public content. Permit this initial migration once.
