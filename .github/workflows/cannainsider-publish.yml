@@ -19,7 +19,7 @@ on:
         description: Original run attempt number for recovery only
         required: false
   push:
-    branches: [main, 'publisher/cloud-ci', 'techagent/p0-2-single-production-writer']
+    branches: [main, 'publisher/cloud-ci']
     paths:
       - '.release/cannainsider-capsule-authorization.json'
       - '.release/cannainsider-public-capsule.json'
@@ -45,7 +45,7 @@ concurrency:
 
 jobs:
   verify-contract:
-    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/publisher/cloud-ci' || github.ref == 'refs/heads/techagent/p0-2-single-production-writer' || github.ref == 'refs/heads/main')
+    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/publisher/cloud-ci' || github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
