@@ -17,6 +17,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import tarfile
 import time
 import urllib.request
 import uuid
@@ -679,6 +680,66 @@ def classify_asset_release(changed_paths):
     return "approved-web-change" if web else "document-only"
 
 PROBE_PATHS=("/brand.css","/assets/konopi-je-lek-logo.jpg")
+def audited_web_asset_delta(prior_release,target_release):
+    """Return the narrow audited article/navigation delta between two public trees."""
+    old=sync.release_tree(prior_release);new=sync.release_tree(target_release)
+    changed={p for p in set(old)|set(new) if old.get(p,{}).get("sha")!=new.get(p,{}).get("sha")}
+    mode=classify_asset_release(changed)
+    if mode=="document-only":return mode,{}
+    selected={p:new[p] for p in changed if p in WEB_ASSET_EXACT or p.startswith(WEB_ASSET_PREFIXES)}
+    require(selected and all(e.get("type")=="blob" and e.get("mode")=="100644" for e in selected.values()),
+            "approved web asset must be a regular public blob")
+    return mode,selected
+
+def materialize_web_asset_delta(target_release,entries,dest):
+    """Materialize only exact Git blobs selected by the audited web delta."""
+    require(not dest.exists(),"new web asset directory required")
+    tree=sync.release_tree(target_release)
+    require(entries and all(tree.get(p,{}).get("sha")==e.get("sha") for p,e in entries.items()),
+            "web asset selection changed")
+    dest.mkdir(mode=0o700)
+    for rel,e in sorted(entries.items()):
+        data=sync.git_blob(rel,tree)
+        out=dest/rel;out.parent.mkdir(parents=True,exist_ok=True);out.write_bytes(data)
+    return {p:sha((dest/p).read_bytes()) for p in sorted(entries)}
+
+def upload_audited_web_assets(args,cfg,target,tag,guard):
+    """Upload an inactive Worker version with the exact audited public tree.
+
+    This is deliberately separate from document-only keep_assets. Wrangler is
+    used only for the approved web branch so its asset session can reuse
+    unchanged files while attaching a complete manifest to the new version.
+    """
+    require(sync.COMMIT.fullmatch(target),"invalid audited asset revision")
+    guard()
+    with tempfile.TemporaryDirectory(prefix="canna-web-assets-") as raw:
+        root=Path(raw);assets=root/"public";assets.mkdir()
+        subprocess.run(["git","-C",str(args.checkout.resolve()),"fetch","--no-tags","--depth=1","origin",target],
+                       check=True,stdout=subprocess.DEVNULL,timeout=120)
+        archive=root/"public.tar"
+        subprocess.run(["git","-C",str(args.checkout.resolve()),"archive","--format=tar","--output",str(archive),target],
+                       check=True,timeout=120)
+        with tarfile.open(archive,"r:") as tf:
+            tf.extractall(assets,filter="data")
+        require((assets/"index.html").is_file() and (assets/".source-commit").is_file(),
+                "audited public asset tree incomplete")
+        source=(assets/".source-commit").read_text(encoding="utf-8").strip()
+        auth=sync.json_raw(".release/evidence-lab-publication-authorization.json",sync.branch("main"))
+        require(auth.get("authorized") is True and auth.get("authorization_scope")=="publish-evidence-lab-gh-pages"
+                and auth.get("authorized_target_sha")==source,"web assets lack exact Evidence Lab authorization")
+        upload_cfg=json.loads(json.dumps(cfg));upload_cfg["main"]=str((args.checkout/"cannainsider3/versioned-preview-worker.mjs").resolve())
+        upload_cfg["assets"]=dict(upload_cfg["assets"]);upload_cfg["assets"]["directory"]=str(assets)
+        config_path=root/"wrangler.web-assets.json";config_path.write_text(json.dumps(upload_cfg),encoding="utf-8")
+        output=root/"wrangler-output.json"
+        env=dict(os.environ,WRANGLER_SEND_METRICS="false",WRANGLER_OUTPUT_FILE_PATH=str(output))
+        cli(["node",args.wrangler.resolve(),"versions","upload","--config",config_path,"--name",WORKER,
+             "--tag",tag,"--keep-vars","--strict"],cwd=args.checkout.resolve(),env=env)
+        rows=json.loads(output.read_text(encoding="utf-8"))
+        if isinstance(rows,dict):rows=[rows]
+        versions=[x for x in rows if x.get("type")=="version-upload" and x.get("worker_name")==WORKER]
+        require(len(versions)==1 and UUID.fullmatch(versions[0].get("version_id","")),"Wrangler asset version identity missing")
+        guard();return versions[0]["version_id"]
+
 def recovery_context_name(run_id,attempt_number):
     require(type(run_id) is int and run_id>0 and type(attempt_number) is int and attempt_number>0,"invalid recovery artifact identity")
     return "cannainsider-activation-context-"+str(run_id)+"-"+str(attempt_number)
@@ -956,11 +1017,16 @@ def cloud_ci_plan(args):
                 print(json.dumps({"status":"published","target_sha":target,"runtime_version":new}))
                 return
         require(args.attempt_output and not args.attempt_output.exists(),"new attempt output path required")
-        bundle=build_keep_assets_bundle(args.checkout.resolve(),args.wrangler.resolve(),cfg,candidate,code_commit)
-        new=upload_keep_assets(anchor,active_version,latest_version,
-            lambda v:wr("versions","view",v,"--json"),
-            lambda body,ctype:cf_version_api(account,token,"POST","?bindings_inherit=strict",body,ctype),
-            cfg,load(args.expected_bindings),bundle,version_tag(candidate),guard)
+        asset_mode,asset_entries=audited_web_asset_delta(prior_receipt["target_sha"],target)
+        if asset_mode=="approved-web-change":
+            require(asset_entries,"approved web change missing exact asset entries")
+            new=upload_audited_web_assets(args,cfg,target,version_tag(candidate),guard)
+        else:
+            bundle=build_keep_assets_bundle(args.checkout.resolve(),args.wrangler.resolve(),cfg,candidate,code_commit)
+            new=upload_keep_assets(anchor,active_version,latest_version,
+                lambda v:wr("versions","view",v,"--json"),
+                lambda body,ctype:cf_version_api(account,token,"POST","?bindings_inherit=strict",body,ctype),
+                cfg,load(args.expected_bindings),bundle,version_tag(candidate),guard)
         attempt=sync.capsule_contract.make_attempt(capsule,target,args.authorization_ref,
                  args.capsule.read_bytes(),candidate,config.read_bytes(),new)
         with args.attempt_output.open("xb") as stream:
