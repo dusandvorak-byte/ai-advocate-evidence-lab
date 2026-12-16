@@ -374,7 +374,7 @@ def capture_resource_inventory(account, token, cfg):
         data = json.loads(raw)
         require(data.get("success") is True and not data.get("errors"), "inventory read failed")
         return data
-    for jurisdiction in ("default", "eu", "fedramp"):
+    for jurisdiction in ("default", "eu", "us", "fedramp", "fedramp-high"):
         try:
             rows, cursor, seen = [], "", set()
             for _ in range(100):
@@ -386,6 +386,9 @@ def capture_resource_inventory(account, token, cfg):
                             for r in result["buckets"])
                 cursor = result.get("cursor") or data.get("result_info", {}).get("cursor")
                 if not cursor:
+                    total = data.get("result_info", {}).get("total_count")
+                    require(type(total) is int and total == len(rows), "R2 inventory count mismatch")
+                    require(len({r.get("name") for r in rows}) == len(rows) and all(r.get("name") for r in rows), "duplicate or missing R2 identity")
                     break
                 require(cursor not in seen, "repeated R2 cursor")
                 seen.add(cursor)
@@ -402,8 +405,13 @@ def capture_resource_inventory(account, token, cfg):
             rows.extend({k: r[k] for k in ("uuid", "name", "jurisdiction", "primary_location_hint") if k in r}
                         for r in batch)
             info = data.get("result_info", {})
-            if page >= info.get("total_pages", page + (len(batch)==100)):
+            total = info.get("total_count")
+            require(type(total) is int and total >= len(rows), "invalid D1 total count")
+            require(info.get("page") == page, "unexpected D1 page")
+            if len(rows) == total:
+                require(len({r.get("uuid") for r in rows}) == len(rows) and all(r.get("uuid") for r in rows), "duplicate or missing D1 identity")
                 break
+            require(bool(batch), "premature end of D1 inventory")
         else:
             raise ValueError("D1 pagination limit")
         report["d1"] = {"status": "ok", "databases": rows}
@@ -427,7 +435,7 @@ def sanitize_resource_inventory(report, cfg):
         out = {}
         for row in rows:
             value = row.get("jurisdiction")
-            key = value if value in ("eu", "fedramp", "default") else "unverified"
+            key = value if value in ("eu", "fedramp", "default", "us", "fedramp-high") else "unverified"
             out[key] = out.get(key, 0) + 1
         return out
     result = {"captured_at": report["captured_at"], "complete": report["complete"], "r2": {}}
@@ -438,7 +446,7 @@ def sanitize_resource_inventory(report, cfg):
     detail = report["production_d1"]
     value = detail.get("jurisdiction")
     result["production_d1"] = {"status": detail["status"],
-        "jurisdiction": value if value in ("eu", "fedramp", "default") else "unverified"}
+        "jurisdiction": value if value in ("eu", "fedramp", "default", "us", "fedramp-high") else "unverified"}
     return result
 
 def capture_config_cli():
