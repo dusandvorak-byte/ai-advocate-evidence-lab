@@ -607,17 +607,19 @@ def install_d1_runtime_authority(work):
     unified=work/"cannainsider3/unified-preview-worker.test.mjs";text=unified.read_text()
     env_marker="const env=(failDb=false)=>"
     env_at=text.find(env_marker)
-    env_end=text.find(";\\ntest('new API",env_at)
+    env_end=text.find(";\ntest('new API",env_at)
     require(env_at>=0 and env_end>env_at,"unified D1 test fixture boundary changed")
     old_env=text[env_at:env_end+1]
     require("q.includes('native_document_metadata')?[]:[fresh]" in old_env,"unified DB fixture shape changed")
-    canonical="const canonical=()=>({documents:[...baseline.documents.map(d=>({id:d.id,user_title:d.title_cs,title_en:d.title_en,issue_date:d.date,submission_side:d.side,document_type:d.document_type,public:{pdf:d.pdf?.slice(1)??null,sha256:d.sha256}})),{id:fresh.id,user_title:fresh.title_cs,title_en:fresh.title_en,issue_date:null,received_date:null,timeline_date:fresh.timeline_date,institution_id:null,reference:null,case_ids:[],document_type:'other',topics:[],public:{html:null,pdf:fresh.url_path.slice(1),sha256:fresh.sha256,verification_status:'native_publication_registry'},relations:[],submission_side:'unclassified',submission_side_basis:'metadata_not_available',publication_origin:'fastpublish'}]});\\n"
+    canonical="const canonical=()=>({documents:[...baseline.documents.map(d=>({id:d.id,user_title:d.title_cs,title_en:d.title_en,issue_date:d.date,submission_side:d.side,document_type:d.document_type,public:{pdf:d.pdf?.slice(1)??null,sha256:d.sha256}})),{id:fresh.id,user_title:fresh.title_cs,title_en:fresh.title_en,issue_date:null,received_date:null,timeline_date:fresh.timeline_date,institution_id:null,reference:null,case_ids:[],document_type:'other',topics:[],public:{html:null,pdf:fresh.url_path.slice(1),sha256:fresh.sha256,verification_status:'native_publication_registry'},relations:[],submission_side:'unclassified',submission_side_basis:'metadata_not_available',publication_origin:'fastpublish'}]});\n"
     new_env=old_env.replace("if(failDb)throw Error('down');return {results:q.includes('native_document_metadata')?[]:[fresh]};","if(failDb)throw Error('down');if(q.includes('canonical_json'))return {results:[{canonical_json:JSON.stringify(canonical())}]};return {results:q.includes('native_document_metadata')?[]:[fresh]};")
     require(new_env!=old_env,"unified D1 fixture patch not applied")
     text=text[:env_at]+canonical+new_env+text[env_end+1:]
-    slalom_marker="e.DB.prepare=q=>({all:async()=>{\\n   if(q.includes('JOIN native_filing_recipients'))return {results:[n]};"
-    require(text.count(slalom_marker)==1,"Slalom D1 test fixture boundary changed")
-    slalom_replacement="e.DB.prepare=q=>({all:async()=>{\\n   if(q.includes('slalom_json'))return {results:[{slalom_json:JSON.stringify({schema_version:'1.0',filings:2,rows:[{id:fresh.id+'--CZ-X',document_id:fresh.id,archive_number:2,number:2,recipient_order:0,date:fresh.timeline_date,recipient_id:'CZ-X',recipient_cs:'Soud',recipient_en:'Court',role:'primary',reference:'Ref',subject_cs:fresh.title_cs,subject_en:fresh.title_en,pdf:fresh.url_path.slice(1),pdf_sha256:fresh.sha256,pdf_kind:'reviewed_public_copy'},old],native_new_rows:1,native_row_ids:[fresh.id+'--CZ-X']})}]};\\n   if(q.includes('JOIN native_filing_recipients'))return {results:[n]};"
+    slalom_marker="e.DB.prepare=q=>({all:async()=>{\n   if(q.includes('JOIN native_filing_recipients'))return {results:[n]};"
+    code=cli(["git","-C",work,"rev-parse","HEAD"]).decode().strip()
+    require(code in (BOOT_CODE,sync.SLALOM_CODE),"unknown fixture source")
+    require(text.count(slalom_marker)==(1 if code==sync.SLALOM_CODE else 0),"Slalom D1 test fixture boundary changed")
+    slalom_replacement="e.DB.prepare=q=>({all:async()=>{\n   if(q.includes('slalom_json'))return {results:[{slalom_json:JSON.stringify({schema_version:'1.0',filings:2,rows:[{id:fresh.id+'--CZ-X',document_id:fresh.id,archive_number:2,number:2,recipient_order:0,date:fresh.timeline_date,recipient_id:'CZ-X',recipient_cs:'Soud',recipient_en:'Court',role:'primary',reference:'Ref',subject_cs:fresh.title_cs,subject_en:fresh.title_en,pdf:fresh.url_path.slice(1),pdf_sha256:fresh.sha256,pdf_kind:'reviewed_public_copy'},old],native_new_rows:1,native_row_ids:[fresh.id+'--CZ-X']})}]};\n   if(q.includes('JOIN native_filing_recipients'))return {results:[n]};"
     unified.write_text(text.replace(slalom_marker,slalom_replacement))
     versioned=work/"cannainsider3/versioned-preview-worker.test.mjs";text=versioned.read_text()
     old_version="const env={CF_VERSION_METADATA:{id:v}};"
@@ -640,7 +642,8 @@ def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_
             (work/MANIFEST).write_bytes(candidate_bytes)
             install_d1_runtime_authority(work)
             test_bytes=git_file(TEST_FILE,TEST_REF,TEST_BLOB)
-            expected_changed={MANIFEST,"cannainsider3/canonical-live.mjs","cannainsider3/native-slalom.mjs","cannainsider3/versioned-preview-worker.mjs"}
+            expected_changed={"cannainsider3/canonical-live.mjs","cannainsider3/native-slalom.mjs","cannainsider3/versioned-preview-worker.mjs","cannainsider3/unified-preview-worker.test.mjs","cannainsider3/versioned-preview-worker.test.mjs"}
+            if cli(["git","-C",work,"show",code_commit+":"+MANIFEST])!=candidate_bytes:expected_changed.add(MANIFEST)
             if (work/TEST_FILE).read_bytes()!=test_bytes:expected_changed.add(TEST_FILE)
             (work/TEST_FILE).write_bytes(test_bytes)
             require(set(cli(["git","-C",work,"diff","--name-only"]).decode().splitlines())==expected_changed,
