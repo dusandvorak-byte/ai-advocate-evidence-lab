@@ -44,13 +44,15 @@ const latestStandaloneReportFile = reportFiles
   .sort((a,b) => reportDate(a).localeCompare(reportDate(b)) || a.localeCompare(b))
   .at(-1);
 if (!latestStandaloneReportFile) throw new Error('Nelze určit nejnovější samostatný publikovaný článek');
+const currentArticleHrefCs = `zpravy/${latestStandaloneReportFile}`;
+let currentArticleHrefEn = 'news/index.html';
 try {
   await readFile(`web/news/${latestStandaloneReportFile}`, 'utf8');
+  currentArticleHrefEn = `news/${latestStandaloneReportFile}`;
 } catch {
-  throw new Error(`Nejnovější český článek nemá anglickou protistranu: ${latestStandaloneReportFile}`);
+  // Český nejnovější článek nesmí být blokován chybějícím překladem.
+  // Anglická navigace dočasně vede na archiv, dokud nevznikne skutečný překlad.
 }
-const currentArticleHrefCs = `zpravy/${latestStandaloneReportFile}`;
-const currentArticleHrefEn = `news/${latestStandaloneReportFile}`;
 
 const escapeHtml = value => String(value ?? '')
   .replaceAll('&', '&amp;')
