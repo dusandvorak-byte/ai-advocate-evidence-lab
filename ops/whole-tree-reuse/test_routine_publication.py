@@ -1,4 +1,6 @@
 """Synthetic tests: exact append scope, not private-intake or release authority."""
+import hashlib
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -46,6 +48,69 @@ class RoutineTests(unittest.TestCase):
                         ("D","scripts/pdf_audit_incremental.py"),("M",self.p)]:
             with self.subTest(invalid=invalid),self.assertRaises(ValueError):
                 r.classify_delta(delta+[invalid])
+
+    def publisher_transaction_fixture(self):
+        source="b"*40;auth="f"*40;base="a"*40;head="c"*40
+        pdfs=(b"%PDF-1.4 fixture one",b"%PDF-1.4 fixture two",b"%PDF-1.4 fixture three")
+        docs=[{"id":f"doc-new-{i}","pdf":f"documents/new-{i}.pdf",
+               "sha256":hashlib.sha256(data).hexdigest(),"size":len(data)}
+              for i,data in enumerate(pdfs,1)]
+        cap={"schema_version":1,"source_sha":source,"prior_release_sha":"d"*40,
+             "prior_worker_version":"12345678-1234-1234-1234-123456789abc","documents":docs}
+        raw=json.dumps(cap,separators=(",",":")).encode()
+        authorization=json.dumps({"schema_version":1,"authorization_scope":"publish-cannainsider-capsule",
+            "authorized":True,"authorized_target_sha":source,
+            "capsule_sha256":hashlib.sha256(raw).hexdigest()},separators=(",",":")).encode()
+        registry={"documents":[{"id":d["id"],"user_title":f"New {i}","title_en":f"New {i}","public":{
+            "pdf":d["pdf"],"sha256":d["sha256"],"source_public_size_bytes":d["size"],
+            "verification_status":"published","approval_receipt":"approved"}} for i,d in enumerate(docs,1)]}
+        source_delta=[("M",r.PUBLISHER_SOURCE+"data/documents-2026.json")]+[
+            ("A",r.PUBLISHER_SOURCE+d["pdf"]) for d in docs]
+        auth_delta=[("M",r.PUBLISHER_AUTH),("M",r.PUBLISHER_CAPSULE)]
+        combined=source_delta+auth_delta+list(r.WEB_ONLY_INFRA_DELTA)+[
+            ("M","scripts/routine_publication.py"),
+            ("M","ops/whole-tree-reuse/test_routine_publication.py")]
+        def fake_git(*args):
+            if args[:3]==("rev-list","--reverse","--topo-order"):
+                return (source+"\n"+auth+"\n").encode()
+            if args[:3]==("rev-list","--parents","-n"):
+                commit=args[3]
+                return f"{commit} {base if commit==source else source}\n".encode()
+            if args[:3]==("diff","--name-status","-z"):
+                after=args[-1];delta=source_delta if after==source else auth_delta
+                return b"\0".join(x for s,p in delta for x in (s.encode(),p.encode()))+b"\0"
+            if args[0]=="show":
+                spec=args[1]
+                if spec==auth+":"+r.PUBLISHER_CAPSULE:return raw
+                if spec==auth+":"+r.PUBLISHER_AUTH:return authorization
+                if spec==source+":"+r.PUBLISHER_SOURCE+"data/documents-2026.json":
+                    return json.dumps(registry).encode()
+                for d,data in zip(docs,pdfs):
+                    if spec==source+":"+r.PUBLISHER_SOURCE+d["pdf"]:return data
+            if args[:3]==("ls-tree","-r","--name-only"):
+                paths=[r.PUBLISHER_SOURCE+"data/documents-2026.json"]+[
+                    r.PUBLISHER_SOURCE+d["pdf"] for d in docs]
+                return ("\n".join(paths)+"\n").encode()
+            raise AssertionError(args)
+        sample=fake_git("diff","--name-status","-z","--no-renames",base,source).split(b"\0")
+        self.assertEqual(sample[-1],b"")
+        self.assertEqual(len(sample)%2,1)
+        return base,head,combined,fake_git
+
+    def test_real_twelve_path_parallel_handoff_and_web_migration(self):
+        base,head,delta,fake_git=self.publisher_transaction_fixture()
+        self.assertEqual(len(delta),12)  # 6 transaction + 4 web + 2 audit paths
+        with patch.object(r,"git",side_effect=fake_git):
+            verified=r.verified_publisher_handoff(base,head,delta)
+        self.assertEqual(len(verified),6)
+        self.assertEqual(r.route_delta(delta,verified_publisher_paths=verified,reviewed_web_only_infra=True)[1][:2],(set(),set()))
+        with self.assertRaises(ValueError): r.route_delta(delta,reviewed_web_only_infra=True)
+
+    def test_publisher_handoff_rejects_unverified_release_path(self):
+        base,head,delta,fake_git=self.publisher_transaction_fixture()
+        with patch.object(r,"git",side_effect=fake_git): verified=r.verified_publisher_handoff(base,head,delta)
+        for extra in [("A",".release/cannainsider-source/documents/unknown.pdf"),("M",".release/unrelated.json"),("M","web/index.html")]:
+            with self.assertRaises(ValueError): r.route_delta(delta+[extra],verified_publisher_paths=verified,reviewed_web_only_infra=True)
 
     def test_exact_web_only_infra_migration_is_blob_pinned(self):
         delta=list(r.WEB_ONLY_INFRA_DELTA)
