@@ -70,7 +70,7 @@ class RoutineTests(unittest.TestCase):
                 commit=args[3];return f"{commit} {base if commit==source else source}\\n".encode()
             if args[:3]==("diff","--name-status","-z"):
                 before,after=args[4],args[5];delta=source_delta if after==source else auth_delta
-                return b"".join(s.encode()+b"\\0"+p.encode()+b"\\0" for s,p in delta)
+                return b"\\0".join(x for s,p in delta for x in (s.encode(),p.encode()))+b"\\0"
             if args[0]=="show":
                 spec=args[1]
                 if spec==auth+":"+r.PUBLISHER_CAPSULE:return raw
