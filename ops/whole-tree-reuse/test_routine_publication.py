@@ -54,7 +54,7 @@ class RoutineTests(unittest.TestCase):
         pdf=b"%PDF-1.4 fixture"
         doc={"id":"doc-new","pdf":"documents/new.pdf","sha256":hashlib.sha256(pdf).hexdigest(),"size":len(pdf)}
         cap={"schema_version":1,"source_sha":source,"prior_release_sha":"d"*40,
-             "prior_worker_version":"12345678-1234-1234-1234-123456789abc","documents":[doc]}
+             "prior_worker_version":"12345678-1234-1234-1234-123456789abc","documents":docs}
         raw=json.dumps(cap,separators=(",",":")).encode()
         authorization=json.dumps({"schema_version":1,"authorization_scope":"publish-cannainsider-capsule",
             "authorized":True,"authorized_target_sha":source,
@@ -62,7 +62,7 @@ class RoutineTests(unittest.TestCase):
         registry={"documents":[{"id":"doc-new","user_title":"New","title_en":"New","public":{
             "pdf":"documents/new.pdf","sha256":doc["sha256"],"source_public_size_bytes":len(pdf),
             "verification_status":"published","approval_receipt":"approved"}}]}
-        source_delta=[("M",r.PUBLISHER_SOURCE+"data/documents-2026.json"),("A",r.PUBLISHER_SOURCE+"documents/new.pdf")]
+        source_delta=[("M",r.PUBLISHER_SOURCE+"data/documents-2026.json")]+[("A",r.PUBLISHER_SOURCE+d["pdf"]) for d in docs]
         auth_delta=[("M",r.PUBLISHER_AUTH),("M",r.PUBLISHER_CAPSULE)]
         combined=source_delta+auth_delta+list(r.WEB_ONLY_INFRA_DELTA)+[("M","scripts/routine_publication.py"),("M","ops/whole-tree-reuse/test_routine_publication.py")]
         def fake_git(*args):
@@ -77,9 +77,9 @@ class RoutineTests(unittest.TestCase):
                 if spec==auth+":"+r.PUBLISHER_CAPSULE:return raw
                 if spec==auth+":"+r.PUBLISHER_AUTH:return authorization
                 if spec==source+":"+r.PUBLISHER_SOURCE+"data/documents-2026.json":return json.dumps(registry).encode()
-                if spec==source+":"+r.PUBLISHER_SOURCE+"documents/new.pdf":return pdf
+                for d,data in zip(docs,(pdf,pdf2,pdf3)):\n                    if spec==source+":"+r.PUBLISHER_SOURCE+d["pdf"]:return data
             if args[:3]==("ls-tree","-r","--name-only"):
-                return (r.PUBLISHER_SOURCE+"data/documents-2026.json\n"+r.PUBLISHER_SOURCE+"documents/new.pdf\n").encode()
+                return (r.PUBLISHER_SOURCE+"data/documents-2026.json\n"+"".join(r.PUBLISHER_SOURCE+d["pdf"]+"\n" for d in docs)).encode()
             raise AssertionError(args)
         sample=fake_git("diff","--name-status","-z","--no-renames",base,source).split(b"\0")
         self.assertEqual(sample[-1],b"")
@@ -88,10 +88,10 @@ class RoutineTests(unittest.TestCase):
 
     def test_real_twelve_path_parallel_handoff_and_web_migration(self):
         base,head,delta,fake_git=self.publisher_transaction_fixture()
-        self.assertEqual(len(delta),10)  # 4 transaction + 4 web + 2 audit paths
+        self.assertEqual(len(delta),12)  # 6 transaction + 4 web + 2 audit paths
         with patch.object(r,"git",side_effect=fake_git):
             verified=r.verified_publisher_handoff(base,head,delta)
-        self.assertEqual(len(verified),4)
+        self.assertEqual(len(verified),6)
         self.assertEqual(r.route_delta(delta,verified_publisher_paths=verified,reviewed_web_only_infra=True)[1][:2],(set(),set()))
         with self.assertRaises(ValueError): r.route_delta(delta,reviewed_web_only_infra=True)
 
