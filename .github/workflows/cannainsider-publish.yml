@@ -29,6 +29,12 @@ on:
       - 'ops/release-pipeline/publisher_capsule.py'
       - 'ops/release-pipeline/test_publisher_capsule.py'
       - '.github/workflows/cannainsider-publish.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'cannainsider3/**'
+      - 'test/**'
+      - '.github/workflows/cannainsider-publish.yml'
 
 permissions:
   contents: read
@@ -39,7 +45,7 @@ concurrency:
 
 jobs:
   verify-contract:
-    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && (github.ref == 'refs/heads/publisher/cloud-ci' || github.ref == 'refs/heads/main')
+    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/publisher/cloud-ci' || github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
