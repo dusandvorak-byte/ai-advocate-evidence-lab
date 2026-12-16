@@ -33,6 +33,18 @@ class CapsuleTests(unittest.TestCase):
             raw=encoded(c)
             with self.assertRaises(ValueError):
                 p.verify_capsule(raw,auth(raw))
+    def test_web_only_capsule_is_valid_but_empty_plain_capsule_is_not(self):
+        web={"source_sha":"c"*40,"audit_run":123,"artifact_sha256":"d"*64,
+             "paths":["index.html","zpravy/15122026-014.html","news/15122026-014.html"]}
+        cap={**CAP,"documents":[],"web_assets":web}
+        raw=encoded(cap)
+        a=encoded({"schema_version":1,"authorization_scope":p.SCOPE,"authorized":True,
+                   "authorized_target_sha":cap["source_sha"],"capsule_sha256":p.digest(raw)})
+        self.assertEqual(p.verify_capsule(raw,a),cap)
+        empty={**CAP,"documents":[]}
+        raw=encoded(empty)
+        with self.assertRaises(ValueError):
+            p.verify_capsule(raw,auth(raw))
     def test_exact_append_and_idempotence(self):
         prior=reg({"id":"doc-old"})
         target=reg(*prior["documents"],row(DOC))
