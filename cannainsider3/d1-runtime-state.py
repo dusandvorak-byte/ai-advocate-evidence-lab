@@ -46,10 +46,17 @@ CREATE TABLE IF NOT EXISTS runtime_pointer (
 );
 INSERT INTO runtime_release(revision,authorization_sha,manifest_sha256,snapshot_sha256,canonical_json,slalom_json,document_count)
 VALUES(%s,%s,%s,%s,%s,%s,%s)
+-- A revision is an immutable rollback anchor. An exact replay is a no-op;
+-- a mismatched replay violates NOT NULL before the pointer can be moved.
 ON CONFLICT(revision) DO UPDATE SET
- authorization_sha=excluded.authorization_sha, manifest_sha256=excluded.manifest_sha256,
- snapshot_sha256=excluded.snapshot_sha256, canonical_json=excluded.canonical_json,
- slalom_json=excluded.slalom_json, document_count=excluded.document_count;
+ snapshot_sha256=CASE WHEN
+     runtime_release.authorization_sha=excluded.authorization_sha
+     AND runtime_release.manifest_sha256=excluded.manifest_sha256
+     AND runtime_release.snapshot_sha256=excluded.snapshot_sha256
+     AND runtime_release.canonical_json=excluded.canonical_json
+     AND runtime_release.slalom_json=excluded.slalom_json
+     AND runtime_release.document_count=excluded.document_count
+ THEN runtime_release.snapshot_sha256 ELSE NULL END;
 INSERT INTO runtime_pointer(singleton,revision) VALUES(1,%s)
 ON CONFLICT(singleton) DO UPDATE SET revision=excluded.revision;
 """ % tuple([*(sqlq(x) if i<6 else x for i,x in enumerate(values)),sqlq(a.revision)])
