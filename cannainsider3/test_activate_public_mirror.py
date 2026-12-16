@@ -354,6 +354,32 @@ class ActivationTests(unittest.TestCase):
             s.verify_revision_tree(old,{**actual,"unrelated":{"mode":"100644","type":"blob","sha":"c"*40}},entries)
         with self.assertRaises(ValueError):
             s.verify_revision_tree(old,{**actual,"documents/x.pdf":{"mode":"100644","type":"blob","sha":"c"*40}},entries)
+    def test_web_only_authorization_needs_no_document_source_handoff(self):
+        s=a.sync;auth="a"*40;source="b"*40;parent="f"*40
+        cap={"schema_version":1,"source_sha":source,"prior_release_sha":"c"*40,
+             "prior_worker_version":OLD,"documents":[],
+             "web_assets":{"source_sha":source,"audit_run":77,"artifact_sha256":"d"*64,
+                           "paths":["index.html","zpravy/15122026-014.html"]}}
+        raw=json.dumps(cap).encode()
+        authorization=json.dumps({"schema_version":1,"authorization_scope":s.capsule_contract.SCOPE,
+              "authorized":True,"authorized_target_sha":source,"capsule_sha256":s.digest(raw)}).encode()
+        routes={"git/commits/"+auth:{"parents":[{"sha":parent}]},
+                "compare/"+parent+"..."+auth:{"status":"ahead","total_commits":1,"files":[
+                    {"filename":s.AUTH_PATH,"status":"modified"},{"filename":s.CAPSULE_PATH,"status":"modified"}]}}
+        with patch.object(s,"branch",return_value=auth), \
+             patch.object(s,"raw",side_effect=lambda p,ref:authorization if p==s.AUTH_PATH else raw), \
+             patch.object(s,"api",side_effect=lambda p:routes[p]):
+            self.assertEqual(s.direct_authorization(auth,raw)[0],cap)
+        cap["web_assets"]["source_sha"]="e"*40
+        bad=json.dumps(cap).encode()
+        bad_auth=json.dumps({"schema_version":1,"authorization_scope":s.capsule_contract.SCOPE,
+              "authorized":True,"authorized_target_sha":source,"capsule_sha256":s.digest(bad)}).encode()
+        with patch.object(s,"branch",return_value=auth), \
+             patch.object(s,"raw",side_effect=lambda p,ref:bad_auth if p==s.AUTH_PATH else bad), \
+             patch.object(s,"api",side_effect=lambda p:routes[p]), \
+             self.assertRaisesRegex(ValueError,"web-only source differs"):
+            s.direct_authorization(auth,bad)
+
     def test_direct_authorization_isolated_source_and_authorization_commits(self):
         s=a.sync;cap=self.direct_cap();auth="a"*40;source="b"*40;parent="f"*40
         raw=json.dumps(cap).encode()

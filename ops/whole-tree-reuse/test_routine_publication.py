@@ -47,6 +47,22 @@ class RoutineTests(unittest.TestCase):
             with self.subTest(invalid=invalid),self.assertRaises(ValueError):
                 r.classify_delta(delta+[invalid])
 
+    def test_exact_web_only_infra_migration_is_blob_pinned(self):
+        delta=list(r.WEB_ONLY_INFRA_DELTA)
+        with self.assertRaises(ValueError):
+            r.classify_delta(delta)
+        def blobs(*args):
+            _,commit,_,path=args
+            before,after=next(v for k,v in r.WEB_ONLY_INFRA_DELTA.items() if k[1]==path)
+            digest=before if commit=="base" else after
+            return f"100644 blob {digest}\t{path}\n".encode()
+        with patch.object(r,"git",side_effect=blobs):
+            self.assertTrue(r.exact_reviewed_delta("base","head",delta,r.WEB_ONLY_INFRA_DELTA))
+        self.assertEqual(r.classify_delta(delta,reviewed_web_only_infra=True)[:2],(set(),set()))
+        for invalid in [("M","web/index.html"),("M","project-memory/documents-2026.json"),("M","scripts/unreviewed.py")]:
+            with self.assertRaises(ValueError):
+                r.classify_delta(delta+[invalid],reviewed_web_only_infra=True)
+
     def test_exact_reviewed_private_intake_transport_only(self):
         delta=list(r.PRIVATE_INTAKE_DELTA)
         with self.assertRaises(ValueError):

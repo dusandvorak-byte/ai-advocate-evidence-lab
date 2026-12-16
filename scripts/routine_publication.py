@@ -176,9 +176,17 @@ PUBLISHER_WEB_CLASSIFIER_BOUNDARY = "5b0aebee5fce77167079b6461ad095114994302f"
 PUBLISHER_WEB_ASSETS_SOURCE = "dead0627804ecf89e198bdfaa9ab0fefa1041034"
 PUBLISHER_WEB_ASSETS_BOUNDARY = "756aeeccbda76424a88e9e5eef1bdcf6c825d104"
 DIRECT_PUBLISHER_SOURCE = "2fe6e584747dedd96f4e21969b1e30feff583d1c"
-DIRECT_PUBLISHER_BOUNDARY = "3650016bef2473d1a68716790c528cac22d14cfb"\nWEB_ONLY_PUBLISHER_SOURCE = "52ee7a344599c5f3aa57f6d855f2cb1bdf422ace"\nWEB_ONLY_PUBLISHER_BOUNDARY = "aee12e957a8c9f598709edf1ece426eba017246d"
+DIRECT_PUBLISHER_BOUNDARY = "3650016bef2473d1a68716790c528cac22d14cfb"
+WEB_ONLY_PUBLISHER_SOURCE = "52ee7a344599c5f3aa57f6d855f2cb1bdf422ace"
+WEB_ONLY_PUBLISHER_BOUNDARY = "aee12e957a8c9f598709edf1ece426eba017246d"
 # Exact reviewed post-boundary navigation repair from PR #471. This is not a
 # wildcard for JavaScript changes: both old and new Git blob identities bind it.
+WEB_ONLY_INFRA_DELTA = {
+    ("M", ".github/workflows/cannainsider-publish.yml"): ("ebb6cca970e8b8c6ab477ad634198ae21a533d8a", "340becbac4dc949499e5d31f73771d22fa20c957"),
+    ("M", "cannainsider3/sync-public-mirrors.py"): ("e4b49f7508c048ff792346eef2c29067dd42ac25", "2638e6530e3e3928dfc0fa2383e092e9db2d16f6"),
+    ("M", "cannainsider3/activate-public-mirror.py"): ("ac2cded723810b14583b801d782d5169d807ae66", "d5a1662208ad89769b4128563a017bc7d200be1a"),
+    ("M", "cannainsider3/test_activate_public_mirror.py"): ("751a8f78d1cbb2564a686489ac44955734436193", "d6f1c846f3258744ac23a0267487c639e1e6fe5a"),
+}
 CURRENT_NAV_REPAIR_DELTA = {
     ("M", "scripts/sync-public-surfaces.mjs"): (
         "6e238ef3a5eae6f3da1ace4f6616b5c5436c1893",
@@ -221,7 +229,13 @@ def changes_between(base,head):
     require(parts[-1]==b"" and len(parts)%2==1,"invalid source delta")
     return [(parts[i].decode("ascii"),parts[i+1].decode("utf-8")) for i in range(0,len(parts)-1,2)]
 
-def comparison_base(source,head):\n    if source == WEB_ONLY_PUBLISHER_SOURCE:\n        status=subprocess.run(["git","-C",str(ROOT),"merge-base","--is-ancestor",WEB_ONLY_PUBLISHER_BOUNDARY,head],\n                              stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=30).returncode\n        require(status in (0,1),"cannot establish reviewed web-only Publisher ancestry")\n        if status == 0:\n            return WEB_ONLY_PUBLISHER_BOUNDARY
+def comparison_base(source,head):
+    if source == WEB_ONLY_PUBLISHER_SOURCE:
+        status=subprocess.run(["git","-C",str(ROOT),"merge-base","--is-ancestor",WEB_ONLY_PUBLISHER_BOUNDARY,head],
+                              stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=30).returncode
+        require(status in (0,1),"cannot establish reviewed web-only Publisher ancestry")
+        if status == 0:
+            return WEB_ONLY_PUBLISHER_BOUNDARY
     if source == DIRECT_PUBLISHER_SOURCE:
         status=subprocess.run(["git","-C",str(ROOT),"merge-base","--is-ancestor",DIRECT_PUBLISHER_BOUNDARY,head],
                               stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=30).returncode
@@ -307,13 +321,15 @@ def is_repair_reconciliation_migration(before,after):
     b=b"  return (status.includes('verified_byte_identical_original') &&\n      doc.public.sha256 === doc.public.source_original_sha256 &&\n      /^[a-f0-9]{64}$/.test(doc.public.sha256 || ''))\n    || status.includes('publication_policy_hardened')"
     return before.count(a)==1 and before.replace(a,b,1)==after
 
-def classify_delta(changes, *, experimental_cleanup=False, reviewed_presentation=False, reviewed_current_nav_repair=False, repair_build_migration=False, repair_reconciliation_migration=False, reviewed_cache_preflight=False, reviewed_attachment_dates=False, reviewed_signed_original_audit=False, reviewed_projection_release=False, reviewed_publish_summary=False, reviewed_multi_context_cache=False, reviewed_cumulative_multi_context_cache=False, reviewed_production_readback=False, reviewed_cumulative_production_readback=False, reviewed_private_intake=False, reviewed_bounded_cache_recovery=False):
+def classify_delta(changes, *, reviewed_web_only_infra=False, experimental_cleanup=False, reviewed_presentation=False, reviewed_current_nav_repair=False, repair_build_migration=False, repair_reconciliation_migration=False, reviewed_cache_preflight=False, reviewed_attachment_dates=False, reviewed_signed_original_audit=False, reviewed_projection_release=False, reviewed_publish_summary=False, reviewed_multi_context_cache=False, reviewed_cumulative_multi_context_cache=False, reviewed_production_readback=False, reviewed_cumulative_production_readback=False, reviewed_private_intake=False, reviewed_bounded_cache_recovery=False):
     supplements,pdfs,modified=set(),set(),set()
     seen=set()
     for status,rel in changes:
         require(rel not in seen,"duplicate delta path")
         seen.add(rel)
-        if status=="A" and SUPPLEMENT.fullmatch(rel):
+        if (status,rel) in WEB_ONLY_INFRA_DELTA and reviewed_web_only_infra:
+            modified.add(rel)
+        elif status=="A" and SUPPLEMENT.fullmatch(rel):
             supplements.add(rel)
         elif status=="A" and PDF_PATH.fullmatch(rel):
             pdfs.add(rel)
@@ -475,7 +491,7 @@ def find_baseline(root,current):
                 rel="scripts/reconcile-public-pdfs.mjs"
                 reconciliation_migration=is_repair_reconciliation_migration(
                     git("show",base+":"+rel),git("show",current["source_commit"]+":"+rel))
-            plan=route_delta(delta,experimental_cleanup=cleanup,
+            plan=route_delta(delta,reviewed_web_only_infra=exact_reviewed_delta(base,current["source_commit"],delta,WEB_ONLY_INFRA_DELTA),experimental_cleanup=cleanup,
                 reviewed_presentation=is_reviewed_presentation(base,current["source_commit"],delta),
                 reviewed_current_nav_repair=exact_reviewed_delta(base,current["source_commit"],delta,CURRENT_NAV_REPAIR_DELTA),
                 reviewed_attachment_dates=exact_reviewed_delta(base,current["source_commit"],delta,ATTACHMENT_DATE_DELTA),

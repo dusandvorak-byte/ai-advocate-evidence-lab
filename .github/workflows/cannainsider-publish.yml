@@ -47,7 +47,7 @@ jobs:
   verify-contract:
     if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/publisher/cloud-ci' || github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -64,25 +64,26 @@ jobs:
         run: python3 test/production_write_authority.test.py
       - name: Test canonical D1 runtime transaction
         run: python3 test/d1_runtime_state.test.py
-      - name: Test pinned Wrangler output with the reviewed Worker (dry-run only)
-        if: github.ref == 'refs/heads/publisher/cloud-ci'
+      - name: Test production Worker bundler without credentials
+        if: github.event_name == 'pull_request' || github.ref == 'refs/heads/publisher/cloud-ci'
         shell: bash
         run: |
           set -euo pipefail
           npm install --prefix "$RUNNER_TEMP/wrangler-smoke" --no-audit --no-fund wrangler@4.173.1
-          git fetch --no-tags --depth=1 origin 0cc6a6b56df70d70a0f21c39a02911bedf6917fd
-          git worktree add --detach "$RUNNER_TEMP/bundle-smoke" 0cc6a6b56df70d70a0f21c39a02911bedf6917fd
-          printf '%s\n' '{"name":"cannainsider-3-production","main":"versioned-preview-worker.mjs","compatibility_date":"2026-12-03","compatibility_flags":[]}' > "$RUNNER_TEMP/bundle-smoke/cannainsider3/wrangler.code-only.json"
-          (cd "$RUNNER_TEMP/bundle-smoke" && WRANGLER_SEND_METRICS=false node "$RUNNER_TEMP/wrangler-smoke/node_modules/wrangler/bin/wrangler.js" versions upload --dry-run --config cannainsider3/wrangler.code-only.json --outdir "$RUNNER_TEMP/bundle-smoke-output")
+          git fetch --no-tags --depth=1 origin 6beea3b53c3d5a697f1fbe1114af5644a50e2221 0cc6a6b56df70d70a0f21c39a02911bedf6917fd 8f79ad1fd599dda4a8ccf3d7f8daf15942f36bf7
           python3 - <<'PY'
-          import importlib.util, os, pathlib, subprocess
-          spec=importlib.util.spec_from_file_location("activation","cannainsider3/activate-public-mirror.py")
+          import importlib.util, os, pathlib, subprocess, json, sys
+          root=pathlib.Path.cwd()
+          sys.path.insert(0,str(root/"cannainsider3"))
+          spec=importlib.util.spec_from_file_location("activation",root/"cannainsider3/activate-public-mirror.py")
           a=importlib.util.module_from_spec(spec);spec.loader.exec_module(a)
-          dest=pathlib.Path(os.environ["RUNNER_TEMP"])/"bundle-smoke-output"
-          print("Wrangler files:",sorted(str(p.relative_to(dest)) for p in dest.rglob("*") if p.is_file()))
-          raw=a.read_single_worker_bundle(dest)
-          subprocess.run(["node","--input-type=module","--check"],input=raw,check=True)
-          print("Verified single ES module:",len(raw),"bytes")
+          wrangler=pathlib.Path(os.environ["RUNNER_TEMP"])/"wrangler-smoke/node_modules/wrangler/bin/wrangler.js"
+          cfg=json.loads((root/"cannainsider3/wrangler.production.json").read_text())
+          for code in (a.BOOT_CODE,a.sync.SLALOM_CODE):
+              manifest=subprocess.check_output(["git","show",code+":"+a.MANIFEST])
+              raw=a.build_keep_assets_bundle(root,wrangler,cfg,manifest,code)
+              subprocess.run(["node","--input-type=module","--check"],input=raw,check=True)
+              print("Verified production bundler",code,len(raw),"bytes")
           PY
 
   capture-config:
@@ -168,7 +169,7 @@ jobs:
           fi
 
   create-public-revision:
-    if: github.ref == 'refs/heads/main' && vars.CANNAINSIDER_CLOUD_PUBLISH_ENABLED == 'true' && ((needs.verify-release.outputs.status == 'prepared' || needs.verify-release.outputs.status == 'web_only') || needs.verify-release.outputs.status == 'web_only')
+    if: github.ref == 'refs/heads/main' && vars.CANNAINSIDER_CLOUD_PUBLISH_ENABLED == 'true' && (needs.verify-release.outputs.status == 'prepared' || needs.verify-release.outputs.status == 'web_only')
     needs: verify-release
     runs-on: ubuntu-24.04
     timeout-minutes: 8
@@ -216,6 +217,7 @@ jobs:
       PRIOR_RECEIPT_RUN: ${{ needs.verify-release.outputs.prior_receipt_run }}
       PRIOR_MANIFEST_SHA: ${{ vars.CANNAINSIDER_PRIOR_MANIFEST_SHA || '0cc6a6b56df70d70a0f21c39a02911bedf6917fd' }}
       WRANGLER_VERSION: ${{ vars.CANNAINSIDER_WRANGLER_VERSION }}
+      RELEASE_STATUS: ${{ needs.verify-release.outputs.status }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -273,6 +275,7 @@ jobs:
           if-no-files-found: error
           retention-days: 90
       - name: Capture D1 rollback anchor before authority switch
+        if: env.RELEASE_STATUS == 'prepared'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -286,6 +289,7 @@ jobs:
           [[ -z "$prior" || "$prior" =~ ^[0-9a-f]{40}$ ]]
           printf '%s' "$prior" > "$RUNNER_TEMP/prior-d1-revision"
       - name: Persist D1 rollback anchor BEFORE authority switch
+        if: env.RELEASE_STATUS == 'prepared'
         uses: actions/upload-artifact@v4
         with:
           name: cannainsider-d1-rollback-anchor-${{ github.run_id }}-${{ github.run_attempt }}
@@ -293,6 +297,7 @@ jobs:
           if-no-files-found: error
           retention-days: 90
       - name: Commit canonical metadata and relations to D1
+        if: env.RELEASE_STATUS == 'prepared'
         id: d1
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -321,7 +326,7 @@ jobs:
           mkdir "$RUNNER_TEMP/final"
           python3 cannainsider3/activate-public-mirror.py --cloud-ci --direct-capsule --activate-prepared --sync-dir "$RUNNER_TEMP/staged" --capsule "$RUNNER_TEMP/capsule.json" --authorization-ref "$AUTH_SHA" --prior-manifest-ref "$PRIOR_MANIFEST_SHA" --expected-public-revision "$PUBLIC_SHA" --checkout "$GITHUB_WORKSPACE" --config cannainsider3/wrangler.production.json --expected-bindings cannainsider3/production-bindings.json --wrangler "$RUNNER_TEMP/wrangler/node_modules/wrangler/bin/wrangler.js" --attempt-output "$RUNNER_TEMP/attempt/activation-attempt.json" --attempt-run "$GITHUB_RUN_ID" --attempt-number "$GITHUB_RUN_ATTEMPT" --final-receipt "$RUNNER_TEMP/final/receipt.json"
       - name: Roll back D1 authority if activation/readback failed
-        if: failure() && steps.d1.outputs.committed == 'true'
+        if: failure() && env.RELEASE_STATUS == 'prepared' && steps.d1.outputs.committed == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
