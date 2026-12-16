@@ -5,6 +5,11 @@ from pathlib import Path
 SHA=re.compile(r"^[0-9a-f]{40}$"); HEX=re.compile(r"^[0-9a-f]{64}$")
 FILES={"canonical":"web/data/documents-2026.json","slalom":"web/data/justice-slalom.json"}
 def blob(repo,ref,path):
+    fixture=os.environ.get("D1_RUNTIME_FIXTURE_ROOT")
+    if fixture:
+        b=(Path(fixture)/path).read_bytes()
+        if len(b)>16*1024*1024: raise ValueError("runtime snapshot component too large")
+        json.loads(b); return b
     name=os.environ.get("GITHUB_REPOSITORY")
     if not name: raise ValueError("missing GitHub repository identity")
     b=subprocess.check_output(["gh","api","-H","Accept: application/vnd.github.raw+json",f"repos/{name}/contents/{path}?ref={ref}"])
