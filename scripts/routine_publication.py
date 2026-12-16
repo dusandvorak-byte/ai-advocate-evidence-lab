@@ -170,6 +170,13 @@ MIGRATION_BASE = "cfa0c0b636ffd8fc7fcdebdfb8ca3de036cd3f95"
 # This is an exact commit identity, never a path wildcard.
 PUBLISHER3_BOUNDARY_SOURCE = "fb885e281c61c2d6942232f62e06691c356ac8de"
 PUBLISHER3_BOUNDARY = "508d7c7637620391d015aa48fb64ea8562be4ed8"
+# Exact reviewed post-boundary navigation repair from PR #471. This is not a
+# wildcard for JavaScript changes: both old and new Git blob identities bind it.
+CURRENT_NAV_REPAIR_DELTA = {
+    ("M", "scripts/sync-public-surfaces.mjs"): (
+        "6e238ef3a5eae6f3da1ace4f6616b5c5436c1893",
+        "c546b0755f068c38ae3347758c54b5383128b11a"),
+}
 LEGACY_BASELINES = {MIGRATION_BASE,"72fdd461f0582086bb0218025541348280a0410e","d234c552a9a9c59f24081f045f7712dae1f2faca","bd57b6cb86d219ab035005c391bf0ef180f8febb","627413c8cb8ecd0b680e13bfe177dc496889760e"}
 MIGRATION_DELTA = frozenset({("M",".github/workflows/publish-gh-pages-branch.yml"), ("M",".github/workflows/validate-evidence-lab-2.yml"), ("M","test/release-audit-poll.test.py"), ("M","test/workflow_git_lineage_binding.test.py"), ("M","scripts/routine_publication.py"), ("A","ops/release-pipeline/select_release.py")})
 
@@ -269,7 +276,7 @@ def is_repair_reconciliation_migration(before,after):
     b=b"  return (status.includes('verified_byte_identical_original') &&\n      doc.public.sha256 === doc.public.source_original_sha256 &&\n      /^[a-f0-9]{64}$/.test(doc.public.sha256 || ''))\n    || status.includes('publication_policy_hardened')"
     return before.count(a)==1 and before.replace(a,b,1)==after
 
-def classify_delta(changes, *, experimental_cleanup=False, reviewed_presentation=False, repair_build_migration=False, repair_reconciliation_migration=False, reviewed_cache_preflight=False, reviewed_attachment_dates=False, reviewed_signed_original_audit=False, reviewed_projection_release=False, reviewed_publish_summary=False, reviewed_multi_context_cache=False, reviewed_cumulative_multi_context_cache=False, reviewed_production_readback=False, reviewed_cumulative_production_readback=False, reviewed_private_intake=False, reviewed_bounded_cache_recovery=False):
+def classify_delta(changes, *, experimental_cleanup=False, reviewed_presentation=False, reviewed_current_nav_repair=False, repair_build_migration=False, repair_reconciliation_migration=False, reviewed_cache_preflight=False, reviewed_attachment_dates=False, reviewed_signed_original_audit=False, reviewed_projection_release=False, reviewed_publish_summary=False, reviewed_multi_context_cache=False, reviewed_cumulative_multi_context_cache=False, reviewed_production_readback=False, reviewed_cumulative_production_readback=False, reviewed_private_intake=False, reviewed_bounded_cache_recovery=False):
     supplements,pdfs,modified=set(),set(),set()
     seen=set()
     for status,rel in changes:
@@ -282,6 +289,8 @@ def classify_delta(changes, *, experimental_cleanup=False, reviewed_presentation
         elif status=="M" and rel==TRUSTED_WORKFLOW and experimental_cleanup:
             modified.add(rel)
         elif (status,rel) in PRESENTATION_DELTA and reviewed_presentation:
+            modified.add(rel)
+        elif (status,rel) in CURRENT_NAV_REPAIR_DELTA and reviewed_current_nav_repair:
             modified.add(rel)
         elif (status,rel) in ATTACHMENT_DATE_DELTA and reviewed_attachment_dates:
             modified.add(rel)
@@ -437,6 +446,7 @@ def find_baseline(root,current):
                     git("show",base+":"+rel),git("show",current["source_commit"]+":"+rel))
             plan=route_delta(delta,experimental_cleanup=cleanup,
                 reviewed_presentation=is_reviewed_presentation(base,current["source_commit"],delta),
+                reviewed_current_nav_repair=exact_reviewed_delta(base,current["source_commit"],delta,CURRENT_NAV_REPAIR_DELTA),
                 reviewed_attachment_dates=exact_reviewed_delta(base,current["source_commit"],delta,ATTACHMENT_DATE_DELTA),
                 repair_build_migration=build_migration,repair_reconciliation_migration=reconciliation_migration,
                 reviewed_cache_preflight=exact_reviewed_delta(base,current["source_commit"],delta,CACHE_PREFLIGHT_DELTA),
