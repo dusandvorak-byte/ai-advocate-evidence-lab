@@ -203,6 +203,21 @@ class ActivationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"unreviewed asset release scope"):
                 a.audited_web_asset_delta("a"*40,"b"*40)
 
+    def test_audited_web_anchor_pins_release_source_and_paths(self):
+        capsule={"web_assets":{"release_sha":"a"*40,"source_sha":"b"*40,
+                 "paths":["index.html","zpravy/15122026-014.html"]}}
+        tree={".source-commit":{"type":"blob","mode":"100644","sha":"1"*40},
+              "index.html":{"type":"blob","mode":"100644","sha":"2"*40},
+              "zpravy/15122026-014.html":{"type":"blob","mode":"100644","sha":"3"*40}}
+        auth={"authorized":True,"authorization_scope":"publish-evidence-lab-gh-pages","authorized_target_sha":"b"*40}
+        with patch.object(a.sync,"release_tree",return_value=tree), \
+             patch.object(a.sync,"git_blob",return_value=("b"*40+"\n").encode()), \
+             patch.object(a.sync,"json_raw",return_value=auth), \
+             patch.object(a.sync,"branch",return_value="c"*40):
+            release,entries=a.audited_web_anchor(capsule)
+        self.assertEqual(release,"a"*40)
+        self.assertEqual(set(entries),{"index.html","zpravy/15122026-014.html"})
+
     def test_keep_assets_payload_no_local_archive_or_secrets(self):
         cfg=self.code_only_config()
         bindings=[{"name":"ASSETS","type":"assets"},{"name":"TOKEN","type":"secret_text","text":"private-value"}]
@@ -374,7 +389,7 @@ class ActivationTests(unittest.TestCase):
         ctx=a.make_recovery_context(attempt,{"status":"staged"},candidate,reg(self.x),uni(self.x),probes)
         raw=a.sync.capsule_contract.attempt_bytes(attempt)
         with patch.object(a.sync,"api",return_value={"status":"completed"}),patch.object(a,"trusted_attempt",return_value=raw),patch.object(a.sync,"trusted_artifact",return_value=json.dumps(ctx).encode()):
-            rec,loaded,b,hashes=a.read_recovery_context(7,2,"d"*40)
+            rec,loaded,b,hashes,target_hashes=a.read_recovery_context(7,2,"d"*40)
             self.assertEqual((rec,loaded,b,hashes),(attempt,ctx,candidate,probes))
         with patch.object(a.sync,"api",return_value={"status":"in_progress"}),patch.object(a,"trusted_attempt",return_value=raw),patch.object(a.sync,"trusted_artifact",return_value=json.dumps(ctx).encode()):
             with self.assertRaisesRegex(ValueError,"not terminal"):
