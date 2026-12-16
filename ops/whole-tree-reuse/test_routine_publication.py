@@ -69,7 +69,7 @@ class RoutineTests(unittest.TestCase):
             if args[:3]==("rev-list","--parents","-n"):
                 commit=args[3];return f"{commit} {base if commit==source else source}\\n".encode()
             if args[:3]==("diff","--name-status","-z"):
-                before,after=args[4],args[5];delta=source_delta if after==source else auth_delta
+                before,after=args[-2],args[-1];delta=source_delta if after==source else auth_delta
                 return b"\\0".join(x for s,p in delta for x in (s.encode(),p.encode()))+b"\\0"
             if args[0]=="show":
                 spec=args[1]
@@ -80,6 +80,9 @@ class RoutineTests(unittest.TestCase):
             if args[:3]==("ls-tree","-r","--name-only"):
                 return (r.PUBLISHER_SOURCE+"data/documents-2026.json\\n"+r.PUBLISHER_SOURCE+"documents/new.pdf\\n").encode()
             raise AssertionError(args)
+        sample=fake_git("diff","--name-status","-z","--no-renames",base,source).split(b"\\0")
+        self.assertEqual(sample[-1],b"")
+        self.assertEqual(len(sample)%2,1)
         return base,head,combined,fake_git
 
     def test_real_twelve_path_parallel_handoff_and_web_migration(self):
