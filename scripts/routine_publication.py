@@ -171,12 +171,20 @@ MIGRATION_BASE = "cfa0c0b636ffd8fc7fcdebdfb8ca3de036cd3f95"
 # This is an exact commit identity, never a path wildcard.
 PUBLISHER3_BOUNDARY_SOURCE = "fb885e281c61c2d6942232f62e06691c356ac8de"
 PUBLISHER3_BOUNDARY = "508d7c7637620391d015aa48fb64ea8562be4ed8"
+PUBLISHER_WEB_CLASSIFIER_SOURCE = "bb69186dc6dd5fe3377f587f1f777eb9f58d5a78"
+PUBLISHER_WEB_CLASSIFIER_BOUNDARY = "5b0aebee5fce77167079b6461ad095114994302f"
 # Exact reviewed post-boundary navigation repair from PR #471. This is not a
 # wildcard for JavaScript changes: both old and new Git blob identities bind it.
 CURRENT_NAV_REPAIR_DELTA = {
     ("M", "scripts/sync-public-surfaces.mjs"): (
         "6e238ef3a5eae6f3da1ace4f6616b5c5436c1893",
         "c546b0755f068c38ae3347758c54b5383128b11a"),
+}
+# Exact reviewed Publisher fast-path classifier transition from PR #475.
+PUBLISHER_WEB_CLASSIFIER_DELTA = {
+    ("M", ".release/evidence-lab-publication-authorization.json"): ("fb295f0dae12979d82271e0ea7977c975c06fb84", "c576f0c6d997146bea1be6a81bb82c058aa52d75"),
+    ("M", "cannainsider3/activate-public-mirror.py"): ("7cdc644489d596527f9eebf008ce456e3f4c7668", "ab9875febaa0b66f144827e3fb36e66c018260ce"),
+    ("M", "cannainsider3/test_activate_public_mirror.py"): ("858c9c8d73567eaa4c722f24dfed821f527dbef7", "7020ae24aebaa9d1be1044cf52839d64f212d78f"),
 }
 LEGACY_BASELINES = {MIGRATION_BASE,"72fdd461f0582086bb0218025541348280a0410e","d234c552a9a9c59f24081f045f7712dae1f2faca","bd57b6cb86d219ab035005c391bf0ef180f8febb","627413c8cb8ecd0b680e13bfe177dc496889760e"}
 MIGRATION_DELTA = frozenset({("M",".github/workflows/publish-gh-pages-branch.yml"), ("M",".github/workflows/validate-evidence-lab-2.yml"), ("M","test/release-audit-poll.test.py"), ("M","test/workflow_git_lineage_binding.test.py"), ("M","scripts/routine_publication.py"), ("A","ops/release-pipeline/select_release.py")})
@@ -210,6 +218,12 @@ def changes_between(base,head):
     return [(parts[i].decode("ascii"),parts[i+1].decode("utf-8")) for i in range(0,len(parts)-1,2)]
 
 def comparison_base(source,head):
+    if source == PUBLISHER_WEB_CLASSIFIER_SOURCE:
+        status=subprocess.run(["git","-C",str(ROOT),"merge-base","--is-ancestor",PUBLISHER_WEB_CLASSIFIER_BOUNDARY,head],
+                              stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=30).returncode
+        require(status in (0,1),"cannot establish reviewed Publisher classifier ancestry")
+        if status == 0:
+            return PUBLISHER_WEB_CLASSIFIER_BOUNDARY
     if source == PUBLISHER3_BOUNDARY_SOURCE:
         status=subprocess.run(["git","-C",str(ROOT),"merge-base","--is-ancestor",PUBLISHER3_BOUNDARY,head],
                               stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=30).returncode
