@@ -679,6 +679,29 @@ def classify_asset_release(changed_paths):
     return "approved-web-change" if web else "document-only"
 
 PROBE_PATHS=("/brand.css","/assets/konopi-je-lek-logo.jpg")
+def audited_web_asset_delta(prior_release,target_release):
+    """Return the narrow audited article/navigation delta between two public trees."""
+    old=sync.release_tree(prior_release);new=sync.release_tree(target_release)
+    changed={p for p in set(old)|set(new) if old.get(p,{}).get("sha")!=new.get(p,{}).get("sha")}
+    mode=classify_asset_release(changed)
+    if mode=="document-only":return mode,{}
+    selected={p:new[p] for p in changed if p in WEB_ASSET_EXACT or p.startswith(WEB_ASSET_PREFIXES)}
+    require(selected and all(e.get("type")=="blob" and e.get("mode")=="100644" for e in selected.values()),
+            "approved web asset must be a regular public blob")
+    return mode,selected
+
+def materialize_web_asset_delta(target_release,entries,dest):
+    """Materialize only exact Git blobs selected by the audited web delta."""
+    require(not dest.exists(),"new web asset directory required")
+    tree=sync.release_tree(target_release)
+    require(entries and all(tree.get(p,{}).get("sha")==e.get("sha") for p,e in entries.items()),
+            "web asset selection changed")
+    dest.mkdir(mode=0o700)
+    for rel,e in sorted(entries.items()):
+        data=sync.git_blob(rel,tree)
+        out=dest/rel;out.parent.mkdir(parents=True,exist_ok=True);out.write_bytes(data)
+    return {p:sha((dest/p).read_bytes()) for p in sorted(entries)}
+
 def recovery_context_name(run_id,attempt_number):
     require(type(run_id) is int and run_id>0 and type(attempt_number) is int and attempt_number>0,"invalid recovery artifact identity")
     return "cannainsider-activation-context-"+str(run_id)+"-"+str(attempt_number)
