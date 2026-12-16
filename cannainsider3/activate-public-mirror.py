@@ -561,7 +561,7 @@ def install_d1_runtime_authority(work):
  return {canonical:projectCanonical(base,unified,q.results,inst.institutions),institutions:inst.institutions};
 }"""
     new="""export async function loadCanonical(env,origin,unified){
- const q=await env.DB.prepare('SELECT canonical_json FROM runtime_release WHERE active=1').all();
+ const q=await env.DB.prepare('SELECT r.canonical_json FROM runtime_pointer p JOIN runtime_release r ON r.revision=p.revision WHERE p.singleton=1').all();
  if(!Array.isArray(q.results)||q.results.length!==1)throw Error('Canonical D1 release unavailable');
  const canonical=JSON.parse(q.results[0].canonical_json);
  if(!Array.isArray(canonical?.documents))throw Error('Canonical D1 release invalid');
@@ -577,7 +577,7 @@ def install_d1_runtime_authority(work):
     end=text.index("\nfunction row(",start)
     require(start>=0 and end>start,"Slalom runtime patch boundary changed")
     new="""export async function loadSlalom(env,origin){
- const q=await env.DB.prepare('SELECT slalom_json FROM runtime_release WHERE active=1').all();
+ const q=await env.DB.prepare('SELECT r.slalom_json FROM runtime_pointer p JOIN runtime_release r ON r.revision=p.revision WHERE p.singleton=1').all();
  if(!Array.isArray(q.results)||q.results.length!==1)throw Error('Slalom D1 release unavailable');
  const state=JSON.parse(q.results[0].slalom_json);
  if(!Array.isArray(state?.rows))throw Error('Slalom D1 release invalid');
@@ -586,7 +586,7 @@ def install_d1_runtime_authority(work):
     slalom.write_text(text[:start]+new+text[end:])
     entry=work/"cannainsider3/versioned-preview-worker.mjs";text=entry.read_text()
     old="return new Response(request.method==='HEAD'?null:JSON.stringify({version:valid?version:null,scope:'migration-preview'}),{status:valid?200:503,headers:h});"
-    new="""const q=valid?await env.DB.prepare('SELECT revision,snapshot_sha256 FROM runtime_release WHERE active=1').all():{results:[]};
+    new="""const q=valid?await env.DB.prepare('SELECT r.revision,r.snapshot_sha256 FROM runtime_pointer p JOIN runtime_release r ON r.revision=p.revision WHERE p.singleton=1').all():{results:[]};
    const state=Array.isArray(q.results)&&q.results.length===1?q.results[0]:null;
    return new Response(request.method==='HEAD'?null:JSON.stringify({version:valid?version:null,runtime_revision:state?.revision??null,runtime_snapshot_sha256:state?.snapshot_sha256??null,scope:'d1-authoritative'}),{status:valid&&state?200:503,headers:h});"""
     require(text.count(old)==1,"release identity patch boundary changed")
