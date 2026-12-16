@@ -395,4 +395,26 @@ class ActivationTests(unittest.TestCase):
             module.write_bytes(b"")
             with self.assertRaisesRegex(ValueError,"empty Worker"):
                 a.read_single_worker_bundle(dest)
+class ResourceInventoryTests(unittest.TestCase):
+    def test_public_inventory_redacts_private_metadata(self):
+        report = {"captured_at":"2026-12-16", "complete":True,
+                  "r2":{"eu":{"status":"ok","buckets":[{"name":"PRIVATE_BUCKET","jurisdiction":"eu"}]}},
+                  "d1":{"status":"ok","databases":[{"uuid":"PRIVATE_UUID","name":"PRIVATE_DB"}]},
+                  "production_d1":{"status":"ok","uuid":"PRIVATE_UUID","name":"PRIVATE_DB"}}
+        result = a.sanitize_resource_inventory(report, {})
+        self.assertNotIn("PRIVATE", json.dumps(result))
+        self.assertEqual(result["r2"]["eu"]["jurisdiction_counts"], {"eu":1})
+        self.assertEqual(result["d1"]["jurisdiction_counts"], {"unverified":1})
+        self.assertEqual(result["production_d1"]["jurisdiction"], "unverified")
+
+    def test_permission_failure_does_not_confirm_eu(self):
+        report = {"captured_at":"2026-12-16", "complete":False,
+                  "r2":{"eu":{"status":"unverified"}},
+                  "d1":{"status":"unverified"},
+                  "production_d1":{"status":"unverified"}}
+        result = a.sanitize_resource_inventory(report, {})
+        self.assertFalse(result["complete"])
+        self.assertEqual(result["r2"]["eu"]["jurisdiction_counts"], {})
+        self.assertEqual(result["production_d1"]["jurisdiction"], "unverified")
+
 if __name__=="__main__":unittest.main()
