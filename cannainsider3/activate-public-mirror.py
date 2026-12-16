@@ -704,38 +704,41 @@ def materialize_web_asset_delta(target_release,entries,dest):
     return {p:sha((dest/p).read_bytes()) for p in sorted(entries)}
 
 def audited_web_anchor(capsule):
+    """Authenticate the exact trusted Evidence Lab audit artifact, never gh-pages."""
     web=capsule.get("web_assets")
     if not web:return None,{}
-    tree=sync.release_tree(web["release_sha"])
-    require(".source-commit" in tree and sync.git_blob(".source-commit",tree).decode().strip()==web["source_sha"],"web release source marker mismatch")
+    run=sync.run_checked(web["audit_run"],sync.AUDIT)
+    require(run.get("head_sha")==web["source_sha"],"trusted web audit source differs")
+    result=sync.api("actions/runs/"+str(web["audit_run"])+"/artifacts?per_page=100")
+    name="trusted-public-tree-"+web["source_sha"]
+    rows=[x for x in result.get("artifacts",[]) if x.get("name")==name and not x.get("expired")]
+    require(len(rows)==1 and rows[0].get("digest")=="sha256:"+web["artifact_sha256"],"trusted web artifact identity differs")
     auth=sync.json_raw(".release/evidence-lab-publication-authorization.json",sync.branch("main"))
     require(auth.get("authorized") is True and auth.get("authorization_scope")=="publish-evidence-lab-gh-pages"
             and auth.get("authorized_target_sha")==web["source_sha"],"web assets lack exact Evidence Lab authorization")
-    entries={p:tree[p] for p in web["paths"] if p in tree}
-    require(set(entries)==set(web["paths"]) and all(e.get("type")=="blob" and e.get("mode")=="100644" for e in entries.values()),"authorized web asset missing")
-    return web["release_sha"],entries
+    return web,rows[0]
 
-def upload_audited_web_assets(args,cfg,target,tag,guard):
+def upload_audited_web_assets(args,cfg,web,artifact,tag,guard):
     """Upload an inactive Worker version with the exact audited public tree.
 
     This is deliberately separate from document-only keep_assets. Wrangler is
     used only for the approved web branch so its asset session can reuse
     unchanged files while attaching a complete manifest to the new version.
     """
-    require(sync.COMMIT.fullmatch(target),"invalid audited asset revision")
+    require(sync.COMMIT.fullmatch(web["source_sha"]),"invalid audited asset source")
     guard()
     with tempfile.TemporaryDirectory(prefix="canna-web-assets-") as raw:
         root=Path(raw);assets=root/"public";assets.mkdir()
-        subprocess.run(["git","-C",str(args.checkout.resolve()),"fetch","--no-tags","--depth=1","origin",target],
-                       check=True,stdout=subprocess.DEVNULL,timeout=120)
-        archive=root/"public.tar"
-        subprocess.run(["git","-C",str(args.checkout.resolve()),"archive","--format=tar","--output",str(archive),target],
-                       check=True,timeout=120)
-        with tarfile.open(archive,"r:") as tf:
-            tf.extractall(assets,filter="data")
+        raw_zip=sync.api("actions/artifacts/"+str(artifact["id"])+"/zip",raw=True)
+        require(sha(raw_zip)==web["artifact_sha256"],"trusted web artifact bytes differ")
+        with zipfile.ZipFile(io.BytesIO(raw_zip)) as z:
+            require(all(not Path(n).is_absolute() and ".." not in Path(n).parts for n in z.namelist()),"unsafe trusted web artifact path")
+            z.extractall(assets)
         require((assets/"index.html").is_file() and (assets/".source-commit").is_file(),
                 "audited public asset tree incomplete")
         source=(assets/".source-commit").read_text(encoding="utf-8").strip()
+        require(source==web["source_sha"],"trusted web artifact source marker differs")
+        require(all((assets/p).is_file() for p in web["paths"]),"authorized web asset missing from trusted artifact")
         auth=sync.json_raw(".release/evidence-lab-publication-authorization.json",sync.branch("main"))
         require(auth.get("authorized") is True and auth.get("authorization_scope")=="publish-evidence-lab-gh-pages"
                 and auth.get("authorized_target_sha")==source,"web assets lack exact Evidence Lab authorization")
@@ -1035,11 +1038,10 @@ def cloud_ci_plan(args):
                 print(json.dumps({"status":"published","target_sha":target,"runtime_version":new}))
                 return
         require(args.attempt_output and not args.attempt_output.exists(),"new attempt output path required")
-        web_release,asset_entries=audited_web_anchor(capsule)
-        asset_mode="approved-web-change" if web_release else "document-only"
+        web_anchor,web_artifact=audited_web_anchor(capsule)
+        asset_mode="approved-web-change" if web_anchor else "document-only"
         if asset_mode=="approved-web-change":
-            require(asset_entries,"approved web change missing exact asset entries")
-            new=upload_audited_web_assets(args,cfg,web_release,version_tag(candidate),guard)
+            new=upload_audited_web_assets(args,cfg,web_anchor,web_artifact,version_tag(candidate),guard)
         else:
             bundle=build_keep_assets_bundle(args.checkout.resolve(),args.wrangler.resolve(),cfg,candidate,code_commit)
             new=upload_keep_assets(anchor,active_version,latest_version,
@@ -1053,9 +1055,10 @@ def cloud_ci_plan(args):
         require(args.context_output and not args.context_output.exists(),"new recovery context output required")
         probes={(h,p):sha(read_public(h,p,anchor)[0]) for h in sync.HOSTS for p in PROBE_PATHS}
         target_probes={}
-        if web_release:
-            tree=sync.release_tree(web_release)
-            target_probes={(h,"/"+p):sha(sync.git_blob(p,tree)) for h in sync.HOSTS for p in asset_entries}
+        if web_anchor:
+            raw_zip=sync.api("actions/artifacts/"+str(web_artifact["id"])+"/zip",raw=True)
+            with zipfile.ZipFile(io.BytesIO(raw_zip)) as z:
+                target_probes={(h,"/"+p):sha(z.read(p)) for h in sync.HOSTS for p in web_anchor["paths"]}
         guard()
         require(active_version()==anchor,"active changed before context capture")
         with args.context_output.open("x",encoding="utf-8") as stream:
