@@ -17750,6 +17750,38 @@
         "approval_receipt": "https://github.com/dusandvorak-byte/ai-advocate-evidence-lab/issues/293#issuecomment-7757288807",
         "public_copy_note": "Redigovaná veřejná kopie; nejde o bitově totožný originál. Chráněny údaje třetích osob, zejména zdravotní souvislosti; označené samostatné přílohy nejsou součástí tohoto PDF."
       }
+    },
+    {
+      "id": "doc-cz-dd-charta-77-50-let-pote",
+      "user_title": "Charta 77 – 50 let poté | Cesta ke svobodě nekončí",
+      "title_en": "Charter 77 – 50 Years On | The Road to Freedom Continues",
+      "issue_date": "2026-12-15",
+      "received_date": null,
+      "timeline_date": "2026-12-15",
+      "timeline_date_basis": "Datum vytvoření PDF podle metadat (15. 12. 2026); datum podpisu nebo odeslání není v listině výslovně uvedeno. Výroční setkání 6. 1. 2027 je předmětem dopisu.",
+      "institution_id": "CZ-DD",
+      "reference": null,
+      "case_ids": [],
+      "document_type": "user_submission",
+      "topics": [
+        "Charta 77",
+        "konopná amnestie",
+        "lidská práva",
+        "znalecký dohled"
+      ],
+      "relations": [],
+      "submission_side": "outgoing_from_user_or_alliance",
+      "submission_side_basis": "Autorský dopis Mgr. Dušana Dvořáka signatářům Charty 77; odeslání není doloženo.",
+      "public": {
+        "html": "listiny/doc-cz-dd-charta-77-50-let-pote.html",
+        "pdf": "documents/2026-12-15/2026-12-15-charta-77-verejna-kopie.pdf",
+        "sha256": "bd1a622798618711393634165dae5a08d60cc9c5abe026639c2242bb1242b3e0",
+        "source_public_page_count": 13,
+        "source_public_size_bytes": 262905,
+        "verification_status": "published",
+        "public_copy_note": "Veřejná anonymizovaná kopie se zachováním všech 13 stran; dvě jména třetích osob nahrazena iniciálami. Viditelné textové odkazy zachovány, navigační záložky a aktivní anotace odstraněny. Originál nezměněn.",
+        "approval_receipt": "https://github.com/dusandvorak-byte/ai-advocate-evidence-lab/issues/293#issuecomment-7758647153"
+      }
     }
   ],
   "reconciliation": {
