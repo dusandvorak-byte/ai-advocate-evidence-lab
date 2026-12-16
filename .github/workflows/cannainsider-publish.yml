@@ -54,6 +54,8 @@ jobs:
         run: python3 cannainsider3/test_activate_public_mirror.py -v
       - name: Test private handoff boundary using synthetic data only
         run: python3 test/test_private_drive_handoff.py -v
+      - name: Enforce Publisher-only production D1/R2 write authority
+        run: python3 test/production_write_authority.test.py
       - name: Test pinned Wrangler output with the reviewed Worker (dry-run only)
         if: github.ref == 'refs/heads/publisher/cloud-ci'
         shell: bash
