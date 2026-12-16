@@ -66,9 +66,9 @@ class RoutineTests(unittest.TestCase):
         auth_delta=[("M",r.PUBLISHER_AUTH),("M",r.PUBLISHER_CAPSULE)]
         combined=source_delta+auth_delta+list(r.WEB_ONLY_INFRA_DELTA)+[("M","scripts/routine_publication.py"),("M","ops/whole-tree-reuse/test_routine_publication.py")]
         def fake_git(*args):
-            if args[:3]==("rev-list","--reverse","--topo-order"): return (source+"\\n"+auth+"\\n").encode()
+            if args[:3]==("rev-list","--reverse","--topo-order"): return (source+"\n"+auth+"\n").encode()
             if args[:3]==("rev-list","--parents","-n"):
-                commit=args[3];return f"{commit} {base if commit==source else source}\\n".encode()
+                commit=args[3];return f"{commit} {base if commit==source else source}\n".encode()
             if args[:3]==("diff","--name-status","-z"):
                 before,after=args[-2],args[-1];delta=source_delta if after==source else auth_delta
                 return b"\0".join(x for s,p in delta for x in (s.encode(),p.encode()))+b"\0"
@@ -79,7 +79,7 @@ class RoutineTests(unittest.TestCase):
                 if spec==source+":"+r.PUBLISHER_SOURCE+"data/documents-2026.json":return json.dumps(registry).encode()
                 if spec==source+":"+r.PUBLISHER_SOURCE+"documents/new.pdf":return pdf
             if args[:3]==("ls-tree","-r","--name-only"):
-                return (r.PUBLISHER_SOURCE+"data/documents-2026.json\\n"+r.PUBLISHER_SOURCE+"documents/new.pdf\\n").encode()
+                return (r.PUBLISHER_SOURCE+"data/documents-2026.json\n"+r.PUBLISHER_SOURCE+"documents/new.pdf\n").encode()
             raise AssertionError(args)
         sample=fake_git("diff","--name-status","-z","--no-renames",base,source).split(b"\0")
         self.assertEqual(sample[-1],b"")
