@@ -12,8 +12,12 @@ with tempfile.TemporaryDirectory() as td:
     env={**os.environ,"D1_RUNTIME_FIXTURE_ROOT":str(root)}
     out=subprocess.check_output(["python3",str(ROOT/"cannainsider3/d1-runtime-state.py"),"--revision","1"*40,"--authorization","2"*40,"--manifest-sha256","3"*64,"--output",str(sql)],env=env,text=True)
     plan=json.loads(out); assert plan["document_count"]==1
-    db=sqlite3.connect(":memory:"); db.executescript(sql.read_text())
-    row=db.execute("SELECT revision,authorization_sha,document_count,active,canonical_json,slalom_json FROM runtime_release").fetchone()
-    assert row[:4]==("1"*40,"2"*40,1,1)
-    assert json.loads(row[4])==canonical and json.loads(row[5])==slalom
+    db=sqlite3.connect(":memory:"); db.execute("PRAGMA foreign_keys=ON"); db.executescript(sql.read_text())
+    row=db.execute("SELECT revision,authorization_sha,document_count,canonical_json,slalom_json FROM runtime_release").fetchone()
+    assert row[:3]==("1"*40,"2"*40,1)
+    assert json.loads(row[3])==canonical and json.loads(row[4])==slalom
+    pointer=db.execute("SELECT singleton,revision FROM runtime_pointer").fetchone()
+    assert pointer==(1,"1"*40)
+    linked=db.execute("SELECT r.revision FROM runtime_pointer p JOIN runtime_release r ON r.revision=p.revision WHERE p.singleton=1").fetchone()
+    assert linked==("1"*40,)
 print("canonical D1 runtime transaction: OK")
