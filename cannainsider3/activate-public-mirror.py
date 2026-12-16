@@ -1059,6 +1059,16 @@ def cloud_ci_plan(args):
             raw_zip=sync.api("actions/artifacts/"+str(web_artifact["id"])+"/zip",raw=True)
             with zipfile.ZipFile(io.BytesIO(raw_zip)) as z:
                 target_probes={(h,"/"+p):sha(z.read(p)) for h in sync.HOSTS for p in web_anchor["paths"]}
+                # Current editorial invariants move with the audited public tree.
+                # This replaces the legacy gh-pages transport greps without
+                # carrying historical per-document checks into every release.
+                home=z.read("index.html").decode("utf-8")
+                require("justice-slalom-shell state-love-shell" in home
+                        and "home-rollup justice-slalom state-love-panel" in home,
+                        "trusted web artifact lost current Justice Slalom shell")
+                if "zpravy/15122026-014.html" in web_anchor["paths"]:
+                    require("zpravy/15122026-014.html" in home,
+                            "trusted web artifact homepage does not link current Charter article")
         guard()
         require(active_version()==anchor,"active changed before context capture")
         with args.context_output.open("x",encoding="utf-8") as stream:
