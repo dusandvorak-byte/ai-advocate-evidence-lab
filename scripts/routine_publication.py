@@ -187,17 +187,6 @@ WEB_ONLY_INFRA_DELTA = {
     ("M", "cannainsider3/activate-public-mirror.py"): ("ac2cded723810b14583b801d782d5169d807ae66", "d5a1662208ad89769b4128563a017bc7d200be1a"),
     ("M", "cannainsider3/test_activate_public_mirror.py"): ("751a8f78d1cbb2564a686489ac44955734436193", "d6f1c846f3258744ac23a0267487c639e1e6fe5a"),
 }
-# Exact parallel document handoff observed after PR #485. These objects
-# are not inputs to the legacy web tree; Publisher still validates them.
-# No prefix exemption, no authorization or publication permission here.
-PARALLEL_HANDOFF_DELTA = {
-    ("M", ".release/cannainsider-capsule-authorization.json"): ("5e57dd997707650872d574f81225baef2ba0fdc6", "bc59d86d7f315ebe5fd4bebaac38e7b59ca92b57"),
-    ("M", ".release/cannainsider-public-capsule.json"): ("c8a5d4b2ca9b5fd84eead97093ed709b8fac0738", "210378239ff7c8c13dc95434d81f87b205c0de84"),
-    ("M", ".release/cannainsider-source/data/documents-2026.json"): ("cdddc6e8de072ee0fa218545f0f45d746819f17b", "58958016d301b8657aefd1e9acdae57cef3e72e2"),
-    ("A", ".release/cannainsider-source/documents/2026-12-15/2026-12-15-os-prostejov-15-nt-3104-2026.pdf"): (None, "64dec3285f2d38416078b16e1c954fbd65b5ec64"),
-    ("A", ".release/cannainsider-source/documents/2026-12-15/2026-12-15-os-prostejov-15-nt-3106-2026.pdf"): (None, "d310f194f7175979510ca94ba099ac5ccd19879b"),
-    ("A", ".release/cannainsider-source/documents/2026-12-16/2026-12-16-uoou-05032-26-8.pdf"): (None, "c1dc0156d3a45345d098ca8ee2f934ce218adf71"),
-}
 CURRENT_NAV_REPAIR_DELTA = {
     ("M", "scripts/sync-public-surfaces.mjs"): (
         "6e238ef3a5eae6f3da1ace4f6616b5c5436c1893",
@@ -314,6 +303,53 @@ def exact_reviewed_delta(base,head,changes,expected_delta):
     return True
 
 
+PUBLISHER_AUTH = ".release/cannainsider-capsule-authorization.json"
+PUBLISHER_CAPSULE = ".release/cannainsider-public-capsule.json"
+PUBLISHER_SOURCE = ".release/cannainsider-source/"
+
+def verified_publisher_handoff(base,head,changes):
+    """Return only paths proven by the existing Publisher capsule contract.
+
+    Every commit touching Publisher source/capsule paths in the comparison range
+    must be either one isolated source handoff or its immediate two-file
+    authorization child. This is transaction validation, not a .release bypass.
+    """
+    relevant={rel for _,rel in changes if rel in (PUBLISHER_AUTH,PUBLISHER_CAPSULE) or rel.startswith(PUBLISHER_SOURCE)}
+    if not relevant:
+        return frozenset()
+    capsule_contract=import_at("publisher_capsule_contract",ROOT/"ops/release-pipeline/publisher_capsule.py")
+    commits=git("rev-list","--reverse","--topo-order",base+".."+head,"--",PUBLISHER_AUTH,PUBLISHER_CAPSULE,PUBLISHER_SOURCE).decode().splitlines()
+    require(commits,"Publisher paths changed without a transaction")
+    covered=set();sources=set()
+    for commit in commits:
+        parents=git("rev-list","--parents","-n","1",commit).decode().split()
+        require(len(parents)==2,"Publisher transaction commit must have one parent")
+        parent=parents[1];delta=changes_between(parent,commit);paths={rel for _,rel in delta}
+        if paths=={PUBLISHER_AUTH,PUBLISHER_CAPSULE}:
+            raw_capsule=git("show",commit+":"+PUBLISHER_CAPSULE)
+            raw_auth=git("show",commit+":"+PUBLISHER_AUTH)
+            cap=capsule_contract.verify_capsule(raw_capsule,raw_auth)
+            source=cap["source_sha"]
+            require(parent==source and source in sources,"authorization is not immediate child of a verified source handoff")
+            registry=json.loads(git("show",source+":"+PUBLISHER_SOURCE+"data/documents-2026.json"))
+            rows=capsule_contract.by_id(registry)
+            require(set(rows)=={d["id"] for d in cap["documents"]},"source registry differs from authorized batch")
+            expected={PUBLISHER_SOURCE+"data/documents-2026.json"}
+            for d in cap["documents"]:
+                require(capsule_contract.public_identity(rows[d["id"]])==d,"source registry identity differs from capsule")
+                path=PUBLISHER_SOURCE+d["pdf"];expected.add(path)
+                pdf=git("show",source+":"+path)
+                capsule_contract.verify_pdf(d,pdf,pdf)
+            tree=set(git("ls-tree","-r","--name-only",source,"--",PUBLISHER_SOURCE).decode().splitlines())
+            require(tree==expected,"source handoff tree contains unrelated or missing objects")
+            covered.update(paths)
+        else:
+            require(paths and all(rel.startswith(PUBLISHER_SOURCE) for rel in paths),"Publisher transaction changes unrelated paths")
+            require(all(status in ("A","M","D") for status,_ in delta),"invalid Publisher source status")
+            sources.add(commit);covered.update(paths)
+    require(relevant<=covered,"unverified Publisher path in comparison delta")
+    return frozenset(relevant)
+
 def is_reviewed_presentation(base,head,changes):
     return exact_reviewed_delta(base,head,changes,PRESENTATION_DELTA)
 
@@ -332,13 +368,13 @@ def is_repair_reconciliation_migration(before,after):
     b=b"  return (status.includes('verified_byte_identical_original') &&\n      doc.public.sha256 === doc.public.source_original_sha256 &&\n      /^[a-f0-9]{64}$/.test(doc.public.sha256 || ''))\n    || status.includes('publication_policy_hardened')"
     return before.count(a)==1 and before.replace(a,b,1)==after
 
-def classify_delta(changes, *, reviewed_parallel_handoff=False, reviewed_web_only_infra=False, experimental_cleanup=False, reviewed_presentation=False, reviewed_current_nav_repair=False, repair_build_migration=False, repair_reconciliation_migration=False, reviewed_cache_preflight=False, reviewed_attachment_dates=False, reviewed_signed_original_audit=False, reviewed_projection_release=False, reviewed_publish_summary=False, reviewed_multi_context_cache=False, reviewed_cumulative_multi_context_cache=False, reviewed_production_readback=False, reviewed_cumulative_production_readback=False, reviewed_private_intake=False, reviewed_bounded_cache_recovery=False):
+def classify_delta(changes, *, verified_publisher_paths=frozenset(), reviewed_web_only_infra=False, experimental_cleanup=False, reviewed_presentation=False, reviewed_current_nav_repair=False, repair_build_migration=False, repair_reconciliation_migration=False, reviewed_cache_preflight=False, reviewed_attachment_dates=False, reviewed_signed_original_audit=False, reviewed_projection_release=False, reviewed_publish_summary=False, reviewed_multi_context_cache=False, reviewed_cumulative_multi_context_cache=False, reviewed_production_readback=False, reviewed_cumulative_production_readback=False, reviewed_private_intake=False, reviewed_bounded_cache_recovery=False):
     supplements,pdfs,modified=set(),set(),set()
     seen=set()
     for status,rel in changes:
         require(rel not in seen,"duplicate delta path")
         seen.add(rel)
-        if (status,rel) in PARALLEL_HANDOFF_DELTA and reviewed_parallel_handoff:
+        if rel in verified_publisher_paths:
             modified.add(rel)
         elif (status,rel) in WEB_ONLY_INFRA_DELTA and reviewed_web_only_infra:
             modified.add(rel)
@@ -504,7 +540,7 @@ def find_baseline(root,current):
                 rel="scripts/reconcile-public-pdfs.mjs"
                 reconciliation_migration=is_repair_reconciliation_migration(
                     git("show",base+":"+rel),git("show",current["source_commit"]+":"+rel))
-            plan=route_delta(delta,reviewed_parallel_handoff=exact_reviewed_delta(base,current["source_commit"],delta,PARALLEL_HANDOFF_DELTA),reviewed_web_only_infra=exact_reviewed_delta(base,current["source_commit"],delta,WEB_ONLY_INFRA_DELTA),experimental_cleanup=cleanup,
+            plan=route_delta(delta,verified_publisher_paths=verified_publisher_handoff(base,current["source_commit"],delta),reviewed_web_only_infra=exact_reviewed_delta(base,current["source_commit"],delta,WEB_ONLY_INFRA_DELTA),experimental_cleanup=cleanup,
                 reviewed_presentation=is_reviewed_presentation(base,current["source_commit"],delta),
                 reviewed_current_nav_repair=exact_reviewed_delta(base,current["source_commit"],delta,CURRENT_NAV_REPAIR_DELTA),
                 reviewed_attachment_dates=exact_reviewed_delta(base,current["source_commit"],delta,ATTACHMENT_DATE_DELTA),

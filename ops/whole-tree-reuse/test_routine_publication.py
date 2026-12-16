@@ -48,25 +48,22 @@ class RoutineTests(unittest.TestCase):
                 r.classify_delta(delta+[invalid])
 
     def test_real_twelve_path_parallel_handoff_and_web_migration(self):
-        pins={**r.WEB_ONLY_INFRA_DELTA,**r.PARALLEL_HANDOFF_DELTA}
-        delta=list(pins)+[("M","scripts/routine_publication.py"),("M","ops/whole-tree-reuse/test_routine_publication.py")]
+        base=r.WEB_ONLY_PUBLISHER_BOUNDARY;head="3fc737dfb378635fcd036168d16d74ea2983ee83"
+        delta=r.changes_between(base,head)
         self.assertEqual(len(delta),12)
-        def blobs(*args):
-            _,commit,_,path=args
-            before,after=next(v for k,v in pins.items() if k[1]==path)
-            digest=before if commit=="base" else after
-            return f"100644 blob {digest}\t{path}\n".encode() if digest else b""
-        with patch.object(r,"git",side_effect=blobs):
-            self.assertTrue(r.exact_reviewed_delta("base","head",delta,r.PARALLEL_HANDOFF_DELTA))
-            self.assertTrue(r.exact_reviewed_delta("base","head",delta,r.WEB_ONLY_INFRA_DELTA))
-            self.assertFalse(r.exact_reviewed_delta("base","head",delta[:-3]+delta[-2:],r.PARALLEL_HANDOFF_DELTA))
-        opts=dict(reviewed_parallel_handoff=True,reviewed_web_only_infra=True)
-        self.assertEqual(r.route_delta(delta,**opts)[1][:2],(set(),set()))
+        verified=r.verified_publisher_handoff(base,head,delta)
+        self.assertEqual(len(verified),6)
+        self.assertEqual(r.route_delta(delta,verified_publisher_paths=verified,reviewed_web_only_infra=True)[1][:2],(set(),set()))
         with self.assertRaises(ValueError):
             r.route_delta(delta,reviewed_web_only_infra=True)
-        for extra in [("A",".release/cannainsider-source/documents/unknown.pdf"),("M","web/index.html")]:
+
+    def test_publisher_handoff_rejects_unverified_release_path(self):
+        base=r.WEB_ONLY_PUBLISHER_BOUNDARY;head="3fc737dfb378635fcd036168d16d74ea2983ee83"
+        delta=r.changes_between(base,head)
+        verified=r.verified_publisher_handoff(base,head,delta)
+        for extra in [("A",".release/cannainsider-source/documents/unknown.pdf"),("M",".release/unrelated.json"),("M","web/index.html")]:
             with self.assertRaises(ValueError):
-                r.route_delta(delta+[extra],**opts)
+                r.route_delta(delta+[extra],verified_publisher_paths=verified,reviewed_web_only_infra=True)
 
     def test_exact_web_only_infra_migration_is_blob_pinned(self):
         delta=list(r.WEB_ONLY_INFRA_DELTA)

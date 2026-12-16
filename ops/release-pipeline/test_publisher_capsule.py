@@ -54,6 +54,26 @@ class CapsuleTests(unittest.TestCase):
             p.verify_append(CAP,prior,prior)
         with self.assertRaises(ValueError):
             p.verify_append(CAP,prior,reg(row(DOC)))
+    def test_sequential_batches_preserve_history_and_idempotence(self):
+        old=row({**DOC,"id":"doc-old","pdf":"documents/old.pdf","sha256":"1"*64})
+        first=row(DOC);doc2={**DOC,"id":"doc-next","pdf":"documents/next.pdf","sha256":"2"*64}
+        second=row(doc2)
+        prior=reg(old);after_first=reg(old,first);after_second=reg(old,first,second)
+        self.assertEqual(p.verify_append(CAP,prior,after_first),"append")
+        cap2={**CAP,"documents":[doc2]}
+        self.assertEqual(p.verify_append(cap2,after_first,after_second),"append")
+        self.assertEqual(p.verify_append(cap2,after_second,after_second),"nothing_new")
+        changed=reg({**old,"title_en":"tampered"},first,second)
+        with self.assertRaises(ValueError): p.verify_append(cap2,after_first,changed)
+
+    def test_forged_authorization_bad_sha_and_unexpected_document_fail(self):
+        raw=encoded(CAP)
+        forged=json.loads(auth(raw));forged["authorized_target_sha"]="f"*40
+        with self.assertRaises(ValueError): p.verify_capsule(raw,encoded(forged))
+        bad={**DOC,"sha256":"0"*64};badcap={**CAP,"documents":[bad]}
+        with self.assertRaises(ValueError): p.verify_pdf(bad,PDF,PDF)
+        with self.assertRaises(ValueError): p.verify_append(CAP,reg({"id":"doc-old"}),reg({"id":"doc-old"},row(DOC),row({**DOC,"id":"doc-extra","pdf":"documents/extra.pdf","sha256":"3"*64})))
+
     def test_alias_bytes(self):
         p.verify_pdf(DOC,PDF,PDF)
         with self.assertRaises(ValueError):
