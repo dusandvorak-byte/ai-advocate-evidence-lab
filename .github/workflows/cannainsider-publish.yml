@@ -279,6 +279,7 @@ jobs:
           prior="$(jq -r '.[0].results[0].revision // ""' "$RUNNER_TEMP/prior-d1.json")"
           [[ -z "$prior" || "$prior" =~ ^[0-9a-f]{40}$ ]]
           printf '%s' "$prior" > "$RUNNER_TEMP/prior-d1-revision"
+          git fetch --no-tags --depth=1 origin "$PUBLIC_SHA"
           python3 cannainsider3/d1-runtime-state.py --repo "$GITHUB_WORKSPACE" --revision "$PUBLIC_SHA" --authorization "$AUTH_SHA" --manifest-sha256 "$manifest_sha" --output "$RUNNER_TEMP/d1-commit.sql" > "$RUNNER_TEMP/d1-plan.json"
           node "$wrangler" d1 execute DB --remote --config cannainsider3/wrangler.production.json --file "$RUNNER_TEMP/d1-commit.sql" >/dev/null
           node "$wrangler" d1 execute DB --remote --config cannainsider3/wrangler.production.json --command "SELECT revision,snapshot_sha256,document_count FROM runtime_release WHERE active=1" --json > "$RUNNER_TEMP/d1-readback.json"
