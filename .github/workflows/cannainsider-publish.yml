@@ -447,9 +447,9 @@ jobs:
               prior="$(cat "$RUNNER_TEMP/d1-anchor/prior-d1-revision")"
               if [[ -n "$prior" ]]; then
                 [[ "$prior" =~ ^[0-9a-f]{40}$ ]]
-                sql="BEGIN IMMEDIATE; UPDATE runtime_release SET active=0 WHERE active=1; UPDATE runtime_release SET active=1 WHERE revision='$prior'; COMMIT;"
+                sql="INSERT INTO runtime_pointer(singleton,revision) VALUES(1,'$prior') ON CONFLICT(singleton) DO UPDATE SET revision=excluded.revision;"
               else
-                sql="BEGIN IMMEDIATE; UPDATE runtime_release SET active=0 WHERE active=1; COMMIT;"
+                sql="DELETE FROM runtime_pointer WHERE singleton=1;"
               fi
               node "$wrangler" d1 execute DB --remote --config cannainsider3/wrangler.production.json --command "$sql" --yes >/dev/null
             fi
