@@ -54,7 +54,7 @@ class RoutineTests(unittest.TestCase):
         pdf=b"%PDF-1.4 fixture"
         doc={"id":"doc-new","pdf":"documents/new.pdf","sha256":hashlib.sha256(pdf).hexdigest(),"size":len(pdf)}
         cap={"schema_version":1,"source_sha":source,"prior_release_sha":"d"*40,
-             "prior_worker_version":"worker-v1","documents":[doc]}
+             "prior_worker_version":"12345678-1234-1234-1234-123456789abc","documents":[doc]}
         raw=json.dumps(cap,separators=(",",":")).encode()
         authorization=json.dumps({"schema_version":1,"authorization_scope":"publish-cannainsider-capsule",
             "authorized":True,"authorized_target_sha":source,
