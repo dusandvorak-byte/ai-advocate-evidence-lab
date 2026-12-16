@@ -1,1 +1,84 @@
-{"documents":[{"id":"doc-cz-2026-12-09-ms-praha-9-a-84-2026-16","user_title":"Městský soud v Praze – výzva k odstranění vady žaloby, 9 A 84/2026-16","title_en":"Municipal Court in Prague – notice to remedy a defect in the action, 9 A 84/2026-16","issue_date":"2026-12-09","institution_id":"CZ-MSPRAHA","reference":"9 A 84/2026-16","document_type":"court_order","submission_side":"incoming_from_state_or_public_institution","submission_side_basis":"Court order addressed to Dušan Dvořák in proceedings 9 A 84/2026.","public":{"pdf":"documents/2026-12-09/ms-praha-9-a-84-2026-16.pdf","sha256":"41f655bd510f50147b5a27deb3b785891320df552dd4627a5c09ecec5e7d5262","source_public_size_bytes":194792,"source_public_page_count":3,"verification_status":"published","approval_receipt":"Authenticated owner instruction in ChatGPT on 2026-12-16 authorizing publication of this exact reviewed public copy; SHA-256 41f655bd510f50147b5a27deb3b785891320df552dd4627a5c09ecec5e7d5262 bound before handoff.","public_copy_note":"Reviewed public copy; owner identity and necessary official identification retained."}}]}
+{
+  "documents": [
+    {
+      "id": "doc-cz-2026-12-16-uoou-05032-26-8",
+      "user_title": "Úřad pro ochranu osobních údajů – zpracování nepřesných osobních údajů, sdělení č. 2",
+      "title_en": "Office for Personal Data Protection – processing inaccurate personal data, communication no. 2",
+      "issue_date": "2026-12-16",
+      "institution_id": "CZ-UOOU",
+      "reference": "UOOU-05032/26-8",
+      "document_type": "official_response",
+      "submission_side": "incoming_from_state_or_public_institution",
+      "submission_side_basis": "Official communication addressed to Dušan Dvořák.",
+      "public": {
+        "pdf": "documents/2026-12-16/2026-12-16-uoou-05032-26-8.pdf",
+        "sha256": "7849e76ac13fd3d688f500eef56d2bab32964df3fbeb5411122f7493da2f5bf3",
+        "source_public_size_bytes": 361961,
+        "source_public_page_count": 1,
+        "verification_status": "published",
+        "approval_receipt": "Authenticated owner instruction in ChatGPT 2026-12-16 20:54 CET authorizing this reviewed public copy; SHA-256 7849e76ac13fd3d688f500eef56d2bab32964df3fbeb5411122f7493da2f5bf3 bound before handoff.",
+        "public_copy_note": "Vizuální veřejná kopie, ne elektronicky podepsaný originál; zobrazení věrné původní listině. Vlastní údaje Dušana Dvořáka a nezbytné úřední/profesní údaje zachovány."
+      }
+    },
+    {
+      "id": "doc-cz-2026-12-15-os-prostejov-15-nt-3104-2026",
+      "user_title": "Okresní soud v Prostějově – ustanovení obhájkyně, 15 Nt 3104/2026",
+      "title_en": "District Court in Prostějov – appointment of defence counsel, 15 Nt 3104/2026",
+      "issue_date": "2026-12-15",
+      "institution_id": "CZ-OS-PRO",
+      "reference": "15 Nt 3104/2026",
+      "document_type": "court_order",
+      "submission_side": "incoming_from_state_or_public_institution",
+      "submission_side_basis": "Official communication addressed to Dušan Dvořák.",
+      "public": {
+        "pdf": "documents/2026-12-15/2026-12-15-os-prostejov-15-nt-3104-2026.pdf",
+        "sha256": "cbb5e3b667d328abf9e9e5d351902be2502ecde6647ab7d6534bcd734d05bb95",
+        "source_public_size_bytes": 267388,
+        "source_public_page_count": 1,
+        "verification_status": "published",
+        "approval_receipt": "Authenticated owner instruction in ChatGPT 2026-12-16 20:54 CET authorizing this reviewed public copy; SHA-256 cbb5e3b667d328abf9e9e5d351902be2502ecde6647ab7d6534bcd734d05bb95 bound before handoff.",
+        "public_copy_note": "Vizuální veřejná kopie, ne elektronicky podepsaný originál; zobrazení věrné původní listině. Vlastní údaje Dušana Dvořáka a nezbytné úřední/profesní údaje zachovány."
+      }
+    },
+    {
+      "id": "doc-cz-2026-12-15-os-prostejov-15-nt-3106-2026",
+      "user_title": "Okresní soud v Prostějově – ustanovení obhájce, 15 Nt 3106/2026",
+      "title_en": "District Court in Prostějov – appointment of defence counsel, 15 Nt 3106/2026",
+      "issue_date": "2026-12-15",
+      "institution_id": "CZ-OS-PRO",
+      "reference": "15 Nt 3106/2026",
+      "document_type": "court_order",
+      "submission_side": "incoming_from_state_or_public_institution",
+      "submission_side_basis": "Official communication addressed to Dušan Dvořák.",
+      "public": {
+        "pdf": "documents/2026-12-15/2026-12-15-os-prostejov-15-nt-3106-2026.pdf",
+        "sha256": "f69d022ffe266f82f9a25469d16817520b4d5217e0c2d1ce416d7fe0b852c224",
+        "source_public_size_bytes": 257888,
+        "source_public_page_count": 1,
+        "verification_status": "published",
+        "approval_receipt": "Authenticated owner instruction in ChatGPT 2026-12-16 20:54 CET authorizing this reviewed public copy; SHA-256 f69d022ffe266f82f9a25469d16817520b4d5217e0c2d1ce416d7fe0b852c224 bound before handoff.",
+        "public_copy_note": "Vizuální veřejná kopie, ne elektronicky podepsaný originál; zobrazení věrné původní listině. Vlastní údaje Dušana Dvořáka a nezbytné úřední/profesní údaje zachovány."
+      }
+    },
+    {
+      "id": "doc-cz-2026-12-09-ms-praha-9-a-84-2026-16",
+      "user_title": "Městský soud v Praze – výzva k odstranění vady žaloby, 9 A 84/2026-16",
+      "title_en": "Municipal Court in Prague – notice to remedy a defect in the action, 9 A 84/2026-16",
+      "issue_date": "2026-12-09",
+      "institution_id": "CZ-MS-PHA",
+      "reference": "9 A 84/2026-16",
+      "document_type": "court_order",
+      "submission_side": "incoming_from_state_or_public_institution",
+      "submission_side_basis": "Court order addressed to Dušan Dvořák in proceedings 9 A 84/2026.",
+      "public": {
+        "pdf": "documents/2026-12-09/ms-praha-9-a-84-2026-16.pdf",
+        "sha256": "41f655bd510f50147b5a27deb3b785891320df552dd4627a5c09ecec5e7d5262",
+        "source_public_size_bytes": 194792,
+        "source_public_page_count": 3,
+        "verification_status": "published",
+        "approval_receipt": "Authenticated owner instruction in ChatGPT on 2026-12-16 authorizing publication of this exact reviewed public copy; SHA-256 41f655bd510f50147b5a27deb3b785891320df552dd4627a5c09ecec5e7d5262 bound before handoff.",
+        "public_copy_note": "Veřejná statická kopie s vypořádanými podpisovými poli; nejde o elektronicky podepsaný originál."
+      }
+    }
+  ]
+}
