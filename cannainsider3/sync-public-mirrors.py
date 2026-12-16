@@ -394,6 +394,8 @@ def direct_inputs(auth,raw_capsule,receipt_run=None,*,recovery_snapshot=None):
     require({p for p in source if p.startswith(SOURCE_PREFIX)}==expected_source,"source handoff contains unrelated objects")
     source_registry=json.loads(git_blob(SOURCE_PREFIX+"data/documents-2026.json",source))
     status,target=direct_plan(cap,previous,source_registry,c,u)
+    if status=="nothing_new" and cap.get("web_assets"):
+        status="web_only"
     if status=="nothing_new":
         return cap,rr,receipt,status,target,base,{},{}
     capsule_contract.cold_start_anchor(cap,version,version,receipt)
