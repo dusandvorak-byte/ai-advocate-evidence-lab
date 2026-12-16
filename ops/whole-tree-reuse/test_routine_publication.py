@@ -51,7 +51,7 @@ class RoutineTests(unittest.TestCase):
 
     def publisher_transaction_fixture(self):
         source="b"*40;auth="f"*40;base="a"*40;head="c"*40
-        doc={"id":"doc-new","pdf":"documents/new.pdf","sha256":hashlib.sha256(b"%PDF-1.4 fixture").hexdigest(),"size":16}
+        pdf=b"%PDF-1.4 fixture"\n        doc={"id":"doc-new","pdf":"documents/new.pdf","sha256":hashlib.sha256(pdf).hexdigest(),"size":len(pdf)}
         cap={"schema_version":1,"source_sha":source,"prior_release_sha":"d"*40,
              "prior_worker_version":"worker-v1","documents":[doc]}
         raw=json.dumps(cap,separators=(",",":")).encode()
@@ -59,7 +59,7 @@ class RoutineTests(unittest.TestCase):
             "authorized":True,"authorized_target_sha":source,
             "capsule_sha256":hashlib.sha256(raw).hexdigest()},separators=(",",":")).encode()
         registry={"documents":[{"id":"doc-new","user_title":"New","title_en":"New","public":{
-            "pdf":"documents/new.pdf","sha256":doc["sha256"],"source_public_size_bytes":16,
+            "pdf":"documents/new.pdf","sha256":doc["sha256"],"source_public_size_bytes":len(pdf),
             "verification_status":"published","approval_receipt":"approved"}}]}
         source_delta=[("M",r.PUBLISHER_SOURCE+"data/documents-2026.json"),("A",r.PUBLISHER_SOURCE+"documents/new.pdf")]
         auth_delta=[("M",r.PUBLISHER_AUTH),("M",r.PUBLISHER_CAPSULE)]
@@ -70,17 +70,17 @@ class RoutineTests(unittest.TestCase):
                 commit=args[3];return f"{commit} {base if commit==source else source}\\n".encode()
             if args[:3]==("diff","--name-status","-z"):
                 before,after=args[-2],args[-1];delta=source_delta if after==source else auth_delta
-                return b"\\0".join(x for s,p in delta for x in (s.encode(),p.encode()))+b"\\0"
+                return b"\0".join(x for s,p in delta for x in (s.encode(),p.encode()))+b"\0"
             if args[0]=="show":
                 spec=args[1]
                 if spec==auth+":"+r.PUBLISHER_CAPSULE:return raw
                 if spec==auth+":"+r.PUBLISHER_AUTH:return authorization
                 if spec==source+":"+r.PUBLISHER_SOURCE+"data/documents-2026.json":return json.dumps(registry).encode()
-                if spec==source+":"+r.PUBLISHER_SOURCE+"documents/new.pdf":return b"%PDF-1.4 fixture"
+                if spec==source+":"+r.PUBLISHER_SOURCE+"documents/new.pdf":return pdf
             if args[:3]==("ls-tree","-r","--name-only"):
                 return (r.PUBLISHER_SOURCE+"data/documents-2026.json\\n"+r.PUBLISHER_SOURCE+"documents/new.pdf\\n").encode()
             raise AssertionError(args)
-        sample=fake_git("diff","--name-status","-z","--no-renames",base,source).split(b"\\0")
+        sample=fake_git("diff","--name-status","-z","--no-renames",base,source).split(b"\0")
         self.assertEqual(sample[-1],b"")
         self.assertEqual(len(sample)%2,1)
         return base,head,combined,fake_git
