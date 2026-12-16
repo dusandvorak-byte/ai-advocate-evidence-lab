@@ -55,7 +55,7 @@ class RoutineTests(unittest.TestCase):
             _,commit,_,path=args
             before,after=next(v for k,v in r.WEB_ONLY_INFRA_DELTA.items() if k[1]==path)
             digest=before if commit=="base" else after
-            return f"100644 blob {digest}\\t{path}\\n".encode()
+            return f"100644 blob {digest}\t{path}\n".encode()
         with patch.object(r,"git",side_effect=blobs):
             self.assertTrue(r.exact_reviewed_delta("base","head",delta,r.WEB_ONLY_INFRA_DELTA))
         self.assertEqual(r.classify_delta(delta,reviewed_web_only_infra=True)[:2],(set(),set()))
