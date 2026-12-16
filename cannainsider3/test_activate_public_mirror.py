@@ -177,6 +177,18 @@ class ActivationTests(unittest.TestCase):
                 "version_metadata":{"binding":"CF_VERSION_METADATA"},
                 "d1_databases":[{"binding":"DB","database_id":"example"}],
                 "compatibility_date":"2026-01-01","compatibility_flags":[]}
+    def test_asset_release_classifier_keeps_document_fast_path(self):
+        self.assertEqual(a.classify_asset_release({
+            "documents/x.pdf","web/documents/x.pdf","data/documents-2026.json",
+            "web/data/documents-2026.json",".source-commit","web/.source-commit"}),"document-only")
+
+    def test_asset_release_classifier_allows_only_article_navigation_surface(self):
+        self.assertEqual(a.classify_asset_release({
+            "zpravy/15122026-014.html","news/15122026-014.html","news-feed.js","index.html"}),
+            "approved-web-change")
+        with self.assertRaisesRegex(ValueError,"unreviewed asset release scope"):
+            a.classify_asset_release({"scripts/routine_publication.py","index.html"})
+
     def test_keep_assets_payload_no_local_archive_or_secrets(self):
         cfg=self.code_only_config()
         bindings=[{"name":"ASSETS","type":"assets"},{"name":"TOKEN","type":"secret_text","text":"private-value"}]
