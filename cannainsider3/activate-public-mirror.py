@@ -641,7 +641,12 @@ def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_
                     not cli(["git","-C",work,"status","--porcelain","--untracked-files=all"]),"production checkout not exact")
             (work/MANIFEST).write_bytes(candidate_bytes)
             install_d1_runtime_authority(work)
-            test_bytes=git_file(TEST_FILE,TEST_REF,TEST_BLOB)
+            # Fetch only the immutable public test anchor if not already present.
+            if subprocess.run(["git","-C",str(repo),"cat-file","-e",TEST_REF+"^{commit}"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode:
+                cli(["git","-C",repo,"fetch","--no-tags","--depth=1","origin",TEST_REF])
+            test_object=TEST_REF+":"+TEST_FILE
+            require(cli(["git","-C",repo,"rev-parse",test_object]).decode().strip()==TEST_BLOB,"reviewed test blob mismatch")
+            test_bytes=cli(["git","-C",repo,"show",test_object])
             expected_changed={"cannainsider3/canonical-live.mjs","cannainsider3/native-slalom.mjs","cannainsider3/versioned-preview-worker.mjs","cannainsider3/unified-preview-worker.test.mjs","cannainsider3/versioned-preview-worker.test.mjs"}
             if cli(["git","-C",work,"show",code_commit+":"+MANIFEST])!=candidate_bytes:expected_changed.add(MANIFEST)
             if (work/TEST_FILE).read_bytes()!=test_bytes:expected_changed.add(TEST_FILE)
