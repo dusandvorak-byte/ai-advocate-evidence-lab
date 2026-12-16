@@ -874,8 +874,12 @@ def cloud_ci_plan(args):
     require(b==read("web/data/documents-2026.json"),"registry aliases differ")
     if args.direct_capsule:
         cap,rr,checked,status,expected,base,entries,_=sync.direct_inputs(args.authorization_ref,args.capsule.read_bytes(),receipt["prior_receipt_run"],recovery_snapshot=(anchor,c,u) if recovering else None)
-        require(cap==capsule and checked==prior_receipt and status=="prepared" and expected==json.loads(b),"direct revision differs from authorized plan")
-        sync.verify_direct_revision(args.authorization_ref,target,prior_receipt["target_sha"],base,entries)
+        require(cap==capsule and checked==prior_receipt and status in ("prepared","web_only") and expected==json.loads(b),
+                "direct revision differs from authorized plan")
+        if status=="prepared":
+            sync.verify_direct_revision(args.authorization_ref,target,prior_receipt["target_sha"],base,entries)
+        else:
+            require(target==prior_receipt["target_sha"] and not entries,"web-only changed document revision")
     target_registry=json.loads(b)
     prior_registry=sync.json_raw("data/documents-2026.json",prior_receipt["target_sha"])
     mode=sync.capsule_contract.verify_append(capsule,prior_registry,target_registry)
