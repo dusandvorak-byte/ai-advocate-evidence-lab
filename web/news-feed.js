@@ -4,6 +4,20 @@
  */
 const cannaNews = [
   {
+    id: '15122026-014',
+    dateCs: '15. 12. 2026',
+    dateEn: '15 December 2026',
+    score: '9/9',
+    titleCs: 'CHARTA 77 – 50 LET POTÉ',
+    titleEn: 'CHARTER 77 – 50 YEARS LATER',
+    summaryCs: 'Cesta ke svobodě nekončí. Dopis signatářům Charty 77 k výročnímu setkání v Obecním domě v Praze dne 6. ledna 2027. Text článku je převzat z původní listiny beze změn.',
+    summaryEn: 'The road to freedom does not end. A letter to Charter 77 signatories for the anniversary meeting in Prague on 6 January 2027.',
+    keywordsCs: 'Charta 77 50 let Cesta ke svobodě VONS konopná amnestie Dušan Dvořák',
+    keywordsEn: 'Charter 77 50 years Road to Freedom VONS cannabis amnesty Dusan Dvorak',
+    href: 'zpravy/15122026-014.html',
+    hrefEn: 'zpravy/15122026-014.html'
+  },
+  {
     id: '11092026-013',
     dateCs: '11. 9. 2026',
     dateEn: '11 September 2026',
