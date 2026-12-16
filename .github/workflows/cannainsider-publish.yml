@@ -112,6 +112,24 @@ jobs:
           test -n "$CLOUDFLARE_API_TOKEN"
           test -n "$CLOUDFLARE_AUDIT_API_TOKEN"
           python3 cannainsider3/activate-public-mirror.py --capture-production-config --output "$RUNNER_TEMP/production-config"
+      - name: Probe EU R2 object absence (GET only)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, importlib.util, pathlib, uuid
+          path=pathlib.Path("cannainsider3/sync-public-mirrors.py")
+          spec=importlib.util.spec_from_file_location("sync_probe",path)
+          sync=importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(sync)
+          key="legacy-public-mirror/"+hashlib.sha256(uuid.uuid4().bytes).hexdigest()+".pdf"
+          if not sync.r2_object_absent(key):
+              raise SystemExit("Unexpected existing probe object; no write performed")
+          print("Explicit R2 object absence verified; no write performed")
+          PY
       - name: Retain only sanitized production configuration
         uses: actions/upload-artifact@v4
         with:

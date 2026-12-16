@@ -19,6 +19,8 @@ import subprocess
 import sys
 import tempfile
 import urllib.request
+import urllib.error
+import urllib.parse
 import zipfile
 
 HERE=Path(__file__).resolve().parent
@@ -261,6 +263,33 @@ def plan(previous,target,manifest,frozen,canonical,unified,commit,source,run_id)
         paths.add(rel);keys.add(m["object_key"]);added.append(m)
     require(len(added)+len(pending)<=MAX_BATCH,"batch limit; split release intentionally")
     return {**manifest,"documents":[*prior,*added]},added,pending,deferred,already
+class R2NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+def r2_object_absent(object_key):
+    """Only an explicit provider object-not-found code permits a new upload."""
+    account=os.environ.get("CLOUDFLARE_ACCOUNT_ID","")
+    token=os.environ.get("CLOUDFLARE_API_TOKEN","")
+    require(re.fullmatch(r"[0-9a-f]{32}",account) and token,"missing R2 provider credentials")
+    require(re.fullmatch(r"legacy-public-mirror/[0-9a-f]{64}\.pdf",object_key),"invalid R2 object key")
+    url="https://api.cloudflare.com/client/v4/accounts/"+account+"/r2/buckets/"+BUCKET+"/objects/"+urllib.parse.quote(object_key,safe="")
+    req=urllib.request.Request(url,headers={"Authorization":"Bearer "+token,"cf-r2-jurisdiction":"eu"},method="GET")
+    try:
+        with urllib.request.build_opener(R2NoRedirect()).open(req,timeout=60) as response:
+            require(response.status==200,"unexpected R2 object response")
+            return False
+    except urllib.error.HTTPError as exc:
+        # Never log response bodies, headers or credentials.
+        try:
+            body=json.loads(exc.read(65536))
+            codes=[str(e.get("code")) for e in body.get("errors",[]) if isinstance(e,dict)]
+        except (ValueError,TypeError,AttributeError):
+            codes=[]
+        print("R2 object probe HTTP",exc.code,"provider codes",",".join(c for c in codes if re.fullmatch(r"[0-9]{1,10}|NoSuchKey",c)))
+        require(exc.code==404 and codes==["NoSuchKey"],"R2 object absence not proven by provider")
+        return True
+
 def stage_objects(items,payloads,wrangler,output):
     results=[]
     env=dict(os.environ,WRANGLER_SEND_METRICS="false")
@@ -274,8 +303,7 @@ def stage_objects(items,payloads,wrangler,output):
         key=BUCKET+"/"+m["object_key"]
         r=cli("get",key,"--file",str(read));action="retained"
         if r.returncode:
-            msg=r.stdout+"\n"+r.stderr
-            require(re.search(r"does not exist|object not found|NoSuchKey|no such key",msg,re.I) and not re.search(r"403|unauthorized|authentication|permission denied",msg,re.I),"R2 read failed without explicit object absence")
+            require(r2_object_absent(m["object_key"]),"R2 object exists but CLI read failed; do not overwrite")
             read.unlink(missing_ok=True)
             r=cli("put",key,"--file",str(path),"--content-type","application/pdf")
             require(r.returncode==0,"R2 upload failed")

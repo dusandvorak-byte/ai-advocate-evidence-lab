@@ -522,4 +522,15 @@ class ResourceInventoryTests(unittest.TestCase):
         self.assertEqual(result["r2"]["eu"]["jurisdiction_counts"], {})
         self.assertEqual(result["production_d1"]["jurisdiction"], "unverified")
 
+class R2AbsenceTests(unittest.TestCase):
+    def test_only_explicit_absence(self):
+        for status,code,allowed in [(404,"NoSuchKey",True),(404,10000,False),(403,"NoSuchKey",False),(429,"NoSuchKey",False),(500,"NoSuchKey",False)]:
+            with self.subTest(status=status,code=code):
+                err=a.sync.urllib.error.HTTPError("https://example.test",status,"error",{},io.BytesIO(json.dumps({"errors":[{"code":code}]}).encode()))
+                with patch.dict(a.sync.os.environ,{"CLOUDFLARE_ACCOUNT_ID":"a"*32,"CLOUDFLARE_API_TOKEN":"test"}), patch.object(a.sync.urllib.request,"build_opener") as opener:
+                    opener.return_value.open.side_effect=err
+                    if allowed:self.assertTrue(a.sync.r2_object_absent("legacy-public-mirror/"+"b"*64+".pdf"))
+                    else:
+                        with self.assertRaises(ValueError):a.sync.r2_object_absent("legacy-public-mirror/"+"b"*64+".pdf")
+
 if __name__=="__main__":unittest.main()
