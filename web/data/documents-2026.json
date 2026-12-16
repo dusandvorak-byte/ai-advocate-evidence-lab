@@ -17659,6 +17659,97 @@
         "approval_receipt": "https://github.com/dusandvorak-byte/ai-advocate-evidence-lab/issues/293#issuecomment-7750232066",
         "public_copy_note": "Redigovaná veřejná kopie, nikoli bitově totožný originál. Údaje soukromých třetích osob odstraněny; údaj o elektronickém podpisu je zachovaným zobrazením z originálu, nikoli platným elektronickým podpisem této kopie."
       }
+    },
+    {
+      "id": "doc-cz-2026-12-04-msp-1011-2026-op-osv-7",
+      "user_title": "Ministerstvo spravedlnosti – odpověď na žádost o informace ke znaleckému dohledu",
+      "title_en": "Ministry of Justice – response to an information request concerning expert oversight",
+      "issue_date": "2026-12-04",
+      "received_date": null,
+      "timeline_date": "2026-12-04",
+      "timeline_date_basis": "Datum listiny uvedené v jejím textu; datum doručení nedoloženo.",
+      "institution_id": "CZ-MSP",
+      "reference": "MSP-1011/2026-OP-OSV/7",
+      "case_ids": [],
+      "document_type": "state_record",
+      "topics": [
+        "znalecký dohled",
+        "Žádost o informace"
+      ],
+      "relations": [],
+      "submission_side": "incoming_from_state_or_public_institution",
+      "submission_side_basis": "Listinu vydalo Ministerstvo spravedlnosti.",
+      "public": {
+        "html": "listiny/doc-cz-2026-12-04-msp-1011-2026-op-osv-7.html",
+        "pdf": "documents/2026-12-04/msp-1011-2026-op-osv-7-verejna-kopie.pdf",
+        "sha256": "1d5cdc89af8115647ea679c0c3ac8ae1421ca9535c5a2e2ff8f54cbab3937a48",
+        "source_public_page_count": 5,
+        "source_public_size_bytes": 1885188,
+        "verification_status": "published",
+        "approval_receipt": "https://github.com/dusandvorak-byte/ai-advocate-evidence-lab/issues/293#issuecomment-7757045029",
+        "public_copy_note": "Veřejná kopie, nikoli bitově totožný originál. Zobrazený údaj o elektronickém podpisu není platným elektronickým podpisem této kopie. Přílohy vyjmenované v listině nejsou součástí tohoto PDF."
+      }
+    },
+    {
+      "id": "doc-cz-2026-12-03-ekk-msp-stiznost-znalecky-dohled",
+      "user_title": "Stížnost EKK na nečinnost při vyřizování podnětu ke znaleckému dohledu",
+      "title_en": "EKK complaint concerning inaction on a request for expert oversight",
+      "issue_date": "2026-12-03",
+      "received_date": null,
+      "timeline_date": "2026-12-03",
+      "timeline_date_basis": "Datum listiny uvedené v jejím textu; datum doručení nedoloženo.",
+      "institution_id": "CZ-EKK",
+      "reference": null,
+      "case_ids": [],
+      "document_type": "user_submission",
+      "topics": [
+        "znalecký dohled",
+        "stížnost na nečinnost"
+      ],
+      "relations": [],
+      "submission_side": "outgoing_from_user_or_alliance",
+      "submission_side_basis": "Listina Edukativní konopné kliniky adresovaná Ministerstvu spravedlnosti.",
+      "public": {
+        "html": "listiny/doc-cz-2026-12-03-ekk-msp-stiznost-znalecky-dohled.html",
+        "pdf": "documents/2026-12-03/ekk-msp-stiznost-znalecky-dohled-verejna-kopie.pdf",
+        "sha256": "1c57382258cf20d673688748ff5bd3109f25d385dd6e5cac3fb02713a4a61b8b",
+        "source_public_page_count": 6,
+        "source_public_size_bytes": 151644,
+        "verification_status": "published",
+        "approval_receipt": "https://github.com/dusandvorak-byte/ai-advocate-evidence-lab/issues/293#issuecomment-7757288807",
+        "public_copy_note": "Redigovaná veřejná kopie; nejde o bitově totožný originál. Ochrana identifikace třetích osob."
+      }
+    },
+    {
+      "id": "doc-cz-dd-2026-12-14-adventni-podani-os-osz-gibs-pcr",
+      "user_title": "Společná stížnost na nevyřízení preventivního podání, žádost o informace a trestní oznámení GIBS",
+      "title_en": "Joint complaint concerning the handling of a preventive submission, request for information and criminal complaint to GIBS",
+      "issue_date": "2026-12-14",
+      "received_date": null,
+      "timeline_date": "2026-12-14",
+      "timeline_date_basis": "Datum listiny uvedené v jejím textu; datum doručení nedoloženo.",
+      "institution_id": "CZ-DD",
+      "reference": "KRPM-155553-3/ČJ-2026-141271; GI-3794/ČJ-2026-840502-P",
+      "case_ids": [],
+      "document_type": "user_submission",
+      "topics": [
+        "preventivní podání",
+        "žádost o informace",
+        "trestní oznámení GIBS"
+      ],
+      "relations": [],
+      "submission_side": "outgoing_from_user_or_alliance",
+      "submission_side_basis": "Autorské podání Dušana Dvořáka adresované orgánům veřejné moci.",
+      "public": {
+        "html": "listiny/doc-cz-dd-2026-12-14-adventni-podani-os-osz-gibs-pcr.html",
+        "pdf": "documents/2026-12-14/adventni-podani-verejna-kopie.pdf",
+        "sha256": "293c7514c1fcb1dd4fd7ed4d2285b51320c5dba4aed3ac32127cfc9390c3b43d",
+        "source_public_page_count": 26,
+        "source_public_size_bytes": 552927,
+        "verification_status": "published",
+        "approval_receipt": "https://github.com/dusandvorak-byte/ai-advocate-evidence-lab/issues/293#issuecomment-7757288807",
+        "public_copy_note": "Redigovaná veřejná kopie; nejde o bitově totožný originál. Chráněny údaje třetích osob, zejména zdravotní souvislosti; označené samostatné přílohy nejsou součástí tohoto PDF."
+      }
     }
   ],
   "reconciliation": {
