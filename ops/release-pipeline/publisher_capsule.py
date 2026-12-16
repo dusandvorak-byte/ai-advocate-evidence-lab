@@ -69,7 +69,7 @@ def verify_capsule(raw, trusted_authorization):
                 and len(set(web["paths"]))==len(web["paths"])
                 and all(matches(WEB_PATH,p) for p in web["paths"]), "invalid audited web asset anchor")
     docs = c["documents"]
-    require(isinstance(docs, list) and 0 < len(docs) <= 50, "invalid batch")
+    require(isinstance(docs, list) and len(docs) <= 50 and (docs or web is not None), "invalid batch")
     ids, paths, hashes = set(), set(), set()
     for d in docs:
         exact_keys(d, ("id", "pdf", "sha256", "size"))

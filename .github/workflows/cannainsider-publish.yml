@@ -160,7 +160,7 @@ jobs:
           gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/.release/cannainsider-public-capsule.json?ref=$AUTH_SHA" > "$RUNNER_TEMP/capsule.json"
           python3 cannainsider3/sync-public-mirrors.py --direct-capsule --plan-revision --capsule "$RUNNER_TEMP/capsule.json" --authorization-ref "$AUTH_SHA" > "$RUNNER_TEMP/plan.json"
           status="$(jq -er .status "$RUNNER_TEMP/plan.json")"
-          [[ "$status" == prepared || "$status" == nothing_new ]]
+          [[ "$status" == prepared || "$status" == web_only || "$status" == nothing_new ]]
           echo "status=$status" >> "$GITHUB_OUTPUT"
           echo "prior_receipt_run=$(jq -er .prior_receipt_run "$RUNNER_TEMP/plan.json")" >> "$GITHUB_OUTPUT"
           if [[ "$status" == nothing_new ]]; then
@@ -168,7 +168,7 @@ jobs:
           fi
 
   create-public-revision:
-    if: github.ref == 'refs/heads/main' && vars.CANNAINSIDER_CLOUD_PUBLISH_ENABLED == 'true' && needs.verify-release.outputs.status == 'prepared'
+    if: github.ref == 'refs/heads/main' && vars.CANNAINSIDER_CLOUD_PUBLISH_ENABLED == 'true' && ((needs.verify-release.outputs.status == 'prepared' || needs.verify-release.outputs.status == 'web_only') || needs.verify-release.outputs.status == 'web_only')
     needs: verify-release
     runs-on: ubuntu-24.04
     timeout-minutes: 8
@@ -201,7 +201,7 @@ jobs:
           echo "public_revision=$target" >> "$GITHUB_OUTPUT"
 
   production:
-    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && vars.CANNAINSIDER_CLOUD_PUBLISH_ENABLED == 'true' && needs.verify-release.outputs.status == 'prepared'
+    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && vars.CANNAINSIDER_CLOUD_PUBLISH_ENABLED == 'true' && (needs.verify-release.outputs.status == 'prepared' || needs.verify-release.outputs.status == 'web_only')
     needs: [verify-release, create-public-revision]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
