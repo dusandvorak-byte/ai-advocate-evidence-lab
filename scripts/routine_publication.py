@@ -449,7 +449,11 @@ def find_baseline(root,current):
                 reviewed_cumulative_production_readback=exact_reviewed_delta(base,current["source_commit"],delta,CUMULATIVE_PRODUCTION_READBACK_DELTA),
                 reviewed_private_intake=exact_reviewed_delta(base,current["source_commit"],delta,PRIVATE_INTAKE_DELTA),
                 reviewed_bounded_cache_recovery=exact_reviewed_delta(base,current["source_commit"],delta,BOUNDED_CACHE_RECOVERY_DELTA))
-        except ValueError:
+        except ValueError as exc:
+            # Safe CI diagnostics: expose only the candidate run/source and the
+            # fixed validation reason. Never emit scanner matches or private values.
+            print(json.dumps({"event":"prior-tree-candidate-rejected","run_id":rid,
+                              "source_sha":source,"reason":str(exc)}),flush=True)
             continue
         listing=helper.api(f"actions/runs/{rid}/artifacts?per_page=100")
         artifacts={}
