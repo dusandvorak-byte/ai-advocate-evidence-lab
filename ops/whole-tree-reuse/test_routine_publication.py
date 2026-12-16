@@ -51,7 +51,8 @@ class RoutineTests(unittest.TestCase):
 
     def publisher_transaction_fixture(self):
         source="b"*40;auth="f"*40;base="a"*40;head="c"*40
-        pdf=b"%PDF-1.4 fixture"\n        doc={"id":"doc-new","pdf":"documents/new.pdf","sha256":hashlib.sha256(pdf).hexdigest(),"size":len(pdf)}
+        pdf=b"%PDF-1.4 fixture"
+        doc={"id":"doc-new","pdf":"documents/new.pdf","sha256":hashlib.sha256(pdf).hexdigest(),"size":len(pdf)}
         cap={"schema_version":1,"source_sha":source,"prior_release_sha":"d"*40,
              "prior_worker_version":"worker-v1","documents":[doc]}
         raw=json.dumps(cap,separators=(",",":")).encode()
