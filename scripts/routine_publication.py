@@ -350,6 +350,24 @@ def verified_publisher_handoff(base,head,changes):
     require(relevant<=covered,"unverified Publisher path in comparison delta")
     return frozenset(relevant)
 
+# Exact reviewed capsule/test changes, independent of the document transaction.
+CAPSULE_REVIEWED_BLOBS = {
+    "ops/release-pipeline/publisher_capsule.py": (
+        {"1394d28aa4abb4eb78d42367cbc075c80155bfb7"}, "465624ed8421516eb5bef01f00fe48719fc30e39"),
+    "ops/release-pipeline/test_publisher_capsule.py": (
+        {"453ba6b02ef85fa88d8652358e6cba40d88b9823", "814a2091e2d59d58d151bbfbd51847f2e28263bf"}, "73e8010ea858858a917bff4a70f496b44f94dc81"),
+}
+
+def reviewed_capsule_paths(base,head,changes):
+    verified=set()
+    for status,rel in changes:
+        if status!="M" or rel not in CAPSULE_REVIEWED_BLOBS:
+            continue
+        before,after=CAPSULE_REVIEWED_BLOBS[rel]
+        if any(exact_reviewed_delta(base,head,changes,{(status,rel):(old,after)}) for old in before):
+            verified.add(rel)
+    return frozenset(verified)
+
 def is_reviewed_presentation(base,head,changes):
     return exact_reviewed_delta(base,head,changes,PRESENTATION_DELTA)
 
@@ -540,7 +558,7 @@ def find_baseline(root,current):
                 rel="scripts/reconcile-public-pdfs.mjs"
                 reconciliation_migration=is_repair_reconciliation_migration(
                     git("show",base+":"+rel),git("show",current["source_commit"]+":"+rel))
-            plan=route_delta(delta,verified_publisher_paths=verified_publisher_handoff(base,current["source_commit"],delta),reviewed_web_only_infra=exact_reviewed_delta(base,current["source_commit"],delta,WEB_ONLY_INFRA_DELTA),experimental_cleanup=cleanup,
+            plan=route_delta(delta,verified_publisher_paths=verified_publisher_handoff(base,current["source_commit"],delta)|reviewed_capsule_paths(base,current["source_commit"],delta),reviewed_web_only_infra=exact_reviewed_delta(base,current["source_commit"],delta,WEB_ONLY_INFRA_DELTA),experimental_cleanup=cleanup,
                 reviewed_presentation=is_reviewed_presentation(base,current["source_commit"],delta),
                 reviewed_current_nav_repair=exact_reviewed_delta(base,current["source_commit"],delta,CURRENT_NAV_REPAIR_DELTA),
                 reviewed_attachment_dates=exact_reviewed_delta(base,current["source_commit"],delta,ATTACHMENT_DATE_DELTA),
