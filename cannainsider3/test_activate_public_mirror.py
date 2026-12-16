@@ -189,6 +189,20 @@ class ActivationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"unreviewed asset release scope"):
             a.classify_asset_release({"scripts/routine_publication.py","index.html"})
 
+    def test_audited_web_asset_delta_is_narrow_and_exact(self):
+        old={"index.html":{"type":"blob","mode":"100644","sha":"1"*40},
+             "documents/x.pdf":{"type":"blob","mode":"100644","sha":"2"*40}}
+        new={**old,"index.html":{"type":"blob","mode":"100644","sha":"3"*40},
+             "zpravy/15122026-014.html":{"type":"blob","mode":"100644","sha":"4"*40}}
+        with patch.object(a.sync,"release_tree",side_effect=[old,new]):
+            mode,entries=a.audited_web_asset_delta("a"*40,"b"*40)
+        self.assertEqual(mode,"approved-web-change")
+        self.assertEqual(set(entries),{"index.html","zpravy/15122026-014.html"})
+        bad={**new,"scripts/unrelated.py":{"type":"blob","mode":"100644","sha":"5"*40}}
+        with patch.object(a.sync,"release_tree",side_effect=[old,bad]):
+            with self.assertRaisesRegex(ValueError,"unreviewed asset release scope"):
+                a.audited_web_asset_delta("a"*40,"b"*40)
+
     def test_keep_assets_payload_no_local_archive_or_secrets(self):
         cfg=self.code_only_config()
         bindings=[{"name":"ASSETS","type":"assets"},{"name":"TOKEN","type":"secret_text","text":"private-value"}]
