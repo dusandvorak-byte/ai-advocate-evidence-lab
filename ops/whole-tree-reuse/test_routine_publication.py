@@ -51,36 +51,46 @@ class RoutineTests(unittest.TestCase):
 
     def publisher_transaction_fixture(self):
         source="b"*40;auth="f"*40;base="a"*40;head="c"*40
-        pdf=b"%PDF-1.4 fixture"
-        doc={"id":"doc-new","pdf":"documents/new.pdf","sha256":hashlib.sha256(pdf).hexdigest(),"size":len(pdf)}
+        pdfs=(b"%PDF-1.4 fixture one",b"%PDF-1.4 fixture two",b"%PDF-1.4 fixture three")
+        docs=[{"id":f"doc-new-{i}","pdf":f"documents/new-{i}.pdf",
+               "sha256":hashlib.sha256(data).hexdigest(),"size":len(data)}
+              for i,data in enumerate(pdfs,1)]
         cap={"schema_version":1,"source_sha":source,"prior_release_sha":"d"*40,
              "prior_worker_version":"12345678-1234-1234-1234-123456789abc","documents":docs}
         raw=json.dumps(cap,separators=(",",":")).encode()
         authorization=json.dumps({"schema_version":1,"authorization_scope":"publish-cannainsider-capsule",
             "authorized":True,"authorized_target_sha":source,
             "capsule_sha256":hashlib.sha256(raw).hexdigest()},separators=(",",":")).encode()
-        registry={"documents":[{"id":"doc-new","user_title":"New","title_en":"New","public":{
-            "pdf":"documents/new.pdf","sha256":doc["sha256"],"source_public_size_bytes":len(pdf),
-            "verification_status":"published","approval_receipt":"approved"}}]}
-        source_delta=[("M",r.PUBLISHER_SOURCE+"data/documents-2026.json")]+[("A",r.PUBLISHER_SOURCE+d["pdf"]) for d in docs]
+        registry={"documents":[{"id":d["id"],"user_title":f"New {i}","title_en":f"New {i}","public":{
+            "pdf":d["pdf"],"sha256":d["sha256"],"source_public_size_bytes":d["size"],
+            "verification_status":"published","approval_receipt":"approved"}} for i,d in enumerate(docs,1)]}
+        source_delta=[("M",r.PUBLISHER_SOURCE+"data/documents-2026.json")]+[
+            ("A",r.PUBLISHER_SOURCE+d["pdf"]) for d in docs]
         auth_delta=[("M",r.PUBLISHER_AUTH),("M",r.PUBLISHER_CAPSULE)]
-        combined=source_delta+auth_delta+list(r.WEB_ONLY_INFRA_DELTA)+[("M","scripts/routine_publication.py"),("M","ops/whole-tree-reuse/test_routine_publication.py")]
+        combined=source_delta+auth_delta+list(r.WEB_ONLY_INFRA_DELTA)+[
+            ("M","scripts/routine_publication.py"),
+            ("M","ops/whole-tree-reuse/test_routine_publication.py")]
         def fake_git(*args):
-            if args[:3]==("rev-list","--reverse","--topo-order"): return (source+"\n"+auth+"\n").encode()
+            if args[:3]==("rev-list","--reverse","--topo-order"):
+                return (source+"\n"+auth+"\n").encode()
             if args[:3]==("rev-list","--parents","-n"):
-                commit=args[3];return f"{commit} {base if commit==source else source}\n".encode()
+                commit=args[3]
+                return f"{commit} {base if commit==source else source}\n".encode()
             if args[:3]==("diff","--name-status","-z"):
-                before,after=args[-2],args[-1];delta=source_delta if after==source else auth_delta
+                after=args[-1];delta=source_delta if after==source else auth_delta
                 return b"\0".join(x for s,p in delta for x in (s.encode(),p.encode()))+b"\0"
             if args[0]=="show":
                 spec=args[1]
                 if spec==auth+":"+r.PUBLISHER_CAPSULE:return raw
                 if spec==auth+":"+r.PUBLISHER_AUTH:return authorization
-                if spec==source+":"+r.PUBLISHER_SOURCE+"data/documents-2026.json":return json.dumps(registry).encode()
-                for d,data in zip(docs,(pdf,pdf2,pdf3)):
+                if spec==source+":"+r.PUBLISHER_SOURCE+"data/documents-2026.json":
+                    return json.dumps(registry).encode()
+                for d,data in zip(docs,pdfs):
                     if spec==source+":"+r.PUBLISHER_SOURCE+d["pdf"]:return data
             if args[:3]==("ls-tree","-r","--name-only"):
-                return (r.PUBLISHER_SOURCE+"data/documents-2026.json\n"+"".join(r.PUBLISHER_SOURCE+d["pdf"]+"\n" for d in docs)).encode()
+                paths=[r.PUBLISHER_SOURCE+"data/documents-2026.json"]+[
+                    r.PUBLISHER_SOURCE+d["pdf"] for d in docs]
+                return ("\n".join(paths)+"\n").encode()
             raise AssertionError(args)
         sample=fake_git("diff","--name-status","-z","--no-renames",base,source).split(b"\0")
         self.assertEqual(sample[-1],b"")
