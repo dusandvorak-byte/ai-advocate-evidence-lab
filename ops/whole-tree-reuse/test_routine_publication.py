@@ -1,4 +1,5 @@
 """Synthetic tests: exact append scope, not private-intake or release authority."""
+import hashlib
 from pathlib import Path
 import sys
 import tempfile
