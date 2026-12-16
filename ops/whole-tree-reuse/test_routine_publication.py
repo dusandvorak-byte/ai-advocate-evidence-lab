@@ -77,7 +77,8 @@ class RoutineTests(unittest.TestCase):
                 if spec==auth+":"+r.PUBLISHER_CAPSULE:return raw
                 if spec==auth+":"+r.PUBLISHER_AUTH:return authorization
                 if spec==source+":"+r.PUBLISHER_SOURCE+"data/documents-2026.json":return json.dumps(registry).encode()
-                for d,data in zip(docs,(pdf,pdf2,pdf3)):\n                    if spec==source+":"+r.PUBLISHER_SOURCE+d["pdf"]:return data
+                for d,data in zip(docs,(pdf,pdf2,pdf3)):
+                    if spec==source+":"+r.PUBLISHER_SOURCE+d["pdf"]:return data
             if args[:3]==("ls-tree","-r","--name-only"):
                 return (r.PUBLISHER_SOURCE+"data/documents-2026.json\n"+"".join(r.PUBLISHER_SOURCE+d["pdf"]+"\n" for d in docs)).encode()
             raise AssertionError(args)
