@@ -264,7 +264,36 @@ jobs:
           path: ${{ runner.temp }}/attempt/activation-context.json
           if-no-files-found: error
           retention-days: 90
+      - name: Commit canonical metadata and relations to D1
+        id: d1
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          wrangler="$RUNNER_TEMP/wrangler/node_modules/wrangler/bin/wrangler.js"
+          manifest_sha="$(sha256sum "$RUNNER_TEMP/staged/legacy-public-mirror.json" | awk '{print $1}')"
+          node "$wrangler" d1 execute DB --remote --config cannainsider3/wrangler.production.json --command "CREATE TABLE IF NOT EXISTS runtime_release (revision TEXT PRIMARY KEY CHECK(length(revision)=40),authorization_sha TEXT NOT NULL CHECK(length(authorization_sha)=40),manifest_sha256 TEXT NOT NULL CHECK(length(manifest_sha256)=64),snapshot_sha256 TEXT NOT NULL CHECK(length(snapshot_sha256)=64),canonical_json TEXT NOT NULL,slalom_json TEXT NOT NULL,document_count INTEGER NOT NULL CHECK(document_count>=0),active INTEGER NOT NULL DEFAULT 0 CHECK(active IN (0,1)),committed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP); CREATE UNIQUE INDEX IF NOT EXISTS runtime_release_one_active ON runtime_release(active) WHERE active=1;" >/dev/null
+          node "$wrangler" d1 execute DB --remote --config cannainsider3/wrangler.production.json --command "SELECT revision FROM runtime_release WHERE active=1" --json > "$RUNNER_TEMP/prior-d1.json"
+          prior="$(jq -r '.[0].results[0].revision // ""' "$RUNNER_TEMP/prior-d1.json")"
+          [[ -z "$prior" || "$prior" =~ ^[0-9a-f]{40}$ ]]
+          printf '%s' "$prior" > "$RUNNER_TEMP/prior-d1-revision"
+          python3 cannainsider3/d1-runtime-state.py --repo "$GITHUB_WORKSPACE" --revision "$PUBLIC_SHA" --authorization "$AUTH_SHA" --manifest-sha256 "$manifest_sha" --output "$RUNNER_TEMP/d1-commit.sql" > "$RUNNER_TEMP/d1-plan.json"
+          node "$wrangler" d1 execute DB --remote --config cannainsider3/wrangler.production.json --file "$RUNNER_TEMP/d1-commit.sql" >/dev/null
+          node "$wrangler" d1 execute DB --remote --config cannainsider3/wrangler.production.json --command "SELECT revision,snapshot_sha256,document_count FROM runtime_release WHERE active=1" --json > "$RUNNER_TEMP/d1-readback.json"
+          test "$(jq -r '.[0].results[0].revision' "$RUNNER_TEMP/d1-readback.json")" = "$PUBLIC_SHA"
+          test "$(jq -r '.[0].results[0].snapshot_sha256' "$RUNNER_TEMP/d1-readback.json")" = "$(jq -r .snapshot_sha256 "$RUNNER_TEMP/d1-plan.json")"
+          echo "committed=true" >> "$GITHUB_OUTPUT"
+      - name: Persist D1 rollback anchor
+        uses: actions/upload-artifact@v4
+        with:
+          name: cannainsider-d1-rollback-anchor-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/prior-d1-revision
+          if-no-files-found: error
+          retention-days: 90
       - name: Activate prepared version and verify production, or roll back
+        id: activate
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -275,6 +304,23 @@ jobs:
           set -euo pipefail
           mkdir "$RUNNER_TEMP/final"
           python3 cannainsider3/activate-public-mirror.py --cloud-ci --direct-capsule --activate-prepared --sync-dir "$RUNNER_TEMP/staged" --capsule "$RUNNER_TEMP/capsule.json" --authorization-ref "$AUTH_SHA" --prior-manifest-ref "$PRIOR_MANIFEST_SHA" --expected-public-revision "$PUBLIC_SHA" --checkout "$GITHUB_WORKSPACE" --config cannainsider3/wrangler.production.json --expected-bindings cannainsider3/production-bindings.json --wrangler "$RUNNER_TEMP/wrangler/node_modules/wrangler/bin/wrangler.js" --attempt-output "$RUNNER_TEMP/attempt/activation-attempt.json" --attempt-run "$GITHUB_RUN_ID" --attempt-number "$GITHUB_RUN_ATTEMPT" --final-receipt "$RUNNER_TEMP/final/receipt.json"
+      - name: Roll back D1 authority if activation/readback failed
+        if: failure() && steps.d1.outputs.committed == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          wrangler="$RUNNER_TEMP/wrangler/node_modules/wrangler/bin/wrangler.js"
+          prior="$(cat "$RUNNER_TEMP/prior-d1-revision")"
+          if [[ -n "$prior" ]]; then
+            [[ "$prior" =~ ^[0-9a-f]{40}$ ]]
+            sql="BEGIN IMMEDIATE; UPDATE runtime_release SET active=0 WHERE active=1; UPDATE runtime_release SET active=1 WHERE revision='$prior'; COMMIT;"
+          else
+            sql="BEGIN IMMEDIATE; UPDATE runtime_release SET active=0 WHERE active=1; COMMIT;"
+          fi
+          node "$wrangler" d1 execute DB --remote --config cannainsider3/wrangler.production.json --command "$sql" >/dev/null
       - name: Retain exact public mirror manifest for subsequent releases
         uses: actions/upload-artifact@v4
         with:
