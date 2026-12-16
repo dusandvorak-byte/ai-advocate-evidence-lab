@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Build the atomic canonical D1 runtime-state transaction for one public revision."""
-import argparse, hashlib, json, re, subprocess
+import argparse, hashlib, json, os, re, subprocess
 from pathlib import Path
 SHA=re.compile(r"^[0-9a-f]{40}$"); HEX=re.compile(r"^[0-9a-f]{64}$")
 FILES={"canonical":"web/data/documents-2026.json","slalom":"web/data/justice-slalom.json"}
 def blob(repo,ref,path):
-    b=subprocess.check_output(["git","-C",str(repo),"show",f"{ref}:{path}"])
+    name=os.environ.get("GITHUB_REPOSITORY")
+    if not name: raise ValueError("missing GitHub repository identity")
+    b=subprocess.check_output(["gh","api","-H","Accept: application/vnd.github.raw+json",f"repos/{name}/contents/{path}?ref={ref}"])
     if len(b)>16*1024*1024: raise ValueError("runtime snapshot component too large")
     json.loads(b); return b
 def sqlq(s): return "'" + s.replace("'","''") + "'"
