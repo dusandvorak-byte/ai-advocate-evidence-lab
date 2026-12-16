@@ -30,8 +30,7 @@ def main():
     if not isinstance(slalom.get("rows"),list): raise ValueError("Slalom relation snapshot invalid")
     digest=hashlib.sha256(parts["canonical"]+b"\0"+parts["slalom"]).hexdigest()
     values=[a.revision,a.authorization,a.manifest_sha256,digest,parts["canonical"].decode(),parts["slalom"].decode(),str(len(ids))]
-    sql="""BEGIN IMMEDIATE;
-CREATE TABLE IF NOT EXISTS runtime_release (
+    sql="""CREATE TABLE IF NOT EXISTS runtime_release (
  revision TEXT PRIMARY KEY CHECK(length(revision)=40),
  authorization_sha TEXT NOT NULL CHECK(length(authorization_sha)=40),
  manifest_sha256 TEXT NOT NULL CHECK(length(manifest_sha256)=64),
@@ -39,19 +38,21 @@ CREATE TABLE IF NOT EXISTS runtime_release (
  canonical_json TEXT NOT NULL,
  slalom_json TEXT NOT NULL,
  document_count INTEGER NOT NULL CHECK(document_count>=0),
- active INTEGER NOT NULL DEFAULT 0 CHECK(active IN (0,1)),
  committed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-CREATE UNIQUE INDEX IF NOT EXISTS runtime_release_one_active ON runtime_release(active) WHERE active=1;
-UPDATE runtime_release SET active=0 WHERE active=1;
-INSERT INTO runtime_release(revision,authorization_sha,manifest_sha256,snapshot_sha256,canonical_json,slalom_json,document_count,active)
-VALUES(%s,%s,%s,%s,%s,%s,%s,1)
+CREATE TABLE IF NOT EXISTS runtime_pointer (
+ singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+ revision TEXT NOT NULL REFERENCES runtime_release(revision)
+);
+INSERT INTO runtime_release(revision,authorization_sha,manifest_sha256,snapshot_sha256,canonical_json,slalom_json,document_count)
+VALUES(%s,%s,%s,%s,%s,%s,%s)
 ON CONFLICT(revision) DO UPDATE SET
  authorization_sha=excluded.authorization_sha, manifest_sha256=excluded.manifest_sha256,
  snapshot_sha256=excluded.snapshot_sha256, canonical_json=excluded.canonical_json,
- slalom_json=excluded.slalom_json, document_count=excluded.document_count, active=1;
-COMMIT;
-""" % tuple(sqlq(x) if i<6 else x for i,x in enumerate(values))
+ slalom_json=excluded.slalom_json, document_count=excluded.document_count;
+INSERT INTO runtime_pointer(singleton,revision) VALUES(1,%s)
+ON CONFLICT(singleton) DO UPDATE SET revision=excluded.revision;
+""" % tuple([*(sqlq(x) if i<6 else x for i,x in enumerate(values)),sqlq(a.revision)])
     a.output.write_text(sql,encoding="utf-8")
     print(json.dumps({"revision":a.revision,"snapshot_sha256":digest,"document_count":len(ids)},separators=(",",":")))
 if __name__=="__main__": main()
