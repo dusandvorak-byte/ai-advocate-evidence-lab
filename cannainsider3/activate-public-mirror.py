@@ -203,7 +203,17 @@ def activate_transaction(active,deploy,readback,rollback_readback,guard,old,new,
             raise RuntimeError("activation acknowledgement lost; provider currently reports old version; inspect before retry") from failure
         raise ValueError("activation failed; another version is active; do not overwrite") from failure
 def cli(args,cwd=None,env=None,timeout=180):
-    return subprocess.check_output([str(x) for x in args],cwd=cwd,env=env,timeout=timeout,stderr=subprocess.PIPE)
+    cmd=[str(x) for x in args]
+    try:
+        return subprocess.check_output(cmd,cwd=cwd,env=env,timeout=timeout,stderr=subprocess.PIPE)
+    except subprocess.CalledProcessError as e:
+        # Preserve the exact failing command output in Actions logs. Production
+        # must fail closed, but diagnostics must identify the broken contract.
+        if e.stdout:
+            sys.stderr.buffer.write(e.stdout)
+        if e.stderr:
+            sys.stderr.buffer.write(e.stderr)
+        raise
 ATTEMPT_WORKFLOW=".github/workflows/cannainsider-publish.yml"
 
 def trusted_attempt(run_id, run_attempt, expected_head):
