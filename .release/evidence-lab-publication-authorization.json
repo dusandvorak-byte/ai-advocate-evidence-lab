@@ -2,6 +2,6 @@
   "schema_version": 1,
   "authorization_scope": "publish-evidence-lab-gh-pages",
   "authorized": true,
-  "authorized_target_sha": "fb885e281c61c2d6942232f62e06691c356ac8de",
-  "note": "Exact two owner-approved MSP public copies only, issue #293 comment 7698523746: MSP-30/2016-OJD-SPZ/17 SHA-256 8037bd065c2af86b3f2c1eb25b0cbaa2b4a65e60fcd53aad23dca6c9d053463e (142297 B); MSP-418/2015-OD-SPZ/12 SHA-256 84866826846e4f3181d227e227ae4487926c6652d2ebcddbcfad3107cdc1a712 (144228 B). Trusted incremental PDF audit 49285275606 succeeded on exact parent with 878 final staged PDF paths, zero hard failures, and prepared tree artifact 16753456082. Existing release, privacy and integrity gates remain mandatory. No other document or archive repair authorized. GitHub Pages is transport only; final CannaInsider.eu production readback required."
+  "authorized_target_sha": "144f114a8e89e531abdb616a2f7544ed77102672",
+  "note": "Owner-approved publication of the exact trusted incremental public tree audited successfully in run 49860521149, including the already approved Charter 77 CZ/EN article surfaces and current-article navigation. Existing privacy, integrity, exact-tree and production readback gates remain mandatory. No additional document content is authorized by this transport authorization."
 }
