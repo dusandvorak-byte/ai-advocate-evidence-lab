@@ -419,7 +419,27 @@ def capture_resource_inventory(account, token, cfg):
     report["complete"] = (all(v["status"]=="ok" for v in report["r2"].values())
                           and report["d1"]["status"]=="ok"
                           and report["production_d1"]["status"]=="ok")
-    return report
+    return sanitize_resource_inventory(report, cfg)
+
+def sanitize_resource_inventory(report, cfg):
+    """Public artifact: counts and explicit jurisdictions, never private identities."""
+    def counts(rows):
+        out = {}
+        for row in rows:
+            value = row.get("jurisdiction")
+            key = value if value in ("eu", "fedramp", "default") else "unverified"
+            out[key] = out.get(key, 0) + 1
+        return out
+    result = {"captured_at": report["captured_at"], "complete": report["complete"], "r2": {}}
+    for scope, entry in report["r2"].items():
+        result["r2"][scope] = {"status": entry["status"], "jurisdiction_counts": counts(entry.get("buckets", []))}
+    entry = report["d1"]
+    result["d1"] = {"status": entry["status"], "jurisdiction_counts": counts(entry.get("databases", []))}
+    detail = report["production_d1"]
+    value = detail.get("jurisdiction")
+    result["production_d1"] = {"status": detail["status"],
+        "jurisdiction": value if value in ("eu", "fedramp", "default") else "unverified"}
+    return result
 
 def capture_config_cli():
     p=argparse.ArgumentParser(description="Read live production configuration without any provider write")
