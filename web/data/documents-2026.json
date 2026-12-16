@@ -17782,6 +17782,26 @@
         "public_copy_note": "Veřejná anonymizovaná kopie se zachováním všech 13 stran; dvě jména třetích osob nahrazena iniciálami. Viditelné textové odkazy zachovány, navigační záložky a aktivní anotace odstraněny. Originál nezměněn.",
         "approval_receipt": "https://github.com/dusandvorak-byte/ai-advocate-evidence-lab/issues/293#issuecomment-7758647153"
       }
+    },
+    {
+      "id": "doc-cz-2026-12-09-msp-898-2026-op-osv-16",
+      "user_title": "Ministerstvo spravedlnosti – vyřízení stížnosti a doplnění informací, MSP-898/2026-OP-OSV/16",
+      "title_en": "Ministry of Justice – handling of complaint and supplementary information, MSP-898/2026-OP-OSV/16",
+      "issue_date": "2026-12-09",
+      "institution_id": "CZ-MSP",
+      "reference": "MSP-898/2026-OP-OSV/16",
+      "document_type": "official_response",
+      "submission_side": "incoming_from_state_or_public_institution",
+      "submission_side_basis": "Official response addressed by the Ministry of Justice to Dušan Dvořák.",
+      "public": {
+        "pdf": "documents/2026-12-09/msp-898-2026-op-osv-16.pdf",
+        "sha256": "1092c5fe1514848028f1f49f53c10b36b88303284ba9d9a536c200d4ec9c0a96",
+        "source_public_size_bytes": 314916,
+        "source_public_page_count": 3,
+        "verification_status": "published",
+        "approval_receipt": "Authenticated owner instruction in ChatGPT on 2026-12-16 authorizing publication of eligible reviewed CannaInsider intake copies; exact SHA-256 bound before handoff.",
+        "public_copy_note": "Reviewed public copy; owner identity and necessary official identification retained."
+      }
     }
   ],
   "reconciliation": {
