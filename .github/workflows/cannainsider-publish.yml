@@ -168,7 +168,7 @@ jobs:
           fi
 
   create-public-revision:
-    if: github.ref == 'refs/heads/main' && vars.CANNAINSIDER_CLOUD_PUBLISH_ENABLED == 'true' && ((needs.verify-release.outputs.status == 'prepared' || needs.verify-release.outputs.status == 'web_only') || needs.verify-release.outputs.status == 'web_only')
+    if: github.ref == 'refs/heads/main' && vars.CANNAINSIDER_CLOUD_PUBLISH_ENABLED == 'true' && (needs.verify-release.outputs.status == 'prepared' || needs.verify-release.outputs.status == 'web_only')
     needs: verify-release
     runs-on: ubuntu-24.04
     timeout-minutes: 8
@@ -216,6 +216,7 @@ jobs:
       PRIOR_RECEIPT_RUN: ${{ needs.verify-release.outputs.prior_receipt_run }}
       PRIOR_MANIFEST_SHA: ${{ vars.CANNAINSIDER_PRIOR_MANIFEST_SHA || '0cc6a6b56df70d70a0f21c39a02911bedf6917fd' }}
       WRANGLER_VERSION: ${{ vars.CANNAINSIDER_WRANGLER_VERSION }}
+      RELEASE_STATUS: ${{ needs.verify-release.outputs.status }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -273,6 +274,7 @@ jobs:
           if-no-files-found: error
           retention-days: 90
       - name: Capture D1 rollback anchor before authority switch
+        if: env.RELEASE_STATUS == 'prepared'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -286,6 +288,7 @@ jobs:
           [[ -z "$prior" || "$prior" =~ ^[0-9a-f]{40}$ ]]
           printf '%s' "$prior" > "$RUNNER_TEMP/prior-d1-revision"
       - name: Persist D1 rollback anchor BEFORE authority switch
+        if: env.RELEASE_STATUS == 'prepared'
         uses: actions/upload-artifact@v4
         with:
           name: cannainsider-d1-rollback-anchor-${{ github.run_id }}-${{ github.run_attempt }}
@@ -293,6 +296,7 @@ jobs:
           if-no-files-found: error
           retention-days: 90
       - name: Commit canonical metadata and relations to D1
+        if: env.RELEASE_STATUS == 'prepared'
         id: d1
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -321,7 +325,7 @@ jobs:
           mkdir "$RUNNER_TEMP/final"
           python3 cannainsider3/activate-public-mirror.py --cloud-ci --direct-capsule --activate-prepared --sync-dir "$RUNNER_TEMP/staged" --capsule "$RUNNER_TEMP/capsule.json" --authorization-ref "$AUTH_SHA" --prior-manifest-ref "$PRIOR_MANIFEST_SHA" --expected-public-revision "$PUBLIC_SHA" --checkout "$GITHUB_WORKSPACE" --config cannainsider3/wrangler.production.json --expected-bindings cannainsider3/production-bindings.json --wrangler "$RUNNER_TEMP/wrangler/node_modules/wrangler/bin/wrangler.js" --attempt-output "$RUNNER_TEMP/attempt/activation-attempt.json" --attempt-run "$GITHUB_RUN_ID" --attempt-number "$GITHUB_RUN_ATTEMPT" --final-receipt "$RUNNER_TEMP/final/receipt.json"
       - name: Roll back D1 authority if activation/readback failed
-        if: failure() && steps.d1.outputs.committed == 'true'
+        if: failure() && env.RELEASE_STATUS == 'prepared' && steps.d1.outputs.committed == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
