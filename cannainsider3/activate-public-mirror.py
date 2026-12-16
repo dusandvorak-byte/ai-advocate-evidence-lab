@@ -548,6 +548,40 @@ def read_single_worker_bundle(dest):
     require(bool(bundle),"empty Worker module")
     return bundle
 
+def install_d1_runtime_authority(work):
+    """Make the reviewed legacy runtime consume the single active D1 release snapshot."""
+    canonical=work/"cannainsider3/canonical-live.mjs"
+    text=canonical.read_text()
+    old="""export async function loadCanonical(env,origin,unified){
+ const read=async p=>{const r=await env.ASSETS.fetch(new Request(new URL(p,origin)));if(!r.ok)throw Error('Frozen data unavailable');return r.json();};
+ const [base,inst,q]=await Promise.all([read('/data/documents-2026.json'),read('/data/institutions.json'),readNativeMetadata(env.DB)]);
+ return {canonical:projectCanonical(base,unified,q.results,inst.institutions),institutions:inst.institutions};
+}"""
+    new="""export async function loadCanonical(env,origin,unified){
+ const q=await env.DB.prepare('SELECT canonical_json FROM runtime_release WHERE active=1').all();
+ if(!Array.isArray(q.results)||q.results.length!==1)throw Error('Canonical D1 release unavailable');
+ const canonical=JSON.parse(q.results[0].canonical_json);
+ if(!Array.isArray(canonical?.documents))throw Error('Canonical D1 release invalid');
+ const r=await env.ASSETS.fetch(new Request(new URL('/data/institutions.json',origin)));
+ if(!r.ok)throw Error('Institution dictionary unavailable');
+ const inst=await r.json();
+ return {canonical,institutions:inst.institutions};
+}"""
+    require(text.count(old)==1,"canonical runtime patch boundary changed")
+    canonical.write_text(text.replace(old,new))
+    slalom=work/"cannainsider3/native-slalom.mjs";text=slalom.read_text()
+    start=text.index("export async function loadSlalom(env,origin){")
+    end=text.index("\nfunction row(",start)
+    require(start>=0 and end>start,"Slalom runtime patch boundary changed")
+    new="""export async function loadSlalom(env,origin){
+ const q=await env.DB.prepare('SELECT slalom_json FROM runtime_release WHERE active=1').all();
+ if(!Array.isArray(q.results)||q.results.length!==1)throw Error('Slalom D1 release unavailable');
+ const state=JSON.parse(q.results[0].slalom_json);
+ if(!Array.isArray(state?.rows))throw Error('Slalom D1 release invalid');
+ return state;
+}"""
+    slalom.write_text(text[:start]+new+text[end:])
+
 def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_CODE):
     """Build only the proven runtime plus the new manifest, never the asset tree."""
     require(code_commit in (BOOT_CODE,sync.SLALOM_CODE),"unapproved runtime source")
@@ -561,8 +595,9 @@ def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_
             require(cli(["git","-C",work,"rev-parse","HEAD"]).decode().strip()==code_commit and
                     not cli(["git","-C",work,"status","--porcelain","--untracked-files=all"]),"production checkout not exact")
             (work/MANIFEST).write_bytes(candidate_bytes)
+            install_d1_runtime_authority(work)
             test_bytes=git_file(TEST_FILE,TEST_REF,TEST_BLOB)
-            expected_changed={MANIFEST}
+            expected_changed={MANIFEST,"cannainsider3/canonical-live.mjs","cannainsider3/native-slalom.mjs"}
             if (work/TEST_FILE).read_bytes()!=test_bytes:expected_changed.add(TEST_FILE)
             (work/TEST_FILE).write_bytes(test_bytes)
             require(set(cli(["git","-C",work,"diff","--name-only"]).decode().splitlines())==expected_changed,
