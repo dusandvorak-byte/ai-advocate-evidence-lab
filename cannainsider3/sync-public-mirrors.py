@@ -455,7 +455,22 @@ def make_direct_revision(auth,raw_capsule,receipt_run,create=False):
             "source_sha":cap["source_sha"],"capsule_sha256":digest(raw_capsule)}
     if status=="nothing_new":return report
     if status=="web_only":
-        return {**report,"target_sha":receipt["target_sha"]}
+        target_sha=receipt["target_sha"]
+        if not create:return {**report,"target_sha":target_sha}
+        require(os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_REF")=="refs/heads/main"
+                and os.environ.get("GITHUB_REPOSITORY")==REPO and os.environ.get("GITHUB_SHA")==auth
+                and os.environ.get("GITHUB_EVENT_NAME") in ("push","workflow_dispatch"),
+                "only trusted main may bind web-only release")
+        require(branch("main")==auth and live_registry()[0]==receipt["runtime_version"],"release anchor moved")
+        existing=direct_revision(auth)
+        if existing is None:
+            ref=write_api("git/refs",{"ref":direct_ref(auth),"sha":target_sha})
+            require(ref.get("ref")==direct_ref(auth) and ref["object"]["sha"]==target_sha,
+                    "immutable web-only release ref identity")
+        else:
+            require(existing==target_sha,"web-only release ref moved")
+        direct_guard(auth,target_sha)
+        return {**report,"status":"revision_ready","release_mode":"web_only","target_sha":target_sha}
     if not create:return report
     require(os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_REF")=="refs/heads/main"
             and os.environ.get("GITHUB_REPOSITORY")==REPO and os.environ.get("GITHUB_SHA")==auth
@@ -574,14 +589,20 @@ def main():
     require(COMMIT.fullmatch(source) and read("web/.source-commit").decode().strip()==source,"source identity mismatch")
     if args.direct_capsule:
         cap,checked_rr,checked_receipt,status,expected_target,base,entries,_=direct_inputs(args.authorization_ref,capsule_bytes,rr)
-        require(status=="prepared" and checked_receipt==receipt and checked_rr==rr and cap==capsule,"direct plan changed")
-        verify_direct_revision(args.authorization_ref,commit,receipt["target_sha"],base,entries)
+        require(status in ("prepared","web_only") and checked_receipt==receipt and checked_rr==rr and cap==capsule,"direct plan changed")
+        if status=="prepared":
+            verify_direct_revision(args.authorization_ref,commit,receipt["target_sha"],base,entries)
+        else:
+            require(commit==receipt["target_sha"] and not entries,"web-only document revision changed")
         audit=None
     else:audit=transport_proof(args.publication_run,commit,source)
     b=read("data/documents-2026.json")
     require(read("web/data/documents-2026.json")==b,"registry aliases differ")
     target=json.loads(b)
-    if args.direct_capsule:require(target==expected_target and source==capsule["source_sha"],"direct target registry differs")
+    if args.direct_capsule:
+        require(target==expected_target,"direct target registry differs")
+        if capsule["documents"]:
+            require(source==capsule["source_sha"],"direct document source differs")
     version,c,u=live_registry()
     if args.direct_capsule:require(version==live_version and c==live_c and u==live_u,"live registry changed during direct preparation")
     if cloud:
