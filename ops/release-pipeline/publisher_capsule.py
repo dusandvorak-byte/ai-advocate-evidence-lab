@@ -13,6 +13,8 @@ COMMIT = re.compile(r"[0-9a-f]{40}")
 VERSION = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 ID = re.compile(r"doc-[a-z0-9-]+")
 PATH = re.compile(r"documents/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_.-]+[.]pdf")
+WEB_PATH = re.compile(r"(?:index[.]html|en[.]html|news-feed[.]js|kc/index[.]html|(?:zpravy|news)/[A-Za-z0-9_.-]+[.]html)")
+ARTIFACT_SHA = re.compile(r"[0-9a-f]{64}")
 SCOPE = "publish-cannainsider-capsule"
 
 def require(ok, message):
@@ -45,8 +47,8 @@ def verify_capsule(raw, trusted_authorization):
     """Validate exact public capsule against independently authenticated bytes."""
     c = parse(raw)
     a = parse(trusted_authorization)
-    exact_keys(c, ("schema_version", "source_sha", "prior_release_sha",
-                   "prior_worker_version", "documents"))
+    base={"schema_version", "source_sha", "prior_release_sha", "prior_worker_version", "documents"}
+    require(set(c) in (base, base|{"web_assets"}), "unexpected contract fields")
     exact_keys(a, ("schema_version", "authorization_scope", "authorized",
                    "authorized_target_sha", "capsule_sha256"))
     require(type(c["schema_version"]) is int and c["schema_version"] == 1
@@ -58,6 +60,14 @@ def verify_capsule(raw, trusted_authorization):
     require(matches(COMMIT, c["source_sha"])
             and matches(COMMIT, c["prior_release_sha"])
             and matches(VERSION, c["prior_worker_version"]), "invalid anchor")
+    web=c.get("web_assets")
+    if web is not None:
+        exact_keys(web, ("source_sha","audit_run","artifact_sha256","paths"))
+        require(matches(COMMIT,web["source_sha"]) and type(web["audit_run"]) is int and web["audit_run"]>0
+                and matches(ARTIFACT_SHA,web["artifact_sha256"])
+                and isinstance(web["paths"],list) and 0 < len(web["paths"]) <= 20
+                and len(set(web["paths"]))==len(web["paths"])
+                and all(matches(WEB_PATH,p) for p in web["paths"]), "invalid audited web asset anchor")
     docs = c["documents"]
     require(isinstance(docs, list) and 0 < len(docs) <= 50, "invalid batch")
     ids, paths, hashes = set(), set(), set()

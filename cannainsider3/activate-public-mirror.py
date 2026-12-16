@@ -703,27 +703,42 @@ def materialize_web_asset_delta(target_release,entries,dest):
         out=dest/rel;out.parent.mkdir(parents=True,exist_ok=True);out.write_bytes(data)
     return {p:sha((dest/p).read_bytes()) for p in sorted(entries)}
 
-def upload_audited_web_assets(args,cfg,target,tag,guard):
+def audited_web_anchor(capsule):
+    """Authenticate the exact trusted Evidence Lab audit artifact, never gh-pages."""
+    web=capsule.get("web_assets")
+    if not web:return None,{}
+    run=sync.run_checked(web["audit_run"],sync.AUDIT)
+    require(run.get("head_sha")==web["source_sha"],"trusted web audit source differs")
+    result=sync.api("actions/runs/"+str(web["audit_run"])+"/artifacts?per_page=100")
+    name="trusted-public-tree-"+web["source_sha"]
+    rows=[x for x in result.get("artifacts",[]) if x.get("name")==name and not x.get("expired")]
+    require(len(rows)==1 and rows[0].get("digest")=="sha256:"+web["artifact_sha256"],"trusted web artifact identity differs")
+    auth=sync.json_raw(".release/evidence-lab-publication-authorization.json",sync.branch("main"))
+    require(auth.get("authorized") is True and auth.get("authorization_scope")=="publish-evidence-lab-gh-pages"
+            and auth.get("authorized_target_sha")==web["source_sha"],"web assets lack exact Evidence Lab authorization")
+    return web,rows[0]
+
+def upload_audited_web_assets(args,cfg,web,artifact,tag,guard):
     """Upload an inactive Worker version with the exact audited public tree.
 
     This is deliberately separate from document-only keep_assets. Wrangler is
     used only for the approved web branch so its asset session can reuse
     unchanged files while attaching a complete manifest to the new version.
     """
-    require(sync.COMMIT.fullmatch(target),"invalid audited asset revision")
+    require(sync.COMMIT.fullmatch(web["source_sha"]),"invalid audited asset source")
     guard()
     with tempfile.TemporaryDirectory(prefix="canna-web-assets-") as raw:
         root=Path(raw);assets=root/"public";assets.mkdir()
-        subprocess.run(["git","-C",str(args.checkout.resolve()),"fetch","--no-tags","--depth=1","origin",target],
-                       check=True,stdout=subprocess.DEVNULL,timeout=120)
-        archive=root/"public.tar"
-        subprocess.run(["git","-C",str(args.checkout.resolve()),"archive","--format=tar","--output",str(archive),target],
-                       check=True,timeout=120)
-        with tarfile.open(archive,"r:") as tf:
-            tf.extractall(assets,filter="data")
+        raw_zip=sync.api("actions/artifacts/"+str(artifact["id"])+"/zip",raw=True)
+        require(sha(raw_zip)==web["artifact_sha256"],"trusted web artifact bytes differ")
+        with zipfile.ZipFile(io.BytesIO(raw_zip)) as z:
+            require(all(not Path(n).is_absolute() and ".." not in Path(n).parts for n in z.namelist()),"unsafe trusted web artifact path")
+            z.extractall(assets)
         require((assets/"index.html").is_file() and (assets/".source-commit").is_file(),
                 "audited public asset tree incomplete")
         source=(assets/".source-commit").read_text(encoding="utf-8").strip()
+        require(source==web["source_sha"],"trusted web artifact source marker differs")
+        require(all((assets/p).is_file() for p in web["paths"]),"authorized web asset missing from trusted artifact")
         auth=sync.json_raw(".release/evidence-lab-publication-authorization.json",sync.branch("main"))
         require(auth.get("authorized") is True and auth.get("authorization_scope")=="publish-evidence-lab-gh-pages"
                 and auth.get("authorized_target_sha")==source,"web assets lack exact Evidence Lab authorization")
@@ -743,10 +758,12 @@ def upload_audited_web_assets(args,cfg,target,tag,guard):
 def recovery_context_name(run_id,attempt_number):
     require(type(run_id) is int and run_id>0 and type(attempt_number) is int and attempt_number>0,"invalid recovery artifact identity")
     return "cannainsider-activation-context-"+str(run_id)+"-"+str(attempt_number)
-def make_recovery_context(attempt,receipt,candidate,canonical,unified,probes):
+def make_recovery_context(attempt,receipt,candidate,canonical,unified,probes,target_probes=None):
     require(sha(candidate)==attempt["manifest_sha256"],"context manifest identity")
     return {"attempt":attempt,"sync_receipt":receipt,"manifest_base64":base64.b64encode(candidate).decode(),
-            "canonical":canonical,"unified":unified,"assets":[{"host":h,"path":p,"sha256":v} for (h,p),v in sorted(probes.items())]}
+            "canonical":canonical,"unified":unified,
+            "assets":[{"host":h,"path":p,"sha256":v} for (h,p),v in sorted(probes.items())],
+            "target_assets":[{"host":h,"path":p,"sha256":v} for (h,p),v in sorted((target_probes or {}).items())]}
 def read_recovery_context(run_id,attempt_number,head,*,require_terminal=True):
     # The original run may have failed or been cancelled after switching traffic.
     # Trust the exact protected workflow and immutable artifact, never a caller's files.
@@ -756,14 +773,16 @@ def read_recovery_context(run_id,attempt_number,head,*,require_terminal=True):
     attempt=sync.capsule_contract.validate_attempt(json.loads(raw))
     sync.capsule_contract.verify_durable_attempt(raw,attempt)
     context=json.loads(sync.trusted_artifact(run_id,recovery_context_name(run_id,attempt_number),"activation-context.json",16*1024*1024))
-    require(set(context)=={"attempt","sync_receipt","manifest_base64","canonical","unified","assets"} and context["attempt"]==attempt,
+    require(set(context)=={"attempt","sync_receipt","manifest_base64","canonical","unified","assets","target_assets"} and context["attempt"]==attempt,
             "recovery context differs from authenticated attempt")
     candidate=base64.b64decode(context["manifest_base64"],validate=True)
     require(sha(candidate)==attempt["manifest_sha256"],"recovery manifest identity")
     probes={(p["host"],p["path"]):p["sha256"] for p in context["assets"]}
     require(len(probes)==len(context["assets"]) and set(probes)=={(h,p) for h in sync.HOSTS for p in PROBE_PATHS}
             and all(sync.SHA.fullmatch(v) for v in probes.values()),"recovery asset probe identity")
-    return attempt,context,candidate,probes
+    target_probes={(p["host"],p["path"]):p["sha256"] for p in context["target_assets"]}
+    require(len(target_probes)==len(context["target_assets"]) and all(sync.SHA.fullmatch(v) for v in target_probes.values()),"target asset probe identity")
+    return attempt,context,candidate,probes,target_probes
 
 def cloud_ci_plan(args):
     """Resolve the live rollback anchor without persistent VONS state.
@@ -788,7 +807,7 @@ def cloud_ci_plan(args):
     if recovering:
         require(args.direct_capsule and args.attempt_run and args.attempt_number and args.final_receipt and not args.final_receipt.exists(),"exact original attempt and new receipt output required")
         require(os.environ.get("GITHUB_EVENT_NAME")=="workflow_dispatch","recovery requires protected manual invocation")
-        recovered_attempt,context,recovered_candidate,recovered_probes=read_recovery_context(args.attempt_run,args.attempt_number,args.authorization_ref)
+        recovered_attempt,context,recovered_candidate,recovered_probes,recovered_target_probes=read_recovery_context(args.attempt_run,args.attempt_number,args.authorization_ref)
         receipt=context["sync_receipt"]
         require(not args.sync_dir.exists(),"recovery output directory must be new")
     else:receipt=load(args.sync_dir/"sync-receipt.json")
@@ -929,7 +948,7 @@ def cloud_ci_plan(args):
                         and args.final_receipt and not args.final_receipt.exists(),"exact durable attempt and output required")
                 attempt=sync.capsule_contract.validate_attempt(load(args.attempt_output))
                 require(str(args.attempt_run)==os.environ.get("GITHUB_RUN_ID") and str(args.attempt_number)==os.environ.get("GITHUB_RUN_ATTEMPT"),"activation context must belong to current run attempt")
-                persisted,context,persisted_candidate,recovered_probes=read_recovery_context(args.attempt_run,args.attempt_number,args.authorization_ref,require_terminal=False)
+                persisted,context,persisted_candidate,recovered_probes,recovered_target_probes=read_recovery_context(args.attempt_run,args.attempt_number,args.authorization_ref,require_terminal=False)
                 require(persisted==attempt and persisted_candidate==candidate and context["sync_receipt"]==receipt
                         and context["canonical"]==c and context["unified"]==u,"persisted context does not match live pre-switch state")
             new=attempt["new_version"]
@@ -958,10 +977,12 @@ def cloud_ci_plan(args):
                 tmp=Path(tmp);oldfile=tmp/"previous.json";newfile=tmp/"target.json"
                 oldfile.write_text(json.dumps(prior_registry));newfile.write_text(json.dumps(target_registry))
                 probes=recovered_probes
+                target_probes=recovered_target_probes
                 if not recovering:require(all(sha(read_public(h,p,anchor)[0])==value for (h,p),value in probes.items()),"static assets changed before switch")
-                def check_assets(version):
+                def check_assets(version,new_side=False):
+                    expected=target_probes if new_side and target_probes else probes
                     require(all(sha(read_public(host,p,version)[0])==value
-                                for (host,p),value in probes.items()),"retained static asset readback mismatch")
+                                for (host,p),value in expected.items()),"static asset readback mismatch")
                 def source_guard():
                     release_guard()
                     require(sync.branch("main")==head,"release source changed during activation")
@@ -971,7 +992,7 @@ def cloud_ci_plan(args):
                     cli(["node",args.wrangler.resolve(),"versions","deploy",v+"@100","--yes","--name",WORKER],
                         cwd=args.checkout.resolve(),env=env)
                 def readback(v):
-                    verify_live(c,u,delta,v,target);check_assets(v)
+                    verify_live(c,u,delta,v,target);check_assets(v,True)
                     output=tmp/("final-"+uuid.uuid4().hex+".json")
                     cli(["node",args.checkout.resolve()/"scripts/verify-cannainsider-production.mjs",
                          oldfile,newfile,prior_receipt["target_sha"],target,output],cwd=args.checkout.resolve())
@@ -1017,10 +1038,10 @@ def cloud_ci_plan(args):
                 print(json.dumps({"status":"published","target_sha":target,"runtime_version":new}))
                 return
         require(args.attempt_output and not args.attempt_output.exists(),"new attempt output path required")
-        asset_mode,asset_entries=audited_web_asset_delta(prior_receipt["target_sha"],target)
+        web_anchor,web_artifact=audited_web_anchor(capsule)
+        asset_mode="approved-web-change" if web_anchor else "document-only"
         if asset_mode=="approved-web-change":
-            require(asset_entries,"approved web change missing exact asset entries")
-            new=upload_audited_web_assets(args,cfg,target,version_tag(candidate),guard)
+            new=upload_audited_web_assets(args,cfg,web_anchor,web_artifact,version_tag(candidate),guard)
         else:
             bundle=build_keep_assets_bundle(args.checkout.resolve(),args.wrangler.resolve(),cfg,candidate,code_commit)
             new=upload_keep_assets(anchor,active_version,latest_version,
@@ -1033,12 +1054,27 @@ def cloud_ci_plan(args):
             stream.write(sync.capsule_contract.attempt_bytes(attempt))
         require(args.context_output and not args.context_output.exists(),"new recovery context output required")
         probes={(h,p):sha(read_public(h,p,anchor)[0]) for h in sync.HOSTS for p in PROBE_PATHS}
+        target_probes={}
+        if web_anchor:
+            raw_zip=sync.api("actions/artifacts/"+str(web_artifact["id"])+"/zip",raw=True)
+            with zipfile.ZipFile(io.BytesIO(raw_zip)) as z:
+                target_probes={(h,"/"+p):sha(z.read(p)) for h in sync.HOSTS for p in web_anchor["paths"]}
+                # Current editorial invariants move with the audited public tree.
+                # This replaces the legacy gh-pages transport greps without
+                # carrying historical per-document checks into every release.
+                home=z.read("index.html").decode("utf-8")
+                require("justice-slalom-shell state-love-shell" in home
+                        and "home-rollup justice-slalom state-love-panel" in home,
+                        "trusted web artifact lost current Justice Slalom shell")
+                if "zpravy/15122026-014.html" in web_anchor["paths"]:
+                    require("zpravy/15122026-014.html" in home,
+                            "trusted web artifact homepage does not link current Charter article")
         guard()
         require(active_version()==anchor,"active changed before context capture")
         with args.context_output.open("x",encoding="utf-8") as stream:
-            json.dump(make_recovery_context(attempt,receipt,candidate,c,u,probes),stream,separators=(",",":"))
+            json.dump(make_recovery_context(attempt,receipt,candidate,c,u,probes,target_probes),stream,separators=(",",":"))
         print(json.dumps({"status":"inactive_version_prepared","prior_version":anchor,
-                          "new_version":new,"target_sha":target,"keep_assets":True}))
+                          "new_version":new,"target_sha":target,"keep_assets":asset_mode=="document-only"}))
         return
     print(json.dumps({"status":"cloud_ci_preflight_verified","prior_version":anchor,
                       "target_sha":target,"manifest_sha256":sha(candidate),
