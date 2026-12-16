@@ -165,6 +165,11 @@ TEMPLATES = ("index.html","en.html","kc/index.html","kc/en.html",
 # Two exact known audited source commits differ only in reviewed guard/audit
 # implementation, not public content. Permit this initial migration once.
 MIGRATION_BASE = "cfa0c0b636ffd8fc7fcdebdfb8ca3de036cd3f95"
+# One-time reviewed boundary between the last authenticated legacy public tree
+# and the merged Publisher/CannaInsider 3.0 + bilingual Charta article state.
+# This is an exact commit identity, never a path wildcard.
+PUBLISHER3_BOUNDARY_SOURCE = "fb885e281c61c2d6942232f62e06691c356ac8de"
+PUBLISHER3_BOUNDARY = "508d7c7637620391d015aa48fb64ea8562be4ed8"
 LEGACY_BASELINES = {MIGRATION_BASE,"72fdd461f0582086bb0218025541348280a0410e","d234c552a9a9c59f24081f045f7712dae1f2faca","bd57b6cb86d219ab035005c391bf0ef180f8febb","627413c8cb8ecd0b680e13bfe177dc496889760e"}
 MIGRATION_DELTA = frozenset({("M",".github/workflows/publish-gh-pages-branch.yml"), ("M",".github/workflows/validate-evidence-lab-2.yml"), ("M","test/release-audit-poll.test.py"), ("M","test/workflow_git_lineage_binding.test.py"), ("M","scripts/routine_publication.py"), ("A","ops/release-pipeline/select_release.py")})
 
@@ -197,6 +202,12 @@ def changes_between(base,head):
     return [(parts[i].decode("ascii"),parts[i+1].decode("utf-8")) for i in range(0,len(parts)-1,2)]
 
 def comparison_base(source,head):
+    if source == PUBLISHER3_BOUNDARY_SOURCE:
+        status=subprocess.run(["git","-C",str(ROOT),"merge-base","--is-ancestor",PUBLISHER3_BOUNDARY,head],
+                              stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=30).returncode
+        require(status in (0,1),"cannot establish Publisher 3 migration ancestry")
+        if status == 0:
+            return PUBLISHER3_BOUNDARY
     if source not in LEGACY_BASELINES:
         return source
     # A PR can start before MIGRATION_BASE and integrate it as a second
