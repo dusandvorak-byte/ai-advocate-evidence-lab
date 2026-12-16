@@ -340,19 +340,27 @@ def direct_authorization(auth,raw_capsule):
     cap=capsule_contract.verify_capsule(raw_capsule,auth_bytes)
     source=cap["source_sha"]
     auth_commit=api("git/commits/"+auth)
-    require([p["sha"] for p in auth_commit["parents"]]==[source],"authorization must be the immediate source commit child")
-    change=api("compare/"+source+"..."+auth)
+    parents=[p["sha"] for p in auth_commit["parents"]]
+    require(len(parents)==1,"authorization must have one protected-main parent")
+    web_only=(not cap["documents"] and cap.get("web_assets") is not None)
+    authorization_base=parents[0] if web_only else source
+    if not web_only:
+        require(parents==[source],"authorization must be the immediate source commit child")
+    change=api("compare/"+authorization_base+"..."+auth)
     require(change.get("status")=="ahead" and change.get("total_commits")==1 and
             {f["filename"] for f in change["files"]}=={AUTH_PATH,CAPSULE_PATH} and
             all(f["status"] in ("added","modified") for f in change["files"]),
             "authorization commit changes unrelated paths")
-    src=api("git/commits/"+source)
-    require(len(src["parents"])==1,"source handoff must be one isolated commit")
-    changes=api("compare/"+src["parents"][0]["sha"]+"..."+source)
-    require(changes.get("status")=="ahead" and changes.get("total_commits")==1 and
-            0<len(changes["files"])<=101 and
-            all(f["filename"].startswith(SOURCE_PREFIX) and f["status"] in ("added","modified","removed")
-                for f in changes["files"]),"source handoff changes unrelated paths")
+    if web_only:
+        require(cap["web_assets"]["source_sha"]==source,"web-only source differs from trusted web anchor")
+    else:
+        src=api("git/commits/"+source)
+        require(len(src["parents"])==1,"source handoff must be one isolated commit")
+        changes=api("compare/"+src["parents"][0]["sha"]+"..."+source)
+        require(changes.get("status")=="ahead" and changes.get("total_commits")==1 and
+                0<len(changes["files"])<=101 and
+                all(f["filename"].startswith(SOURCE_PREFIX) and f["status"] in ("added","modified","removed")
+                    for f in changes["files"]),"source handoff changes unrelated paths")
     return cap,auth_bytes
 
 def direct_plan(cap,previous,source_registry,canonical,unified):
@@ -389,6 +397,9 @@ def direct_inputs(auth,raw_capsule,receipt_run=None,*,recovery_snapshot=None):
     prev_bytes=git_blob("data/documents-2026.json",base)
     require(git_blob("web/data/documents-2026.json",base)==prev_bytes,"prior registry aliases differ")
     previous=json.loads(prev_bytes)
+    if not cap["documents"] and cap.get("web_assets") is not None:
+        capsule_contract.cold_start_anchor(cap,version,version,receipt)
+        return cap,rr,receipt,"web_only",previous,base,{},{}
     source=release_tree(cap["source_sha"])
     expected_source={SOURCE_PREFIX+"data/documents-2026.json",*[SOURCE_PREFIX+d["pdf"] for d in cap["documents"]]}
     require({p for p in source if p.startswith(SOURCE_PREFIX)}==expected_source,"source handoff contains unrelated objects")
@@ -443,6 +454,8 @@ def make_direct_revision(auth,raw_capsule,receipt_run,create=False):
     report={"status":status,"prior_receipt_run":rr,"prior_release_sha":receipt["target_sha"],
             "source_sha":cap["source_sha"],"capsule_sha256":digest(raw_capsule)}
     if status=="nothing_new":return report
+    if status=="web_only":
+        return {**report,"target_sha":receipt["target_sha"]}
     if not create:return report
     require(os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_REF")=="refs/heads/main"
             and os.environ.get("GITHUB_REPOSITORY")==REPO and os.environ.get("GITHUB_SHA")==auth
