@@ -16,6 +16,11 @@ class RoutineTests(unittest.TestCase):
     def test_append_and_no_change(self):
         self.assertEqual(r.classify_delta(self.delta)[:2],({self.s},{self.p}))
         self.assertEqual(r.classify_delta([]),(set(),set(),set()))
+
+    def test_charta_articles_are_retained_templates(self):
+        self.assertIn("zpravy/15122026-014.html", r.TEMPLATES)
+        self.assertIn("news/15122026-014.html", r.TEMPLATES)
+        self.assertIn("index.html", r.TEMPLATES)
     def test_no_overwrites_or_unbound_changes(self):
         for delta in [[("M",self.p)],[("D",self.p)],[("A",self.p)],[("M",r.DECEMBER)],
                       self.delta+[("M","scripts/publication_redaction.py")],
