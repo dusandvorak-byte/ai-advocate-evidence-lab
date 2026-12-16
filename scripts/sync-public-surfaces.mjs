@@ -196,7 +196,6 @@ const update = async (path, transforms, lang, insertLatest = true) => {
 await update('web/index.html', [
   [/data-current-date>[^<]+</, `data-current-date>${czDisplayDate}<`, 'jediné veřejné datum'],
   [/<span>Aktualizováno [^<]+<\/span>/i, '', 'duplicitní datum aktualizace', true],
-  [/<a href="(?:#prave-ted|zpravy\/04082026-010\.html#[^"]+)">Právě teď<\/a>/, `<a href="${latestStateDecisionHref}">Právě teď</a>`, 'odkaz Právě teď na poslední rozhodnutí státu']
 ], 'cs');
 
 await update('web/en.html', [
