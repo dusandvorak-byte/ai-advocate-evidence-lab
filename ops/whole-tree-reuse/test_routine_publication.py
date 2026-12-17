@@ -89,6 +89,71 @@ class RoutineTests(unittest.TestCase):
             self.assertFalse(r.reviewed_publisher_technical_paths("base","head",authority))
         with self.assertRaises(ValueError):r.projection_assets({delta[0][1]})
 
+    def test_charta_layout_exact_pair_and_cumulative_scope(self):
+        for mapping in (r.CHARTA_LAYOUT_DELTA,r.CHARTA_NAV_LAYOUT_DELTA):
+            delta=list(mapping)
+            def fake_git(*args):
+                commit,rel=args[1],args[-1]
+                before,after=next(v for k,v in mapping.items() if k[1]==rel)
+                return ("100644 blob "+(before if commit=="base" else after)+"\t"+rel+"\n").encode()
+            with patch.object(r,"git",side_effect=fake_git):
+                paths=r.reviewed_charta_paths("base","head",delta)
+                self.assertEqual(paths,{rel for _,rel in delta})
+                self.assertFalse(r.reviewed_charta_paths("base","head",delta[:-1]))
+                self.assertEqual(set(r.projection_assets(paths)),{p[4:] for p in paths})
+            with patch.object(r,"git",return_value=b"unexpected"):
+                self.assertFalse(r.reviewed_charta_paths("base","head",delta))
+
+    def test_charta_graphics_preserve_exact_original_source(self):
+        for rel in r.CHARTA_ARTICLES:
+            source=(r.ROOT/"web"/rel).read_bytes()
+            marker=b"\n/* Charter 77: presentation only; the transcript is never rewritten. */"
+            self.assertEqual(source.count(marker),1)
+            start=source.index(marker)
+            finish=source.index(b"</style>",start)
+            old=source[:start]+source[finish:]
+            def blob(data):
+                return hashlib.sha1(b"blob "+str(len(data)).encode()+b"\x00"+data).hexdigest()
+            before,after=r.CHARTA_LAYOUT_DELTA[("M","web/"+rel)]
+            self.assertEqual(blob(old),before)
+            self.assertEqual(blob(source),after)
+
+    def test_charta_generated_projection_keeps_author_and_navigation(self):
+        with tempfile.TemporaryDirectory() as work:
+            root=Path(work)
+            templates={rel:(r.ROOT/"web"/rel).read_bytes() for rel in
+                       (*r.CHARTA_ARTICLES,*r.CHARTA_GENERATED,"index.html","news-feed.js")}
+            assets=tuple(set(r.CHARTA_ARTICLES)|set(r.CHARTA_GENERATED)|{"news-feed.js"})
+            for rel,data in templates.items():
+                target=root/rel
+                target.parent.mkdir(parents=True,exist_ok=True)
+                target.write_bytes(data)
+            r.verify_projection_assets(root,templates,assets)
+            for rel in r.CHARTA_ARTICLES:
+                p=root/rel
+                if r.CHARTA_TRANSLATE not in p.read_bytes():
+                    p.write_bytes(p.read_bytes().replace(b"</body>",r.CHARTA_TRANSLATE+b"</body>"))
+            for rel,prefix in (("index.html","zpravy"),("en.html","news")):
+                (root/rel).write_bytes(b'<a data-nav-current-article href="'+prefix.encode()+b'/15122026-014.html">Latest</a>')
+            # Generated unrelated material may legitimately change, exact
+            # Charter archive cards and immutable source assets may not.
+            p=root/"news/index.html"
+            p.write_bytes(p.read_bytes()+b"<!-- generated -->")
+            r.verify_projection_assets(root,templates,assets,built=True)
+            for rel,mutation in (
+                (r.CHARTA_ARTICLES[0],lambda b:b.replace(b"<pre>",b"<pre>tampered",1)),
+                (r.CHARTA_ARTICLES[1],lambda b:b.replace(b"</style>",b"body{} </style>",1)),
+                ("en.html",lambda b:b.replace(b"15122026",b"11092026")),
+                ("news/index.html",lambda b:b.replace(b"REPORT 15122026-014",b"REPORT 15122026-999")),
+                ("news-feed.js",lambda b:b+b"\n// unexpected")),
+            ):
+                p=root/rel
+                original=p.read_bytes()
+                p.write_bytes(mutation(original))
+                with self.subTest(rel=rel),self.assertRaises(ValueError):
+                    r.verify_projection_assets(root,templates,assets,built=True)
+                p.write_bytes(original)
+
     def test_exact_reviewed_capsule_contract_blobs(self):
         delta=[("M",rel) for rel in r.CAPSULE_REVIEWED_BLOBS]
         def fake_git(*args):
