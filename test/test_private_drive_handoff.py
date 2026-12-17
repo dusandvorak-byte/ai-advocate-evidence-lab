@@ -199,4 +199,60 @@ class HandoffTest(unittest.TestCase):
         self.assertEqual(cap["documents"],[doc])
         self.assertEqual(blobs[trees[commits[source]][sync.SOURCE_PREFIX+doc["pdf"]]["sha"]],self.pdf)
         self.assertNotIn(self.args.pdf_id,str(writes))
+class CheckpointDriveTest(unittest.TestCase):
+    def setUp(self):
+        self.store=object.__new__(a["DriveCheckpointStore"])
+        self.store.folder="synthetic_folder_id"
+        self.store.owner="synthetic_owner_id"
+        self.store.drive=Mock()
+        self.owner=[{"id":self.store.owner,"type":"user","role":"owner"}]
+        self.files={}
+        self.raw={}
+        self.store.meta=Mock(side_effect=self.meta)
+        self.store.drive.download.side_effect=lambda identity,cap:self.raw[identity]
+        self.store.request=Mock(side_effect=self.request)
+        self.key="a"*64
+        self.base={"schema":"cannainsider-handoff-checkpoint-v1","key":self.key,"base":"1"*40,
+                   "prior_release":"2"*40,"prior_version":"synthetic-version","source":"3"*40}
+    def meta(self,identity):
+        if identity==self.store.folder:
+            return {"id":identity,"trashed":False,"permissions":self.owner,
+                    "mimeType":"application/vnd.google-apps.folder"}
+        return self.files[identity]
+    def request(self,method,url,**kwargs):
+        if method=="GET":
+            return json.dumps({"incompleteSearch":False,
+                "files":[{"id":i,"name":m["name"]} for i,m in self.files.items()]}).encode()
+        raw=kwargs["body"].split(b"Content-Type: application/json\r\n\r\n")[1].split(b"\r\n--")[0]
+        row=json.loads(raw)
+        identity="synthetic_file_"+str(len(self.files))
+        self.raw[identity]=raw
+        self.files[identity]={"id":identity,"name":self.store.names(self.key)[row["phase"]],
+            "permissions":self.owner,"parents":[self.store.folder],"mimeType":"application/json",
+            "trashed":False,"size":str(len(raw)),"version":"1","sha256Checksum":hashlib.sha256(raw).hexdigest()}
+        return json.dumps({"id":identity}).encode()
+    def state(self,phase):
+        return {**self.base,"phase":phase,"authorization":None if phase=="source_ready" else "4"*40}
+    def test_append_only_readback_idempotence_and_permission_gate(self):
+        self.assertIsNone(self.store.load(self.key))
+        for phase in self.store.PHASES:
+            row=self.state(phase)
+            self.store.save(self.key,row)
+            self.assertEqual(self.store.load(self.key),row)
+            self.store.save(self.key,row)
+        self.assertEqual(len(self.files),3)
+        latest=list(self.files)[-1]
+        self.files[latest]["permissions"]=[*self.owner,{"id":"other","type":"anyone","role":"reader"}]
+        with self.assertRaisesRegex(ValueError,"not verified owner-only"):self.store.load(self.key)
+    def test_corrupt_bytes_and_phase_gap_rejected(self):
+        with self.assertRaisesRegex(ValueError,"phase out of order"):
+            self.store.save(self.key,self.state("authorization_ready"))
+        self.store.save(self.key,self.state("source_ready"))
+        identity=next(iter(self.files))
+        self.raw[identity]=b"tampered"
+        with self.assertRaisesRegex(ValueError,"bytes or revision changed"):self.store.load(self.key)
+    def test_runtime_gate(self):
+        with patch.dict(os.environ,{"GITHUB_ACTIONS":"true","EVIDENCE_LAB_PRIVATE_RUNTIME_APPROVED":"1"},clear=True):
+            with self.assertRaisesRegex(ValueError,"private runtime not provisioned"):
+                a["DriveCheckpointStore"]("synthetic-token","synthetic_folder_id","synthetic_owner_id")
 if __name__=="__main__":unittest.main()

@@ -268,6 +268,125 @@ def github_handoff_transport():
         return json.loads(proc.stdout)
     return sync,write
 
+class DriveCheckpointStore:
+    """Append-only exact checkpoints in the existing owner-only Drive folder.
+
+    Use a separately provisioned, short-lived, folder-scoped write credential
+    in the authenticated private runtime. The intake token remains read-only.
+    The runtime must serialize writers; Drive filenames are not unique locks.
+    No token, folder identity or checkpoint is written to Git or CI.
+    """
+    PHASES=("source_ready","authorization_ready","handoff_submitted")
+    FIELDS="id,name,mimeType,parents,size,sha256Checksum,version,trashed,permissions(id,type,role)"
+    def __init__(self, token, folder, owner_permission_id):
+        if (not sys.platform.startswith("linux") or os.getenv("GITHUB_ACTIONS")
+                or os.getenv("EVIDENCE_LAB_PRIVATE_RUNTIME_APPROVED")!="1"):
+            raise ValueError("private runtime not provisioned")
+        if not isinstance(folder,str) or not ID.fullmatch(folder) or not isinstance(owner_permission_id,str) or not ID.fullmatch(owner_permission_id):
+            raise ValueError("unverified checkpoint folder or owner")
+        self.drive=Drive(token)
+        self.folder=folder
+        self.owner=owner_permission_id
+
+    def request(self, method, url, *, body=None, content_type=None, cap=65536):
+        headers={"Authorization":"Bearer "+self.drive.token,"Accept-Encoding":"identity"}
+        if content_type:headers["Content-Type"]=content_type
+        req=urllib.request.Request(url,data=body,headers=headers,method=method)
+        with self.drive.opener.open(req,timeout=30) as resp:
+            if resp.status not in (200,201):
+                raise ValueError("Drive checkpoint transport failed")
+            raw=resp.read(cap+1)
+        if not raw or len(raw)>cap:raise ValueError("invalid checkpoint response size")
+        return raw
+
+    def meta(self, identity):
+        if not isinstance(identity,str) or not ID.fullmatch(identity):
+            raise ValueError("invalid checkpoint file identity")
+        return json.loads(self.request("GET",BASE+identity+"?"+urllib.parse.urlencode({"fields":self.FIELDS})),object_pairs_hook=unique_fields)
+
+    def verify_owner(self, meta):
+        if meta.get("trashed") is not False or meta.get("permissions")!=[{"id":self.owner,"type":"user","role":"owner"}]:
+            raise ValueError("checkpoint file or folder is not verified owner-only")
+
+    def verify_folder(self):
+        meta=self.meta(self.folder)
+        self.verify_owner(meta)
+        if meta.get("id")!=self.folder or meta.get("mimeType")!="application/vnd.google-apps.folder":
+            raise ValueError("checkpoint folder identity differs")
+
+    def names(self,key):
+        if not isinstance(key,str) or not SHA.fullmatch(key):raise ValueError("invalid checkpoint key")
+        return {phase:"publisher-"+key+"-"+phase+".json" for phase in self.PHASES}
+
+    def records(self,key):
+        self.verify_folder()
+        names=self.names(key)
+        query="'"+self.folder+"' in parents and trashed = false and ("+" or ".join("name = '"+name+"'" for name in names.values())+")"
+        response=json.loads(self.request("GET",BASE.rstrip("/")+"?"+urllib.parse.urlencode(
+            {"q":query,"fields":"nextPageToken,incompleteSearch,files(id,name)","pageSize":100})),object_pairs_hook=unique_fields)
+        if response.get("nextPageToken") or response.get("incompleteSearch") is not False:
+            raise ValueError("incomplete checkpoint listing")
+        records={}
+        for item in response["files"]:
+            phase=next((p for p,n in names.items() if n==item["name"]),None)
+            if phase is None or phase in records:raise ValueError("ambiguous checkpoint phase")
+            meta=self.meta(item["id"]);self.verify_owner(meta)
+            if (meta.get("id")!=item["id"] or meta.get("name")!=names[phase]
+                    or meta.get("parents")!=[self.folder] or meta.get("mimeType")!="application/json"
+                    or not isinstance(meta.get("version"),str)):
+                raise ValueError("checkpoint metadata differs")
+            raw=self.drive.download(item["id"],65536)
+            if digest(raw)!=meta.get("sha256Checksum") or len(raw)!=int(meta["size"]) or self.meta(item["id"])!=meta:
+                raise ValueError("checkpoint bytes or revision changed")
+            row=json.loads(raw,object_pairs_hook=unique_fields)
+            if not isinstance(row,dict) or row.get("key")!=key or row.get("phase")!=phase:
+                raise ValueError("checkpoint identity differs")
+            records[phase]=row
+        phases=[p for p in self.PHASES if p in records]
+        if phases!=list(self.PHASES[:len(phases)]):
+            raise ValueError("checkpoint history has a gap")
+        if phases:
+            baseline={k:v for k,v in records[phases[0]].items() if k not in ("phase","authorization")}
+            for p in phases:
+                if {k:v for k,v in records[p].items() if k not in ("phase","authorization")}!=baseline:
+                    raise ValueError("checkpoint history identity differs")
+            if len(phases)==3 and records[phases[1]].get("authorization")!=records[phases[2]].get("authorization"):
+                raise ValueError("checkpoint authorization history differs")
+        return records
+
+    def load(self,key):
+        records=self.records(key)
+        return next((records[p] for p in reversed(self.PHASES) if p in records),None)
+
+    def save(self,key,state):
+        records=self.records(key)
+        phase=state["phase"]
+        names=self.names(key)
+        if phase not in names or state.get("key")!=key:
+            raise ValueError("invalid checkpoint state")
+        if phase in records:
+            if records[phase]!=state:raise ValueError("immutable checkpoint differs")
+            return
+        if phase!=self.PHASES[len(records)]:
+            raise ValueError("checkpoint phase out of order")
+        if records:
+            previous=records[self.PHASES[len(records)-1]]
+            if {k:v for k,v in previous.items() if k not in ("phase","authorization")}!={k:v for k,v in state.items() if k not in ("phase","authorization")}:
+                raise ValueError("checkpoint transition identity differs")
+            if phase=="handoff_submitted" and state.get("authorization")!=previous.get("authorization"):
+                raise ValueError("checkpoint transition authorization differs")
+        raw=canonical_bytes(state)
+        boundary="cannainsider-checkpoint-"+digest(raw)
+        if boundary.encode() in raw:raise ValueError("invalid checkpoint multipart boundary")
+        metadata=canonical_bytes({"name":names[phase],"mimeType":"application/json","parents":[self.folder]})
+        body=(("--"+boundary+"\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n").encode()+metadata+
+              ("\r\n--"+boundary+"\r\nContent-Type: application/json\r\n\r\n").encode()+raw+
+              ("\r\n--"+boundary+"--\r\n").encode())
+        self.request("POST","https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id",
+                     body=body,content_type="multipart/related; boundary="+boundary)
+        if self.load(key)!=state:raise ValueError("Drive checkpoint readback mismatch")
+
+
 def submit_public_capsule(doc,pdf,row,approved_record_sha256,*,sync,write,checkpoint_load,checkpoint_save):
     """Atomic public Git handoff after the private authenticated approval.
 
