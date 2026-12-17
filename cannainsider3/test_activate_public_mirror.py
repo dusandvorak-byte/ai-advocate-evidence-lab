@@ -124,6 +124,16 @@ class ActivationTests(unittest.TestCase):
             return (b"wrong",h) if path.endswith(".pdf") else (b,h)
         with patch.object(a,"read_public",side_effect=wrong):
             with self.assertRaisesRegex(ValueError,"PDF readback mismatch"):a.verify_live(reg(self.x),uni(self.x),[self.my],NEW)
+        calls.clear()
+        with patch.object(a,"read_public",side_effect=get):
+            self.assertEqual(a.verify_live(reg(self.x),uni(self.x),[self.my],NEW,verify_pdf_bytes=False),2)
+        self.assertEqual(len(calls),4)
+        self.assertTrue(all(not p.endswith(".pdf") for _,p in calls))
+        # The metadata-only first phase does not waive historical drift checks.
+        original={**self.x,"user_title":"changed"}
+        with patch.object(a,"read_public",side_effect=get):
+            with self.assertRaisesRegex(ValueError,"prior registry row changed"):
+                a.verify_live(reg(original),uni(self.x),[self.my],NEW,verify_pdf_bytes=False)
     def test_resume_approval_only_renews_receipt(self):
         import copy
         original={"source_sha":"a"*40,"prior_release_sha":"b"*40,"prior_worker_version":OLD,
