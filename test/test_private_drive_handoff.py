@@ -156,10 +156,20 @@ class HandoffTest(unittest.TestCase):
             ref[0]=payload["sha"];return {"object":{"sha":ref[0]}}
         prior={"target_sha":"c"*40,"runtime_version":version}
         empty={"documents":[]}
-        with patch.dict(os.environ,{"EVIDENCE_LAB_PRIVATE_RUNTIME_APPROVED":"1"},clear=True),patch.object(sync,"latest_receipt",return_value=(7,prior)),patch.object(sync,"live_registry",return_value=(version,empty,empty)),patch.object(sync,"branch",side_effect=lambda n:ref[0]),patch.object(sync,"api",side_effect=lambda p:{"value":"true"} if p.startswith("actions/variables/") else {"tree":{"sha":commits[p.split("/")[-1]]},"parents":[{"sha":h} for h in parents.get(p.split("/")[-1],[])]}),patch.object(sync,"release_tree",side_effect=lambda c:trees[commits[c]]):
+        busy=[True]
+        def api(path):
+            if path.startswith("actions/variables/"):return {"value":"true"}
+            if path.startswith("commits?"):return [{"sha":"a"*40}]
+            if path.startswith("actions/workflows/"):
+                return {"total_count":int(busy[0]),"workflow_runs":[{}] if busy[0] else []}
+            return {"tree":{"sha":commits[path.split("/")[-1]]},"parents":[{"sha":h} for h in parents.get(path.split("/")[-1],[])]}
+        with patch.dict(os.environ,{"EVIDENCE_LAB_PRIVATE_RUNTIME_APPROVED":"1"},clear=True),patch.object(sync,"direct_revision",return_value=prior["target_sha"]),patch.object(sync,"latest_receipt",return_value=(7,prior)),patch.object(sync,"live_registry",return_value=(version,empty,empty)),patch.object(sync,"branch",side_effect=lambda n:ref[0]),patch.object(sync,"api",side_effect=api),patch.object(sync,"release_tree",side_effect=lambda c:trees[commits[c]]):
             def submit():
                 return a["submit_public_capsule"](doc,self.pdf,row,approved,sync=sync,write=write,
                     checkpoint_load=load,checkpoint_save=save)
+            with self.assertRaisesRegex(ValueError,"publisher_run_active"):submit()
+            self.assertEqual(writes,[])
+            busy[0]=False
             fail_phase[0]="source_ready"
             with self.assertRaises(RuntimeError):submit()
             source=next(iter(checkpoints.values()))["source"]
@@ -199,6 +209,37 @@ class HandoffTest(unittest.TestCase):
         self.assertEqual(cap["documents"],[doc])
         self.assertEqual(blobs[trees[commits[source]][sync.SOURCE_PREFIX+doc["pdf"]]["sha"]],self.pdf)
         self.assertNotIn(self.args.pdf_id,str(writes))
+class QueueGuardTest(unittest.TestCase):
+    def setUp(self):
+        import re
+        self.sync=Mock()
+        self.sync.AUTH_PATH=".release/authorization.json"
+        self.sync.COMMIT=re.compile(r"[0-9a-f]{40}")
+        self.auth="a"*40
+        self.prior={"target_sha":"b"*40}
+        self.sync.direct_revision.return_value=self.prior["target_sha"]
+        self.active=None
+        self.sync.api.side_effect=self.api
+    def api(self,path):
+        if path.startswith("commits?"):
+            return [{"sha":self.auth}]
+        active=self.active and ("status="+self.active+"&") in path
+        return {"total_count":1 if active else 0,"workflow_runs":[{}] if active else []}
+    def test_idle_only_when_exact_latest_authorization_has_live_receipt(self):
+        a["require_idle_publisher"](self.sync,"c"*40,self.prior)
+        self.sync.direct_revision.return_value="d"*40
+        with self.assertRaisesRegex(ValueError,"previous_authorization_unresolved"):
+            a["require_idle_publisher"](self.sync,"c"*40,self.prior)
+    def test_all_nonterminal_states_block(self):
+        for state in ("queued","in_progress","requested","waiting","pending"):
+            self.active=state
+            with self.subTest(state=state),self.assertRaisesRegex(ValueError,"publisher_run_active"):
+                a["require_idle_publisher"](self.sync,"c"*40,self.prior)
+    def test_unverified_run_data_is_not_idle(self):
+        self.sync.api.side_effect=lambda p:[{"sha":self.auth}] if p.startswith("commits?") else {"total_count":1,"workflow_runs":[]}
+        with self.assertRaisesRegex(ValueError,"publisher_run_state_unverified"):
+            a["require_idle_publisher"](self.sync,"c"*40,self.prior)
+
 class CheckpointDriveTest(unittest.TestCase):
     def setUp(self):
         self.store=object.__new__(a["DriveCheckpointStore"])

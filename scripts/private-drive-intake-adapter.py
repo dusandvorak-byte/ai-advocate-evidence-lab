@@ -393,6 +393,40 @@ class DriveCheckpointStore:
         if self.load(key)!=state:raise ValueError("Drive checkpoint readback mismatch")
 
 
+class HandoffBlocked(ValueError):
+    """Stable non-sensitive diagnostic code for the private queue."""
+    def __init__(self, code):
+        self.code=code
+        super().__init__(code)
+
+
+def require_idle_publisher(sync, head, prior):
+    """No new release may supersede an unresolved exact main authorization.
+
+    A successful live receipt is necessary, but it may belong to a *previous*
+    authorization. In particular a failed upload can leave the old live
+    receipt intact. Check the latest retained authorization, not just live state.
+    """
+    commits=sync.api("commits?sha="+head+"&path="+sync.AUTH_PATH+"&per_page=1")
+    if not isinstance(commits,list) or len(commits)!=1:
+        raise HandoffBlocked("authorization_history_unverified")
+    auth=commits[0].get("sha","")
+    if not isinstance(auth,str) or not sync.COMMIT.fullmatch(auth):
+        raise HandoffBlocked("authorization_history_unverified")
+    if sync.direct_revision(auth)!=prior.get("target_sha"):
+        raise HandoffBlocked("previous_authorization_unresolved")
+    # Filter by every currently nonterminal Actions state. An incomplete or
+    # surprising response is not evidence that the publisher is idle.
+    for status in ("queued","in_progress","requested","waiting","pending"):
+        response=sync.api("actions/workflows/cannainsider-publish.yml/runs?branch=main&status="+status+"&per_page=1")
+        count=response.get("total_count")
+        runs=response.get("workflow_runs")
+        if type(count) is not int or count<0 or not isinstance(runs,list) or bool(count)!=bool(runs):
+            raise HandoffBlocked("publisher_run_state_unverified")
+        if count:
+            raise HandoffBlocked("publisher_run_active")
+
+
 def submit_public_capsule(doc,pdf,row,approved_record_sha256,*,sync,write,checkpoint_load,checkpoint_save):
     """Atomic public Git handoff after the private authenticated approval.
 
@@ -453,6 +487,8 @@ def submit_public_capsule(doc,pdf,row,approved_record_sha256,*,sync,write,checkp
         head=saved["base"]
     else:
         head=current
+    if not saved or current!=saved["authorization"]:
+        require_idle_publisher(sync,head,prior)
     def persist(phase,source,authorization=None):
         state={"schema":"cannainsider-handoff-checkpoint-v1","key":key,"base":head,
                "prior_release":prior["target_sha"],"prior_version":version,
@@ -523,6 +559,7 @@ def submit_public_capsule(doc,pdf,row,approved_record_sha256,*,sync,write,checkp
         return {"status":"handoff_submitted","authorization_sha":authorization,"published":False}
     if sync.branch("main")!=head or sync.live_registry()[0]!=version:
         raise ValueError("main or live production changed before handoff")
+    require_idle_publisher(sync,head,prior)
     try:
         result=write("PATCH","git/refs/heads/main",{"sha":authorization,"force":False})
         if result.get("object",{}).get("sha")!=authorization:
