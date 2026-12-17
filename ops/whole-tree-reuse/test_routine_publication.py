@@ -145,7 +145,7 @@ class RoutineTests(unittest.TestCase):
                 (r.CHARTA_ARTICLES[1],lambda b:b.replace(b"</style>",b"body{} </style>",1)),
                 ("en.html",lambda b:b.replace(b"15122026",b"11092026")),
                 ("news/index.html",lambda b:b.replace(b"REPORT 15122026-014",b"REPORT 15122026-999")),
-                ("news-feed.js",lambda b:b+b"\n// unexpected")),
+                ("news-feed.js",lambda b:b+b"\n// unexpected"),
             ):
                 p=root/rel
                 original=p.read_bytes()
