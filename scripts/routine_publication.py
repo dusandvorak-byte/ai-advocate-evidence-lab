@@ -141,20 +141,82 @@ AUTHORITY_REGRESSION_DELTA = {
 }
 
 
+# Exact layout-only revision: both article inputs are pinned, whether the
+# authenticated baseline predates or already contains the earlier navigation.
+CHARTA_LAYOUT_DELTA = {
+    ("M", "web/zpravy/15122026-014.html"): ("cdba29bf3c991c077a188c4a5cd65c73ef423718", "1d86764a401a86c1610a194af46cb7bfbd0a07e5"),
+    ("M", "web/news/15122026-014.html"): ("d457993eb8b08f2769b8547ea8cc39452193f3d4", "ea8a2df2f6d19b45de476513c1407fa29f0446ee"),
+}
+CHARTA_NAV_LAYOUT_DELTA = {
+    **CHARTA_NAV_DELTA,
+    **CHARTA_LAYOUT_DELTA,
+    ("M", "web/zpravy/15122026-014.html"): (
+        CHARTA_NAV_DELTA[("M", "web/zpravy/15122026-014.html")][0],
+        CHARTA_LAYOUT_DELTA[("M", "web/zpravy/15122026-014.html")][1]),
+}
+CHARTA_DELTAS = (CHARTA_NAV_DELTA, CHARTA_LAYOUT_DELTA, CHARTA_NAV_LAYOUT_DELTA)
+CHARTA_ARTICLES = ("zpravy/15122026-014.html", "news/15122026-014.html")
+CHARTA_GENERATED = frozenset(("en.html", "news/index.html", "zpravy/index.html"))
+CHARTA_TRANSLATE = b'<script src="/ai-advocate-evidence-lab/auto-translate.js?v=20260817-1-fix-20260825-2255" defer></script>'
+
+
 def reviewed_charta_paths(base,head,changes):
-    """The entire five-file navigation change must match; never admit a partial or modified set."""
-    return frozenset(rel for _,rel in CHARTA_NAV_DELTA) if exact_reviewed_delta(base,head,changes,CHARTA_NAV_DELTA) else frozenset()
+    """Match one exact complete delta; never admit partial or mixed variants."""
+    all_paths={rel for delta in CHARTA_DELTAS for _,rel in delta}
+    relevant=[entry for entry in changes if entry[1] in all_paths]
+    for delta in CHARTA_DELTAS:
+        if set(relevant)==set(delta) and exact_reviewed_delta(base,head,relevant,delta):
+            return frozenset(rel for _,rel in delta)
+    return frozenset()
 
 
 def projection_assets(modified):
     assets=set()
-    for delta in (PROJECTION_RELEASE_DELTA,CHARTA_NAV_DELTA):
-        paths={rel for _,rel in delta}
-        found=paths & set(modified)
-        require(not found or found==paths,"incomplete reviewed projection delta")
-        assets.update(rel[4:] for rel in found if rel.startswith("web/"))
-    # Templates already include four Charter files; preserve news-feed.js too.
+    paths={rel for _,rel in PROJECTION_RELEASE_DELTA}
+    found=paths & set(modified)
+    require(not found or found==paths,"incomplete reviewed projection delta")
+    assets.update(rel[4:] for rel in found if rel.startswith("web/"))
+    variants=tuple({rel for _,rel in delta} for delta in CHARTA_DELTAS)
+    found=set(modified)&set.union(*variants)
+    require(not found or found in variants,"incomplete reviewed Charter delta")
+    assets.update(rel[4:] for rel in found)
     return tuple(sorted(assets))
+
+
+def verify_projection_assets(root,templates,asset_paths,*,built=False):
+    """Exact restore first; verify the generated projection contract after build.
+
+    Immutable JS/CSS remains byte-exact. Both authored HTML inputs remain
+    byte-exact except the single known language-access injection. Generated
+    landing/archive pages retain their precise Charter navigation and cards;
+    all ordinary build, registry and PDF integrity checks remain mandatory.
+    """
+    def read(rel):
+        p=root/rel
+        require(p.is_file() and not p.is_symlink(),"nonregular reviewed projection asset")
+        return p.read_bytes()
+    for rel in asset_paths:
+        current=read(rel)
+        if not built or rel not in CHARTA_GENERATED|set(CHARTA_ARTICLES):
+            require(current==templates[rel],"reviewed projection asset changed during restoration or build")
+    if not built or not (set(asset_paths)&(CHARTA_GENERATED|set(CHARTA_ARTICLES))):
+        return
+    for rel in CHARTA_ARTICLES:
+        source=templates[rel]
+        require(source.count(b"</body>")==1 and source.count(CHARTA_TRANSLATE)<=1,
+                "invalid Charter source template")
+        expected=source if CHARTA_TRANSLATE in source else source.replace(b"</body>",CHARTA_TRANSLATE+b"</body>",1)
+        require(read(rel)==expected,"Charter authored page changed during build")
+    for rel,prefix in (("index.html","zpravy"),("en.html","news")):
+        current=read(rel)
+        link=b'data-nav-current-article href="'+prefix.encode()+b'/15122026-014.html"'
+        require(current.count(b"data-nav-current-article")==1 and current.count(link)==1,
+                "Charter current navigation missing or duplicated")
+    for rel in ("news/index.html","zpravy/index.html"):
+        pattern=rb'<article class="archive-item">(?:(?!</article>).)*REPORT 15122026-014(?:(?!</article>).)*</article>'
+        expected=re.findall(pattern,templates[rel],re.S)
+        require(len(expected)==1 and re.findall(pattern,read(rel),re.S)==expected,
+                "Charter archive card changed or duplicated")
 
 # Reviewed bounded restore orchestration: exact code and workflow bytes.
 # No change to machine-fact identity, MAC validation or authoritative scan.
@@ -999,7 +1061,7 @@ def main():
             (ROOT/RECONCILIATION).write_bytes(old_reconciliation)
         ids={r["id"] for r in rows}
         expected=historic|{rel:sha(data) for rel,data in payloads.items()}
-        def verify_current():
+        def verify_current(*,built=False):
             now=load(ROOT/REGISTRY)
             if lane=="repair":
                 require(by_id(now)==by_id(registry),"repair changed unrelated record or metadata")
@@ -1009,9 +1071,7 @@ def main():
             current_docs=by_id(now)
             require(all(candidate_identity(current_docs[r["id"]])==candidate_identity(r) for r in rows),"new exact record changed")
             require(pdf_inventory(ROOT/"web")==expected,"surface update changed PDF bytes or inventory")
-            require(all((ROOT/"web"/rel).is_file() and not (ROOT/"web"/rel).is_symlink()
-                        and (ROOT/"web"/rel).read_bytes()==templates[rel] for rel in asset_paths),
-                    "reviewed projection asset changed during restoration or build")
+            verify_projection_assets(ROOT/"web",templates,asset_paths,built=built)
         verify_current()
         shutil.copyfile(ROOT/RECONCILIATION,ROOT/"web/data/pdf-reconciliation-report.json")
         for script in ("apply-justice-slalom-2026-10-12-case-links.mjs","prepare-md-english-build.mjs"):
@@ -1021,7 +1081,7 @@ def main():
                        "source_sha":current["source_commit"],"prior_source":source,
                        "new_pdf_count":len(rows),"repair_pdf_count":len(payloads) if lane=="repair" else 0},f)
         subprocess.run(["node","scripts/build-site.mjs","--trusted-incremental-surfaces"],cwd=ROOT,check=True,timeout=600)
-        verify_current()
+        verify_current(built=True)
         print(json.dumps({"event":"trusted-incremental-public-tree","prior_source":source,
                           "retained_pdf_count":len(historic)-(len(payloads) if lane=="repair" else 0),"new_pdf_count":len(rows),
                           "repair_pdf_count":len(payloads) if lane=="repair" else 0,"lane":lane,
