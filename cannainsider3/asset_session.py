@@ -51,3 +51,14 @@ def upload_session(root, register, send, guard):
             raise ValueError("unexpected intermediate status")
     guard()
     return jwt
+
+def reserve_attempt(database, anchor, tag):
+    """Persist a single attempt before any provider mutation; never auto-release."""
+    import sqlite3
+    from contextlib import closing
+    with closing(sqlite3.connect(database, timeout=30)) as db:
+        with db:
+            db.execute("PRAGMA synchronous=FULL")
+            db.execute("CREATE TABLE IF NOT EXISTS asset_attempts (anchor TEXT PRIMARY KEY, tag TEXT NOT NULL)")
+            result=db.execute("INSERT OR IGNORE INTO asset_attempts VALUES (?,?)",(anchor,tag))
+            return result.rowcount==1
