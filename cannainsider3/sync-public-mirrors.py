@@ -184,7 +184,7 @@ def resolve_direct_anchor(receipt,version,canonical,unified):
     return {**receipt,"runtime_version":version,"runtime_transition_from":DIRECT_BOOT_VERSION,
             "code_commit":SLALOM_CODE}
 
-def latest_receipt(include_direct=False):
+def latest_receipt(include_direct=False, expected_target=None):
     version,canonical,unified=live_registry()
     runs=[]
     workflows=("cannainsider-production-readback.yml","cannainsider-publish.yml") if include_direct else ("cannainsider-production-readback.yml",)
@@ -194,7 +194,7 @@ def latest_receipt(include_direct=False):
         arts=api("actions/runs/"+str(r["id"])+"/artifacts?per_page=100")["artifacts"]
         if any(a["name"]=="cannainsider-production-receipt" and not a["expired"] for a in arts):
             receipt=receipt_for(r["id"])
-            if receipt.get("runtime_version")==version:return r["id"],receipt
+            if receipt.get("runtime_version")==version and (expected_target is None or receipt.get("target_sha")==expected_target):return r["id"],receipt
             if include_direct and version==SLALOM_VERSION and receipt.get("runtime_version")==DIRECT_BOOT_VERSION and receipt.get("target_sha")==DIRECT_BOOT_RELEASE:
                 return r["id"],resolve_direct_anchor(receipt,version,canonical,unified)
     raise ValueError("no exact successful receipt for current live Worker")
@@ -485,7 +485,7 @@ def direct_plan(cap,previous,source_registry,canonical,unified):
 
 def direct_inputs(auth,raw_capsule,receipt_run=None,*,recovery_snapshot=None,recovery_head=None):
     cap,auth_bytes=(direct_authorization(auth,raw_capsule,recovery_head=recovery_head) if recovery_head else direct_authorization(auth,raw_capsule))
-    rr,receipt=(receipt_run,receipt_for(receipt_run)) if receipt_run else latest_receipt(include_direct=True)
+    rr,receipt=(receipt_run,receipt_for(receipt_run)) if receipt_run else latest_receipt(include_direct=True, expected_target=cap["prior_release_sha"])
     version,c,u=live_registry() if recovery_snapshot is None else recovery_snapshot
     receipt=resolve_direct_anchor(receipt,version,c,u)
     require(receipt.get("runtime_version")==version,"prior receipt does not match the authorized prior version")
