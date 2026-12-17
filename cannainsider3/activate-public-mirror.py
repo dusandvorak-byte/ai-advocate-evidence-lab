@@ -1023,9 +1023,8 @@ def cloud_ci_plan(args):
     web_only=bool(args.direct_capsule and not capsule["documents"] and capsule.get("web_assets"))
     require(sync.COMMIT.fullmatch(source) and read("web/.source-commit").decode().strip()==source,
             "source aliases differ")
-    if web_only:
-        require(target==prior_receipt["target_sha"] and capsule["web_assets"]["source_sha"]==capsule["source_sha"],
-                "web-only document or audit anchor changed")
+    if args.direct_capsule:
+        sync.authorized_release_source(capsule,prior_receipt["target_sha"],target,source)
     else:
         require(source==capsule["source_sha"],"document source differs from authorization")
     b=read("data/documents-2026.json")
