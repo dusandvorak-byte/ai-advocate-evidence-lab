@@ -1037,5 +1037,13 @@ if __name__=="__main__":
             "no compatible verified ancestor tree; explicit recovery required": "AUDIT-E002",
             "complete integrated migration missing": "AUDIT-E003",
         }.get(str(exc), "AUDIT-E999") if type(exc) is ValueError else "AUDIT-E999"
-        raise SystemExit("Routine publication blocked: "+code+" "+type(exc).__name__+
+        # Emit only numeric line locations in this module, never traceback text or locals.
+        locations = []
+        tb = exc.__traceback__
+        while tb is not None:
+            if tb.tb_frame.f_code.co_filename == __file__:
+                locations.append(str(tb.tb_lineno))
+            tb = tb.tb_next
+        location = ",".join(locations) or "unknown"
+        raise SystemExit("Routine publication blocked: "+code+" "+type(exc).__name__+" lines="+location+
                          ". Check reviewed append inputs and retained audit; explicit recovery only.") from None
