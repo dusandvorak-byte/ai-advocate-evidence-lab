@@ -268,7 +268,7 @@ def github_handoff_transport():
         return json.loads(proc.stdout)
     return sync,write
 
-def submit_public_capsule(doc,pdf,row,approved_record_sha256,*,sync,write):
+def submit_public_capsule(doc,pdf,row,approved_record_sha256,*,sync,write,checkpoint_load,checkpoint_save):
     """Atomic public Git handoff after the private authenticated approval.
 
     Called only by the approved-record receiver. The source and authorization
@@ -299,7 +299,48 @@ def submit_public_capsule(doc,pdf,row,approved_record_sha256,*,sync,write):
     # No public write if the new production publisher is not enabled.
     enabled=sync.api("actions/variables/CANNAINSIDER_CLOUD_PUBLISH_ENABLED")
     if enabled.get("value")!="true":raise ValueError("cloud publisher not enabled")
-    head=sync.branch("main")
+    # The checkpoint is a locator, never an approval. The caller must have
+    # freshly passed the authenticated inspection and approval boundary.
+    identity={"document":doc,"public_record_sha256":approved_record_sha256}
+    key=digest(canonical_bytes(identity))
+    saved=checkpoint_load(key)
+    current=sync.branch("main")
+    if saved is not None:
+        if not isinstance(saved,dict) or set(saved)!={"schema","key","base","prior_release","prior_version","source","authorization","phase"}:
+            raise ValueError("invalid private handoff checkpoint schema")
+        if saved["schema"]!="cannainsider-handoff-checkpoint-v1" or saved["key"]!=key:
+            raise ValueError("checkpoint identity differs")
+        if saved["phase"] not in ("source_ready","authorization_ready","handoff_submitted"):
+            raise ValueError("invalid checkpoint phase")
+        if not all(isinstance(saved[k],str) and sync.COMMIT.fullmatch(saved[k]) for k in ("base","source","prior_release")):
+            raise ValueError("invalid checkpoint commit identity")
+        auth_ref=saved["authorization"]
+        if saved["phase"]=="source_ready":
+            if auth_ref is not None:raise ValueError("unexpected authorization in source checkpoint")
+        elif not isinstance(auth_ref,str) or not sync.COMMIT.fullmatch(auth_ref):
+            raise ValueError("missing checkpoint authorization")
+        if saved["prior_release"]!=prior["target_sha"] or saved["prior_version"]!=version:
+            raise ValueError("checkpoint prior production changed; reconcile before retry")
+        if current not in (saved["base"],auth_ref):
+            raise ValueError("checkpoint main changed; reconcile before retry")
+        if saved["phase"]=="handoff_submitted" and current!=auth_ref:
+            raise ValueError("submitted checkpoint no longer matches main; reconcile before retry")
+        head=saved["base"]
+    else:
+        head=current
+    def persist(phase,source,authorization=None):
+        state={"schema":"cannainsider-handoff-checkpoint-v1","key":key,"base":head,
+               "prior_release":prior["target_sha"],"prior_version":version,
+               "source":source,"authorization":authorization,"phase":phase}
+        # Durable owner-only store, synchronously acknowledged and read back.
+        checkpoint_save(key,state)
+        if checkpoint_load(key)!=state:
+            raise ValueError("private checkpoint write/readback mismatch")
+    def verify_parent(commit,parent):
+        obj=sync.api("git/commits/"+commit)
+        if [p["sha"] for p in obj["parents"]]!=[parent]:
+            raise ValueError("checkpoint commit parent differs")
+        return obj["tree"]["sha"]
     prior_tree=sync.release_tree(head)
     def put_blob(data):
         sha=sync.git_object_sha(data)
@@ -320,24 +361,41 @@ def submit_public_capsule(doc,pdf,row,approved_record_sha256,*,sync,write):
         return {"path":path,"type":"blob","mode":"100644","sha":sha}
     pdf_path=sync.SOURCE_PREFIX+doc["pdf"]
     registry_path=sync.SOURCE_PREFIX+"data/documents-2026.json"
-    intended={pdf_path:put_blob(pdf),registry_path:put_blob(canonical_bytes({"documents":[row]}))}
-    deletions=[entry(p,None) for p in prior_tree if p.startswith(sync.SOURCE_PREFIX) and p not in intended]
-    base_sha=sync.api("git/commits/"+head)["tree"]["sha"]
-    source_tree=new_tree(base_sha,deletions+[entry(p,h) for p,h in sorted(intended.items())])
-    if source_tree==base_sha:raise ValueError("identical source already retained; reconcile existing authorization before retry")
-    source=new_commit(source_tree,head,"Prepare exact approved CannaInsider public derivative")
+    payloads={pdf_path:pdf,registry_path:canonical_bytes({"documents":[row]})}
+    intended={p:sync.git_object_sha(raw) for p,raw in payloads.items()}
     retained={p:e for p,e in prior_tree.items() if not p.startswith(sync.SOURCE_PREFIX)}
+    if saved:
+        source=saved["source"]
+        source_tree=verify_parent(source,head)
+    else:
+        for raw in payloads.values():put_blob(raw)
+        deletions=[entry(p,None) for p in prior_tree if p.startswith(sync.SOURCE_PREFIX) and p not in intended]
+        base_sha=sync.api("git/commits/"+head)["tree"]["sha"]
+        source_tree=new_tree(base_sha,deletions+[entry(p,h) for p,h in sorted(intended.items())])
+        if source_tree==base_sha:raise ValueError("identical source already retained; reconcile existing authorization before retry")
+        source=new_commit(source_tree,head,"Prepare exact approved CannaInsider public derivative")
     sync.verify_revision_tree(retained,sync.release_tree(source),intended)
+    if not saved: persist("source_ready",source)
     capsule={"schema_version":1,"source_sha":source,"prior_release_sha":prior["target_sha"],
              "prior_worker_version":version,"documents":[doc]}
     cap=canonical_bytes(capsule)
     auth=canonical_bytes({"schema_version":1,"authorization_scope":sync.capsule_contract.SCOPE,
                          "authorized":True,"authorized_target_sha":source,"capsule_sha256":digest(cap)})
     sync.capsule_contract.verify_capsule(cap,auth)
-    files={sync.CAPSULE_PATH:put_blob(cap),sync.AUTH_PATH:put_blob(auth)}
-    auth_tree=new_tree(source_tree,[entry(p,h) for p,h in sorted(files.items())])
-    authorization=new_commit(auth_tree,source,"Authorize exact CannaInsider public capsule")
+    files={sync.CAPSULE_PATH:sync.git_object_sha(cap),sync.AUTH_PATH:sync.git_object_sha(auth)}
+    if saved and saved["authorization"]:
+        authorization=saved["authorization"]
+        verify_parent(authorization,source)
+    else:
+        put_blob(cap);put_blob(auth)
+        auth_tree=new_tree(source_tree,[entry(p,h) for p,h in sorted(files.items())])
+        authorization=new_commit(auth_tree,source,"Authorize exact CannaInsider public capsule")
     sync.verify_revision_tree(sync.release_tree(source),sync.release_tree(authorization),files)
+    if not saved or saved["phase"]!="handoff_submitted":
+        persist("authorization_ready",source,authorization)
+    if sync.branch("main")==authorization:
+        persist("handoff_submitted",source,authorization)
+        return {"status":"handoff_submitted","authorization_sha":authorization,"published":False}
     if sync.branch("main")!=head or sync.live_registry()[0]!=version:
         raise ValueError("main or live production changed before handoff")
     try:
@@ -347,17 +405,20 @@ def submit_public_capsule(doc,pdf,row,approved_record_sha256,*,sync,write):
     except Exception:
         if sync.branch("main")!=authorization:raise
     if sync.branch("main")!=authorization:raise ValueError("public handoff not confirmed")
+    persist("handoff_submitted",source,authorization)
     return {"status":"handoff_submitted","authorization_sha":authorization,"published":False}
 
-def submit_approved_drive_handoff(api,args,inspector,approval_lookup,record_private):
+def submit_approved_drive_handoff(api,args,inspector,approval_lookup,record_private,*,checkpoint_load,checkpoint_save):
     """Integration entry point for the existing authorized private plugin runtime.
 
     The caller must supply the actual existing authenticated approval lookup and
-    private provenance store. Missing authority or runtime is a hard blocker.
+    private provenance store. The checkpoint callbacks must use the existing
+    owner-only durable Drive store, never a public CI artifact or session memory.
+    Missing authority, runtime or durable storage is a hard blocker.
     """
     sync,write=github_handoff_transport()
     return prepare_approved_handoff(api,args,inspector,approval_lookup,record_private,
-        lambda doc,pdf,row,approved_sha:submit_public_capsule(doc,pdf,row,approved_sha,sync=sync,write=write),include_record=True)
+        lambda doc,pdf,row,approved_sha:submit_public_capsule(doc,pdf,row,approved_sha,sync=sync,write=write,checkpoint_load=checkpoint_load,checkpoint_save=checkpoint_save),include_record=True)
 
 
 def inspect_existing(manifest, pdf):

@@ -131,8 +131,13 @@ class HandoffTest(unittest.TestCase):
         row=self.public_row();doc={"id":"doc-test","pdf":"documents/test.pdf","sha256":self.args.pdf_sha256,"size":len(self.pdf)}
         approved=a["digest"](a["canonical_bytes"](row))
         head="1"*40;oldtree="2"*40;version="112255f7-8742-424b-b67d-3c76d8d887a3"
-        ref=[head];trees={oldtree:{"existing.txt":{"mode":"100644","type":"blob","sha":"3"*40}}}
+        checkpoints={};fail_phase=[None];ref=[head];trees={oldtree:{"existing.txt":{"mode":"100644","type":"blob","sha":"3"*40}}}
         commits={head:oldtree};parents={};writes=[];blobs={}
+        def save(key,state):
+            checkpoints[key]=dict(state)
+            if state["phase"]==fail_phase[0]:
+                raise RuntimeError("simulated process interruption after durable write")
+        def load(key):return checkpoints.get(key)
         def sha(n):return format(n,"040x")
         def write(method,path,payload):
             writes.append((method,path,payload))
@@ -151,8 +156,39 @@ class HandoffTest(unittest.TestCase):
             ref[0]=payload["sha"];return {"object":{"sha":ref[0]}}
         prior={"target_sha":"c"*40,"runtime_version":version}
         empty={"documents":[]}
-        with patch.dict(os.environ,{"EVIDENCE_LAB_PRIVATE_RUNTIME_APPROVED":"1"},clear=True),patch.object(sync,"latest_receipt",return_value=(7,prior)),patch.object(sync,"live_registry",return_value=(version,empty,empty)),patch.object(sync,"branch",side_effect=lambda n:ref[0]),patch.object(sync,"api",side_effect=lambda p:{"value":"true"} if p.startswith("actions/variables/") else {"tree":{"sha":commits[p.split("/")[-1]]}}),patch.object(sync,"release_tree",side_effect=lambda c:trees[commits[c]]):
-            result=a["submit_public_capsule"](doc,self.pdf,row,approved,sync=sync,write=write)
+        with patch.dict(os.environ,{"EVIDENCE_LAB_PRIVATE_RUNTIME_APPROVED":"1"},clear=True),patch.object(sync,"latest_receipt",return_value=(7,prior)),patch.object(sync,"live_registry",return_value=(version,empty,empty)),patch.object(sync,"branch",side_effect=lambda n:ref[0]),patch.object(sync,"api",side_effect=lambda p:{"value":"true"} if p.startswith("actions/variables/") else {"tree":{"sha":commits[p.split("/")[-1]]},"parents":[{"sha":h} for h in parents.get(p.split("/")[-1],[])]}),patch.object(sync,"release_tree",side_effect=lambda c:trees[commits[c]]):
+            def submit():
+                return a["submit_public_capsule"](doc,self.pdf,row,approved,sync=sync,write=write,
+                    checkpoint_load=load,checkpoint_save=save)
+            fail_phase[0]="source_ready"
+            with self.assertRaises(RuntimeError):submit()
+            source=next(iter(checkpoints.values()))["source"]
+            self.assertEqual(ref[0],head)
+            self.assertEqual(sum(m=="PATCH" for m,_,_ in writes),0)
+            fail_phase[0]="authorization_ready"
+            with self.assertRaises(RuntimeError):submit()
+            state=next(iter(checkpoints.values()))
+            self.assertEqual(state["source"],source)
+            authorized=state["authorization"]
+            self.assertEqual(ref[0],head)
+            self.assertEqual(sum(p=="git/commits" for _,p,_ in writes),2)
+            fail_phase[0]=None
+            # A changed base and a tampered checkpoint must not write main.
+            ref[0]="f"*40
+            with self.assertRaisesRegex(ValueError,"main changed"):submit()
+            ref[0]=head
+            original=dict(state)
+            state["authorization"]=source
+            with self.assertRaisesRegex(ValueError,"parent differs"):submit()
+            checkpoints[state["key"]]=original
+            # A crash just after the one ref update must be recoverable.
+            fail_phase[0]="handoff_submitted"
+            with self.assertRaises(RuntimeError):submit()
+            self.assertEqual(ref[0],authorized)
+            fail_phase[0]=None
+            result=submit()
+            self.assertEqual(sum(p=="git/commits" for _,p,_ in writes),2)
+            self.assertEqual(next(iter(checkpoints.values()))["phase"],"handoff_submitted")
         self.assertEqual(result["status"],"handoff_submitted")
         self.assertFalse(result["published"])
         self.assertEqual(sum(m=="PATCH" for m,_,_ in writes),1)
