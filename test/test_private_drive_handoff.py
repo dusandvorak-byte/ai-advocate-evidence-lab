@@ -251,6 +251,37 @@ class CheckpointDriveTest(unittest.TestCase):
         identity=next(iter(self.files))
         self.raw[identity]=b"tampered"
         with self.assertRaisesRegex(ValueError,"bytes or revision changed"):self.store.load(self.key)
+    def test_lost_upload_acknowledgement_reconciles_without_duplicate(self):
+        original=self.store.request.side_effect
+        posted=[0]
+        def lost_reply(method,url,**kwargs):
+            result=original(method,url,**kwargs)
+            if method=="POST":
+                posted[0]+=1
+                raise RuntimeError("lost upload acknowledgement")
+            return result
+        self.store.request.side_effect=lost_reply
+        self.store.save(self.key,self.state("source_ready"))
+        self.assertEqual(posted[0],1)
+        self.assertEqual(len(self.files),1)
+        self.assertEqual(self.store.load(self.key),self.state("source_ready"))
+        self.store.save(self.key,self.state("source_ready"))
+        self.assertEqual(posted[0],1)
+
+    def test_unreconciled_upload_does_not_repeat_write(self):
+        original=self.store.request.side_effect
+        posted=[0]
+        def rejected(method,url,**kwargs):
+            if method=="POST":
+                posted[0]+=1
+                raise RuntimeError("upload unavailable")
+            return original(method,url,**kwargs)
+        self.store.request.side_effect=rejected
+        with self.assertRaisesRegex(RuntimeError,"upload unavailable"):
+            self.store.save(self.key,self.state("source_ready"))
+        self.assertEqual(posted[0],1)
+        self.assertEqual(len(self.files),0)
+
     def test_runtime_gate(self):
         with patch.dict(os.environ,{"GITHUB_ACTIONS":"true","EVIDENCE_LAB_PRIVATE_RUNTIME_APPROVED":"1"},clear=True):
             with self.assertRaisesRegex(ValueError,"private runtime not provisioned"):

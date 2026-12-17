@@ -367,7 +367,7 @@ class DriveCheckpointStore:
         if phase in records:
             if records[phase]!=state:raise ValueError("immutable checkpoint differs")
             return
-        if phase!=self.PHASES[len(records)]:
+        if len(records)>=len(self.PHASES) or phase!=self.PHASES[len(records)]:
             raise ValueError("checkpoint phase out of order")
         if records:
             previous=records[self.PHASES[len(records)-1]]
@@ -382,8 +382,14 @@ class DriveCheckpointStore:
         body=(("--"+boundary+"\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n").encode()+metadata+
               ("\r\n--"+boundary+"\r\nContent-Type: application/json\r\n\r\n").encode()+raw+
               ("\r\n--"+boundary+"--\r\n").encode())
-        self.request("POST","https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id",
-                     body=body,content_type="multipart/related; boundary="+boundary)
+        # The upload may succeed even if its response is lost. No blind retry:
+        # reconcile by reading the immutable phase before deciding whether to fail.
+        try:
+            self.request("POST","https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id",
+                         body=body,content_type="multipart/related; boundary="+boundary)
+        except Exception:
+            if self.load(key)!=state:
+                raise
         if self.load(key)!=state:raise ValueError("Drive checkpoint readback mismatch")
 
 
