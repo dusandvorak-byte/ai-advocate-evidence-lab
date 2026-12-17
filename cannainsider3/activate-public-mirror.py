@@ -145,7 +145,7 @@ def read_public(host,path,version):
         b=r.read(64*1024*1024+1)
         require(len(b)<=64*1024*1024,"response too large")
         return b,r.headers
-def verify_live(previous_c,previous_u,delta,version,expected_revision=None):
+def verify_live(previous_c,previous_u,delta,version,expected_revision=None,*,verify_pdf_bytes=True):
     c0,u0=map(sync.by_id,(previous_c,previous_u))
     additions={m["canonical"]["id"]:m for m in delta}
     for host in sync.HOSTS:
@@ -167,9 +167,10 @@ def verify_live(previous_c,previous_u,delta,version,expected_revision=None):
         for id,m in additions.items():
             d=m["canonical"];p=d["public"]
             require(sync.canon_equal(d,c[id]) and u[id]["pdf"]=="/"+p["pdf"] and u[id]["sha256"]==p["sha256"],"new record differs: "+id)
-            for prefix in ("/","/web/"):
-                b,h=read_public(host,prefix+p["pdf"],version)
-                require(len(b)==m["size"] and sha(b)==p["sha256"] and h.get("Content-Type","").lower().startswith("application/pdf"),"PDF readback mismatch: "+id)
+            if verify_pdf_bytes:
+                for prefix in ("/","/web/"):
+                    b,h=read_public(host,prefix+p["pdf"],version)
+                    require(len(b)==m["size"] and sha(b)==p["sha256"] and h.get("Content-Type","").lower().startswith("application/pdf"),"PDF readback mismatch: "+id)
     return len(c0)+len(delta)
 def activate_transaction(active,deploy,readback,rollback_readback,guard,old,new,wait=time.sleep):
     # Recheck the control plane, not only lagging edge responses. Never
@@ -1118,7 +1119,11 @@ def cloud_ci_plan(args):
                     cli(["node",args.wrangler.resolve(),"versions","deploy",v+"@100","--yes","--name",WORKER],
                         cwd=args.checkout.resolve(),env=env)
                 def readback(v):
-                    verify_live(c,u,delta,v,target);check_assets(v,True)
+                    # The mandatory independent final verifier below downloads
+                    # every new PDF on both hosts and aliases and checks hash,
+                    # size and MIME. Keep every historical row and runtime
+                    # check here, without downloading the identical bytes twice.
+                    verify_live(c,u,delta,v,target,verify_pdf_bytes=False);check_assets(v,True)
                     if "slalom" in context:
                         verify_slalom_history(context["slalom"],capture_live_slalom(v),delta)
                     output=tmp/("final-"+uuid.uuid4().hex+".json")
@@ -1126,7 +1131,10 @@ def cloud_ci_plan(args):
                          oldfile,newfile,prior_receipt["target_sha"],target,output],cwd=args.checkout.resolve())
                     result=load(output)
                     require(result.get("status")=="live_readback_verified" and result.get("runtime_version")==v
-                            and result.get("target_sha")==target and result.get("changed_documents")==len(delta),
+                            and result.get("target_sha")==target and result.get("changed_documents")==len(delta)
+                            and result.get("downloaded_pdfs")==len(delta)
+                            and result.get("hosts")==[{"host":h,"registry_count":len(c["documents"])+len(delta),
+                                                      "verified_documents":len(delta)} for h in sync.HOSTS],
                             "final production receipt mismatch")
                     return {**result,"manifest_sha256":sha(candidate),"authorization_sha":args.authorization_ref,
                             "capsule_sha256":sha(args.capsule.read_bytes()),"source_sha":capsule["source_sha"],"code_commit":code_commit}
@@ -1210,9 +1218,13 @@ def cloud_ci_plan(args):
                             require(pointer()==target,"D1 switch not verified")
                             resume_guard()
                         deploy(v)
+                    rollback_verified=False
                     def resume_rollback(v):
+                        nonlocal rollback_verified
                         restore_pointer()
-                        return rollback_readback(v)
+                        result=rollback_readback(v)
+                        rollback_verified=True
+                        return result
                     try:
                         # Reuse the same durable activation and final public readback.
                         result=activate_durable_attempt(expected,args.attempt_run,args.attempt_number,
@@ -1220,7 +1232,10 @@ def cloud_ci_plan(args):
                     except Exception:
                         if active_version()==anchor:
                             restore_pointer()
-                            rollback_readback(anchor)
+                            # The activation transaction may have just verified
+                            # the full rollback. Avoid repeating its expensive
+                            # live registry and asset downloads in the same attempt.
+                            if not rollback_verified:rollback_readback(anchor)
                         raise
                     require(pointer()==target and active_version()==new,"final resume authority mismatch")
                     result={**result,"recovery_head":head,"recovered_run":args.attempt_run,"recovered_attempt":args.attempt_number}
