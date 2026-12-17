@@ -871,14 +871,25 @@ def upload_audited_web_assets(args,cfg,web,artifact,tag,guard,candidate,code_com
                                                     cfg,candidate,code_commit))
         upload_cfg=json.loads(json.dumps(cfg));upload_cfg["main"]=str(worker)
         upload_cfg["assets"]=dict(upload_cfg["assets"]);upload_cfg["assets"]["directory"]=str(assets)
+        # Provider inventory uses pattern-only objects; Wrangler accepts those
+        # exact patterns as strings. Never change the canonical config or routes.
+        routes=upload_cfg["routes"]
+        require(len(routes)==2 and all(isinstance(r,dict) and set(r)=={"pattern"} for r in routes)
+                and {r["pattern"] for r in routes}=={"cannainsider.eu/*","www.cannainsider.eu/*"},
+                "unexpected audited web routes")
+        upload_cfg["routes"]=[r["pattern"] for r in routes]
         config_path=root/"wrangler.web-assets.json";config_path.write_text(json.dumps(upload_cfg),encoding="utf-8")
-        output=root/"wrangler-output.json"
-        env=dict(os.environ,WRANGLER_SEND_METRICS="false",WRANGLER_OUTPUT_FILE_PATH=str(output))
+        output=root/"wrangler-output.ndjson"
+        env=dict(os.environ,WRANGLER_SEND_METRICS="false")
+        env.pop("WRANGLER_OUTPUT_FILE_PATH",None)
+        command=["node",args.wrangler.resolve(),"versions","upload","--config",config_path,"--name",WORKER,
+                 "--tag",tag,"--keep-vars","--strict"]
+        # Validate the actual generated config and bundle without uploading.
+        cli([*command,"--dry-run"],cwd=args.checkout.resolve(),env=env)
         guard()
-        cli(["node",args.wrangler.resolve(),"versions","upload","--config",config_path,"--name",WORKER,
-             "--tag",tag,"--keep-vars","--strict"],cwd=args.checkout.resolve(),env=env)
-        rows=json.loads(output.read_text(encoding="utf-8"))
-        if isinstance(rows,dict):rows=[rows]
+        cli(command,cwd=args.checkout.resolve(),env=dict(env,WRANGLER_OUTPUT_FILE_PATH=str(output)))
+        # Wrangler writes one JSON record per line, not a JSON array.
+        rows=[json.loads(line) for line in output.read_text(encoding="utf-8").splitlines()]
         versions=[x for x in rows if x.get("type")=="version-upload" and x.get("worker_name")==WORKER]
         require(len(versions)==1 and UUID.fullmatch(versions[0].get("version_id","")),"Wrangler asset version identity missing")
         guard();return versions[0]["version_id"],probes
