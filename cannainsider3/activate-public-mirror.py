@@ -47,7 +47,7 @@ def git_file(path,ref,expected_blob=None):
     return b
 def version_tag(manifest_bytes):
     return "mirror-"+sha(manifest_bytes)[:40]
-def select_append(prior,candidate,receipt,published,canonical,unified):
+def select_append(prior,candidate,receipt,published,canonical,unified,*,web_only=False):
     old=prior["documents"];new=candidate["documents"]
     require({k:v for k,v in prior.items() if k!="documents"}=={k:v for k,v in candidate.items() if k!="documents"}
             and new[:len(old)]==old,"existing public descriptors changed")
@@ -55,7 +55,13 @@ def select_append(prior,candidate,receipt,published,canonical,unified):
     ids=[m["canonical"]["id"] for m in delta]
     expected=receipt["added"]+receipt["pending_activation"]
     require(len(ids)==len(set(ids)) and len(expected)==len(set(expected)) and set(ids)==set(expected),"manifest delta differs from staged receipt")
-    require(receipt["status"]=="staged" and 0<len(delta)<=sync.MAX_BATCH,"not a nonempty staged append")
+    if web_only:
+        require(receipt["status"]=="no_append_delta" and not delta
+                and not receipt["added"] and not receipt["pending_activation"]
+                and not receipt["deferred"] and not receipt["r2_readback"],
+                "web-only release is not an exact zero-document transaction")
+    else:
+        require(receipt["status"]=="staged" and 0<len(delta)<=sync.MAX_BATCH,"not a nonempty staged append")
     c,u,p=map(sync.by_id,(canonical,unified,published))
     require(set(c)==set(u),"pre-deployment registry identity")
     known={m["canonical"]["id"]:m for m in old}
@@ -1107,7 +1113,7 @@ def cloud_ci_plan(args):
     if args.candidate_manifest_ref:
         require(sync.COMMIT.fullmatch(args.candidate_manifest_ref) and
                 candidate==git_file(MANIFEST,args.candidate_manifest_ref),"candidate manifest differs from pinned public revision")
-    delta=select_append(json.loads(prior_bytes),json.loads(candidate),receipt,target_registry,c,u)
+    delta=select_append(json.loads(prior_bytes),json.loads(candidate),receipt,target_registry,c,u,web_only=web_only)
     require({m["canonical"]["id"] for m in delta}=={d["id"] for d in capsule["documents"]},
             "staged append differs from authorized capsule")
     release_guard()

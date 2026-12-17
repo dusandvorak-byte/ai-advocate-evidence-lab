@@ -34,6 +34,20 @@ class ActivationTests(unittest.TestCase):
         self.r=receipt(self.my)
     def select(self,old=None,new=None,r=None,target=None,c=None,u=None):
         return a.select_append(old or manifest(self.mx),new or manifest(self.mx,self.my),r or self.r,target or reg(self.x,self.y),c or reg(self.x),u or uni(self.x))
+    def test_exact_zero_document_web_only_activation_preserves_append_guard(self):
+        old=manifest(self.mx)
+        r={"status":"no_append_delta","added":[],"pending_activation":[],"deferred":[],"r2_readback":[]}
+        self.assertEqual(a.select_append(old,old,r,reg(self.x),reg(self.x),uni(self.x),web_only=True),[])
+        with self.assertRaises(ValueError):
+            a.select_append(old,old,r,reg(self.x),reg(self.x),uni(self.x))
+        for k in ("added","pending_activation","deferred","r2_readback"):
+            with self.subTest(k=k),self.assertRaises(ValueError):
+                a.select_append(old,old,{**r,k:["unexpected"]},reg(self.x),reg(self.x),uni(self.x),web_only=True)
+        with self.assertRaises(ValueError):
+            a.select_append(old,manifest(self.mx,self.my),self.r,reg(self.x,self.y),reg(self.x),uni(self.x),web_only=True)
+        with self.assertRaises(ValueError):
+            a.select_append(old,old,r,reg(self.x),reg({**self.x,"user_title":"changed"}),uni(self.x),web_only=True)
+
     def test_historical_registry_integrity_diagnostics(self):
         for registry in ("canonical", "api"):
             for field in ("title", "extra"):
