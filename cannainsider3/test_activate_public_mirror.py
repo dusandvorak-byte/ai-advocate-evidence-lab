@@ -133,6 +133,23 @@ class ActivationTests(unittest.TestCase):
             with self.assertRaises(ValueError):a.verify_resume_r2([self.my],{})
         with patch.object(a.sync,"git_blob",return_value=b"changed"):
             with self.assertRaises(ValueError):a.verify_resume_r2([self.my],{})
+    def test_dedicated_d1_query_uses_exact_database_and_no_redirects(self):
+        class Response(io.BytesIO):
+            def __enter__(self):return self
+            def __exit__(self,*args):self.close()
+        response=Response(json.dumps({"success":True,"errors":[],"result":[{"success":True,"results":[{"authorized":1}]}]}).encode())
+        class Opener:
+            def open(self,req,timeout):
+                self.req=req
+                return response
+        opener=Opener()
+        with patch.object(a.urllib.request,"build_opener",return_value=opener) as factory:
+            self.assertEqual(a.cf_d1_query("a"*32,"dedicated-test-token",OLD,"SELECT 1 AS authorized"),[{"authorized":1}])
+            self.assertIsInstance(factory.call_args.args[0],a.NoRedirect)
+        self.assertEqual(opener.req.full_url,"https://api.cloudflare.com/client/v4/accounts/"+"a"*32+"/d1/database/"+OLD+"/query")
+        self.assertEqual(opener.req.get_header("Authorization"),"Bearer dedicated-test-token")
+        with self.assertRaises(ValueError):a.cf_d1_query("a"*32,"",OLD,"SELECT 1")
+        with self.assertRaises(ValueError):a.cf_d1_query("a"*32,"dedicated-test-token","invalid","SELECT 1")
     def test_exact_review_requires_manifest_only_and_real_bot(self):
         merge,head,base="a"*40,"b"*40,"c"*40
         manifest_bytes=b"exact";r={**self.r,"staging_commit":base}
