@@ -125,6 +125,10 @@ jobs:
           spec=importlib.util.spec_from_file_location("sync_probe",path)
           sync=importlib.util.module_from_spec(spec)
           spec.loader.exec_module(sync)
+          existing="legacy-public-mirror/c5939f8db8e6acdc91a91e1c707414420ca063b1c39b466588844accc09d2f84.pdf"
+          if sync.r2_object_absent(existing):
+              raise SystemExit("Known retained object missing; no write performed")
+          print("Existing R2 object HTTP 200 verified")
           key="legacy-public-mirror/"+hashlib.sha256(uuid.uuid4().bytes).hexdigest()+".pdf"
           if not sync.r2_object_absent(key):
               raise SystemExit("Unexpected existing probe object; no write performed")
