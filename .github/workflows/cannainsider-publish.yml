@@ -264,6 +264,21 @@ jobs:
           [[ "$PRIOR_RECEIPT_RUN" =~ ^[1-9][0-9]*$ ]]
           test "$AUTH_SHA" = "$GITHUB_SHA"
           gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/.release/cannainsider-public-capsule.json?ref=$AUTH_SHA" > "$RUNNER_TEMP/capsule.json"
+      - name: Verify dedicated D1 token before any publication write
+        if: env.RELEASE_STATUS == 'prepared'
+        env:
+          CLOUDFLARE_D1_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_D1_API_TOKEN" || { echo "::error::Set CLOUDFLARE_D1_API_TOKEN in the protected production environment"; exit 1; }
+          python3 - <<'PY'
+          import importlib.util
+          spec=importlib.util.spec_from_file_location("activation","cannainsider3/activate-public-mirror.py")
+          a=importlib.util.module_from_spec(spec);spec.loader.exec_module(a)
+          a.probe_d1(a.load("cannainsider3/wrangler.production.json"))
+          PY
       - name: Verify live provider and stage only new immutable R2 objects
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -299,7 +314,7 @@ jobs:
       - name: Capture D1 rollback anchor before authority switch
         if: env.RELEASE_STATUS == 'prepared'
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         shell: bash
         run: |
@@ -322,7 +337,7 @@ jobs:
         if: env.RELEASE_STATUS == 'prepared'
         id: d1
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         shell: bash
         run: |
@@ -350,7 +365,7 @@ jobs:
       - name: Roll back D1 authority if activation/readback failed
         if: failure() && env.RELEASE_STATUS == 'prepared' && steps.d1.outputs.committed == 'true'
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         shell: bash
         run: |
@@ -440,6 +455,20 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Verify dedicated D1 token before any publication write
+        env:
+          CLOUDFLARE_D1_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_D1_API_TOKEN" || { echo "::error::Set CLOUDFLARE_D1_API_TOKEN in the protected production environment"; exit 1; }
+          python3 - <<'PY'
+          import importlib.util
+          spec=importlib.util.spec_from_file_location("activation","cannainsider3/activate-public-mirror.py")
+          a=importlib.util.module_from_spec(spec);spec.loader.exec_module(a)
+          a.probe_d1(a.load("cannainsider3/wrangler.production.json"))
+          PY
       - name: Load pinned tools and exact original public release
         id: prepare
         shell: bash
@@ -466,6 +495,7 @@ jobs:
           PUBLIC_SHA: ${{ steps.prepare.outputs.target }}
           PRIOR_MANIFEST_SHA: ${{ steps.prepare.outputs.prior }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_D1_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CANNAINSIDER_WORKER_ID: ${{ vars.CANNAINSIDER_WORKER_ID || '24a684438a51443b9b6dac70f4d473f1' }}
           CANNAINSIDER_ZONE_ID: ${{ vars.CANNAINSIDER_ZONE_ID || '3e7705027de76b25b7e94bab3127cf75' }}
@@ -488,6 +518,7 @@ jobs:
           PUBLIC_SHA: ${{ steps.prepare.outputs.target }}
           PRIOR_MANIFEST_SHA: ${{ steps.prepare.outputs.prior }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_D1_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CANNAINSIDER_WORKER_ID: ${{ vars.CANNAINSIDER_WORKER_ID || '24a684438a51443b9b6dac70f4d473f1' }}
           CANNAINSIDER_ZONE_ID: ${{ vars.CANNAINSIDER_ZONE_ID || '3e7705027de76b25b7e94bab3127cf75' }}
@@ -503,6 +534,7 @@ jobs:
           status="$(jq -er .status "$RUNNER_TEMP/recovery-result.json")"
           [[ "$status" == published || "$status" == previous_version_verified || "$status" == deployment_failed_rolled_back ]]
           if [[ "$RECOVERY_OPERATION" == resume ]]; then test "$status" = published; fi
+          export CLOUDFLARE_API_TOKEN="$CLOUDFLARE_D1_API_TOKEN"
           wrangler="$RUNNER_TEMP/wrangler/node_modules/wrangler/bin/wrangler.js"
           if [[ "$status" == published ]]; then
             node "$wrangler" d1 execute DB --remote --config cannainsider3/wrangler.d1.json --command "SELECT revision FROM runtime_pointer WHERE singleton=1" --json > "$RUNNER_TEMP/recovery-d1.json"
