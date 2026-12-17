@@ -15,6 +15,19 @@ class RoutineTests(unittest.TestCase):
         self.s="project-memory/documents-2026-supplement-2026-12-15.json"
         self.p="web/documents/2026-12-15/approved-copy.pdf"
         self.delta=[("A",self.s),("A",self.p),("M",r.MANIFEST),("M",r.TRANSLATIONS)]
+    def test_generated_shell_retains_exact_author_body_and_navigation(self):
+        old=b'<head>old</head><nav><a href="news/15122026-014.html">EN</a></nav><main>author exact</main>'
+        generated=old.replace(b'<head>old</head>',b'<head>new generated language access</head>')
+        r.verify_reviewed_asset("zpravy/15122026-014.html",generated,old,after_build=True)
+        for changed in (generated.replace(b'author exact',b'edited'),generated.replace(b'15122026-014',b'other')):
+            with self.assertRaises(ValueError):
+                r.verify_reviewed_asset("zpravy/15122026-014.html",changed,old,after_build=True)
+        with self.assertRaises(ValueError):
+            r.verify_reviewed_asset("zpravy/15122026-014.html",generated,old)
+        nav=b'<a href="news/15122026-014.html">Now</a>'
+        r.verify_reviewed_asset("en.html",nav+b'<section>generated</section>',nav,after_build=True)
+        with self.assertRaises(ValueError):
+            r.verify_reviewed_asset("news-feed.js",b'changed',b'approved',after_build=True)
     def test_append_and_no_change(self):
         self.assertEqual(r.classify_delta(self.delta)[:2],({self.s},{self.p}))
         self.assertEqual(r.classify_delta([]),(set(),set(),set()))

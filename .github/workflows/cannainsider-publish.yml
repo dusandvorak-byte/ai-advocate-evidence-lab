@@ -25,7 +25,6 @@ on:
       - '.release/cannainsider-public-capsule.json'
       - 'cannainsider3/**'
       - 'scripts/private-drive-intake-adapter.py'
-      - 'scripts/scoped_owner_v2.py'
       - 'test/test_private_drive_handoff.py'
       - 'ops/release-pipeline/publisher_capsule.py'
       - 'ops/release-pipeline/test_publisher_capsule.py'
@@ -59,6 +58,8 @@ jobs:
         run: python3 -m unittest -v test_publisher_capsule
       - name: Test existing activation and capsule adapter
         run: python3 cannainsider3/test_activate_public_mirror.py -v
+      - name: Test editorial route isolation and exact bytes
+        run: node --test cannainsider3/editorial-overlay.test.mjs
       - name: Test private handoff boundary using synthetic data only
         run: python3 test/test_private_drive_handoff.py -v
       - name: Enforce Publisher-only production D1/R2 write authority
@@ -85,6 +86,14 @@ jobs:
               raw=a.build_keep_assets_bundle(root,wrangler,cfg,manifest,code)
               subprocess.run(["node","--input-type=module","--check"],input=raw,check=True)
               print("Verified production bundler",code,len(raw),"bytes")
+          # Exercise the actual pinned Worker bundler with the new route overlay too.
+          import base64, hashlib
+          body=b"<main>synthetic reviewed editorial test</main>"
+          manifest=json.loads(subprocess.check_output(["git","show",a.sync.SLALOM_CODE+":"+a.MANIFEST]))
+          manifest["editorial_assets"]={"news/test.html":{"source_sha":"a"*40,"audit_run":1,"artifact_sha256":"b"*64,"sha256":hashlib.sha256(body).hexdigest(),"size":len(body),"base64":base64.b64encode(body).decode()}}
+          raw=a.build_keep_assets_bundle(root,wrangler,cfg,json.dumps(manifest).encode(),a.sync.SLALOM_CODE)
+          subprocess.run(["node","--input-type=module","--check"],input=raw,check=True)
+          print("Verified editorial keep-assets bundle",len(raw),"bytes")
           PY
 
   capture-config:

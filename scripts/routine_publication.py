@@ -146,6 +146,28 @@ def reviewed_charta_paths(base,head,changes):
     return frozenset(rel for _,rel in CHARTA_NAV_DELTA) if exact_reviewed_delta(base,head,changes,CHARTA_NAV_DELTA) else frozenset()
 
 
+def charter_main(raw):
+    """The author-owned article body is not a generated homepage surface."""
+    matches=re.findall(rb"<main\b[^>]*>.*?</main>",raw,re.DOTALL|re.IGNORECASE)
+    require(len(matches)==1,"Charter article main identity")
+    return matches[0]
+
+
+def verify_reviewed_asset(rel,raw,original,*,after_build=False):
+    if not after_build or "web/"+rel not in {p for _,p in CHARTA_NAV_DELTA}:
+        require(raw==original,"reviewed asset bytes changed: "+rel)
+        return
+    if rel=="news-feed.js":
+        require(raw==original,"reviewed news feed changed: "+rel)
+        return
+    dest=("news/" if rel.startswith(("en.html","news/")) else "zpravy/")+"15122026-014.html"
+    if rel=="zpravy/15122026-014.html":
+        require(charter_main(raw)==charter_main(original),"Charter author content changed: "+rel)
+        dest="news/15122026-014.html"
+    require(re.search(rb'href=["\'](?:/ai-advocate-evidence-lab/|/)?'+re.escape(dest.encode())+rb'["\']',raw) is not None,
+            "reviewed Charter navigation missing: "+rel)
+
+
 def projection_assets(modified):
     assets=set()
     for delta in (PROJECTION_RELEASE_DELTA,CHARTA_NAV_DELTA):
@@ -328,6 +350,9 @@ CLOUD_ONLY_CODE = frozenset({
     ".github/workflows/cannainsider-publish.yml",
     "cannainsider3/activate-public-mirror.py",
     "cannainsider3/d1-runtime-state.py",
+    "cannainsider3/editorial-overlay.py",
+    "cannainsider3/editorial-overlay.mjs",
+    "cannainsider3/editorial-overlay.test.mjs",
     "cannainsider3/prepare-archive-repairs.py",
     "cannainsider3/production-bindings.json",
     "cannainsider3/sync-public-mirrors.py",
@@ -999,7 +1024,11 @@ def main():
             (ROOT/RECONCILIATION).write_bytes(old_reconciliation)
         ids={r["id"] for r in rows}
         expected=historic|{rel:sha(data) for rel,data in payloads.items()}
-        def verify_current():
+        # Both language versions are author-owned even if only CZ navigation changed.
+        charter_expected={rel:charter_main(templates[rel]) for rel in
+            ("zpravy/15122026-014.html","news/15122026-014.html")} if any(
+                "web/"+rel in {p for _,p in CHARTA_NAV_DELTA} for rel in asset_paths) else {}
+        def verify_current(after_build=False):
             now=load(ROOT/REGISTRY)
             if lane=="repair":
                 require(by_id(now)==by_id(registry),"repair changed unrelated record or metadata")
@@ -1009,9 +1038,13 @@ def main():
             current_docs=by_id(now)
             require(all(candidate_identity(current_docs[r["id"]])==candidate_identity(r) for r in rows),"new exact record changed")
             require(pdf_inventory(ROOT/"web")==expected,"surface update changed PDF bytes or inventory")
-            require(all((ROOT/"web"/rel).is_file() and not (ROOT/"web"/rel).is_symlink()
-                        and (ROOT/"web"/rel).read_bytes()==templates[rel] for rel in asset_paths),
-                    "reviewed projection asset changed during restoration or build")
+            for rel in asset_paths:
+                path=ROOT/"web"/rel
+                require(path.is_file() and not path.is_symlink(),"reviewed asset missing: "+rel)
+                verify_reviewed_asset(rel,path.read_bytes(),templates[rel],after_build=after_build)
+            for rel,expected_main in charter_expected.items():
+                require(charter_main((ROOT/"web"/rel).read_bytes())==expected_main,
+                        "Charter author content changed: "+rel)
         verify_current()
         shutil.copyfile(ROOT/RECONCILIATION,ROOT/"web/data/pdf-reconciliation-report.json")
         for script in ("apply-justice-slalom-2026-10-12-case-links.mjs","prepare-md-english-build.mjs"):
@@ -1021,7 +1054,7 @@ def main():
                        "source_sha":current["source_commit"],"prior_source":source,
                        "new_pdf_count":len(rows),"repair_pdf_count":len(payloads) if lane=="repair" else 0},f)
         subprocess.run(["node","scripts/build-site.mjs","--trusted-incremental-surfaces"],cwd=ROOT,check=True,timeout=600)
-        verify_current()
+        verify_current(after_build=True)
         print(json.dumps({"event":"trusted-incremental-public-tree","prior_source":source,
                           "retained_pdf_count":len(historic)-(len(payloads) if lane=="repair" else 0),"new_pdf_count":len(rows),
                           "repair_pdf_count":len(payloads) if lane=="repair" else 0,"lane":lane,
@@ -1032,5 +1065,9 @@ if __name__=="__main__":
         main()
     except Exception as exc:
         # Never log private scanner values or invoke a full-build fallback.
+        safe=str(exc)
+        if isinstance(exc,ValueError) and (safe in ("surface update changed PDF bytes or inventory","historical registry changed") or
+                re.fullmatch(r"(?:reviewed asset bytes changed|reviewed asset missing|reviewed news feed changed|reviewed Charter navigation missing|Charter author content changed): (?:en[.]html|news-feed[.]js|(?:news|zpravy)/(?:index|15122026-014)[.]html)",safe)):
+            print(json.dumps({"event":"routine-publication-guard","reason":safe}),flush=True)
         raise SystemExit("Routine publication blocked: "+type(exc).__name__+
                          ". Check reviewed append inputs and retained audit; explicit recovery only.") from None

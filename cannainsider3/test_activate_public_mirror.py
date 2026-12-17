@@ -65,6 +65,44 @@ class ActivationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"unexpected new Slalom relation"):
             a.verify_slalom_history(baseline,added,[])
         a.verify_slalom_history(baseline,added,[self.my])
+    def editorial_fixture(self):
+        web={"source_sha":"c"*40,"audit_run":123,"paths":["index.html","zpravy/charter.html","zpravy/index.html"]}
+        contents={"index.html":b'<a data-nav-current-article href="zpravy/charter.html">Now</a>',
+                  "zpravy/charter.html":b'<main>Exact author text</main>',
+                  "zpravy/index.html":b'<a href="zpravy/charter.html">Archive</a>'}
+        out=io.BytesIO()
+        with zipfile.ZipFile(out,"w") as z:
+            z.writestr(".source-commit",web["source_sha"]+"\n")
+            for path,raw in contents.items():z.writestr(path,raw)
+            z.writestr("documents/retained.pdf",b"%PDF-not-read")
+        web["artifact_sha256"]=a.sha(out.getvalue())
+        return web,out.getvalue(),contents
+    def test_editorial_overlay_exact_release_no_document_writes(self):
+        web,raw,contents=self.editorial_fixture()
+        prior=manifest(self.mx)
+        candidate={**prior,"editorial_assets":a.sync.editorial.apply({},web,raw)}
+        receipt={**self.r,"status":"no_append_delta","added":[],"pending_activation":[],"deferred":[],"r2_readback":[]}
+        self.assertEqual(a.verify_editorial_candidate(prior,candidate,receipt,reg(self.x),reg(self.x),uni(self.x),web),[])
+        for bad in ({**candidate,"documents":[self.my]}, {**candidate,"editorial_assets":{} }):
+            with self.assertRaises(ValueError):
+                a.verify_editorial_candidate(prior,bad,receipt,reg(self.x),reg(self.x),uni(self.x),web)
+        with self.assertRaises(ValueError):
+            a.sync.editorial.apply({},web,raw+b"changed")
+        with self.assertRaises(ValueError):
+            a.sync.editorial.apply({},{**web,"paths":["documents/retained.pdf"]},raw)
+        # An ordinary future document append must carry the exact editorial overlay.
+        self.assertEqual(a.select_append(candidate,{**candidate,"documents":[self.mx,self.my]},self.r,reg(self.x,self.y),reg(self.x),uni(self.x)),[self.my])
+        calls=[]
+        def get(host,path,version):
+            calls.append((host,path))
+            rel=path.removeprefix("/web/").removeprefix("/")
+            if not rel or rel=="zpravy/":rel+="index.html"
+            return contents[rel],{"Content-Type":"text/html; charset=utf-8"}
+        with patch.object(a,"read_public",side_effect=get):
+            self.assertEqual(a.verify_editorial_live(candidate,NEW),3)
+        self.assertEqual(len(calls),16)
+        with patch.object(a,"read_public",return_value=(b"altered",{"Content-Type":"text/html"})):
+            with self.assertRaises(ValueError):a.verify_editorial_live(candidate,NEW)
     def test_exact_append_and_pending_activation(self):
         self.assertEqual(self.select(),[self.my])
         r={**self.r,"added":[],"pending_activation":["doc-y"]}
@@ -302,7 +340,7 @@ class ActivationTests(unittest.TestCase):
                 a.audited_web_asset_delta("a"*40,"b"*40)
 
     def test_audited_web_anchor_pins_trusted_audit_artifact(self):
-        capsule={"web_assets":{"source_sha":"b"*40,"audit_run":77,"artifact_sha256":"a"*64,
+        capsule={"documents":[],"web_assets":{"source_sha":"b"*40,"audit_run":77,"artifact_sha256":"a"*64,
                  "paths":["index.html","zpravy/15122026-014.html"]}}
         run={"head_sha":"b"*40}
         artifacts={"artifacts":[{"id":9,"name":"trusted-public-tree-"+"b"*40,
@@ -313,6 +351,10 @@ class ActivationTests(unittest.TestCase):
              patch.object(a.sync,"json_raw",return_value=auth), \
              patch.object(a.sync,"branch",return_value="c"*40):
             web,artifact=a.audited_web_anchor(capsule)
+            with self.assertRaises(ValueError):
+                a.audited_web_anchor({**capsule,"documents":[self.x]})
+            with self.assertRaises(ValueError):
+                a.audited_web_anchor({**capsule,"web_assets":{**capsule["web_assets"],"paths":["kc/index.html"]}})
         self.assertEqual(web["audit_run"],77)
         self.assertEqual(artifact["id"],9)
 
