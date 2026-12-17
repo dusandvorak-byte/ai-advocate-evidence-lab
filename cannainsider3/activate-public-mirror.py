@@ -480,7 +480,17 @@ def capture_config_cli():
     inventory = capture_resource_inventory(os.environ.get("CLOUDFLARE_ACCOUNT_ID"), audit_token, cfg)
     with (args.output/"cloudflare-resource-inventory.json").open("x", encoding="utf-8") as out:
         json.dump(inventory, out, indent=2)
-    print(json.dumps({"status":"live_config_captured","version":anchor,"bindings":len(bindings)}))
+    rows=cf_version_api(os.environ.get("CLOUDFLARE_ACCOUNT_ID"),os.environ.get("CLOUDFLARE_API_TOKEN"),"GET","?per_page=1").get("items",[])
+    require(len(rows)==1 and UUID.fullmatch(rows[0].get("id","")),"latest version identity unavailable")
+    latest=rows[0]["id"]
+    details=cf_read(os.environ.get("CLOUDFLARE_ACCOUNT_ID"),os.environ.get("CLOUDFLARE_API_TOKEN"),
+        "/accounts/"+os.environ["CLOUDFLARE_ACCOUNT_ID"]+"/workers/workers/"+os.environ["CANNAINSIDER_WORKER_ID"]+"/versions/"+latest)
+    require(details.get("id")==latest,"latest provider identity mismatch")
+    tag=details.get("annotations",{}).get("workers/tag","")
+    report={"active_version":anchor,"latest_version":latest,"diverged":anchor!=latest,
+            "mirror_tag":tag if isinstance(tag,str) and re.fullmatch(r"mirror-[a-f0-9]{40}",tag) else None}
+    with (args.output/"version-reconciliation.json").open("x",encoding="utf-8") as out:json.dump(report,out,indent=2)
+    print(json.dumps({"status":"live_config_captured","version":anchor,"bindings":len(bindings),**report}))
 
 def keep_assets_metadata(cfg,provider_bindings,expected_bindings,tag):
     """No assets directory, completion JWT or secret values are transmitted."""
