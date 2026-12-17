@@ -65,6 +65,30 @@ class RoutineTests(unittest.TestCase):
         with patch.object(r,"git",return_value=b"unexpected"):
             self.assertFalse(r.reviewed_publisher_technical_paths("base","head",delta))
 
+    def test_charta_exact_merged_navigation_and_authority_regression(self):
+        delta=list(r.CHARTA_NAV_DELTA)
+        authority=list(r.AUTHORITY_REGRESSION_DELTA)
+        mapping=r.CHARTA_NAV_DELTA | r.AUTHORITY_REGRESSION_DELTA
+        def fake_git(*args):
+            commit,rel=args[1],args[-1]
+            before,after=next(v for k,v in mapping.items() if k[1]==rel)
+            return ("100644 blob "+(before if commit=="base" else after)+"\t"+rel+"\n").encode()
+        with patch.object(r,"git",side_effect=fake_git):
+            paths=r.reviewed_charta_paths("base","head",delta)
+            self.assertEqual(paths,{rel for _,rel in delta})
+            auth=r.reviewed_publisher_technical_paths("base","head",authority)
+            self.assertEqual(auth,{rel for _,rel in authority})
+            result=r.classify_delta(delta+authority,verified_publisher_paths=paths|auth)
+            self.assertEqual(result[:2],(set(),set()))
+            self.assertEqual(set(r.projection_assets(result[2])),{rel[4:] for _,rel in delta})
+            self.assertFalse(r.reviewed_charta_paths("base","head",delta[:-1]))
+            with self.assertRaises(ValueError):r.classify_delta(delta[:-1])
+            with self.assertRaises(ValueError):r.classify_delta(delta+authority+[("M",self.p)],verified_publisher_paths=paths|auth)
+        with patch.object(r,"git",return_value=b"unexpected"):
+            self.assertFalse(r.reviewed_charta_paths("base","head",delta))
+            self.assertFalse(r.reviewed_publisher_technical_paths("base","head",authority))
+        with self.assertRaises(ValueError):r.projection_assets({delta[0][1]})
+
     def test_exact_reviewed_capsule_contract_blobs(self):
         delta=[("M",rel) for rel in r.CAPSULE_REVIEWED_BLOBS]
         def fake_git(*args):

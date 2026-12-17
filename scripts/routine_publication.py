@@ -125,11 +125,36 @@ CLOUD_CACHE_DISCOVERY_DELTA = {
 }
 
 
+# Exact author-preserving bilingual navigation update, merged PR #458.
+# Both old and new Git blob identities are bound to the verified audit base.
+CHARTA_NAV_DELTA = {
+    ("M", "web/en.html"): ("e24f541dd808631c7746d8e00c024ce1756ad905", "d288e312d1e2330e5e5382d685ced8ff3d4988b2"),
+    ("M", "web/news-feed.js"): ("b89bbe58a212c58a5820395329116b1ca0921443", "b2689f114f767374b27094c30aa2f889c0aef570"),
+    ("M", "web/news/index.html"): ("457e3366d4b6113981df20b43cf4c6d653928248", "b772020bc50a6cb89347dcce3a6fc5e43b6baa0b"),
+    ("M", "web/zpravy/15122026-014.html"): ("96e08c73a299497c305297947fabd260016ac39d", "cdba29bf3c991c077a188c4a5cd65c73ef423718"),
+    ("M", "web/zpravy/index.html"): ("125a17e3ba83398a745359f83077a3c6181ed018", "7f524b528bb0a06e9892ec6261f1578ccc831845"),
+}
+# The reviewed authority regression strengthened the cloud single-writer rule;
+# it is not a general exception for changes to shared security tests.
+AUTHORITY_REGRESSION_DELTA = {
+    ("M", "test/production_write_authority.test.py"): ("b4f1393ae9d80a5d798b32785e5a720db7fd309b", "e874b44060a7b1c6a4051372ff547603b7e7d709"),
+}
+
+
+def reviewed_charta_paths(base,head,changes):
+    """The entire five-file navigation change must match; never admit a partial or modified set."""
+    return frozenset(rel for _,rel in CHARTA_NAV_DELTA) if exact_reviewed_delta(base,head,changes,CHARTA_NAV_DELTA) else frozenset()
+
+
 def projection_assets(modified):
-    paths={rel for _,rel in PROJECTION_RELEASE_DELTA}
-    found=paths & set(modified)
-    require(not found or found==paths,"incomplete reviewed projection delta")
-    return tuple(sorted(rel[4:] for rel in found if rel.startswith("web/")))
+    assets=set()
+    for delta in (PROJECTION_RELEASE_DELTA,CHARTA_NAV_DELTA):
+        paths={rel for _,rel in delta}
+        found=paths & set(modified)
+        require(not found or found==paths,"incomplete reviewed projection delta")
+        assets.update(rel[4:] for rel in found if rel.startswith("web/"))
+    # Templates already include four Charter files; preserve news-feed.js too.
+    return tuple(sorted(assets))
 
 # Reviewed bounded restore orchestration: exact code and workflow bytes.
 # No change to machine-fact identity, MAC validation or authoritative scan.
@@ -441,9 +466,10 @@ PUBLISHER_TECHNICAL_DELTA = {
 }
 
 def reviewed_publisher_technical_paths(base,head,changes):
+    reviewed = PUBLISHER_TECHNICAL_DELTA | AUTHORITY_REGRESSION_DELTA
     return frozenset(rel for status,rel in changes
-                     if (status,rel) in PUBLISHER_TECHNICAL_DELTA
-                     and exact_reviewed_delta(base,head,changes,{(status,rel):PUBLISHER_TECHNICAL_DELTA[(status,rel)]}))
+                     if (status,rel) in reviewed
+                     and exact_reviewed_delta(base,head,changes,{(status,rel):reviewed[(status,rel)]}))
 
 def reviewed_capsule_paths(base,head,changes):
     verified=set()
@@ -684,7 +710,7 @@ def find_baseline(root,current):
                 rel="scripts/reconcile-public-pdfs.mjs"
                 reconciliation_migration=is_repair_reconciliation_migration(
                     git("show",base+":"+rel),git("show",current["source_commit"]+":"+rel))
-            plan=route_delta(delta,verified_publisher_paths=verified_publisher_handoff(base,current["source_commit"],delta)|reviewed_capsule_paths(base,current["source_commit"],delta)|reviewed_publisher_technical_paths(base,current["source_commit"],delta),reviewed_web_only_infra=exact_reviewed_delta(base,current["source_commit"],delta,WEB_ONLY_INFRA_DELTA),experimental_cleanup=cleanup,
+            plan=route_delta(delta,verified_publisher_paths=verified_publisher_handoff(base,current["source_commit"],delta)|reviewed_capsule_paths(base,current["source_commit"],delta)|reviewed_publisher_technical_paths(base,current["source_commit"],delta)|reviewed_charta_paths(base,current["source_commit"],delta),reviewed_web_only_infra=exact_reviewed_delta(base,current["source_commit"],delta,WEB_ONLY_INFRA_DELTA),experimental_cleanup=cleanup,
                 reviewed_presentation=is_reviewed_presentation(base,current["source_commit"],delta),
                 reviewed_current_nav_repair=exact_reviewed_delta(base,current["source_commit"],delta,CURRENT_NAV_REPAIR_DELTA),
                 reviewed_attachment_dates=exact_reviewed_delta(base,current["source_commit"],delta,ATTACHMENT_DATE_DELTA),
