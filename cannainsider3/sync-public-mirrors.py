@@ -337,6 +337,15 @@ def stage_objects(items,payloads,wrangler,output):
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
         return list(pool.map(stage,items))
 
+def authorized_release_source(capsule,prior_target,target,document_source):
+    require(COMMIT.fullmatch(document_source),"invalid document source marker")
+    if not capsule["documents"] and capsule.get("web_assets"):
+        require(target==prior_target and capsule["web_assets"]["source_sha"]==capsule["source_sha"],
+                "web-only document or audit anchor changed")
+        return capsule["source_sha"]
+    require(document_source==capsule["source_sha"],"document source differs from authorization")
+    return document_source
+
 def capsule_plan(capsule_bytes, authorization_bytes, previous, target, manifest,
                  frozen, canonical, unified, commit, source, run_id):
     """Reuse the existing incremental planner for an exact authorized append."""
@@ -699,10 +708,8 @@ def main():
     # audited web source is authenticated by the capsule and used for the
     # receipt; never pretend the historical document source marker changed.
     release_source=source
-    if args.direct_capsule and not capsule["documents"] and capsule.get("web_assets"):
-        require(commit==receipt["target_sha"] and capsule["web_assets"]["source_sha"]==capsule["source_sha"],
-                "web-only document or audit anchor changed")
-        release_source=capsule["source_sha"]
+    if args.direct_capsule:
+        release_source=authorized_release_source(capsule,receipt["target_sha"],commit,source)
     if cloud:
         mode=capsule_contract.verify_append(capsule,previous,target)
         if mode=="append":
