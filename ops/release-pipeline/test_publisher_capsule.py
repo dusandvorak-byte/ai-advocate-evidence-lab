@@ -33,6 +33,18 @@ class CapsuleTests(unittest.TestCase):
             raw=encoded(c)
             with self.assertRaises(ValueError):
                 p.verify_capsule(raw,auth(raw))
+    def test_web_only_capsule_is_valid_but_empty_plain_capsule_is_not(self):
+        web={"source_sha":"c"*40,"audit_run":123,"artifact_sha256":"d"*64,
+             "paths":["index.html","zpravy/15122026-014.html","news/15122026-014.html"]}
+        cap={**CAP,"documents":[],"web_assets":web}
+        raw=encoded(cap)
+        a=encoded({"schema_version":1,"authorization_scope":p.SCOPE,"authorized":True,
+                   "authorized_target_sha":cap["source_sha"],"capsule_sha256":p.digest(raw)})
+        self.assertEqual(p.verify_capsule(raw,a),cap)
+        empty={**CAP,"documents":[]}
+        raw=encoded(empty)
+        with self.assertRaises(ValueError):
+            p.verify_capsule(raw,auth(raw))
     def test_exact_append_and_idempotence(self):
         prior=reg({"id":"doc-old"})
         target=reg(*prior["documents"],row(DOC))
@@ -42,6 +54,35 @@ class CapsuleTests(unittest.TestCase):
             p.verify_append(CAP,prior,prior)
         with self.assertRaises(ValueError):
             p.verify_append(CAP,prior,reg(row(DOC)))
+    def test_sequential_batches_preserve_history_and_idempotence(self):
+        old=row({**DOC,"id":"doc-old","pdf":"documents/old.pdf","sha256":"1"*64})
+        first=row(DOC);doc2={**DOC,"id":"doc-next","pdf":"documents/next.pdf","sha256":"2"*64}
+        second=row(doc2)
+        prior=reg(old);after_first=reg(old,first);after_second=reg(old,first,second)
+        self.assertEqual(p.verify_append(CAP,prior,after_first),"append")
+        cap2={**CAP,"documents":[doc2]}
+        self.assertEqual(p.verify_append(cap2,after_first,after_second),"append")
+        self.assertEqual(p.verify_append(cap2,after_second,after_second),"nothing_new")
+        changed=reg({**old,"title_en":"tampered"},first,second)
+        with self.assertRaises(ValueError): p.verify_append(cap2,after_first,changed)
+
+    def test_historical_pdf_change_and_removal_rejected(self):
+        old=row({**DOC,"id":"doc-old","pdf":"documents/old.pdf","sha256":"1"*64})
+        prior=reg(old)
+        changed={**old,"public":{**old["public"],"sha256":"9"*64}}
+        with self.assertRaisesRegex(ValueError,"historical registry changed"):
+            p.verify_append(CAP,prior,reg(changed,row(DOC)))
+        with self.assertRaisesRegex(ValueError,"historical registry changed"):
+            p.verify_append(CAP,prior,reg(row(DOC)))
+
+    def test_forged_authorization_bad_sha_and_unexpected_document_fail(self):
+        raw=encoded(CAP)
+        forged=json.loads(auth(raw));forged["authorized_target_sha"]="f"*40
+        with self.assertRaises(ValueError): p.verify_capsule(raw,encoded(forged))
+        bad={**DOC,"sha256":"0"*64};badcap={**CAP,"documents":[bad]}
+        with self.assertRaises(ValueError): p.verify_pdf(bad,PDF,PDF)
+        with self.assertRaises(ValueError): p.verify_append(CAP,reg({"id":"doc-old"}),reg({"id":"doc-old"},row(DOC),row({**DOC,"id":"doc-extra","pdf":"documents/extra.pdf","sha256":"3"*64})))
+
     def test_alias_bytes(self):
         p.verify_pdf(DOC,PDF,PDF)
         with self.assertRaises(ValueError):

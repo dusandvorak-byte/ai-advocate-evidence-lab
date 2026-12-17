@@ -34,6 +34,37 @@ class ActivationTests(unittest.TestCase):
         self.r=receipt(self.my)
     def select(self,old=None,new=None,r=None,target=None,c=None,u=None):
         return a.select_append(old or manifest(self.mx),new or manifest(self.mx,self.my),r or self.r,target or reg(self.x,self.y),c or reg(self.x),u or uni(self.x))
+    def test_historical_registry_integrity_diagnostics(self):
+        for registry in ("canonical", "api"):
+            for field in ("title", "extra"):
+                c=reg(self.x)
+                u=uni(self.x)
+                target=c if registry=="canonical" else u
+                target["documents"][0]={**target["documents"][0],field:"changed"}
+                def get(host,path,version):
+                    return json.dumps(c if path=="/data/documents-2026.json" else u).encode(),{}
+                with patch.object(a,"read_public",side_effect=get):
+                    with self.assertRaisesRegex(ValueError,"registry="+registry+" id=doc-x fields="+field):
+                        a.verify_live(reg(self.x),uni(self.x),[],NEW)
+    def test_historical_registry_key_order_is_not_drift(self):
+        c=reg(dict(reversed(list(self.x.items()))))
+        u=uni(self.x)
+        u["documents"][0]=dict(reversed(list(u["documents"][0].items())))
+        def get(host,path,version):
+            return json.dumps(c if path=="/data/documents-2026.json" else u).encode(),{}
+        with patch.object(a,"read_public",side_effect=get):
+            self.assertEqual(a.verify_live(reg(self.x),uni(self.x),[],NEW),1)
+    def test_slalom_history_preserves_prior_rows_and_metadata(self):
+        baseline={"filings":1,"rows":[{"id":"one","document_id":"doc-x","number":1,"pdf_sha256":"a"*64}]}
+        a.verify_slalom_history(baseline,baseline,[])
+        for field in ("pdf_sha256","number"):
+            altered={"filings":1,"rows":[{**baseline["rows"][0],field:"changed"}]}
+            with self.assertRaisesRegex(ValueError,"historical Slalom row changed"):
+                a.verify_slalom_history(baseline,altered,[])
+        added={"filings":2,"rows":[{"id":"two","document_id":"doc-y","number":2},*baseline["rows"]]}
+        with self.assertRaisesRegex(ValueError,"unexpected new Slalom relation"):
+            a.verify_slalom_history(baseline,added,[])
+        a.verify_slalom_history(baseline,added,[self.my])
     def test_exact_append_and_pending_activation(self):
         self.assertEqual(self.select(),[self.my])
         r={**self.r,"added":[],"pending_activation":["doc-y"]}
@@ -93,6 +124,63 @@ class ActivationTests(unittest.TestCase):
             return (b"wrong",h) if path.endswith(".pdf") else (b,h)
         with patch.object(a,"read_public",side_effect=wrong):
             with self.assertRaisesRegex(ValueError,"PDF readback mismatch"):a.verify_live(reg(self.x),uni(self.x),[self.my],NEW)
+    def test_resume_approval_only_renews_receipt(self):
+        import copy
+        original={"source_sha":"a"*40,"prior_release_sha":"b"*40,"prior_worker_version":OLD,
+                  "documents":[a.sync.capsule_contract.public_identity(self.y)]}
+        renewed={**original,"source_sha":"c"*40}
+        newer=copy.deepcopy(self.y);newer["public"]["approval_receipt"]="renewed approval"
+        a.sync.recovery_approval_matches(original,renewed,reg(self.y),reg(newer))
+        for bad in ({**renewed,"prior_worker_version":FOREIGN},{**renewed,"documents":[]}):
+            with self.assertRaises(ValueError):a.sync.recovery_approval_matches(original,bad,reg(self.y),reg(newer))
+        newer["user_title"]="changed"
+        with self.assertRaises(ValueError):a.sync.recovery_approval_matches(original,renewed,reg(self.y),reg(newer))
+    def test_resume_pointer_guard_and_rollback(self):
+        import sqlite3
+        target="a"*40;prior="b"*40;foreign="c"*40
+        db=sqlite3.connect(":memory:");db.row_factory=sqlite3.Row
+        query=lambda sql:[dict(r) for r in db.execute(sql).fetchall()]
+        self.assertIsNone(a.resume_prior_pointer(query,prior,[None,None]))
+        db.executescript("CREATE TABLE runtime_release (revision TEXT); CREATE TABLE runtime_pointer (singleton INTEGER PRIMARY KEY,revision TEXT);")
+        self.assertIsNone(a.resume_prior_pointer(query,prior,[None,None]))
+        query(a.resume_pointer_sql(None,target))
+        self.assertEqual(query("SELECT revision FROM runtime_pointer"),[{"revision":target}])
+        query(a.resume_pointer_sql(None,target,restore=True))
+        self.assertEqual(query("SELECT revision FROM runtime_pointer"),[])
+        db.execute("INSERT INTO runtime_pointer VALUES(1,?)",(prior,))
+        self.assertEqual(a.resume_prior_pointer(query,prior,[prior,prior]),prior)
+        query(a.resume_pointer_sql(prior,target))
+        db.execute("UPDATE runtime_pointer SET revision=?",(foreign,))
+        query(a.resume_pointer_sql(prior,target,restore=True))
+        self.assertEqual(query("SELECT revision FROM runtime_pointer"),[{"revision":foreign}])
+        with self.assertRaises(ValueError):a.resume_prior_pointer(query,prior,[prior,prior])
+        with self.assertRaises(ValueError):a.resume_prior_pointer(query,prior,[prior,None])
+    def test_resume_r2_reads_exact_bytes_and_never_uploads(self):
+        pdf=b"%PDF-1.4 y"
+        with patch.object(a.sync,"git_blob",return_value=pdf),patch.object(a.sync,"r2_read",return_value=False) as read:
+            a.verify_resume_r2([self.my],{})
+            read.assert_called_once_with(self.my["object_key"],pdf)
+        with patch.object(a.sync,"git_blob",return_value=pdf),patch.object(a.sync,"r2_read",return_value=True):
+            with self.assertRaises(ValueError):a.verify_resume_r2([self.my],{})
+        with patch.object(a.sync,"git_blob",return_value=b"changed"):
+            with self.assertRaises(ValueError):a.verify_resume_r2([self.my],{})
+    def test_dedicated_d1_query_uses_exact_database_and_no_redirects(self):
+        class Response(io.BytesIO):
+            def __enter__(self):return self
+            def __exit__(self,*args):self.close()
+        response=Response(json.dumps({"success":True,"errors":[],"result":[{"success":True,"results":[{"authorized":1}]}]}).encode())
+        class Opener:
+            def open(self,req,timeout):
+                self.req=req
+                return response
+        opener=Opener()
+        with patch.object(a.urllib.request,"build_opener",return_value=opener) as factory:
+            self.assertEqual(a.cf_d1_query("a"*32,"dedicated-test-token",OLD,"SELECT 1 AS authorized"),[{"authorized":1}])
+            self.assertIsInstance(factory.call_args.args[0],a.NoRedirect)
+        self.assertEqual(opener.req.full_url,"https://api.cloudflare.com/client/v4/accounts/"+"a"*32+"/d1/database/"+OLD+"/query")
+        self.assertEqual(opener.req.get_header("Authorization"),"Bearer dedicated-test-token")
+        with self.assertRaises(ValueError):a.cf_d1_query("a"*32,"",OLD,"SELECT 1")
+        with self.assertRaises(ValueError):a.cf_d1_query("a"*32,"dedicated-test-token","invalid","SELECT 1")
     def test_exact_review_requires_manifest_only_and_real_bot(self):
         merge,head,base="a"*40,"b"*40,"c"*40
         manifest_bytes=b"exact";r={**self.r,"staging_commit":base}
@@ -177,6 +265,47 @@ class ActivationTests(unittest.TestCase):
                 "version_metadata":{"binding":"CF_VERSION_METADATA"},
                 "d1_databases":[{"binding":"DB","database_id":"example"}],
                 "compatibility_date":"2026-01-01","compatibility_flags":[]}
+    def test_asset_release_classifier_keeps_document_fast_path(self):
+        self.assertEqual(a.classify_asset_release({
+            "documents/x.pdf","web/documents/x.pdf","data/documents-2026.json",
+            "web/data/documents-2026.json",".source-commit","web/.source-commit"}),"document-only")
+
+    def test_asset_release_classifier_allows_only_article_navigation_surface(self):
+        self.assertEqual(a.classify_asset_release({
+            "zpravy/15122026-014.html","news/15122026-014.html","news-feed.js","index.html"}),
+            "approved-web-change")
+        with self.assertRaisesRegex(ValueError,"unreviewed asset release scope"):
+            a.classify_asset_release({"scripts/routine_publication.py","index.html"})
+
+    def test_audited_web_asset_delta_is_narrow_and_exact(self):
+        old={"index.html":{"type":"blob","mode":"100644","sha":"1"*40},
+             "documents/x.pdf":{"type":"blob","mode":"100644","sha":"2"*40}}
+        new={**old,"index.html":{"type":"blob","mode":"100644","sha":"3"*40},
+             "zpravy/15122026-014.html":{"type":"blob","mode":"100644","sha":"4"*40}}
+        with patch.object(a.sync,"release_tree",side_effect=[old,new]):
+            mode,entries=a.audited_web_asset_delta("a"*40,"b"*40)
+        self.assertEqual(mode,"approved-web-change")
+        self.assertEqual(set(entries),{"index.html","zpravy/15122026-014.html"})
+        bad={**new,"scripts/unrelated.py":{"type":"blob","mode":"100644","sha":"5"*40}}
+        with patch.object(a.sync,"release_tree",side_effect=[old,bad]):
+            with self.assertRaisesRegex(ValueError,"unreviewed asset release scope"):
+                a.audited_web_asset_delta("a"*40,"b"*40)
+
+    def test_audited_web_anchor_pins_trusted_audit_artifact(self):
+        capsule={"web_assets":{"source_sha":"b"*40,"audit_run":77,"artifact_sha256":"a"*64,
+                 "paths":["index.html","zpravy/15122026-014.html"]}}
+        run={"head_sha":"b"*40}
+        artifacts={"artifacts":[{"id":9,"name":"trusted-public-tree-"+"b"*40,
+                    "digest":"sha256:"+"a"*64,"expired":False}]}
+        auth={"authorized":True,"authorization_scope":"publish-evidence-lab-gh-pages","authorized_target_sha":"b"*40}
+        with patch.object(a.sync,"run_checked",return_value=run), \
+             patch.object(a.sync,"api",return_value=artifacts), \
+             patch.object(a.sync,"json_raw",return_value=auth), \
+             patch.object(a.sync,"branch",return_value="c"*40):
+            web,artifact=a.audited_web_anchor(capsule)
+        self.assertEqual(web["audit_run"],77)
+        self.assertEqual(artifact["id"],9)
+
     def test_keep_assets_payload_no_local_archive_or_secrets(self):
         cfg=self.code_only_config()
         bindings=[{"name":"ASSETS","type":"assets"},{"name":"TOKEN","type":"secret_text","text":"private-value"}]
@@ -313,6 +442,32 @@ class ActivationTests(unittest.TestCase):
             s.verify_revision_tree(old,{**actual,"unrelated":{"mode":"100644","type":"blob","sha":"c"*40}},entries)
         with self.assertRaises(ValueError):
             s.verify_revision_tree(old,{**actual,"documents/x.pdf":{"mode":"100644","type":"blob","sha":"c"*40}},entries)
+    def test_web_only_authorization_needs_no_document_source_handoff(self):
+        s=a.sync;auth="a"*40;source="b"*40;parent="f"*40
+        cap={"schema_version":1,"source_sha":source,"prior_release_sha":"c"*40,
+             "prior_worker_version":OLD,"documents":[],
+             "web_assets":{"source_sha":source,"audit_run":77,"artifact_sha256":"d"*64,
+                           "paths":["index.html","zpravy/15122026-014.html"]}}
+        raw=json.dumps(cap).encode()
+        authorization=json.dumps({"schema_version":1,"authorization_scope":s.capsule_contract.SCOPE,
+              "authorized":True,"authorized_target_sha":source,"capsule_sha256":s.digest(raw)}).encode()
+        routes={"git/commits/"+auth:{"parents":[{"sha":parent}]},
+                "compare/"+parent+"..."+auth:{"status":"ahead","total_commits":1,"files":[
+                    {"filename":s.AUTH_PATH,"status":"modified"},{"filename":s.CAPSULE_PATH,"status":"modified"}]}}
+        with patch.object(s,"branch",return_value=auth), \
+             patch.object(s,"raw",side_effect=lambda p,ref:authorization if p==s.AUTH_PATH else raw), \
+             patch.object(s,"api",side_effect=lambda p:routes[p]):
+            self.assertEqual(s.direct_authorization(auth,raw)[0],cap)
+        cap["web_assets"]["source_sha"]="e"*40
+        bad=json.dumps(cap).encode()
+        bad_auth=json.dumps({"schema_version":1,"authorization_scope":s.capsule_contract.SCOPE,
+              "authorized":True,"authorized_target_sha":source,"capsule_sha256":s.digest(bad)}).encode()
+        with patch.object(s,"branch",return_value=auth), \
+             patch.object(s,"raw",side_effect=lambda p,ref:bad_auth if p==s.AUTH_PATH else bad), \
+             patch.object(s,"api",side_effect=lambda p:routes[p]), \
+             self.assertRaisesRegex(ValueError,"web-only source differs"):
+            s.direct_authorization(auth,bad)
+
     def test_direct_authorization_isolated_source_and_authorization_commits(self):
         s=a.sync;cap=self.direct_cap();auth="a"*40;source="b"*40;parent="f"*40
         raw=json.dumps(cap).encode()
@@ -348,7 +503,7 @@ class ActivationTests(unittest.TestCase):
         ctx=a.make_recovery_context(attempt,{"status":"staged"},candidate,reg(self.x),uni(self.x),probes)
         raw=a.sync.capsule_contract.attempt_bytes(attempt)
         with patch.object(a.sync,"api",return_value={"status":"completed"}),patch.object(a,"trusted_attempt",return_value=raw),patch.object(a.sync,"trusted_artifact",return_value=json.dumps(ctx).encode()):
-            rec,loaded,b,hashes=a.read_recovery_context(7,2,"d"*40)
+            rec,loaded,b,hashes,target_hashes=a.read_recovery_context(7,2,"d"*40)
             self.assertEqual((rec,loaded,b,hashes),(attempt,ctx,candidate,probes))
         with patch.object(a.sync,"api",return_value={"status":"in_progress"}),patch.object(a,"trusted_attempt",return_value=raw),patch.object(a.sync,"trusted_artifact",return_value=json.dumps(ctx).encode()):
             with self.assertRaisesRegex(ValueError,"not terminal"):
@@ -395,4 +550,75 @@ class ActivationTests(unittest.TestCase):
             module.write_bytes(b"")
             with self.assertRaisesRegex(ValueError,"empty Worker"):
                 a.read_single_worker_bundle(dest)
+class ResourceInventoryTests(unittest.TestCase):
+    def test_inventory_pagination(self):
+        from urllib.parse import urlparse, parse_qs
+        from unittest.mock import MagicMock
+        db = "12345678-1234-1234-1234-123456789abc"
+        calls = []
+        def response(req, timeout):
+            url = urlparse(req.full_url)
+            q = parse_qs(url.query)
+            scope = req.get_header("Cf-r2-jurisdiction")
+            calls.append((url.path, q, scope))
+            self.assertEqual(req.get_method(), "GET")
+            if url.path.endswith("/r2/buckets"):
+                if scope == "eu":
+                    second = "cursor" in q
+                    result = {"buckets":[{"name":"private-b" if second else "private-a","jurisdiction":"eu"}]}
+                    info = {"total_count":2, **({} if second else {"cursor":"next"})}
+                else:
+                    result, info = {"buckets":[]}, {"total_count":0}
+            elif url.path.endswith("/d1/database"):
+                page = int(q["page"][0])
+                result = [{"uuid":db if page==1 else "other-id","jurisdiction":"eu"}]
+                info = {"page":page,"total_count":2,"per_page":100}
+            else:
+                result, info = {"uuid":db,"jurisdiction":"eu"}, {}
+            cm = MagicMock()
+            cm.__enter__.return_value.read.return_value = json.dumps(
+                {"success":True,"result":result,"result_info":info}).encode()
+            return cm
+        with patch.object(a.urllib.request, "build_opener") as opener:
+            opener.return_value.open.side_effect = response
+            report = a.capture_resource_inventory("a"*32,"fake-token",{"d1_databases":[{"database_id":db}]})
+        self.assertTrue(report["complete"])
+        self.assertEqual(report["r2"]["eu"]["jurisdiction_counts"], {"eu":2})
+        self.assertEqual(report["d1"]["jurisdiction_counts"], {"eu":2})
+        self.assertEqual(len(calls), 9)
+        self.assertNotIn("private-", json.dumps(report))
+
+
+    def test_public_inventory_redacts_private_metadata(self):
+        report = {"captured_at":"2026-12-16", "complete":True,
+                  "r2":{"eu":{"status":"ok","buckets":[{"name":"PRIVATE_BUCKET","jurisdiction":"eu"}]}},
+                  "d1":{"status":"ok","databases":[{"uuid":"PRIVATE_UUID","name":"PRIVATE_DB"}]},
+                  "production_d1":{"status":"ok","uuid":"PRIVATE_UUID","name":"PRIVATE_DB"}}
+        result = a.sanitize_resource_inventory(report, {})
+        self.assertNotIn("PRIVATE", json.dumps(result))
+        self.assertEqual(result["r2"]["eu"]["jurisdiction_counts"], {"eu":1})
+        self.assertEqual(result["d1"]["jurisdiction_counts"], {"unverified":1})
+        self.assertEqual(result["production_d1"]["jurisdiction"], "unverified")
+
+    def test_permission_failure_does_not_confirm_eu(self):
+        report = {"captured_at":"2026-12-16", "complete":False,
+                  "r2":{"eu":{"status":"unverified"}},
+                  "d1":{"status":"unverified"},
+                  "production_d1":{"status":"unverified"}}
+        result = a.sanitize_resource_inventory(report, {})
+        self.assertFalse(result["complete"])
+        self.assertEqual(result["r2"]["eu"]["jurisdiction_counts"], {})
+        self.assertEqual(result["production_d1"]["jurisdiction"], "unverified")
+
+class R2AbsenceTests(unittest.TestCase):
+    def test_only_explicit_absence(self):
+        for status,code,allowed in [(404,"NoSuchKey",True),(404,10007,True),(404,10006,False),(404,10000,False),(401,10007,False),(403,10007,False),(429,10007,False),(500,10007,False),(403,"NoSuchKey",False),(429,"NoSuchKey",False),(500,"NoSuchKey",False)]:
+            with self.subTest(status=status,code=code):
+                err=a.sync.urllib.error.HTTPError("https://example.test",status,"error",{},io.BytesIO(json.dumps({"errors":[{"code":code}]}).encode()))
+                with patch.dict(a.sync.os.environ,{"CLOUDFLARE_ACCOUNT_ID":"a"*32,"CLOUDFLARE_API_TOKEN":"test"}), patch.object(a.sync.urllib.request,"build_opener") as opener:
+                    opener.return_value.open.side_effect=err
+                    if allowed:self.assertTrue(a.sync.r2_object_absent("legacy-public-mirror/"+"b"*64+".pdf"))
+                    else:
+                        with self.assertRaises(ValueError):a.sync.r2_object_absent("legacy-public-mirror/"+"b"*64+".pdf")
+
 if __name__=="__main__":unittest.main()

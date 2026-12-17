@@ -160,11 +160,44 @@ HEX = re.compile(r"[0-9a-f]{64}")
 SHA = re.compile(r"[0-9a-f]{40}")
 TEMPLATES = ("index.html","en.html","kc/index.html","kc/en.html",
              "zpravy/04082026-010.html","news/04082026-010.html",
-             "zpravy/index.html","news/index.html","zpravy/07082026-011.html")
+             "zpravy/index.html","news/index.html","zpravy/07082026-011.html",
+             "zpravy/15122026-014.html","news/15122026-014.html")
 
 # Two exact known audited source commits differ only in reviewed guard/audit
 # implementation, not public content. Permit this initial migration once.
 MIGRATION_BASE = "cfa0c0b636ffd8fc7fcdebdfb8ca3de036cd3f95"
+# One-time reviewed boundary between the last authenticated legacy public tree
+# and the merged Publisher/CannaInsider 3.0 + bilingual Charta article state.
+# This is an exact commit identity, never a path wildcard.
+PUBLISHER3_BOUNDARY_SOURCE = "fb885e281c61c2d6942232f62e06691c356ac8de"
+PUBLISHER3_BOUNDARY = "508d7c7637620391d015aa48fb64ea8562be4ed8"
+PUBLISHER_WEB_CLASSIFIER_SOURCE = "bb69186dc6dd5fe3377f587f1f777eb9f58d5a78"
+PUBLISHER_WEB_CLASSIFIER_BOUNDARY = "5b0aebee5fce77167079b6461ad095114994302f"
+PUBLISHER_WEB_ASSETS_SOURCE = "dead0627804ecf89e198bdfaa9ab0fefa1041034"
+PUBLISHER_WEB_ASSETS_BOUNDARY = "756aeeccbda76424a88e9e5eef1bdcf6c825d104"
+DIRECT_PUBLISHER_SOURCE = "2fe6e584747dedd96f4e21969b1e30feff583d1c"
+DIRECT_PUBLISHER_BOUNDARY = "3650016bef2473d1a68716790c528cac22d14cfb"
+WEB_ONLY_PUBLISHER_SOURCE = "52ee7a344599c5f3aa57f6d855f2cb1bdf422ace"
+WEB_ONLY_PUBLISHER_BOUNDARY = "aee12e957a8c9f598709edf1ece426eba017246d"
+# Exact reviewed post-boundary navigation repair from PR #471. This is not a
+# wildcard for JavaScript changes: both old and new Git blob identities bind it.
+WEB_ONLY_INFRA_DELTA = {
+    ("M", ".github/workflows/cannainsider-publish.yml"): ("ebb6cca970e8b8c6ab477ad634198ae21a533d8a", "340becbac4dc949499e5d31f73771d22fa20c957"),
+    ("M", "cannainsider3/sync-public-mirrors.py"): ("e4b49f7508c048ff792346eef2c29067dd42ac25", "2638e6530e3e3928dfc0fa2383e092e9db2d16f6"),
+    ("M", "cannainsider3/activate-public-mirror.py"): ("ac2cded723810b14583b801d782d5169d807ae66", "d5a1662208ad89769b4128563a017bc7d200be1a"),
+    ("M", "cannainsider3/test_activate_public_mirror.py"): ("751a8f78d1cbb2564a686489ac44955734436193", "d6f1c846f3258744ac23a0267487c639e1e6fe5a"),
+}
+CURRENT_NAV_REPAIR_DELTA = {
+    ("M", "scripts/sync-public-surfaces.mjs"): (
+        "6e238ef3a5eae6f3da1ace4f6616b5c5436c1893",
+        "c546b0755f068c38ae3347758c54b5383128b11a"),
+}
+# Exact reviewed Publisher fast-path classifier transition from PR #475.
+PUBLISHER_WEB_CLASSIFIER_DELTA = {
+    ("M", ".release/evidence-lab-publication-authorization.json"): ("fb295f0dae12979d82271e0ea7977c975c06fb84", "c576f0c6d997146bea1be6a81bb82c058aa52d75"),
+    ("M", "cannainsider3/activate-public-mirror.py"): ("7cdc644489d596527f9eebf008ce456e3f4c7668", "ab9875febaa0b66f144827e3fb36e66c018260ce"),
+    ("M", "cannainsider3/test_activate_public_mirror.py"): ("858c9c8d73567eaa4c722f24dfed821f527dbef7", "7020ae24aebaa9d1be1044cf52839d64f212d78f"),
+}
 LEGACY_BASELINES = {MIGRATION_BASE,"72fdd461f0582086bb0218025541348280a0410e","d234c552a9a9c59f24081f045f7712dae1f2faca","bd57b6cb86d219ab035005c391bf0ef180f8febb","627413c8cb8ecd0b680e13bfe177dc496889760e"}
 MIGRATION_DELTA = frozenset({("M",".github/workflows/publish-gh-pages-branch.yml"), ("M",".github/workflows/validate-evidence-lab-2.yml"), ("M","test/release-audit-poll.test.py"), ("M","test/workflow_git_lineage_binding.test.py"), ("M","scripts/routine_publication.py"), ("A","ops/release-pipeline/select_release.py")})
 
@@ -197,6 +230,36 @@ def changes_between(base,head):
     return [(parts[i].decode("ascii"),parts[i+1].decode("utf-8")) for i in range(0,len(parts)-1,2)]
 
 def comparison_base(source,head):
+    if source == WEB_ONLY_PUBLISHER_SOURCE:
+        status=subprocess.run(["git","-C",str(ROOT),"merge-base","--is-ancestor",WEB_ONLY_PUBLISHER_BOUNDARY,head],
+                              stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=30).returncode
+        require(status in (0,1),"cannot establish reviewed web-only Publisher ancestry")
+        if status == 0:
+            return WEB_ONLY_PUBLISHER_BOUNDARY
+    if source == DIRECT_PUBLISHER_SOURCE:
+        status=subprocess.run(["git","-C",str(ROOT),"merge-base","--is-ancestor",DIRECT_PUBLISHER_BOUNDARY,head],
+                              stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=30).returncode
+        require(status in (0,1),"cannot establish reviewed direct Publisher ancestry")
+        if status == 0:
+            return DIRECT_PUBLISHER_BOUNDARY
+    if source == PUBLISHER_WEB_ASSETS_SOURCE:
+        status=subprocess.run(["git","-C",str(ROOT),"merge-base","--is-ancestor",PUBLISHER_WEB_ASSETS_BOUNDARY,head],
+                              stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=30).returncode
+        require(status in (0,1),"cannot establish reviewed Publisher web-assets ancestry")
+        if status == 0:
+            return PUBLISHER_WEB_ASSETS_BOUNDARY
+    if source == PUBLISHER_WEB_CLASSIFIER_SOURCE:
+        status=subprocess.run(["git","-C",str(ROOT),"merge-base","--is-ancestor",PUBLISHER_WEB_CLASSIFIER_BOUNDARY,head],
+                              stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=30).returncode
+        require(status in (0,1),"cannot establish reviewed Publisher classifier ancestry")
+        if status == 0:
+            return PUBLISHER_WEB_CLASSIFIER_BOUNDARY
+    if source == PUBLISHER3_BOUNDARY_SOURCE:
+        status=subprocess.run(["git","-C",str(ROOT),"merge-base","--is-ancestor",PUBLISHER3_BOUNDARY,head],
+                              stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=30).returncode
+        require(status in (0,1),"cannot establish Publisher 3 migration ancestry")
+        if status == 0:
+            return PUBLISHER3_BOUNDARY
     if source not in LEGACY_BASELINES:
         return source
     # A PR can start before MIGRATION_BASE and integrate it as a second
@@ -240,6 +303,84 @@ def exact_reviewed_delta(base,head,changes,expected_delta):
     return True
 
 
+PUBLISHER_AUTH = ".release/cannainsider-capsule-authorization.json"
+PUBLISHER_CAPSULE = ".release/cannainsider-public-capsule.json"
+PUBLISHER_SOURCE = ".release/cannainsider-source/"
+
+def verified_publisher_handoff(base,head,changes):
+    """Return only paths proven by the existing Publisher capsule contract.
+
+    Every commit touching Publisher source/capsule paths in the comparison range
+    must be either one isolated source handoff or its immediate two-file
+    authorization child. This is transaction validation, not a .release bypass.
+    """
+    relevant={rel for _,rel in changes if rel in (PUBLISHER_AUTH,PUBLISHER_CAPSULE) or rel.startswith(PUBLISHER_SOURCE)}
+    if not relevant:
+        return frozenset()
+    capsule_contract=import_at("publisher_capsule_contract",ROOT/"ops/release-pipeline/publisher_capsule.py")
+    commits=git("rev-list","--reverse","--topo-order",base+".."+head,"--",PUBLISHER_AUTH,PUBLISHER_CAPSULE,PUBLISHER_SOURCE).decode().splitlines()
+    require(commits,"Publisher paths changed without a transaction")
+    covered=set();sources=set()
+    for commit in commits:
+        parents=git("rev-list","--parents","-n","1",commit).decode().split()
+        require(len(parents)==2,"Publisher transaction commit must have one parent")
+        parent=parents[1];delta=changes_between(parent,commit);paths={rel for _,rel in delta}
+        if paths=={PUBLISHER_AUTH,PUBLISHER_CAPSULE}:
+            raw_capsule=git("show",commit+":"+PUBLISHER_CAPSULE)
+            raw_auth=git("show",commit+":"+PUBLISHER_AUTH)
+            cap=capsule_contract.verify_capsule(raw_capsule,raw_auth)
+            source=cap["source_sha"]
+            require(parent==source and source in sources,"authorization is not immediate child of a verified source handoff")
+            registry=json.loads(git("show",source+":"+PUBLISHER_SOURCE+"data/documents-2026.json"))
+            rows=capsule_contract.by_id(registry)
+            require(set(rows)=={d["id"] for d in cap["documents"]},"source registry differs from authorized batch")
+            expected={PUBLISHER_SOURCE+"data/documents-2026.json"}
+            for d in cap["documents"]:
+                require(capsule_contract.public_identity(rows[d["id"]])==d,"source registry identity differs from capsule")
+                path=PUBLISHER_SOURCE+d["pdf"];expected.add(path)
+                pdf=git("show",source+":"+path)
+                capsule_contract.verify_pdf(d,pdf,pdf)
+            tree=set(git("ls-tree","-r","--name-only",source,"--",PUBLISHER_SOURCE).decode().splitlines())
+            require(tree==expected,"source handoff tree contains unrelated or missing objects")
+            covered.update(paths)
+        else:
+            require(paths and all(rel.startswith(PUBLISHER_SOURCE) for rel in paths),"Publisher transaction changes unrelated paths")
+            require(all(status in ("A","M","D") for status,_ in delta),"invalid Publisher source status")
+            sources.add(commit);covered.update(paths)
+    require(relevant<=covered,"unverified Publisher path in comparison delta")
+    return frozenset(relevant)
+
+# Exact reviewed capsule/test changes, independent of the document transaction.
+CAPSULE_REVIEWED_BLOBS = {
+    "ops/release-pipeline/publisher_capsule.py": (
+        {"1394d28aa4abb4eb78d42367cbc075c80155bfb7"}, "465624ed8421516eb5bef01f00fe48719fc30e39"),
+    "ops/release-pipeline/test_publisher_capsule.py": (
+        {"453ba6b02ef85fa88d8652358e6cba40d88b9823", "814a2091e2d59d58d151bbfbd51847f2e28263bf"}, "73e8010ea858858a917bff4a70f496b44f94dc81"),
+}
+
+# Reviewed technical Publisher transitions do not alter PDF audit identities.
+PUBLISHER_TECHNICAL_DELTA = {
+    ("M", ".github/workflows/cannainsider-publish.yml"): ("340becbac4dc949499e5d31f73771d22fa20c957", "d7eda4a67e29f6c7df5440e400ddc36049297d75"),
+    ("M", "cannainsider3/sync-public-mirrors.py"): ("2638e6530e3e3928dfc0fa2383e092e9db2d16f6", "58e7940b3277f5003ea24d81e7dad952a681d5d7"),
+    ("M", "cannainsider3/test_activate_public_mirror.py"): ("d6f1c846f3258744ac23a0267487c639e1e6fe5a", "d4564a2f1d373aa8ae3c1be1aa61d60c06d25caf"),
+    ("A", "cannainsider3/wrangler.d1.json"): (None, "86b5b0d87499637c287fd43fedf0b6045b8b5c78"),
+}
+
+def reviewed_publisher_technical_paths(base,head,changes):
+    return frozenset(rel for status,rel in changes
+                     if (status,rel) in PUBLISHER_TECHNICAL_DELTA
+                     and exact_reviewed_delta(base,head,changes,{(status,rel):PUBLISHER_TECHNICAL_DELTA[(status,rel)]}))
+
+def reviewed_capsule_paths(base,head,changes):
+    verified=set()
+    for status,rel in changes:
+        if status!="M" or rel not in CAPSULE_REVIEWED_BLOBS:
+            continue
+        before,after=CAPSULE_REVIEWED_BLOBS[rel]
+        if any(exact_reviewed_delta(base,head,changes,{(status,rel):(old,after)}) for old in before):
+            verified.add(rel)
+    return frozenset(verified)
+
 def is_reviewed_presentation(base,head,changes):
     return exact_reviewed_delta(base,head,changes,PRESENTATION_DELTA)
 
@@ -258,19 +399,25 @@ def is_repair_reconciliation_migration(before,after):
     b=b"  return (status.includes('verified_byte_identical_original') &&\n      doc.public.sha256 === doc.public.source_original_sha256 &&\n      /^[a-f0-9]{64}$/.test(doc.public.sha256 || ''))\n    || status.includes('publication_policy_hardened')"
     return before.count(a)==1 and before.replace(a,b,1)==after
 
-def classify_delta(changes, *, experimental_cleanup=False, reviewed_presentation=False, repair_build_migration=False, repair_reconciliation_migration=False, reviewed_cache_preflight=False, reviewed_attachment_dates=False, reviewed_signed_original_audit=False, reviewed_projection_release=False, reviewed_publish_summary=False, reviewed_multi_context_cache=False, reviewed_cumulative_multi_context_cache=False, reviewed_production_readback=False, reviewed_cumulative_production_readback=False, reviewed_private_intake=False, reviewed_bounded_cache_recovery=False):
+def classify_delta(changes, *, verified_publisher_paths=frozenset(), reviewed_web_only_infra=False, experimental_cleanup=False, reviewed_presentation=False, reviewed_current_nav_repair=False, repair_build_migration=False, repair_reconciliation_migration=False, reviewed_cache_preflight=False, reviewed_attachment_dates=False, reviewed_signed_original_audit=False, reviewed_projection_release=False, reviewed_publish_summary=False, reviewed_multi_context_cache=False, reviewed_cumulative_multi_context_cache=False, reviewed_production_readback=False, reviewed_cumulative_production_readback=False, reviewed_private_intake=False, reviewed_bounded_cache_recovery=False):
     supplements,pdfs,modified=set(),set(),set()
     seen=set()
     for status,rel in changes:
         require(rel not in seen,"duplicate delta path")
         seen.add(rel)
-        if status=="A" and SUPPLEMENT.fullmatch(rel):
+        if rel in verified_publisher_paths:
+            modified.add(rel)
+        elif (status,rel) in WEB_ONLY_INFRA_DELTA and reviewed_web_only_infra:
+            modified.add(rel)
+        elif status=="A" and SUPPLEMENT.fullmatch(rel):
             supplements.add(rel)
         elif status=="A" and PDF_PATH.fullmatch(rel):
             pdfs.add(rel)
         elif status=="M" and rel==TRUSTED_WORKFLOW and experimental_cleanup:
             modified.add(rel)
         elif (status,rel) in PRESENTATION_DELTA and reviewed_presentation:
+            modified.add(rel)
+        elif (status,rel) in CURRENT_NAV_REPAIR_DELTA and reviewed_current_nav_repair:
             modified.add(rel)
         elif (status,rel) in ATTACHMENT_DATE_DELTA and reviewed_attachment_dates:
             modified.add(rel)
@@ -424,8 +571,9 @@ def find_baseline(root,current):
                 rel="scripts/reconcile-public-pdfs.mjs"
                 reconciliation_migration=is_repair_reconciliation_migration(
                     git("show",base+":"+rel),git("show",current["source_commit"]+":"+rel))
-            plan=route_delta(delta,experimental_cleanup=cleanup,
+            plan=route_delta(delta,verified_publisher_paths=verified_publisher_handoff(base,current["source_commit"],delta)|reviewed_capsule_paths(base,current["source_commit"],delta)|reviewed_publisher_technical_paths(base,current["source_commit"],delta),reviewed_web_only_infra=exact_reviewed_delta(base,current["source_commit"],delta,WEB_ONLY_INFRA_DELTA),experimental_cleanup=cleanup,
                 reviewed_presentation=is_reviewed_presentation(base,current["source_commit"],delta),
+                reviewed_current_nav_repair=exact_reviewed_delta(base,current["source_commit"],delta,CURRENT_NAV_REPAIR_DELTA),
                 reviewed_attachment_dates=exact_reviewed_delta(base,current["source_commit"],delta,ATTACHMENT_DATE_DELTA),
                 repair_build_migration=build_migration,repair_reconciliation_migration=reconciliation_migration,
                 reviewed_cache_preflight=exact_reviewed_delta(base,current["source_commit"],delta,CACHE_PREFLIGHT_DELTA),
@@ -438,7 +586,11 @@ def find_baseline(root,current):
                 reviewed_cumulative_production_readback=exact_reviewed_delta(base,current["source_commit"],delta,CUMULATIVE_PRODUCTION_READBACK_DELTA),
                 reviewed_private_intake=exact_reviewed_delta(base,current["source_commit"],delta,PRIVATE_INTAKE_DELTA),
                 reviewed_bounded_cache_recovery=exact_reviewed_delta(base,current["source_commit"],delta,BOUNDED_CACHE_RECOVERY_DELTA))
-        except ValueError:
+        except ValueError as exc:
+            # Safe CI diagnostics: expose only the candidate run/source and the
+            # fixed validation reason. Never emit scanner matches or private values.
+            print(json.dumps({"event":"prior-tree-candidate-rejected","run_id":rid,
+                              "source_sha":source,"reason":str(exc)}),flush=True)
             continue
         listing=helper.api(f"actions/runs/{rid}/artifacts?per_page=100")
         artifacts={}
