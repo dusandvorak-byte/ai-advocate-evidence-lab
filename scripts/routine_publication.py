@@ -1032,5 +1032,10 @@ if __name__=="__main__":
         main()
     except Exception as exc:
         # Never log private scanner values or invoke a full-build fallback.
-        raise SystemExit("Routine publication blocked: "+type(exc).__name__+
+        code = {
+            "non-append source change": "AUDIT-E001",
+            "no compatible verified ancestor tree; explicit recovery required": "AUDIT-E002",
+            "complete integrated migration missing": "AUDIT-E003",
+        }.get(str(exc), "AUDIT-E999") if type(exc) is ValueError else "AUDIT-E999"
+        raise SystemExit("Routine publication blocked: "+code+" "+type(exc).__name__+
                          ". Check reviewed append inputs and retained audit; explicit recovery only.") from None
