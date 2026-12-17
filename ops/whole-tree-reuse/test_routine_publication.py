@@ -154,6 +154,19 @@ class RoutineTests(unittest.TestCase):
                     r.verify_projection_assets(root,templates,assets,built=True)
                 p.write_bytes(original)
 
+    def test_web_only_readback_migration_is_exact_paired(self):
+        mapping=r.WEB_ONLY_READBACK_DELTA
+        delta=list(mapping)
+        def fake_git(*args):
+            commit,rel=args[1],args[-1]
+            before,after=next(v for key,v in mapping.items() if key[1]==rel)
+            return ("100644 blob "+(before if commit=="base" else after)+"\t"+rel+"\n").encode()
+        with patch.object(r,"git",side_effect=fake_git):
+            self.assertEqual(r.reviewed_publisher_technical_paths("base","head",delta),{rel for _,rel in delta})
+            self.assertFalse(r.reviewed_publisher_technical_paths("base","head",delta[:-1]))
+        with patch.object(r,"git",return_value=b"unexpected"):
+            self.assertFalse(r.reviewed_publisher_technical_paths("base","head",delta))
+
     def test_exact_reviewed_capsule_contract_blobs(self):
         delta=[("M",rel) for rel in r.CAPSULE_REVIEWED_BLOBS]
         def fake_git(*args):
