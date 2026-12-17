@@ -465,6 +465,26 @@ class ActivationTests(unittest.TestCase):
         cfg["assets"]["directory"]="/old/archive"
         with self.assertRaises(ValueError):
             a.keep_assets_metadata(cfg,bindings,expected,"mirror-"+"a"*40)
+    def test_draft_web_assets_metadata_and_multipart(self):
+        bindings=[{"name":"ASSETS","type":"assets"},{"name":"TOKEN","type":"secret_text","text":"private-value"}]
+        expected=[{"name":"ASSETS","type":"assets"},{"name":"TOKEN","type":"secret_text"}]
+        jwt="synthetic.payload.signature"
+        meta=a.web_assets_metadata(self.code_only_config(),bindings,expected,"mirror-"+"a"*40,jwt)
+        self.assertNotIn("keep_assets",meta)
+        self.assertEqual(meta["assets"]["jwt"],jwt)
+        self.assertEqual(meta["assets"]["config"],{"run_worker_first":True})
+        self.assertIn({"name":"TOKEN","type":"inherit"},meta["bindings"])
+        self.assertNotIn("private-value",json.dumps(meta))
+        with self.assertRaises(ValueError):
+            a.version_multipart(meta,b"worker")
+        body,ctype=a.version_multipart(meta,b"worker",web_assets=True)
+        self.assertIn(jwt.encode(),body)
+        self.assertNotIn(b"private-value",body)
+        with self.assertRaises(ValueError):
+            a.version_multipart({**meta,"keep_assets":True},b"worker",web_assets=True)
+        with self.assertRaises(ValueError):
+            a.web_assets_metadata(self.code_only_config(),bindings,expected,"mirror-"+"a"*40,"invalid")
+
     def test_keep_assets_upload_guards_and_no_traffic_switch(self):
         bindings=[{"name":"ASSETS","type":"assets"}]
         resources={"bindings":bindings,"script_runtime":{"compatibility_date":"2026-01-01"}}

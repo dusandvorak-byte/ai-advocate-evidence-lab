@@ -562,10 +562,26 @@ def keep_assets_metadata(cfg,provider_bindings,expected_bindings,tag):
         if key in cfg:metadata[key]=cfg[key]
     return metadata
 
-def version_multipart(metadata,bundle):
+def web_assets_metadata(cfg,provider_bindings,expected_bindings,tag,completion_jwt):
+    """Draft only: reuse the existing verified binding and runtime contract."""
+    require(isinstance(completion_jwt,str) and re.fullmatch(r"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+",completion_jwt),
+            "invalid asset completion JWT")
+    meta=keep_assets_metadata(cfg,provider_bindings,expected_bindings,tag)
+    del meta["keep_assets"]
+    meta["assets"]["jwt"]=completion_jwt
+    return meta
+
+def version_multipart(metadata,bundle,*,web_assets=False):
     require(isinstance(bundle,bytes) and 0<len(bundle)<=10*1024*1024,"invalid Worker bundle")
-    require(metadata.get("keep_assets") is True and set(metadata.get("assets",{}))<={"config"},
-            "asset upload is forbidden in keep_assets mode")
+    if web_assets:
+        assets=metadata.get("assets",{})
+        jwt=assets.get("jwt")
+        require("keep_assets" not in metadata and set(assets)=={"config","jwt"}
+                and isinstance(jwt,str) and re.fullmatch(r"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+",jwt),
+                "invalid web assets metadata")
+    else:
+        require(metadata.get("keep_assets") is True and set(metadata.get("assets",{}))<={"config"},
+                "asset upload is forbidden in keep_assets mode")
     raw=json.dumps(metadata,separators=(",",":")).encode()
     boundary="canna-"+uuid.uuid4().hex
     require(boundary.encode() not in raw and boundary.encode() not in bundle,"multipart boundary collision")
