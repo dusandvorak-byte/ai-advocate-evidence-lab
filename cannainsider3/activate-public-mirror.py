@@ -815,7 +815,7 @@ def audited_web_projection(raw_zip,web,destination):
         if "news/15122026-014.html" in web["paths"]:
             require('data-nav-current-article href="news/15122026-014.html"' in z.read(prefix+"en.html").decode("utf-8"),
                     "trusted web artifact English navigation differs")
-        probes={(h,"/"+p):sha(z.read(prefix+p)) for h in sync.HOSTS for p in web["paths"]}
+        probes={(h,"/snapshot/"+p):sha(z.read(prefix+p)) for h in sync.HOSTS for p in web["paths"]}
         destination.mkdir(mode=0o700)
         for info in z.infolist():
             if not info.filename.startswith(prefix) or info.is_dir():continue
@@ -823,6 +823,33 @@ def audited_web_projection(raw_zip,web,destination):
             out.parent.mkdir(parents=True,exist_ok=True)
             with out.open("xb") as f:f.write(z.read(info))
     return probes
+
+
+def verify_web_readback(probes,version):
+    """Check exact archived bytes and user-facing projections separately."""
+    for (host,path),digest in probes.items():
+        require(path.startswith("/snapshot/"),"invalid exact web readback path")
+        raw=read_public(host,path,version)[0]
+        require(sha(raw)==digest,"audited static asset readback mismatch")
+        public=path.removeprefix("/snapshot")
+        live=read_public(host,public,version)[0]
+        if public in ("/index.html","/en.html","/kc/index.html"):
+            pattern=rb'data-nav-current-article href="[^"]+"'
+            matches=re.findall(pattern,raw)
+            require(len(matches)==1 and re.findall(pattern,live)==matches,
+                    "live current article navigation differs from audited snapshot")
+        elif public in ("/zpravy/index.html","/news/index.html"):
+            pattern=rb'<article class="archive-item">(?:(?!</article>).)*REPORT 15122026-014(?:(?!</article>).)*</article>'
+            matches=re.findall(pattern,raw,re.S)
+            require(len(matches)==1 and re.findall(pattern,live,re.S)==matches,
+                    "live Charter archive entry differs")
+        elif public in ("/zpravy/15122026-014.html","/news/15122026-014.html"):
+            for pattern in (rb'<article>.*?</article>',rb'<style>.*?</style>'):
+                matches=re.findall(pattern,raw,re.S)
+                require(len(matches)==1 and re.findall(pattern,live,re.S)==matches,
+                        "live Charter authored text, links or presentation differs")
+        else:
+            require(sha(live)==digest,"live static asset differs")
 
 
 def upload_audited_web_assets(args,cfg,web,artifact,tag,guard,candidate,code_commit):
@@ -1149,9 +1176,11 @@ def cloud_ci_plan(args):
                 target_probes=recovered_target_probes
                 if not recovering:require(all(sha(read_public(h,p,anchor)[0])==value for (h,p),value in probes.items()),"static assets changed before switch")
                 def check_assets(version,new_side=False):
-                    expected=target_probes if new_side and target_probes else probes
-                    require(all(sha(read_public(host,p,version)[0])==value
-                                for (host,p),value in expected.items()),"static asset readback mismatch")
+                    if new_side and target_probes:
+                        verify_web_readback(target_probes,version)
+                    else:
+                        require(all(sha(read_public(host,p,version)[0])==value
+                                    for (host,p),value in probes.items()),"static asset readback mismatch")
                 def source_guard():
                     release_guard()
                     require(sync.branch("main")==head,"release source changed during activation")
@@ -1170,7 +1199,8 @@ def cloud_ci_plan(args):
                         verify_slalom_history(context["slalom"],capture_live_slalom(v),delta)
                     output=tmp/("final-"+uuid.uuid4().hex+".json")
                     cli(["node",args.checkout.resolve()/"scripts/verify-cannainsider-production.mjs",
-                         oldfile,newfile,prior_receipt["target_sha"],target,output],cwd=args.checkout.resolve())
+                         oldfile,newfile,prior_receipt["target_sha"],target,output,
+                         *(["--web-only"] if web_only else [])],cwd=args.checkout.resolve())
                     result=load(output)
                     require(result.get("status")=="live_readback_verified" and result.get("runtime_version")==v
                             and result.get("target_sha")==target and result.get("changed_documents")==len(delta)
