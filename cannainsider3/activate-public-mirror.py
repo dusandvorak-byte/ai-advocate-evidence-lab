@@ -618,6 +618,36 @@ def upload_keep_assets(anchor,active,latest,metadata,upload,config,expected_bind
     require(active()==anchor and latest()==new,"provider changed during upload; no deployment")
     return new
 
+def draft_upload_web_version(anchor,active,latest,metadata,upload,config,expected_bindings,bundle,tag,guard,root,register,send,claim):
+    """Isolated transport seam only; claim must durably reserve the attempt."""
+    from asset_session import upload_session
+    def pinned():
+        guard()
+        require(active()==anchor and latest()==anchor,"provider version drift; reconcile first")
+    pinned()
+    previous=metadata(anchor)
+    require(previous.get("id")==anchor,"prior provider version identity")
+    resources=previous.get("resources",{})
+    require(resources.get("script_runtime") is not None,"missing provider runtime metadata")
+    keep_assets_metadata(config,resources.get("bindings"),expected_bindings,tag)
+    require(claim(anchor,tag) is True,"attempt already reserved; reconcile first")
+    jwt=upload_session(root,register,send,pinned)
+    meta=web_assets_metadata(config,resources.get("bindings"),expected_bindings,tag,jwt)
+    body,ctype=version_multipart(meta,bundle,web_assets=True)
+    pinned()
+    result=upload(body,ctype)
+    new=result.get("id","")
+    require(UUID.fullmatch(new) and new!=anchor,"new version identity unavailable; do not retry")
+    uploaded=metadata(new)
+    require(uploaded.get("id")==new and uploaded.get("annotations",{}).get("workers/tag")==tag,
+            "uploaded version identity mismatch")
+    for key in ("bindings","script_runtime"):
+        require(resources.get(key) is not None and resources[key]==uploaded.get("resources",{}).get(key),
+                "Worker resource/runtime settings changed or unavailable: "+key)
+    guard()
+    require(active()==anchor and latest()==new,"provider changed during upload; no deployment")
+    return new
+
 def read_single_worker_bundle(dest):
     """Wrangler generates root README.md and source maps alongside its bundle.
     Ignore only these known auxiliary files; any other module/file is an error.

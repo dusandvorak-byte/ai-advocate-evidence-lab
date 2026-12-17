@@ -485,6 +485,42 @@ class ActivationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             a.web_assets_metadata(self.code_only_config(),bindings,expected,"mirror-"+"a"*40,"invalid")
 
+    def test_draft_web_version_reservation_and_binding_drift(self):
+        import tempfile
+        from pathlib import Path
+        old="11111111-1111-4111-8111-111111111111"
+        new="22222222-2222-4222-8222-222222222222"
+        tag="mirror-"+"a"*40
+        bindings=[{"name":"ASSETS","type":"assets"},{"name":"TOKEN","type":"secret_text"}]
+        for drift in (False,True):
+            latest=[old]
+            claims=set()
+            calls=[]
+            def claim(anchor,tag):
+                key=(anchor,tag)
+                if key in claims:return False
+                claims.add(key)
+                return True
+            def metadata(v):
+                return {"id":v,"annotations":{"workers/tag":tag},"resources":{"bindings":([] if drift and v==new else bindings),"script_runtime":{"compatibility_date":"2026-01-01"}}}
+            def upload(body,ctype):
+                calls.append(body)
+                latest[0]=new
+                return {"id":new}
+            with tempfile.TemporaryDirectory() as d:
+                root=Path(d)
+                (root/"index.html").write_text("synthetic")
+                def run():
+                    return a.draft_upload_web_version(old,lambda:old,lambda:latest[0],metadata,upload,self.code_only_config(),bindings,b"worker",tag,lambda:None,root,lambda manifest:{"jwt":"synthetic.payload.signature","buckets":[]},lambda *args:self.fail("unexpected asset send"),claim)
+                if drift:
+                    with self.assertRaises(ValueError):run()
+                else:
+                    self.assertEqual(run(),new)
+                latest[0]=old
+                with self.assertRaises(ValueError):run()
+                self.assertEqual(len(calls),1)
+                self.assertIn(b"synthetic.payload.signature",calls[0])
+
     def test_keep_assets_upload_guards_and_no_traffic_switch(self):
         bindings=[{"name":"ASSETS","type":"assets"}]
         resources={"bindings":bindings,"script_runtime":{"compatibility_date":"2026-01-01"}}
