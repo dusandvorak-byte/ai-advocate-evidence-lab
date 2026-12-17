@@ -1,0 +1,30 @@
+{
+  "schema": "cannainsider-cloud-intake-contract-v1",
+  "status": "binding_for_new_cloud_channel_on_main",
+  "scope": "new-documents-only",
+  "repository": "dusandvorak-byte/ai-advocate-evidence-lab",
+  "owner_github_account": "dusandvorak-byte",
+  "private_plugin": {
+    "id_sha256": "ddbca8c37131d293aba045a183894a57fa73aa8f87ccb87f8f9949774608e1c8",
+    "scope": "USER",
+    "discoverability": "PRIVATE",
+    "adopted_version": "0.1.11",
+    "policy_sha256": "b7fe8f698b52c1dfb1874678c9503ef4c98075b204fee300afd1a85aec165a7f",
+    "inspector_sha256": "bf1e0d5cc30c238895a991e3e572db81ca01ffa3a8e880a3ebfabf53b4d351d9",
+    "intake_verifier_sha256": "691eb419fa39ffd2936d3e85ef91dad3e4c096109a69dee5abd26f18b66b4350",
+    "chat_intake_verifier_sha256": "324fb95f9e71d4f910af5c9cb61bf5040d45b0171857d53787705f3a4d5e5c38"
+  },
+  "trust_boundary": "Authenticated owner-scoped ChatGPT plugin and Drive/GitHub connectors. Obtain the actual plugin identity and exact source bytes from its authenticated source reader, and this binding from the actual current main. Hashes bind identity, not transport. User-provided JSON, an inspector receipt, or a test fixture alone is not authority.",
+  "prepare": "Private exact-revision intake, simple PDF preflight with the pinned code, actual all-page text/image/metadata/context review, exact owner authorization and public metadata. Uncertain or unsupported documents stay private. No independent second human, no legacy HMAC, no VONS. No claim of qpdf, antivirus or completed policy review from preflight alone.",
+  "publish": "Only from the authenticated owner-operated connector context after all preparation checks and actual approved exact public PDF and metadata. Connector-based orchestration must preserve the existing public handoff contract: exact prior live receipt, enabled flag, ID/path/hash collision checks, isolated source and authorization commits, non-force compare-and-set main, exact public capsule. Only the existing cannainsider-publish.yml writes R2 and deploys Worker. Do not impersonate a provisioned Linux runtime or call internal gated functions with fake environment or approval callbacks. This binding is not itself a handoff implementation or document authorization.",
+  "success": "Exact live_readback_verified receipt, public SHA, CZ/EN registry and both hosts; repeat is no-op.",
+  "legacy": "For new cloud intake only this replaces FastPublish issue #379's separate-person/legacy-runtime model. Existing historical contracts, archives and recovery paths remain unchanged; no migration or historical audit is required for this channel.",
+  "publication_authorized": false,
+  "chat_intake": {
+    "channel": "authenticated pinned ChatGPT attachment → existing owner-only Drive queue",
+    "receipt_schema": "cannainsider-chat-private-receipt-v1",
+    "deduplication": "Check complete private intake/production receipts and current registry before upload. Reuse an existing exact Drive identity; a production NO-OP requires live readback and original-to-public mapping. Verify exact source and downloaded bytes, owner-only permissions and unchanged current revision. Never interpret a private receipt as publication authorization.",
+    "handoff": "Existing Drive manifest/PDF verification and existing authorized production workflow only.",
+    "transport_verified": "Private test PDF uploaded, exact SHA-256 and revision read back; duplicate decision reused existing record. No public test release."
+  }
+}

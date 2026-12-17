@@ -1,0 +1,10 @@
+{
+  "name": "cannainsider-3-production",
+  "compatibility_date": "2026-12-03",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_id": "296a64f3-78db-44c9-a3f8-1fd651f8b7b4"
+    }
+  ]
+}

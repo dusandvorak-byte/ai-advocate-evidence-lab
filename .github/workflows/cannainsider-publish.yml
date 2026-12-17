@@ -6,11 +6,11 @@ on:
       operation:
         description: Authorized publication or one-time read-only configuration capture
         type: choice
-        options: [publish, capture_config, recover]
+        options: [publish, capture_config, recover, resume]
         default: publish
         required: true
       authorization_sha:
-        description: Current protected main authorization SHA (defaults to workflow SHA)
+        description: Exact original authorization SHA for recovery/resume; current main SHA for publish
         required: false
       recovery_run:
         description: Original completed publisher run ID for recovery only
@@ -30,6 +30,12 @@ on:
       - 'ops/release-pipeline/publisher_capsule.py'
       - 'ops/release-pipeline/test_publisher_capsule.py'
       - '.github/workflows/cannainsider-publish.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'cannainsider3/**'
+      - 'test/**'
+      - '.github/workflows/cannainsider-publish.yml'
 
 permissions:
   contents: read
@@ -40,9 +46,9 @@ concurrency:
 
 jobs:
   verify-contract:
-    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && (github.ref == 'refs/heads/publisher/cloud-ci' || github.ref == 'refs/heads/main')
+    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/publisher/cloud-ci' || github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
@@ -55,6 +61,31 @@ jobs:
         run: python3 cannainsider3/test_activate_public_mirror.py -v
       - name: Test private handoff boundary using synthetic data only
         run: python3 test/test_private_drive_handoff.py -v
+      - name: Enforce Publisher-only production D1/R2 write authority
+        run: python3 test/production_write_authority.test.py
+      - name: Test canonical D1 runtime transaction
+        run: python3 test/d1_runtime_state.test.py
+      - name: Test production Worker bundler without credentials
+        if: github.event_name == 'pull_request' || github.ref == 'refs/heads/publisher/cloud-ci'
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/wrangler-smoke" --no-audit --no-fund wrangler@4.173.1
+          git fetch --no-tags --depth=1 origin 6beea3b53c3d5a697f1fbe1114af5644a50e2221 0cc6a6b56df70d70a0f21c39a02911bedf6917fd 8f79ad1fd599dda4a8ccf3d7f8daf15942f36bf7
+          python3 - <<'PY'
+          import importlib.util, os, pathlib, subprocess, json, sys
+          root=pathlib.Path.cwd()
+          sys.path.insert(0,str(root/"cannainsider3"))
+          spec=importlib.util.spec_from_file_location("activation",root/"cannainsider3/activate-public-mirror.py")
+          a=importlib.util.module_from_spec(spec);spec.loader.exec_module(a)
+          wrangler=pathlib.Path(os.environ["RUNNER_TEMP"])/"wrangler-smoke/node_modules/wrangler/bin/wrangler.js"
+          cfg=json.loads((root/"cannainsider3/wrangler.production.json").read_text())
+          for code in (a.BOOT_CODE,a.sync.SLALOM_CODE):
+              manifest=subprocess.check_output(["git","show",code+":"+a.MANIFEST])
+              raw=a.build_keep_assets_bundle(root,wrangler,cfg,manifest,code)
+              subprocess.run(["node","--input-type=module","--check"],input=raw,check=True)
+              print("Verified production bundler",code,len(raw),"bytes")
+          PY
 
   capture-config:
     if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.operation == 'capture_config'
@@ -69,8 +100,9 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Capture actual production config with existing token (GET only)
+      - name: Capture production config and separate audit inventory (GET only)
         env:
+          CLOUDFLARE_AUDIT_API_TOKEN: ${{ secrets.CLOUDFLARE_AUDIT_API_TOKEN }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CANNAINSIDER_WORKER_ID: ${{ vars.CANNAINSIDER_WORKER_ID || '24a684438a51443b9b6dac70f4d473f1' }}
@@ -79,7 +111,30 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_AUDIT_API_TOKEN"
           python3 cannainsider3/activate-public-mirror.py --capture-production-config --output "$RUNNER_TEMP/production-config"
+      - name: Probe EU R2 object absence (GET only)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, importlib.util, pathlib, uuid
+          path=pathlib.Path("cannainsider3/sync-public-mirrors.py")
+          spec=importlib.util.spec_from_file_location("sync_probe",path)
+          sync=importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(sync)
+          existing="legacy-public-mirror/c5939f8db8e6acdc91a91e1c707414420ca063b1c39b466588844accc09d2f84.pdf"
+          if sync.r2_object_absent(existing):
+              raise SystemExit("Known retained object missing; no write performed")
+          print("Existing R2 object HTTP 200 verified")
+          key="legacy-public-mirror/"+hashlib.sha256(uuid.uuid4().bytes).hexdigest()+".pdf"
+          if not sync.r2_object_absent(key):
+              raise SystemExit("Unexpected existing probe object; no write performed")
+          print("Explicit R2 object absence verified; no write performed")
+          PY
       - name: Retain only sanitized production configuration
         uses: actions/upload-artifact@v4
         with:
@@ -87,6 +142,7 @@ jobs:
           path: |
             ${{ runner.temp }}/production-config/wrangler.production.json
             ${{ runner.temp }}/production-config/production-bindings.json
+            ${{ runner.temp }}/production-config/cloudflare-resource-inventory.json
           if-no-files-found: error
           retention-days: 7
 
@@ -128,7 +184,7 @@ jobs:
           gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/.release/cannainsider-public-capsule.json?ref=$AUTH_SHA" > "$RUNNER_TEMP/capsule.json"
           python3 cannainsider3/sync-public-mirrors.py --direct-capsule --plan-revision --capsule "$RUNNER_TEMP/capsule.json" --authorization-ref "$AUTH_SHA" > "$RUNNER_TEMP/plan.json"
           status="$(jq -er .status "$RUNNER_TEMP/plan.json")"
-          [[ "$status" == prepared || "$status" == nothing_new ]]
+          [[ "$status" == prepared || "$status" == web_only || "$status" == nothing_new ]]
           echo "status=$status" >> "$GITHUB_OUTPUT"
           echo "prior_receipt_run=$(jq -er .prior_receipt_run "$RUNNER_TEMP/plan.json")" >> "$GITHUB_OUTPUT"
           if [[ "$status" == nothing_new ]]; then
@@ -136,7 +192,7 @@ jobs:
           fi
 
   create-public-revision:
-    if: github.ref == 'refs/heads/main' && vars.CANNAINSIDER_CLOUD_PUBLISH_ENABLED == 'true' && needs.verify-release.outputs.status == 'prepared'
+    if: github.ref == 'refs/heads/main' && vars.CANNAINSIDER_CLOUD_PUBLISH_ENABLED == 'true' && (needs.verify-release.outputs.status == 'prepared' || needs.verify-release.outputs.status == 'web_only')
     needs: verify-release
     runs-on: ubuntu-24.04
     timeout-minutes: 8
@@ -169,7 +225,7 @@ jobs:
           echo "public_revision=$target" >> "$GITHUB_OUTPUT"
 
   production:
-    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && vars.CANNAINSIDER_CLOUD_PUBLISH_ENABLED == 'true' && needs.verify-release.outputs.status == 'prepared'
+    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && vars.CANNAINSIDER_CLOUD_PUBLISH_ENABLED == 'true' && (needs.verify-release.outputs.status == 'prepared' || needs.verify-release.outputs.status == 'web_only')
     needs: [verify-release, create-public-revision]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -184,6 +240,7 @@ jobs:
       PRIOR_RECEIPT_RUN: ${{ needs.verify-release.outputs.prior_receipt_run }}
       PRIOR_MANIFEST_SHA: ${{ vars.CANNAINSIDER_PRIOR_MANIFEST_SHA || '0cc6a6b56df70d70a0f21c39a02911bedf6917fd' }}
       WRANGLER_VERSION: ${{ vars.CANNAINSIDER_WRANGLER_VERSION }}
+      RELEASE_STATUS: ${{ needs.verify-release.outputs.status }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -208,6 +265,21 @@ jobs:
           [[ "$PRIOR_RECEIPT_RUN" =~ ^[1-9][0-9]*$ ]]
           test "$AUTH_SHA" = "$GITHUB_SHA"
           gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/.release/cannainsider-public-capsule.json?ref=$AUTH_SHA" > "$RUNNER_TEMP/capsule.json"
+      - name: Verify dedicated D1 token before any publication write
+        if: env.RELEASE_STATUS == 'prepared'
+        env:
+          CLOUDFLARE_D1_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_D1_API_TOKEN" || { echo "::error::Set CLOUDFLARE_D1_API_TOKEN in the protected production environment"; exit 1; }
+          python3 - <<'PY'
+          import importlib.util
+          spec=importlib.util.spec_from_file_location("activation","cannainsider3/activate-public-mirror.py")
+          a=importlib.util.module_from_spec(spec);spec.loader.exec_module(a)
+          a.probe_d1(a.load("cannainsider3/wrangler.production.json"))
+          PY
       - name: Verify live provider and stage only new immutable R2 objects
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -240,7 +312,47 @@ jobs:
           path: ${{ runner.temp }}/attempt/activation-context.json
           if-no-files-found: error
           retention-days: 90
+      - name: Capture D1 rollback anchor before authority switch
+        if: env.RELEASE_STATUS == 'prepared'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          wrangler="$RUNNER_TEMP/wrangler/node_modules/wrangler/bin/wrangler.js"
+          node "$wrangler" d1 execute DB --remote --config cannainsider3/wrangler.d1.json --yes --command "CREATE TABLE IF NOT EXISTS runtime_release (revision TEXT PRIMARY KEY CHECK(length(revision)=40),authorization_sha TEXT NOT NULL CHECK(length(authorization_sha)=40),manifest_sha256 TEXT NOT NULL CHECK(length(manifest_sha256)=64),snapshot_sha256 TEXT NOT NULL CHECK(length(snapshot_sha256)=64),canonical_json TEXT NOT NULL,slalom_json TEXT NOT NULL,document_count INTEGER NOT NULL CHECK(document_count>=0),committed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP); CREATE TABLE IF NOT EXISTS runtime_pointer (singleton INTEGER PRIMARY KEY CHECK(singleton=1),revision TEXT NOT NULL REFERENCES runtime_release(revision));" >/dev/null
+          node "$wrangler" d1 execute DB --remote --config cannainsider3/wrangler.d1.json --command "SELECT revision FROM runtime_pointer WHERE singleton=1" --json > "$RUNNER_TEMP/prior-d1.json"
+          prior="$(jq -r '.[0].results[0].revision // ""' "$RUNNER_TEMP/prior-d1.json")"
+          [[ -z "$prior" || "$prior" =~ ^[0-9a-f]{40}$ ]]
+          printf '%s' "$prior" > "$RUNNER_TEMP/prior-d1-revision"
+      - name: Persist D1 rollback anchor BEFORE authority switch
+        if: env.RELEASE_STATUS == 'prepared'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cannainsider-d1-rollback-anchor-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/prior-d1-revision
+          if-no-files-found: error
+          retention-days: 90
+      - name: Commit canonical metadata and relations to D1
+        if: env.RELEASE_STATUS == 'prepared'
+        id: d1
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          wrangler="$RUNNER_TEMP/wrangler/node_modules/wrangler/bin/wrangler.js"
+          manifest_sha="$(sha256sum "$RUNNER_TEMP/staged/legacy-public-mirror.json" | awk '{print $1}')"
+          python3 cannainsider3/d1-runtime-state.py --repo "$GITHUB_WORKSPACE" --revision "$PUBLIC_SHA" --authorization "$AUTH_SHA" --manifest-sha256 "$manifest_sha" --output "$RUNNER_TEMP/d1-commit.sql" --activation-context "$RUNNER_TEMP/attempt/activation-context.json" > "$RUNNER_TEMP/d1-plan.json"
+          node "$wrangler" d1 execute DB --remote --config cannainsider3/wrangler.d1.json --yes --file "$RUNNER_TEMP/d1-commit.sql" >/dev/null
+          node "$wrangler" d1 execute DB --remote --config cannainsider3/wrangler.d1.json --command "SELECT r.revision,r.snapshot_sha256,r.document_count FROM runtime_pointer p JOIN runtime_release r ON r.revision=p.revision WHERE p.singleton=1" --json > "$RUNNER_TEMP/d1-readback.json"
+          test "$(jq -r '.[0].results[0].revision' "$RUNNER_TEMP/d1-readback.json")" = "$PUBLIC_SHA"
+          test "$(jq -r '.[0].results[0].snapshot_sha256' "$RUNNER_TEMP/d1-readback.json")" = "$(jq -r .snapshot_sha256 "$RUNNER_TEMP/d1-plan.json")"
+          echo "committed=true" >> "$GITHUB_OUTPUT"
       - name: Activate prepared version and verify production, or roll back
+        id: activate
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -251,6 +363,23 @@ jobs:
           set -euo pipefail
           mkdir "$RUNNER_TEMP/final"
           python3 cannainsider3/activate-public-mirror.py --cloud-ci --direct-capsule --activate-prepared --sync-dir "$RUNNER_TEMP/staged" --capsule "$RUNNER_TEMP/capsule.json" --authorization-ref "$AUTH_SHA" --prior-manifest-ref "$PRIOR_MANIFEST_SHA" --expected-public-revision "$PUBLIC_SHA" --checkout "$GITHUB_WORKSPACE" --config cannainsider3/wrangler.production.json --expected-bindings cannainsider3/production-bindings.json --wrangler "$RUNNER_TEMP/wrangler/node_modules/wrangler/bin/wrangler.js" --attempt-output "$RUNNER_TEMP/attempt/activation-attempt.json" --attempt-run "$GITHUB_RUN_ID" --attempt-number "$GITHUB_RUN_ATTEMPT" --final-receipt "$RUNNER_TEMP/final/receipt.json"
+      - name: Roll back D1 authority if activation/readback failed
+        if: failure() && env.RELEASE_STATUS == 'prepared' && steps.d1.outputs.committed == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          wrangler="$RUNNER_TEMP/wrangler/node_modules/wrangler/bin/wrangler.js"
+          prior="$(cat "$RUNNER_TEMP/prior-d1-revision")"
+          if [[ -n "$prior" ]]; then
+            [[ "$prior" =~ ^[0-9a-f]{40}$ ]]
+            sql="INSERT INTO runtime_pointer(singleton,revision) VALUES(1,'$prior') ON CONFLICT(singleton) DO UPDATE SET revision=excluded.revision;"
+          else
+            sql="DELETE FROM runtime_pointer WHERE singleton=1;"
+          fi
+          node "$wrangler" d1 execute DB --remote --config cannainsider3/wrangler.d1.json --yes --command "$sql" >/dev/null
       - name: Retain exact public mirror manifest for subsequent releases
         uses: actions/upload-artifact@v4
         with:
@@ -303,7 +432,7 @@ jobs:
           PY
 
   recover-production:
-    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.operation == 'recover' && vars.CANNAINSIDER_CLOUD_PUBLISH_ENABLED == 'true'
+    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.operation == 'recover' || inputs.operation == 'resume') && vars.CANNAINSIDER_CLOUD_PUBLISH_ENABLED == 'true'
     needs: verify-contract
     runs-on: ubuntu-24.04
     timeout-minutes: 12
@@ -314,6 +443,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       AUTH_SHA: ${{ inputs.authorization_sha || github.sha }}
+      RECOVERY_OPERATION: ${{ inputs.operation }}
       ORIGINAL_RUN: ${{ inputs.recovery_run }}
       ORIGINAL_ATTEMPT: ${{ inputs.recovery_attempt }}
       PRIOR_MANIFEST_SHA: ${{ vars.CANNAINSIDER_PRIOR_MANIFEST_SHA || '0cc6a6b56df70d70a0f21c39a02911bedf6917fd' }}
@@ -326,13 +456,27 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Verify dedicated D1 token before any publication write
+        env:
+          CLOUDFLARE_D1_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_D1_API_TOKEN" || { echo "::error::Set CLOUDFLARE_D1_API_TOKEN in the protected production environment"; exit 1; }
+          python3 - <<'PY'
+          import importlib.util
+          spec=importlib.util.spec_from_file_location("activation","cannainsider3/activate-public-mirror.py")
+          a=importlib.util.module_from_spec(spec);spec.loader.exec_module(a)
+          a.probe_d1(a.load("cannainsider3/wrangler.production.json"))
+          PY
       - name: Load pinned tools and exact original public release
         id: prepare
         shell: bash
         run: |
           set -euo pipefail
           [[ "$ORIGINAL_RUN" =~ ^[1-9][0-9]*$ && "$ORIGINAL_ATTEMPT" =~ ^[1-9][0-9]*$ ]]
-          [[ "$AUTH_SHA" =~ ^[0-9a-f]{40}$ && "$AUTH_SHA" == "$GITHUB_SHA" ]]
+          [[ "$AUTH_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$WRANGLER_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           npm install --prefix "$RUNNER_TEMP/wrangler" --no-audit --no-fund "wrangler@$WRANGLER_VERSION"
           gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/.release/cannainsider-public-capsule.json?ref=$AUTH_SHA" > "$RUNNER_TEMP/capsule.json"
@@ -340,25 +484,75 @@ jobs:
           import importlib.util, os
           spec=importlib.util.spec_from_file_location("activation","cannainsider3/activate-public-mirror.py")
           a=importlib.util.module_from_spec(spec);spec.loader.exec_module(a)
-          attempt,_,_,_=a.read_recovery_context(int(os.environ["ORIGINAL_RUN"]),int(os.environ["ORIGINAL_ATTEMPT"]),os.environ["AUTH_SHA"])
-          a.sync.direct_guard(os.environ["AUTH_SHA"],attempt["target_sha"])
-          with open(os.environ["GITHUB_OUTPUT"],"a") as out:out.write("target="+attempt["target_sha"]+"\n")
+          attempt,context,_,_,_=a.read_recovery_context(int(os.environ["ORIGINAL_RUN"]),int(os.environ["ORIGINAL_ATTEMPT"]),os.environ["AUTH_SHA"])
+          a.sync.direct_guard(os.environ["AUTH_SHA"],attempt["target_sha"],recovery_head=os.environ["GITHUB_SHA"])
+          prior=context["sync_receipt"]["prior_manifest_ref"]
+          a.require(a.sync.COMMIT.fullmatch(prior),"invalid original prior manifest ref")
+          with open(os.environ["GITHUB_OUTPUT"],"a") as out:out.write("target="+attempt["target_sha"]+"\nprior="+prior+"\n")
           PY
-      - name: Reconcile exact interrupted release without new upload or forward deployment
-        id: recovery
+      - name: Verify exact original transaction before resuming (read only)
+        if: inputs.operation == 'resume'
         env:
           PUBLIC_SHA: ${{ steps.prepare.outputs.target }}
+          PRIOR_MANIFEST_SHA: ${{ steps.prepare.outputs.prior }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_D1_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CANNAINSIDER_WORKER_ID: ${{ vars.CANNAINSIDER_WORKER_ID || '24a684438a51443b9b6dac70f4d473f1' }}
           CANNAINSIDER_ZONE_ID: ${{ vars.CANNAINSIDER_ZONE_ID || '3e7705027de76b25b7e94bab3127cf75' }}
         shell: bash
         run: |
           set -euo pipefail
-          mkdir "$RUNNER_TEMP/final"
-          python3 cannainsider3/activate-public-mirror.py --cloud-ci --direct-capsule --recover --sync-dir "$RUNNER_TEMP/recovered" --capsule "$RUNNER_TEMP/capsule.json" --authorization-ref "$AUTH_SHA" --prior-manifest-ref "$PRIOR_MANIFEST_SHA" --expected-public-revision "$PUBLIC_SHA" --checkout "$GITHUB_WORKSPACE" --config cannainsider3/wrangler.production.json --expected-bindings cannainsider3/production-bindings.json --wrangler "$RUNNER_TEMP/wrangler/node_modules/wrangler/bin/wrangler.js" --attempt-run "$ORIGINAL_RUN" --attempt-number "$ORIGINAL_ATTEMPT" --final-receipt "$RUNNER_TEMP/final/receipt.json" > "$RUNNER_TEMP/recovery-result.json"
+          mkdir "$RUNNER_TEMP/resume" "$RUNNER_TEMP/final"
+          python3 cannainsider3/activate-public-mirror.py --cloud-ci --direct-capsule --recover --resume --resume-check --resume-anchor "$RUNNER_TEMP/resume/resume-anchor.json" --sync-dir "$RUNNER_TEMP/recovered" --capsule "$RUNNER_TEMP/capsule.json" --authorization-ref "$AUTH_SHA" --prior-manifest-ref "$PRIOR_MANIFEST_SHA" --expected-public-revision "$PUBLIC_SHA" --checkout "$GITHUB_WORKSPACE" --config cannainsider3/wrangler.production.json --expected-bindings cannainsider3/production-bindings.json --wrangler "$RUNNER_TEMP/wrangler/node_modules/wrangler/bin/wrangler.js" --attempt-run "$ORIGINAL_RUN" --attempt-number "$ORIGINAL_ATTEMPT" --final-receipt "$RUNNER_TEMP/final/receipt.json"
+      - name: Persist verified resume rollback anchor before D1 mutation
+        if: inputs.operation == 'resume'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cannainsider-resume-anchor-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/resume/resume-anchor.json
+          if-no-files-found: error
+          retention-days: 90
+      - name: Reconcile or resume exact interrupted release without any new upload
+        id: recovery
+        env:
+          PUBLIC_SHA: ${{ steps.prepare.outputs.target }}
+          PRIOR_MANIFEST_SHA: ${{ steps.prepare.outputs.prior }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_D1_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CANNAINSIDER_WORKER_ID: ${{ vars.CANNAINSIDER_WORKER_ID || '24a684438a51443b9b6dac70f4d473f1' }}
+          CANNAINSIDER_ZONE_ID: ${{ vars.CANNAINSIDER_ZONE_ID || '3e7705027de76b25b7e94bab3127cf75' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/final"
+          resume_args=()
+          if [[ "$RECOVERY_OPERATION" == resume ]]; then
+            resume_args=(--resume --resume-anchor "$RUNNER_TEMP/resume/resume-anchor.json")
+          fi
+          python3 cannainsider3/activate-public-mirror.py --cloud-ci --direct-capsule --recover "${resume_args[@]}" --sync-dir "$RUNNER_TEMP/recovered" --capsule "$RUNNER_TEMP/capsule.json" --authorization-ref "$AUTH_SHA" --prior-manifest-ref "$PRIOR_MANIFEST_SHA" --expected-public-revision "$PUBLIC_SHA" --checkout "$GITHUB_WORKSPACE" --config cannainsider3/wrangler.production.json --expected-bindings cannainsider3/production-bindings.json --wrangler "$RUNNER_TEMP/wrangler/node_modules/wrangler/bin/wrangler.js" --attempt-run "$ORIGINAL_RUN" --attempt-number "$ORIGINAL_ATTEMPT" --final-receipt "$RUNNER_TEMP/final/receipt.json" > "$RUNNER_TEMP/recovery-result.json"
           status="$(jq -er .status "$RUNNER_TEMP/recovery-result.json")"
           [[ "$status" == published || "$status" == previous_version_verified || "$status" == deployment_failed_rolled_back ]]
+          if [[ "$RECOVERY_OPERATION" == resume ]]; then test "$status" = published; fi
+          export CLOUDFLARE_API_TOKEN="$CLOUDFLARE_D1_API_TOKEN"
+          wrangler="$RUNNER_TEMP/wrangler/node_modules/wrangler/bin/wrangler.js"
+          if [[ "$status" == published ]]; then
+            node "$wrangler" d1 execute DB --remote --config cannainsider3/wrangler.d1.json --command "SELECT revision FROM runtime_pointer WHERE singleton=1" --json > "$RUNNER_TEMP/recovery-d1.json"
+            test "$(jq -r '.[0].results[0].revision // ""' "$RUNNER_TEMP/recovery-d1.json")" = "$PUBLIC_SHA"
+          else
+            mkdir "$RUNNER_TEMP/d1-anchor"
+            if gh run download "$ORIGINAL_RUN" --repo "$GITHUB_REPOSITORY" --name "cannainsider-d1-rollback-anchor-$ORIGINAL_RUN-$ORIGINAL_ATTEMPT" --dir "$RUNNER_TEMP/d1-anchor"; then
+              prior="$(cat "$RUNNER_TEMP/d1-anchor/prior-d1-revision")"
+              if [[ -n "$prior" ]]; then
+                [[ "$prior" =~ ^[0-9a-f]{40}$ ]]
+                sql="INSERT INTO runtime_pointer(singleton,revision) VALUES(1,'$prior') ON CONFLICT(singleton) DO UPDATE SET revision=excluded.revision;"
+              else
+                sql="DELETE FROM runtime_pointer WHERE singleton=1;"
+              fi
+              node "$wrangler" d1 execute DB --remote --config cannainsider3/wrangler.d1.json --command "$sql" --yes >/dev/null
+            fi
+          fi
           echo "status=$status" >> "$GITHUB_OUTPUT"
           echo "Recovery: $status" >> "$GITHUB_STEP_SUMMARY"
       - name: Retain verified recovered manifest

@@ -8,6 +8,8 @@ missing content-addressed public bytes and verifies fresh readback.
 import argparse
 import base64
 import datetime
+import concurrent.futures
+import time
 import hashlib
 import importlib.util
 import io
@@ -19,6 +21,8 @@ import subprocess
 import sys
 import tempfile
 import urllib.request
+import urllib.error
+import urllib.parse
 import zipfile
 
 HERE=Path(__file__).resolve().parent
@@ -137,8 +141,22 @@ def receipt_for(run_id):
         require(run.get("event") in ("push","workflow_dispatch") and SHA.fullmatch(r.get("manifest_sha256",""))
                 and COMMIT.fullmatch(r.get("authorization_sha",""))
                 and r.get("code_commit") in (BOOT_CODE,SLALOM_CODE)
-                and r["authorization_sha"]==run.get("head_sha")
                 and direct_revision(r["authorization_sha"])==r["target_sha"],"invalid direct publisher receipt")
+        if r["authorization_sha"]!=run.get("head_sha"):
+            require(run.get("event")=="workflow_dispatch" and r.get("recovery_head")==run.get("head_sha")
+                    and type(r.get("recovered_run")) is int and type(r.get("recovered_attempt")) is int,
+                    "invalid historical recovery receipt")
+            original=api("actions/runs/"+str(r["recovered_run"]))
+            require(original.get("path")==DIRECT_PUBLISH and original.get("head_branch")=="main"
+                    and original.get("repository",{}).get("full_name")==REPO and original.get("head_repository",{}).get("full_name")==REPO
+                    and original.get("head_sha")==r["authorization_sha"] and original.get("status")=="completed",
+                    "recovered receipt original run identity")
+            name="cannainsider-activation-attempt-"+str(r["recovered_run"])+"-"+str(r["recovered_attempt"])
+            b=trusted_artifact(r["recovered_run"],name,"activation-attempt.json")
+            attempt=capsule_contract.validate_attempt(json.loads(b))
+            capsule_contract.verify_durable_attempt(b,attempt)
+            require(all(attempt[k]==r[k] for k in ("authorization_sha","target_sha","manifest_sha256","capsule_sha256","source_sha"))
+                    and attempt["new_version"]==r["runtime_version"],"recovered receipt differs from original attempt")
     return r
 def snapshot_digest(reg):
     return digest(json.dumps(reg,ensure_ascii=False,sort_keys=True,separators=(",",":")).encode())
@@ -261,28 +279,64 @@ def plan(previous,target,manifest,frozen,canonical,unified,commit,source,run_id)
         paths.add(rel);keys.add(m["object_key"]);added.append(m)
     require(len(added)+len(pending)<=MAX_BATCH,"batch limit; split release intentionally")
     return {**manifest,"documents":[*prior,*added]},added,pending,deferred,already
+class R2NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+def r2_read(object_key, expected=None):
+    """Only an explicit provider object-not-found code permits a new upload."""
+    account=os.environ.get("CLOUDFLARE_ACCOUNT_ID","")
+    token=os.environ.get("CLOUDFLARE_API_TOKEN","")
+    require(re.fullmatch(r"[0-9a-f]{32}",account) and token,"missing R2 provider credentials")
+    require(re.fullmatch(r"legacy-public-mirror/[0-9a-f]{64}\.pdf",object_key),"invalid R2 object key")
+    url="https://api.cloudflare.com/client/v4/accounts/"+account+"/r2/buckets/"+BUCKET+"/objects/"+urllib.parse.quote(object_key,safe="")
+    req=urllib.request.Request(url,headers={"Authorization":"Bearer "+token,"cf-r2-jurisdiction":"eu"},method="GET")
+    try:
+        with urllib.request.build_opener(R2NoRedirect()).open(req,timeout=60) as response:
+            require(response.status==200,"unexpected R2 object response")
+            if expected is not None:
+                require(response.read(len(expected)+1)==expected,"R2 exact readback mismatch; do not overwrite")
+            return False
+    except urllib.error.HTTPError as exc:
+        # Never log response bodies, headers or credentials.
+        try:
+            body=json.loads(exc.read(65536))
+            codes=[str(e.get("code")) for e in body.get("errors",[]) if isinstance(e,dict)]
+        except (ValueError,TypeError,AttributeError):
+            codes=[]
+        print("R2 object probe HTTP",exc.code,"provider codes",",".join(c for c in codes if re.fullmatch(r"[0-9]{1,10}|NoSuchKey",c)))
+        require(exc.code==404 and codes in (["10007"],["NoSuchKey"]),"R2 object absence not proven by provider")
+        return True
+
+def r2_object_absent(object_key):
+    return r2_read(object_key)
+
 def stage_objects(items,payloads,wrangler,output):
-    results=[]
+    # Preserve the existing serialized Publisher write authority. Parallelize
+    # only distinct content-addressed keys within this authorized batch.
     env=dict(os.environ,WRANGLER_SEND_METRICS="false")
-    def cli(*args):
-        return subprocess.run(["node",str(wrangler),"r2","object",*args,"--remote","--jurisdiction","eu"],
-                              env=env,capture_output=True,text=True,encoding="utf-8",errors="replace",timeout=120)
+    keys=[m["object_key"] for m in items]
+    require(len(keys)==len(set(keys)),"duplicate R2 staging key")
     for m in items:
+        h=m["canonical"]["public"]["sha256"]
+        require(m["object_key"]=="legacy-public-mirror/"+h+".pdf" and digest(payloads[h])==h,"invalid staging payload")
+    def stage(m):
+        started=time.monotonic()
         h=m["canonical"]["public"]["sha256"];b=payloads[h]
-        path=output/(h+".pdf");path.write_bytes(b)
-        read=output/("readback-"+h+".pdf")
-        key=BUCKET+"/"+m["object_key"]
-        r=cli("get",key,"--file",str(read));action="retained"
-        if r.returncode:
-            msg=r.stdout+"\n"+r.stderr
-            require(re.search(r"does not exist|object not found|NoSuchKey|no such key",msg,re.I) and not re.search(r"403|unauthorized|authentication|permission denied",msg,re.I),"R2 read failed without explicit object absence")
-            read.unlink(missing_ok=True)
-            r=cli("put",key,"--file",str(path),"--content-type","application/pdf")
+        action="retained"
+        if r2_read(m["object_key"],b):
+            path=output/(h+".pdf");path.write_bytes(b)
+            r=subprocess.run(["node",str(wrangler),"r2","object","put",BUCKET+"/"+m["object_key"],
+                              "--file",str(path),"--content-type","application/pdf","--remote","--jurisdiction","eu"],
+                              env=env,capture_output=True,text=True,encoding="utf-8",errors="replace",timeout=120)
             require(r.returncode==0,"R2 upload failed")
-            r=cli("get",key,"--file",str(read));action="uploaded"
-        require(r.returncode==0 and read.is_file() and read.read_bytes()==b,"R2 exact readback mismatch; do not overwrite")
-        results.append({"id":m["canonical"]["id"],"sha256":h,"size":len(b),"action":action})
-    return results
+            require(not r2_read(m["object_key"],b),"R2 upload missing on readback")
+            action="uploaded"
+        print("R2 staged",m["canonical"]["id"],action,"seconds",round(time.monotonic()-started,2),flush=True)
+        return {"id":m["canonical"]["id"],"sha256":h,"size":len(b),"action":action}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+        return list(pool.map(stage,items))
+
 def capsule_plan(capsule_bytes, authorization_bytes, previous, target, manifest,
                  frozen, canonical, unified, commit, source, run_id):
     """Reuse the existing incremental planner for an exact authorized append."""
@@ -326,34 +380,76 @@ def direct_revision(auth):
     require(obj.get("type")=="commit" and COMMIT.fullmatch(obj.get("sha","")),"invalid immutable release reference")
     return obj["sha"]
 
-def direct_guard(auth,target):
-    require(branch("main")==auth and direct_revision(auth)==target,
+def direct_guard(auth,target,*,recovery_head=None):
+    require(branch("main")==(recovery_head or auth) and direct_revision(auth)==target,
             "authorized main or immutable public release moved")
 
 def git_object_sha(data):
     return hashlib.sha1(b"blob "+str(len(data)).encode()+b"\x00"+data).hexdigest()
 
-def direct_authorization(auth,raw_capsule):
-    require(COMMIT.fullmatch(auth) and branch("main")==auth,"authorization is not current protected main")
+def direct_authorization(auth,raw_capsule,*,recovery_head=None):
+    require(COMMIT.fullmatch(auth) and branch("main")== (recovery_head or auth),"authorization is not current protected main")
+    if recovery_head:
+        require(COMMIT.fullmatch(recovery_head) and api("compare/"+auth+"..."+recovery_head)["status"] in ("identical","ahead"),"original authorization not retained on protected main")
     auth_bytes=raw(AUTH_PATH,auth)
     require(raw(CAPSULE_PATH,auth)==raw_capsule,"capsule differs from exact main authorization")
     cap=capsule_contract.verify_capsule(raw_capsule,auth_bytes)
     source=cap["source_sha"]
     auth_commit=api("git/commits/"+auth)
-    require([p["sha"] for p in auth_commit["parents"]]==[source],"authorization must be the immediate source commit child")
-    change=api("compare/"+source+"..."+auth)
+    parents=[p["sha"] for p in auth_commit["parents"]]
+    require(len(parents)==1,"authorization must have one protected-main parent")
+    web_only=(not cap["documents"] and cap.get("web_assets") is not None)
+    authorization_base=parents[0] if web_only else source
+    if not web_only:
+        require(parents==[source],"authorization must be the immediate source commit child")
+    change=api("compare/"+authorization_base+"..."+auth)
     require(change.get("status")=="ahead" and change.get("total_commits")==1 and
             {f["filename"] for f in change["files"]}=={AUTH_PATH,CAPSULE_PATH} and
             all(f["status"] in ("added","modified") for f in change["files"]),
             "authorization commit changes unrelated paths")
-    src=api("git/commits/"+source)
-    require(len(src["parents"])==1,"source handoff must be one isolated commit")
-    changes=api("compare/"+src["parents"][0]["sha"]+"..."+source)
-    require(changes.get("status")=="ahead" and changes.get("total_commits")==1 and
-            0<len(changes["files"])<=101 and
-            all(f["filename"].startswith(SOURCE_PREFIX) and f["status"] in ("added","modified","removed")
-                for f in changes["files"]),"source handoff changes unrelated paths")
+    if web_only:
+        require(cap["web_assets"]["source_sha"]==source,"web-only source differs from trusted web anchor")
+    else:
+        src=api("git/commits/"+source)
+        require(len(src["parents"])==1,"source handoff must be one isolated commit")
+        changes=api("compare/"+src["parents"][0]["sha"]+"..."+source)
+        require(changes.get("status")=="ahead" and changes.get("total_commits")==1 and
+                0<len(changes["files"])<=101 and
+                all(f["filename"].startswith(SOURCE_PREFIX) and f["status"] in ("added","modified","removed")
+                    for f in changes["files"]),"source handoff changes unrelated paths")
     return cap,auth_bytes
+
+def recovery_approval_matches(original,current,old_registry,new_registry):
+    """A later approval may renew receipts, never change the batch or its metadata."""
+    require({k:v for k,v in original.items() if k!="source_sha"}==
+            {k:v for k,v in current.items() if k!="source_sha"},
+            "current approval changed the original batch or anchor")
+    def normalized(registry):
+        rows=by_id(registry)
+        require(set(rows)=={d["id"] for d in original["documents"]},"recovery approval registry coverage")
+        for d in original["documents"]:
+            row=rows[d["id"]];p=row["public"]
+            require(capsule_contract.public_identity(row)==d and
+                    p.get("verification_status")=="published" and
+                    isinstance(p.get("approval_receipt"),str) and p["approval_receipt"].strip(),
+                    "recovery approval missing or changed")
+        return {key:{**row,"public":{k:v for k,v in row["public"].items() if k!="approval_receipt"}} for key,row in rows.items()}
+    require(normalized(old_registry)==normalized(new_registry),"current approval changed original metadata")
+
+def verify_recovery_approval(auth,raw_capsule,head):
+    original,_=direct_authorization(auth,raw_capsule,recovery_head=head)
+    # Locate the current authorization's exact isolated commit, not a mutable
+    # caller-selected revision. Both capsule and authorization must still match.
+    commits=api("commits?sha="+head+"&path="+AUTH_PATH+"&per_page=1")
+    require(isinstance(commits,list) and len(commits)==1,"current authorization commit unavailable")
+    current_auth=commits[0]["sha"]
+    current_bytes=raw(CAPSULE_PATH,head)
+    current,current_approval=direct_authorization(current_auth,current_bytes,recovery_head=head)
+    require(current_approval==raw(AUTH_PATH,head),"current authorization changed")
+    recovery_approval_matches(original,current,
+        json_raw(SOURCE_PREFIX+"data/documents-2026.json",original["source_sha"]),
+        json_raw(SOURCE_PREFIX+"data/documents-2026.json",current["source_sha"]))
+    return original
 
 def direct_plan(cap,previous,source_registry,canonical,unified):
     """Build only the authorized append; unrelated source rows never enter it."""
@@ -378,8 +474,8 @@ def direct_plan(cap,previous,source_registry,canonical,unified):
     require(capsule_contract.verify_append(cap,previous,target)=="append","not an exact append")
     return "prepared",target
 
-def direct_inputs(auth,raw_capsule,receipt_run=None,*,recovery_snapshot=None):
-    cap,auth_bytes=direct_authorization(auth,raw_capsule)
+def direct_inputs(auth,raw_capsule,receipt_run=None,*,recovery_snapshot=None,recovery_head=None):
+    cap,auth_bytes=(direct_authorization(auth,raw_capsule,recovery_head=recovery_head) if recovery_head else direct_authorization(auth,raw_capsule))
     rr,receipt=(receipt_run,receipt_for(receipt_run)) if receipt_run else latest_receipt(include_direct=True)
     version,c,u=live_registry() if recovery_snapshot is None else recovery_snapshot
     receipt=resolve_direct_anchor(receipt,version,c,u)
@@ -389,11 +485,16 @@ def direct_inputs(auth,raw_capsule,receipt_run=None,*,recovery_snapshot=None):
     prev_bytes=git_blob("data/documents-2026.json",base)
     require(git_blob("web/data/documents-2026.json",base)==prev_bytes,"prior registry aliases differ")
     previous=json.loads(prev_bytes)
+    if not cap["documents"] and cap.get("web_assets") is not None:
+        capsule_contract.cold_start_anchor(cap,version,version,receipt)
+        return cap,rr,receipt,"web_only",previous,base,{},{}
     source=release_tree(cap["source_sha"])
     expected_source={SOURCE_PREFIX+"data/documents-2026.json",*[SOURCE_PREFIX+d["pdf"] for d in cap["documents"]]}
     require({p for p in source if p.startswith(SOURCE_PREFIX)}==expected_source,"source handoff contains unrelated objects")
     source_registry=json.loads(git_blob(SOURCE_PREFIX+"data/documents-2026.json",source))
     status,target=direct_plan(cap,previous,source_registry,c,u)
+    if status=="nothing_new" and cap.get("web_assets"):
+        status="web_only"
     if status=="nothing_new":
         return cap,rr,receipt,status,target,base,{},{}
     capsule_contract.cold_start_anchor(cap,version,version,receipt)
@@ -421,13 +522,15 @@ def verify_revision_tree(base,actual,entries):
     observed={k:(e["mode"],e["type"],e["sha"]) for k,e in actual.items()}
     require(expected==observed,"public revision changed unexpected tree paths or modes")
 
-def verify_direct_revision(auth,target,prior,base,entries):
-    direct_guard(auth,target)
+def verify_direct_revision(auth,target,prior,base,entries,*,recovery_head=None):
+    if recovery_head:direct_guard(auth,target,recovery_head=recovery_head)
+    else:direct_guard(auth,target)
     commit=api("git/commits/"+target)
     require([p["sha"] for p in commit["parents"]]==[prior] and
             commit["message"]=="CannaInsider exact public capsule "+auth,"unexpected release parent or identity")
     verify_revision_tree(base,release_tree(target),entries)
-    direct_guard(auth,target)
+    if recovery_head:direct_guard(auth,target,recovery_head=recovery_head)
+    else:direct_guard(auth,target)
 
 def write_api(path,payload):
     # This function is called only by the protected main workflow's public
@@ -441,6 +544,23 @@ def make_direct_revision(auth,raw_capsule,receipt_run,create=False):
     report={"status":status,"prior_receipt_run":rr,"prior_release_sha":receipt["target_sha"],
             "source_sha":cap["source_sha"],"capsule_sha256":digest(raw_capsule)}
     if status=="nothing_new":return report
+    if status=="web_only":
+        target_sha=receipt["target_sha"]
+        if not create:return {**report,"target_sha":target_sha}
+        require(os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_REF")=="refs/heads/main"
+                and os.environ.get("GITHUB_REPOSITORY")==REPO and os.environ.get("GITHUB_SHA")==auth
+                and os.environ.get("GITHUB_EVENT_NAME") in ("push","workflow_dispatch"),
+                "only trusted main may bind web-only release")
+        require(branch("main")==auth and live_registry()[0]==receipt["runtime_version"],"release anchor moved")
+        existing=direct_revision(auth)
+        if existing is None:
+            ref=write_api("git/refs",{"ref":direct_ref(auth),"sha":target_sha})
+            require(ref.get("ref")==direct_ref(auth) and ref["object"]["sha"]==target_sha,
+                    "immutable web-only release ref identity")
+        else:
+            require(existing==target_sha,"web-only release ref moved")
+        direct_guard(auth,target_sha)
+        return {**report,"status":"revision_ready","release_mode":"web_only","target_sha":target_sha}
     if not create:return report
     require(os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_REF")=="refs/heads/main"
             and os.environ.get("GITHUB_REPOSITORY")==REPO and os.environ.get("GITHUB_SHA")==auth
@@ -559,14 +679,20 @@ def main():
     require(COMMIT.fullmatch(source) and read("web/.source-commit").decode().strip()==source,"source identity mismatch")
     if args.direct_capsule:
         cap,checked_rr,checked_receipt,status,expected_target,base,entries,_=direct_inputs(args.authorization_ref,capsule_bytes,rr)
-        require(status=="prepared" and checked_receipt==receipt and checked_rr==rr and cap==capsule,"direct plan changed")
-        verify_direct_revision(args.authorization_ref,commit,receipt["target_sha"],base,entries)
+        require(status in ("prepared","web_only") and checked_receipt==receipt and checked_rr==rr and cap==capsule,"direct plan changed")
+        if status=="prepared":
+            verify_direct_revision(args.authorization_ref,commit,receipt["target_sha"],base,entries)
+        else:
+            require(commit==receipt["target_sha"] and not entries,"web-only document revision changed")
         audit=None
     else:audit=transport_proof(args.publication_run,commit,source)
     b=read("data/documents-2026.json")
     require(read("web/data/documents-2026.json")==b,"registry aliases differ")
     target=json.loads(b)
-    if args.direct_capsule:require(target==expected_target and source==capsule["source_sha"],"direct target registry differs")
+    if args.direct_capsule:
+        require(target==expected_target,"direct target registry differs")
+        if capsule["documents"]:
+            require(source==capsule["source_sha"],"direct document source differs")
     version,c,u=live_registry()
     if args.direct_capsule:require(version==live_version and c==live_c and u==live_u,"live registry changed during direct preparation")
     if cloud:
