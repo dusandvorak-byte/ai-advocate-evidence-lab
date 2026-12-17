@@ -34,6 +34,26 @@ class ActivationTests(unittest.TestCase):
         self.r=receipt(self.my)
     def select(self,old=None,new=None,r=None,target=None,c=None,u=None):
         return a.select_append(old or manifest(self.mx),new or manifest(self.mx,self.my),r or self.r,target or reg(self.x,self.y),c or reg(self.x),u or uni(self.x))
+    def test_historical_registry_integrity_diagnostics(self):
+        for registry in ("canonical", "api"):
+            for field in ("title", "extra"):
+                c=reg(self.x)
+                u=uni(self.x)
+                target=c if registry=="canonical" else u
+                target["documents"][0]={**target["documents"][0],field:"changed"}
+                def get(host,path,version):
+                    return json.dumps(c if path=="/data/documents-2026.json" else u).encode(),{}
+                with patch.object(a,"read_public",side_effect=get):
+                    with self.assertRaisesRegex(ValueError,"registry="+registry+" id=doc-x fields="+field):
+                        a.verify_live(reg(self.x),uni(self.x),[],NEW)
+    def test_historical_registry_key_order_is_not_drift(self):
+        c=reg(dict(reversed(list(self.x.items()))))
+        u=uni(self.x)
+        u["documents"][0]=dict(reversed(list(u["documents"][0].items())))
+        def get(host,path,version):
+            return json.dumps(c if path=="/data/documents-2026.json" else u).encode(),{}
+        with patch.object(a,"read_public",side_effect=get):
+            self.assertEqual(a.verify_live(reg(self.x),uni(self.x),[],NEW),1)
     def test_exact_append_and_pending_activation(self):
         self.assertEqual(self.select(),[self.my])
         r={**self.r,"added":[],"pending_activation":["doc-y"]}
