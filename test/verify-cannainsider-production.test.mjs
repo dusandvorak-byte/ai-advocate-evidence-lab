@@ -6,7 +6,7 @@ const bytes=Buffer.from('%PDF-1.4 synthetic public fixture'),sha=createHash('sha
 const d={id:'doc-test-one',user_title:'Zkušební listina',title_en:'Test document',issue_date:'2025-07-09',received_date:null,timeline_date:'2026-12-04',timeline_date_basis:'dated covering letter',institution_id:'CZ-MSP',reference:'test',document_type:'state_record_attachment',submission_side:'incoming_from_state_or_public_institution',public:{pdf:'documents/test/one.pdf',sha256:sha,source_original_sha256:sha,source_public_size_bytes:bytes.length,source_public_page_count:1,verification_status:'published'}};
 const wrap=(...documents)=>({documents});
 const version='c3f0737e-1a8b-467a-8a99-282a6b5bc5be';
-const fake=({failPath,corrupt=false,missing=false,badLink=false,drift=false,badRepair=false}={})=>{
+const fake=({failPath,corrupt=false,missing=false,badLink=false,drift=false,badRepair=false,badRevision=false}={})=>{
  const calls=[];
  const fn=async(url,{method,redirect,cache})=>{
   const u=new URL(url);calls.push({host:u.hostname,path:u.pathname,method});assert.equal(redirect,'error');assert.equal(cache,'no-store');
@@ -14,6 +14,7 @@ const fake=({failPath,corrupt=false,missing=false,badLink=false,drift=false,badR
   const headers={'x-cannainsider-version':drift&&u.hostname.startsWith('www.')?'d3f0737e-1a8b-467a-8a99-282a6b5bc5be':version};
   const json=o=>new Response(JSON.stringify(o),{headers});
   if(u.pathname===failPath)return new Response(null,{status:404,headers});
+  if(u.pathname==='/api/release')return json({version:headers['x-cannainsider-version'],runtime_revision:badRevision?'b'.repeat(40):'a'.repeat(40),runtime_snapshot_sha256:'c'.repeat(64)});
   if(u.pathname==='/api/registry')return json({counts:{total:missing?0:1},documents:missing?[]:[{id:d.id,pdf:'/'+d.public.pdf,sha256:sha,registry_sha256:sha,title_cs:d.user_title,title_en:d.title_en,date:d.timeline_date,issue_date:d.issue_date,side:d.submission_side,document_type:d.document_type,institution_id:d.institution_id}]});
   if(u.pathname==='/data/documents-2026.json')return json(wrap(badRepair?{...d,public:{...d.public,repair_history:[]}}:d));
   if(u.pathname==='/chronology/'){const lang=u.searchParams.get('lang');return new Response('<html lang="'+lang+'">'+(badLink?'':'<a href="/'+d.public.pdf+'">'+(lang==='cs'?d.user_title:d.title_en)+'</a>')+'</html>',{headers});}
@@ -52,4 +53,16 @@ test('rejects duplicate IDs, path swaps, removals and missing exact digest',()=>
  assert.throws(()=>selectDelta(wrap(d),wrap({...d,public:{...d.public,pdf:'documents/test/other.pdf'}})),/path changed/);
  assert.throws(()=>selectDelta(wrap(),wrap(d,d)),/Duplicate ID/);
  assert.throws(()=>selectDelta(wrap(),wrap({...d,public:{...d.public,sha256:'bad'}})));
+});
+
+test('authorized web-only verifies both live D1 anchors without PDF downloads',async()=>{
+ const {fn,calls}=fake();
+ const options={webOnly:true,expectedRevision:'a'.repeat(40),fetchImpl:fn};
+ const r=await verifyProduction(wrap(d),wrap(d),options);
+ assert.equal(r.status,'live_readback_verified');assert.equal(r.changed_documents,0);assert.equal(r.downloaded_pdfs,0);
+ assert.equal(r.hosts.length,2);assert.equal(calls.filter(x=>x.path==='/api/release').length,2);
+ assert.equal(calls.filter(x=>x.path.endsWith('.pdf')).length,0);
+ for(const invalid of [{badRevision:true},{missing:true},{drift:true}])
+  await assert.rejects(verifyProduction(wrap(d),wrap(d),{...options,fetchImpl:fake(invalid).fn}));
+ await assert.rejects(verifyProduction(wrap(),wrap(d),options));
 });
