@@ -10,6 +10,7 @@ import hashlib
 import importlib.util
 import json
 import io
+import mimetypes
 import zipfile
 import os
 from pathlib import Path
@@ -299,6 +300,106 @@ def cf_version_api(account,token,method,suffix,body=None,content_type=None):
     require(data.get("success") is True and not data.get("errors"),"Cloudflare version operation failed")
     return data["result"]
 
+def cf_asset_api(account,token,operation,body,content_type):
+    """Documented static asset endpoints only; never upload a script or deploy."""
+    require(re.fullmatch(r"[a-f0-9]{32}",account or "") and valid_asset_token(token),
+            "missing asset upload authorization")
+    suffixes={"session":"/workers/scripts/"+WORKER+"/assets-upload-session",
+              "bucket":"/workers/assets/upload?base64=true"}
+    require(operation in suffixes,"unexpected asset API operation")
+    request=urllib.request.Request("https://api.cloudflare.com/client/v4/accounts/"+account+suffixes[operation],
+        data=body,headers={"Authorization":"Bearer "+token,"Content-Type":content_type,
+                           "Accept":"application/json"},method="POST")
+    try:
+        with urllib.request.build_opener(NoRedirect()).open(request,timeout=120) as response:
+            status=response.status;raw=response.read(4*1024*1024+1)
+    except urllib.error.HTTPError as error:
+        raise ValueError("Cloudflare asset operation HTTP "+str(error.code)+"; reconcile before retry") from None
+    require(len(raw)<=4*1024*1024,"oversized asset API response")
+    data=json.loads(raw)
+    require(isinstance(data,dict) and data.get("success") is True and not data.get("errors"),
+            "Cloudflare asset operation failed")
+    return status,data.get("result")
+
+def valid_asset_token(value):
+    # Opaque bearer/JWT; never decode claims as proof or include it in diagnostics.
+    return isinstance(value,str) and re.fullmatch(r"[A-Za-z0-9._~-]{1,16384}",value) is not None
+
+def asset_manifest(directory):
+    """Manifest only from the SHA-256 verified extracted public projection.
+
+    Refuse special files rather than silently implementing different Wrangler
+    ignore, header or redirect semantics. Provider hashes are transport keys;
+    full SHA-256 remains the release/readback identity.
+    """
+    manifest={};objects={}
+    require(directory.is_dir() and not directory.is_symlink(),"missing audited asset directory")
+    for path in sorted(directory.rglob("*")):
+        require(not path.is_symlink(),"unexpected asset symlink")
+        rel=path.relative_to(directory)
+        require(not any(part.lower() in (".git",".wrangler",".assetsignore","_headers","_redirects","_worker.js")
+                        for part in rel.parts),"special asset controls require separate review")
+        if path.is_dir():continue
+        require(path.is_file() and all(not any(ord(c)<32 or c in "\\%?#" for c in part) for part in rel.parts),
+                "unsupported asset path")
+        require(path.stat().st_size<=25*1024*1024,"asset exceeds provider size limit")
+        raw=path.read_bytes()
+        extension=path.suffix.removeprefix(".")
+        digest=hashlib.sha256(base64.b64encode(raw)+extension.encode("utf-8")).hexdigest()[:32]
+        mime=mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+        if path.suffix.lower() in (".js",".mjs"):mime="application/javascript"
+        identity=(sha(raw),len(raw),mime,path)
+        if digest in objects:
+            require(objects[digest][:3]==identity[:3],"provider asset hash collision")
+        else:objects[digest]=identity
+        manifest["/"+rel.as_posix()]={"hash":digest,"size":len(raw)}
+    require(0<len(manifest)<=20000,"invalid asset inventory size")
+    return manifest,objects
+
+def asset_bucket_multipart(bucket,objects):
+    boundary="canna-"+uuid.uuid4().hex;parts=[];size=0
+    for digest in bucket:
+        full,size_expected,mime,path=objects[digest]
+        require(path.is_file() and not path.is_symlink(),"asset changed before upload")
+        raw=path.read_bytes()
+        require(len(raw)==size_expected and sha(raw)==full,"asset bytes changed before upload")
+        data=base64.b64encode(raw)
+        part=("--"+boundary+"\r\nContent-Disposition: form-data; name=\""+digest+
+              "\"; filename=\""+digest+"\"\r\nContent-Type: "+mime+"\r\n\r\n").encode()+data+b"\r\n"
+        size+=len(part)
+        require(size<=128*1024*1024,"asset bucket exceeds safe transfer limit")
+        parts.append(part)
+    return b"".join(parts)+("--"+boundary+"--\r\n").encode(),"multipart/form-data; boundary="+boundary
+
+def upload_asset_inventory(directory,session,upload_bucket,guard):
+    manifest,objects=asset_manifest(directory)
+    guard()
+    status,result=session(json.dumps({"manifest":manifest},separators=(",",":")).encode())
+    require(status in (200,201) and isinstance(result,dict) and valid_asset_token(result.get("jwt"))
+            and isinstance(result.get("buckets"),list),"invalid asset upload session")
+    jwt=result["jwt"];buckets=result["buckets"];seen=set()
+    # Validate the entire provider request before the first bucket write.
+    for bucket in buckets:
+        require(isinstance(bucket,list) and bucket,"invalid asset upload bucket")
+        for digest in bucket:
+            require(isinstance(digest,str) and digest in objects and digest not in seen,
+                    "unknown or duplicate asset upload hash")
+            seen.add(digest)
+    if not buckets:
+        guard();return jwt
+    for index,bucket in enumerate(buckets):
+        body,ctype=asset_bucket_multipart(bucket,objects)
+        guard()
+        status,result=upload_bucket(jwt,body,ctype)
+        if index==len(buckets)-1:
+            require(status==201 and isinstance(result,dict) and valid_asset_token(result.get("jwt")),
+                    "asset upload completion not verified")
+            completion=result["jwt"]
+        else:
+            require(status==202 and result in (None,{}),"unexpected intermediate asset upload response")
+    guard()
+    return completion
+
 def cf_d1_query(account,token,database,sql):
     """Use only the dedicated D1 credential and exact verified database."""
     require(re.fullmatch(r"[a-f0-9]{32}",account or "") and token and
@@ -563,9 +664,17 @@ def keep_assets_metadata(cfg,provider_bindings,expected_bindings,tag):
     return metadata
 
 def version_multipart(metadata,bundle):
-    require(isinstance(bundle,bytes) and 0<len(bundle)<=10*1024*1024,"invalid Worker bundle")
     require(metadata.get("keep_assets") is True and set(metadata.get("assets",{}))<={"config"},
             "asset upload is forbidden in keep_assets mode")
+    return _version_multipart(metadata,bundle)
+
+def audited_assets_version_multipart(metadata,bundle):
+    require("keep_assets" not in metadata and set(metadata.get("assets",{}))=={"config","jwt"}
+            and valid_asset_token(metadata["assets"]["jwt"]),"invalid audited asset version metadata")
+    return _version_multipart(metadata,bundle)
+
+def _version_multipart(metadata,bundle):
+    require(isinstance(bundle,bytes) and 0<len(bundle)<=10*1024*1024,"invalid Worker bundle")
     raw=json.dumps(metadata,separators=(",",":")).encode()
     boundary="canna-"+uuid.uuid4().hex
     require(boundary.encode() not in raw and boundary.encode() not in bundle,"multipart boundary collision")
@@ -578,16 +687,36 @@ def version_multipart(metadata,bundle):
 
 def upload_keep_assets(anchor,active,latest,metadata,upload,config,expected_bindings,bundle,tag,guard):
     """Create an inactive version. Refuse drift before and after the upload."""
-    guard()
-    require(active()==anchor and latest()==anchor,"active version is not latest upload; reconcile first")
+    return upload_strict_version(anchor,active,latest,metadata,upload,config,expected_bindings,bundle,tag,guard)
+
+def upload_strict_version(anchor,active,latest,metadata,upload,config,expected_bindings,bundle,tag,guard,
+                          *,asset_directory=None,asset_session=None,asset_bucket=None,configuration=None):
+    """One strict Versions API path for both modes, never a deployment."""
+    def unchanged():
+        guard()
+        require(active()==anchor and latest()==anchor,"active version is not latest upload; reconcile first")
+        if configuration is not None:
+            current,bindings=configuration(anchor)
+            require(current==config,"approved production configuration changed")
+            sync.capsule_contract.verify_bindings(expected_bindings,bindings)
+            require(active()==anchor and latest()==anchor,"provider version changed during configuration check")
+    unchanged()
     previous=metadata(anchor)
     require(previous.get("id")==anchor,"prior provider version identity")
     resources=previous.get("resources",{})
     require(resources.get("script_runtime") is not None,"missing provider runtime metadata")
     meta=keep_assets_metadata(config,resources.get("bindings"),expected_bindings,tag)
-    body,ctype=version_multipart(meta,bundle)
-    guard()
-    require(active()==anchor and latest()==anchor,"provider version changed before upload")
+    if asset_directory is None:
+        require(asset_session is None and asset_bucket is None,"unexpected asset transport")
+        body,ctype=version_multipart(meta,bundle)
+    else:
+        require(asset_session is not None and asset_bucket is not None and configuration is not None,
+                "missing verified web asset transport")
+        completion=upload_asset_inventory(asset_directory,asset_session,asset_bucket,unchanged)
+        del meta["keep_assets"]
+        meta["assets"]["jwt"]=completion
+        body,ctype=audited_assets_version_multipart(meta,bundle)
+    unchanged()
     result=upload(body,ctype)
     new=result.get("id","")
     require(UUID.fullmatch(new) and new!=anchor,"new version identity unavailable; do not retry")
@@ -598,6 +727,11 @@ def upload_keep_assets(anchor,active,latest,metadata,upload,config,expected_bind
         before=resources.get(key)
         require(before is not None and before==uploaded.get("resources",{}).get(key),
                 "Worker resource/runtime settings changed or unavailable: "+key)
+    if configuration is not None:
+        for version in (anchor,new):
+            current,bindings=configuration(version)
+            require(current==config,"candidate asset routing or resource IDs changed")
+            sync.capsule_contract.verify_bindings(expected_bindings,bindings)
     guard()
     require(active()==anchor and latest()==new,"provider changed during upload; no deployment")
     return new
@@ -858,7 +992,7 @@ def verify_web_readback(probes,version):
             require(sha(live)==digest,"live static asset differs")
 
 
-def upload_audited_web_assets(args,cfg,web,artifact,tag,guard,candidate,code_commit):
+def upload_audited_web_assets(args,cfg,web,artifact,tag,guard,candidate,code_commit,strict_upload):
     """Upload exact staged public assets and the same reviewed D1 runtime bundle."""
     require(sync.COMMIT.fullmatch(web["source_sha"]),"invalid audited asset source")
     guard()
@@ -879,7 +1013,6 @@ def upload_audited_web_assets(args,cfg,web,artifact,tag,guard,candidate,code_com
                 "unexpected audited web routes")
         upload_cfg["routes"]=[r["pattern"] for r in routes]
         config_path=root/"wrangler.web-assets.json";config_path.write_text(json.dumps(upload_cfg),encoding="utf-8")
-        output=root/"wrangler-output.ndjson"
         env=dict(os.environ,WRANGLER_SEND_METRICS="false")
         env.pop("WRANGLER_OUTPUT_FILE_PATH",None)
         command=["node",args.wrangler.resolve(),"versions","upload","--config",config_path,"--name",WORKER,
@@ -887,12 +1020,12 @@ def upload_audited_web_assets(args,cfg,web,artifact,tag,guard,candidate,code_com
         # Validate the actual generated config and bundle without uploading.
         cli([*command,"--dry-run"],cwd=args.checkout.resolve(),env=env)
         guard()
-        cli(command,cwd=args.checkout.resolve(),env=dict(env,WRANGLER_OUTPUT_FILE_PATH=str(output)))
-        # Wrangler writes one JSON record per line, not a JSON array.
-        rows=[json.loads(line) for line in output.read_text(encoding="utf-8").splitlines()]
-        versions=[x for x in rows if x.get("type")=="version-upload" and x.get("worker_name")==WORKER]
-        require(len(versions)==1 and UUID.fullmatch(versions[0].get("version_id","")),"Wrangler asset version identity missing")
-        guard();return versions[0]["version_id"],probes
+        # The local dry-run is validation only. Both production modes use the
+        # same explicitly selected strict Versions API; never fall back from a
+        # rejected Wrangler upload or invoke the legacy Script API.
+        new=strict_upload(worker.read_bytes(),assets)
+        require(UUID.fullmatch(new),"missing inactive asset version identity")
+        guard();return new,probes
 
 def recovery_context_name(run_id,attempt_number):
     require(type(run_id) is int and run_id>0 and type(attempt_number) is int and attempt_number>0,"invalid recovery artifact identity")
@@ -1367,15 +1500,26 @@ def cloud_ci_plan(args):
                                                    args.capsule.read_bytes())
         asset_mode="approved-web-change" if web_anchor else "document-only"
         target_probes={}
-        if asset_mode=="approved-web-change":
-            new,target_probes=upload_audited_web_assets(args,cfg,web_anchor,web_artifact,version_tag(candidate),guard,
-                                                         candidate,code_commit)
-        else:
-            bundle=build_keep_assets_bundle(args.checkout.resolve(),args.wrangler.resolve(),cfg,candidate,code_commit)
-            new=upload_keep_assets(anchor,active_version,latest_version,
+        expected_bindings=load(args.expected_bindings)
+        def configuration(v):
+            api_prefix="/accounts/"+account+"/workers/workers/"+worker_id
+            return sanitize_live_config(cf_read(account,token,api_prefix),
+                cf_read(account,token,api_prefix+"/versions/"+v),
+                cf_read(account,token,"/zones/"+zone_id+"/workers/routes"),v)
+        def strict_upload(bundle,assets=None):
+            return upload_strict_version(anchor,active_version,latest_version,
                 lambda v:wr("versions","view",v,"--json"),
                 lambda body,ctype:cf_version_api(account,token,"POST","?bindings_inherit=strict",body,ctype),
-                cfg,load(args.expected_bindings),bundle,version_tag(candidate),guard)
+                cfg,expected_bindings,bundle,version_tag(candidate),guard,configuration=configuration,
+                asset_directory=assets,
+                asset_session=(lambda body:cf_asset_api(account,token,"session",body,"application/json")) if assets else None,
+                asset_bucket=(lambda jwt,body,ctype:cf_asset_api(account,jwt,"bucket",body,ctype)) if assets else None)
+        if asset_mode=="approved-web-change":
+            new,target_probes=upload_audited_web_assets(args,cfg,web_anchor,web_artifact,version_tag(candidate),guard,
+                                                         candidate,code_commit,strict_upload)
+        else:
+            bundle=build_keep_assets_bundle(args.checkout.resolve(),args.wrangler.resolve(),cfg,candidate,code_commit)
+            new=strict_upload(bundle)
         attempt=sync.capsule_contract.make_attempt(capsule,target,args.authorization_ref,
                  args.capsule.read_bytes(),candidate,config.read_bytes(),new)
         with args.attempt_output.open("xb") as stream:

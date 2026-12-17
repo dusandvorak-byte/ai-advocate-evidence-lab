@@ -383,7 +383,7 @@ class ActivationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 a.audited_web_projection(raw,{**web,"artifact_sha256":"0"*64},pathlib.Path(tmp)/"bad")
 
-    def test_web_upload_uses_valid_routes_dry_run_and_ndjson_identity(self):
+    def test_web_upload_uses_valid_routes_strict_dry_run_and_single_api_path(self):
         from types import SimpleNamespace
         cfg={"main":"versioned-preview-worker.mjs","assets":{"binding":"ASSETS"},
              "routes":[{"pattern":"cannainsider.eu/*"},{"pattern":"www.cannainsider.eu/*"}]}
@@ -396,30 +396,183 @@ class ActivationTests(unittest.TestCase):
             self.assertEqual(upload_cfg["routes"],["cannainsider.eu/*","www.cannainsider.eu/*"])
             self.assertIn("--strict",command)
             self.assertIn("--keep-vars",command)
-            calls.append(command)
-            if "--dry-run" in command:
-                self.assertNotIn("WRANGLER_OUTPUT_FILE_PATH",kw["env"])
-            else:
-                pathlib.Path(kw["env"]["WRANGLER_OUTPUT_FILE_PATH"]).write_text(
-                    json.dumps({"type":"metadata"})+"\n"+
-                    json.dumps({"type":"version-upload","worker_name":a.WORKER,"version_id":NEW})+"\n")
+            self.assertIn("--dry-run",command)
+            self.assertNotIn("WRANGLER_OUTPUT_FILE_PATH",kw["env"])
+            calls.append("dry-run")
+        def strict(bundle,assets):
+            self.assertEqual(bundle,b"worker")
+            self.assertEqual(assets.name,"public")
+            calls.append("strict-api")
+            return NEW
         with patch.object(a.sync,"api",return_value=b"archive"),patch.object(a,"audited_web_projection",return_value={"probe":"digest"}), \
              patch.object(a,"build_keep_assets_bundle",return_value=b"worker"),patch.object(a,"cli",side_effect=run):
-            self.assertEqual(a.upload_audited_web_assets(args,cfg,web,{"id":7},"tag",lambda:None,b"manifest","c"*40),
+            self.assertEqual(a.upload_audited_web_assets(args,cfg,web,{"id":7},"tag",lambda:None,b"manifest","c"*40,strict),
                              (NEW,{"probe":"digest"}))
             self.assertEqual(cfg,before)
-            self.assertEqual(len(calls),2)
-            self.assertIn("--dry-run",calls[0])
-            self.assertNotIn("--dry-run",calls[1])
+            self.assertEqual(calls,["dry-run","strict-api"])
             with self.assertRaises(ValueError):
                 a.upload_audited_web_assets(args,{**cfg,"routes":[{"pattern":"other.example/*"}]},web,{"id":7},
-                                            "tag",lambda:None,b"manifest","c"*40)
-            self.assertEqual(len(calls),2)
+                                            "tag",lambda:None,b"manifest","c"*40,strict)
+            self.assertEqual(calls,["dry-run","strict-api"])
         with patch.object(a.sync,"api",return_value=b"archive"),patch.object(a,"audited_web_projection",return_value={}), \
              patch.object(a,"build_keep_assets_bundle",return_value=b"worker"),patch.object(a,"cli",side_effect=RuntimeError("dry-run failed")) as runner:
             with self.assertRaisesRegex(RuntimeError,"dry-run failed"):
-                a.upload_audited_web_assets(args,cfg,web,{"id":7},"tag",lambda:None,b"manifest","c"*40)
+                a.upload_audited_web_assets(args,cfg,web,{"id":7},"tag",lambda:None,b"manifest","c"*40,strict)
             self.assertEqual(runner.call_count,1)
+            self.assertEqual(calls,["dry-run","strict-api"])
+
+    def test_asset_manifest_exact_bytes_aliases_and_types(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=pathlib.Path(tmp)
+            for name in ("index.html","en.html","style.css"):
+                (root/name).write_bytes(b"identical")
+            manifest,objects=a.asset_manifest(root)
+            self.assertEqual(set(manifest),{"/index.html","/en.html","/style.css"})
+            self.assertEqual(manifest["/index.html"],manifest["/en.html"])
+            self.assertNotEqual(manifest["/index.html"],manifest["/style.css"])
+            digest=manifest["/index.html"]["hash"]
+            self.assertEqual(len(digest),32)
+            self.assertEqual(objects[digest][:3],(a.sha(b"identical"),9,"text/html"))
+            body,ctype=a.asset_bucket_multipart([digest],objects)
+            self.assertIn(b'name="'+digest.encode()+b'"',body)
+            self.assertIn(b"Content-Type: text/html",body)
+            self.assertIn(a.base64.b64encode(b"identical"),body)
+            self.assertTrue(ctype.startswith("multipart/form-data; boundary="))
+            objects[digest][3].write_bytes(b"modified!")
+            with self.assertRaisesRegex(ValueError,"bytes changed"):
+                a.asset_bucket_multipart([digest],objects)
+
+    def test_asset_manifest_refuses_special_controls_and_symlinks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=pathlib.Path(tmp)
+            (root/"index.html").write_bytes(b"x")
+            for name in (".assetsignore","_headers","_redirects","_worker.js"):
+                path=root/name;path.write_bytes(b"x")
+                with self.assertRaisesRegex(ValueError,"special asset controls"):
+                    a.asset_manifest(root)
+                path.unlink()
+            path=root/"unreviewed";path.symlink_to(root/"index.html")
+            with self.assertRaisesRegex(ValueError,"symlink"):
+                a.asset_manifest(root)
+
+    def test_asset_inventory_requires_complete_provider_session(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=pathlib.Path(tmp)
+            (root/"index.html").write_bytes(b"one")
+            (root/"en.html").write_bytes(b"two")
+            manifest,_=a.asset_manifest(root);keys=[v["hash"] for v in manifest.values()]
+            calls=[]
+            def session(body):
+                self.assertEqual(json.loads(body),{"manifest":manifest})
+                return 200,{"jwt":"upload.jwt","buckets":[[keys[0]],[keys[1]]]}
+            def bucket(jwt,body,ctype):
+                self.assertEqual(jwt,"upload.jwt");calls.append(body)
+                return (202,None) if len(calls)==1 else (201,{"jwt":"completion.jwt"})
+            self.assertEqual(a.upload_asset_inventory(root,session,bucket,lambda:None),"completion.jwt")
+            self.assertEqual(len(calls),2)
+            for buckets in ([[keys[0],keys[0]]],[[keys[0]],["foreign"]],[[]],["malformed"]):
+                with self.assertRaises(ValueError):
+                    a.upload_asset_inventory(root,lambda body:(200,{"jwt":"upload.jwt","buckets":buckets}),
+                        lambda *args:self.fail("invalid bucket must not upload"),lambda:None)
+            self.assertEqual(a.upload_asset_inventory(root,lambda body:(200,{"jwt":"cached.jwt","buckets":[]}),
+                lambda *args:self.fail("empty buckets"),lambda:None),"cached.jwt")
+            for response in ((201,{"jwt":"premature.jwt"}),(202,{"jwt":"premature.jwt"}),(200,None)):
+                with self.assertRaises(ValueError):
+                    a.upload_asset_inventory(root,session,lambda *args:response,lambda:None)
+            with self.assertRaisesRegex(ValueError,"completion"):
+                a.upload_asset_inventory(root,lambda body:(200,{"jwt":"upload.jwt","buckets":[[keys[0]]]}),
+                    lambda *args:(202,None),lambda:None)
+
+    def test_strict_web_version_guards_config_and_latest_before_and_after_upload(self):
+        bindings=[{"name":"ASSETS","type":"assets"},{"name":"TOKEN","type":"secret_text"}]
+        cfg=self.code_only_config();tag="mirror-"+"a"*40
+        latest=[OLD];active=[OLD];events=[];changed=[None]
+        def meta(v):
+            return {"id":v,"annotations":{"workers/tag":tag},
+                "resources":{"bindings":bindings,"script_runtime":{"compatibility_date":"2026-01-01"}}}
+        def configuration(v):
+            return ({**cfg,"compatibility_date":"2026-02-02"} if changed[0]==v else cfg),bindings
+        def upload(body,ctype):
+            self.assertNotIn(b'"keep_assets"',body)
+            self.assertIn(b'"jwt":"completion.jwt"',body)
+            self.assertIn(b'"type":"inherit"',body)
+            self.assertIn(b'"run_worker_first":true',body)
+            events.append("version");latest[0]=NEW
+            return {"id":NEW}
+        def session(body):
+            events.append("session")
+            return 200,{"jwt":"completion.jwt","buckets":[]}
+        with tempfile.TemporaryDirectory() as tmp:
+            root=pathlib.Path(tmp);(root/"index.html").write_bytes(b"article")
+            def go(s=session):
+                return a.upload_strict_version(OLD,lambda:active[0],lambda:latest[0],meta,upload,cfg,
+                    bindings,b"worker",tag,lambda:None,asset_directory=root,asset_session=s,
+                    asset_bucket=lambda *args:self.fail("unexpected bucket"),configuration=configuration)
+            changed[0]=OLD
+            with self.assertRaisesRegex(ValueError,"configuration changed"):go()
+            self.assertEqual(events,[])
+            changed[0]=None;latest[0]=FOREIGN
+            with self.assertRaisesRegex(ValueError,"not latest"):go()
+            self.assertEqual(events,[])
+            latest[0]=OLD
+            def drifting_session(body):
+                latest[0]=FOREIGN
+                return session(body)
+            with self.assertRaisesRegex(ValueError,"not latest"):go(drifting_session)
+            self.assertEqual(events,["session"])
+            latest[0]=OLD;events.clear()
+            self.assertEqual(go(),NEW)
+            self.assertEqual(events,["session","version"])
+            self.assertEqual(active[0],OLD)
+            with self.assertRaises(ValueError):go()
+            self.assertEqual(events,["session","version"])
+            latest[0]=OLD;events.clear();changed[0]=NEW
+            with self.assertRaisesRegex(ValueError,"routing or resource IDs changed"):go()
+            self.assertEqual(events,["session","version"])
+            self.assertEqual(active[0],OLD)
+
+    def test_asset_and_version_api_use_only_allowlisted_provider_endpoints(self):
+        from unittest.mock import MagicMock
+        account="a"*32;token="fake.account.token";jwt="fake.upload.jwt"
+        response=MagicMock()
+        response.__enter__.return_value=response
+        response.status=200
+        response.read.return_value=b'{"success":true,"errors":[],"result":{"jwt":"fake.completion","buckets":[]}}'
+        opener=MagicMock();opener.open.return_value=response
+        with patch.object(a.urllib.request,"build_opener",return_value=opener) as build:
+            self.assertEqual(a.cf_asset_api(account,token,"session",b"{}","application/json")[0],200)
+            req=opener.open.call_args.args[0]
+            self.assertEqual(req.full_url,"https://api.cloudflare.com/client/v4/accounts/"+account+
+                "/workers/scripts/"+a.WORKER+"/assets-upload-session")
+            self.assertEqual(req.get_method(),"POST")
+            self.assertEqual(req.get_header("Authorization"),"Bearer "+token)
+            self.assertIsInstance(build.call_args.args[0],a.NoRedirect)
+            a.cf_asset_api(account,jwt,"bucket",b"multipart","multipart/form-data; boundary=example")
+            req=opener.open.call_args.args[0]
+            self.assertEqual(req.full_url,"https://api.cloudflare.com/client/v4/accounts/"+account+"/workers/assets/upload?base64=true")
+            self.assertEqual(req.get_header("Authorization"),"Bearer "+jwt)
+            a.cf_version_api(account,token,"POST","?bindings_inherit=strict",b"multipart","multipart/form-data")
+            req=opener.open.call_args.args[0]
+            self.assertEqual(req.full_url,"https://api.cloudflare.com/client/v4/accounts/"+account+
+                "/workers/scripts/"+a.WORKER+"/versions?bindings_inherit=strict")
+            self.assertEqual(req.get_method(),"POST")
+            count=opener.open.call_count
+            for operation in ("deploy","script","other"):
+                with self.assertRaises(ValueError):a.cf_asset_api(account,token,operation,b"{}","application/json")
+            with self.assertRaises(ValueError):a.cf_version_api(account,token,"PUT","")
+            with self.assertRaises(ValueError):a.cf_version_api(account,token,"POST","")
+            self.assertEqual(opener.open.call_count,count)
+
+    def test_asset_mode_cannot_weaken_keep_assets_contract(self):
+        bindings=[{"name":"ASSETS","type":"assets"}]
+        metadata=a.keep_assets_metadata(self.code_only_config(),bindings,bindings,"mirror-"+"a"*40)
+        metadata["assets"]["jwt"]="completion.jwt"
+        with self.assertRaises(ValueError):a.version_multipart(metadata,b"worker")
+        with self.assertRaises(ValueError):a.audited_assets_version_multipart(metadata,b"worker")
+        del metadata["keep_assets"]
+        self.assertIn(b'"jwt":"completion.jwt"',a.audited_assets_version_multipart(metadata,b"worker")[0])
+        del metadata["assets"]["jwt"]
+        with self.assertRaises(ValueError):a.audited_assets_version_multipart(metadata,b"worker")
 
     def test_web_readback_checks_raw_snapshot_and_dynamic_public_projection(self):
         host=a.sync.HOSTS[0]
