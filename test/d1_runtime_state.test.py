@@ -20,4 +20,13 @@ with tempfile.TemporaryDirectory() as td:
     assert pointer==(1,"1"*40)
     linked=db.execute("SELECT r.revision FROM runtime_pointer p JOIN runtime_release r ON r.revision=p.revision WHERE p.singleton=1").fetchone()
     assert linked==("1"*40,)
+    # Resuming cannot replace a committed row or switch the pointer during staging.
+    staged=root/"staged.sql"
+    subprocess.check_output(["python3",str(ROOT/"cannainsider3/d1-runtime-state.py"),"--revision","1"*40,"--authorization","4"*40,"--manifest-sha256","5"*64,"--output",str(staged),"--stage-only"],env=env,text=True)
+    db.executescript(staged.read_text())
+    assert db.execute("SELECT authorization_sha,manifest_sha256 FROM runtime_release").fetchone()==("2"*40,"3"*64)
+    subprocess.check_output(["python3",str(ROOT/"cannainsider3/d1-runtime-state.py"),"--revision","6"*40,"--authorization","4"*40,"--manifest-sha256","5"*64,"--output",str(staged),"--stage-only"],env=env,text=True)
+    db.executescript(staged.read_text())
+    assert db.execute("SELECT revision FROM runtime_pointer").fetchone()==("1"*40,)
+    assert db.execute("SELECT authorization_sha FROM runtime_release WHERE revision=?",("6"*40,)).fetchone()==("4"*40,)
 print("canonical D1 runtime transaction: OK")
