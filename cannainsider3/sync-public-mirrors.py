@@ -63,6 +63,24 @@ AUDIT=".github/workflows/trusted-pdf-shard-diagnostic.yml"
 MAX_BATCH=50
 sys.path.insert(0,str(HERE.parent/"ops"/"release-pipeline"))
 import publisher_capsule as capsule_contract
+editorial_spec=importlib.util.spec_from_file_location("editorial_overlay",HERE/"editorial-overlay.py")
+editorial=importlib.util.module_from_spec(editorial_spec);editorial_spec.loader.exec_module(editorial)
+
+def editorial_anchor(capsule):
+    web=capsule.get("web_assets")
+    if not web:return None,{}
+    require(not capsule["documents"],"editorial and document publication must be separate")
+    require(web["paths"] and all(editorial.PATH.fullmatch(p) for p in web["paths"]),"unsupported editorial path")
+    run=run_checked(web["audit_run"],AUDIT)
+    require(run.get("head_sha")==web["source_sha"],"trusted web audit source differs")
+    result=api("actions/runs/"+str(web["audit_run"])+"/artifacts?per_page=100")
+    name="trusted-public-tree-"+web["source_sha"]
+    rows=[x for x in result.get("artifacts",[]) if x.get("name")==name and not x.get("expired")]
+    require(len(rows)==1 and rows[0].get("digest")=="sha256:"+web["artifact_sha256"],"trusted web artifact identity differs")
+    auth=json_raw(".release/evidence-lab-publication-authorization.json",branch("main"))
+    require(auth.get("authorized") is True and auth.get("authorization_scope")=="publish-evidence-lab-gh-pages"
+            and auth.get("authorized_target_sha")==web["source_sha"],"web assets lack exact Evidence Lab authorization")
+    return web,rows[0]
 def branch(name):return api("git/ref/heads/"+name)["object"]["sha"]
 def raw(path,commit):return api("contents/"+path+"?ref="+commit,raw=True)
 def json_raw(path,commit):return json.loads(raw(path,commit))
@@ -476,6 +494,7 @@ def direct_plan(cap,previous,source_registry,canonical,unified):
 
 def direct_inputs(auth,raw_capsule,receipt_run=None,*,recovery_snapshot=None,recovery_head=None):
     cap,auth_bytes=(direct_authorization(auth,raw_capsule,recovery_head=recovery_head) if recovery_head else direct_authorization(auth,raw_capsule))
+    require(not cap.get("web_assets") or not cap["documents"],"editorial and document publication must be separate")
     rr,receipt=(receipt_run,receipt_for(receipt_run)) if receipt_run else latest_receipt(include_direct=True)
     version,c,u=live_registry() if recovery_snapshot is None else recovery_snapshot
     receipt=resolve_direct_anchor(receipt,version,c,u)
@@ -695,7 +714,10 @@ def main():
             require(source==capsule["source_sha"],"direct document source differs")
     version,c,u=live_registry()
     if args.direct_capsule:require(version==live_version and c==live_c and u==live_u,"live registry changed during direct preparation")
+    editorial_zip=None
+    web_only=bool(args.direct_capsule and not capsule["documents"] and capsule.get("web_assets"))
     if cloud:
+        require(not capsule.get("web_assets") or web_only,"editorial and document publication must be separate")
         mode=capsule_contract.verify_append(capsule,previous,target)
         if mode=="append":
             capsule_contract.cold_start_anchor(capsule,version,version,receipt)
@@ -704,7 +726,15 @@ def main():
                     "no-op requires exact successful live receipt")
         next_manifest,added,pending,deferred,already=capsule_plan(
             capsule_bytes,authorization_bytes,previous,target,manifest,frozen,c,u,
-            commit,source,args.publication_run)
+            commit,capsule["source_sha"] if web_only else source,args.publication_run)
+        if web_only:
+            require(mode=="nothing_new" and previous==target and next_manifest==manifest,
+                    "editorial release changed document state")
+            web,artifact=editorial_anchor(capsule)
+            if args.stage_r2:
+                editorial_zip=api("actions/artifacts/"+str(artifact["id"])+"/zip",raw=True)
+                next_manifest={**manifest,"editorial_assets":editorial.apply(manifest.get("editorial_assets",{}),web,editorial_zip)}
+            source=capsule["source_sha"]
     else:
         next_manifest,added,pending,deferred,already=plan(previous,target,manifest,frozen,c,u,commit,source,args.publication_run)
     payloads={}
@@ -715,6 +745,7 @@ def main():
         payloads[h]=b
     guard()
     output.mkdir()
+    if editorial_zip is not None:(output/"editorial-source.zip").write_bytes(editorial_zip)
     (output/"legacy-public-mirror.json").write_text(json.dumps(next_manifest,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
     staged=[]
     if args.stage_r2 and payloads:
