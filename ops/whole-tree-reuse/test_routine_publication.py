@@ -49,6 +49,22 @@ class RoutineTests(unittest.TestCase):
             with self.subTest(invalid=invalid),self.assertRaises(ValueError):
                 r.classify_delta(delta+[invalid])
 
+    def test_publisher_technical_boundary(self):
+        delta=list(r.PUBLISHER_TECHNICAL_DELTA)
+        def fake_git(*args):
+            commit,rel=args[1],args[-1]
+            before,after=next(v for k,v in r.PUBLISHER_TECHNICAL_DELTA.items() if k[1]==rel)
+            blob=before if commit=="base" else after
+            return ("100644 blob "+blob+"\t"+rel+"\n").encode() if blob else b""
+        with patch.object(r,"git",side_effect=fake_git):
+            verified=r.reviewed_publisher_technical_paths("base","head",delta)
+            self.assertEqual(verified,{rel for _,rel in delta})
+            self.assertEqual(r.classify_delta(delta,verified_publisher_paths=verified)[:2],(set(),set()))
+            with self.assertRaises(ValueError):
+                r.classify_delta(delta+[("M",self.p)],verified_publisher_paths=verified)
+        with patch.object(r,"git",return_value=b"unexpected"):
+            self.assertFalse(r.reviewed_publisher_technical_paths("base","head",delta))
+
     def test_exact_reviewed_capsule_contract_blobs(self):
         delta=[("M",rel) for rel in r.CAPSULE_REVIEWED_BLOBS]
         def fake_git(*args):
