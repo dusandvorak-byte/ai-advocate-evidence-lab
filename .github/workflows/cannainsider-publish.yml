@@ -305,8 +305,8 @@ jobs:
         run: |
           set -euo pipefail
           wrangler="$RUNNER_TEMP/wrangler/node_modules/wrangler/bin/wrangler.js"
-          node "$wrangler" d1 execute DB --remote --config cannainsider3/wrangler.production.json --yes --command "CREATE TABLE IF NOT EXISTS runtime_release (revision TEXT PRIMARY KEY CHECK(length(revision)=40),authorization_sha TEXT NOT NULL CHECK(length(authorization_sha)=40),manifest_sha256 TEXT NOT NULL CHECK(length(manifest_sha256)=64),snapshot_sha256 TEXT NOT NULL CHECK(length(snapshot_sha256)=64),canonical_json TEXT NOT NULL,slalom_json TEXT NOT NULL,document_count INTEGER NOT NULL CHECK(document_count>=0),committed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP); CREATE TABLE IF NOT EXISTS runtime_pointer (singleton INTEGER PRIMARY KEY CHECK(singleton=1),revision TEXT NOT NULL REFERENCES runtime_release(revision));" >/dev/null
-          node "$wrangler" d1 execute DB --remote --config cannainsider3/wrangler.production.json --command "SELECT revision FROM runtime_pointer WHERE singleton=1" --json > "$RUNNER_TEMP/prior-d1.json"
+          node "$wrangler" d1 execute DB --remote --config cannainsider3/wrangler.d1.json --yes --command "CREATE TABLE IF NOT EXISTS runtime_release (revision TEXT PRIMARY KEY CHECK(length(revision)=40),authorization_sha TEXT NOT NULL CHECK(length(authorization_sha)=40),manifest_sha256 TEXT NOT NULL CHECK(length(manifest_sha256)=64),snapshot_sha256 TEXT NOT NULL CHECK(length(snapshot_sha256)=64),canonical_json TEXT NOT NULL,slalom_json TEXT NOT NULL,document_count INTEGER NOT NULL CHECK(document_count>=0),committed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP); CREATE TABLE IF NOT EXISTS runtime_pointer (singleton INTEGER PRIMARY KEY CHECK(singleton=1),revision TEXT NOT NULL REFERENCES runtime_release(revision));" >/dev/null
+          node "$wrangler" d1 execute DB --remote --config cannainsider3/wrangler.d1.json --command "SELECT revision FROM runtime_pointer WHERE singleton=1" --json > "$RUNNER_TEMP/prior-d1.json"
           prior="$(jq -r '.[0].results[0].revision // ""' "$RUNNER_TEMP/prior-d1.json")"
           [[ -z "$prior" || "$prior" =~ ^[0-9a-f]{40}$ ]]
           printf '%s' "$prior" > "$RUNNER_TEMP/prior-d1-revision"
@@ -330,8 +330,8 @@ jobs:
           wrangler="$RUNNER_TEMP/wrangler/node_modules/wrangler/bin/wrangler.js"
           manifest_sha="$(sha256sum "$RUNNER_TEMP/staged/legacy-public-mirror.json" | awk '{print $1}')"
           python3 cannainsider3/d1-runtime-state.py --repo "$GITHUB_WORKSPACE" --revision "$PUBLIC_SHA" --authorization "$AUTH_SHA" --manifest-sha256 "$manifest_sha" --output "$RUNNER_TEMP/d1-commit.sql" > "$RUNNER_TEMP/d1-plan.json"
-          node "$wrangler" d1 execute DB --remote --config cannainsider3/wrangler.production.json --yes --file "$RUNNER_TEMP/d1-commit.sql" >/dev/null
-          node "$wrangler" d1 execute DB --remote --config cannainsider3/wrangler.production.json --command "SELECT r.revision,r.snapshot_sha256,r.document_count FROM runtime_pointer p JOIN runtime_release r ON r.revision=p.revision WHERE p.singleton=1" --json > "$RUNNER_TEMP/d1-readback.json"
+          node "$wrangler" d1 execute DB --remote --config cannainsider3/wrangler.d1.json --yes --file "$RUNNER_TEMP/d1-commit.sql" >/dev/null
+          node "$wrangler" d1 execute DB --remote --config cannainsider3/wrangler.d1.json --command "SELECT r.revision,r.snapshot_sha256,r.document_count FROM runtime_pointer p JOIN runtime_release r ON r.revision=p.revision WHERE p.singleton=1" --json > "$RUNNER_TEMP/d1-readback.json"
           test "$(jq -r '.[0].results[0].revision' "$RUNNER_TEMP/d1-readback.json")" = "$PUBLIC_SHA"
           test "$(jq -r '.[0].results[0].snapshot_sha256' "$RUNNER_TEMP/d1-readback.json")" = "$(jq -r .snapshot_sha256 "$RUNNER_TEMP/d1-plan.json")"
           echo "committed=true" >> "$GITHUB_OUTPUT"
@@ -363,7 +363,7 @@ jobs:
           else
             sql="DELETE FROM runtime_pointer WHERE singleton=1;"
           fi
-          node "$wrangler" d1 execute DB --remote --config cannainsider3/wrangler.production.json --yes --command "$sql" >/dev/null
+          node "$wrangler" d1 execute DB --remote --config cannainsider3/wrangler.d1.json --yes --command "$sql" >/dev/null
       - name: Retain exact public mirror manifest for subsequent releases
         uses: actions/upload-artifact@v4
         with:
@@ -474,7 +474,7 @@ jobs:
           [[ "$status" == published || "$status" == previous_version_verified || "$status" == deployment_failed_rolled_back ]]
           wrangler="$RUNNER_TEMP/wrangler/node_modules/wrangler/bin/wrangler.js"
           if [[ "$status" == published ]]; then
-            node "$wrangler" d1 execute DB --remote --config cannainsider3/wrangler.production.json --command "SELECT revision FROM runtime_pointer WHERE singleton=1" --json > "$RUNNER_TEMP/recovery-d1.json"
+            node "$wrangler" d1 execute DB --remote --config cannainsider3/wrangler.d1.json --command "SELECT revision FROM runtime_pointer WHERE singleton=1" --json > "$RUNNER_TEMP/recovery-d1.json"
             test "$(jq -r '.[0].results[0].revision // ""' "$RUNNER_TEMP/recovery-d1.json")" = "$PUBLIC_SHA"
           else
             mkdir "$RUNNER_TEMP/d1-anchor"
@@ -486,7 +486,7 @@ jobs:
               else
                 sql="DELETE FROM runtime_pointer WHERE singleton=1;"
               fi
-              node "$wrangler" d1 execute DB --remote --config cannainsider3/wrangler.production.json --command "$sql" --yes >/dev/null
+              node "$wrangler" d1 execute DB --remote --config cannainsider3/wrangler.d1.json --command "$sql" --yes >/dev/null
             fi
           fi
           echo "status=$status" >> "$GITHUB_OUTPUT"

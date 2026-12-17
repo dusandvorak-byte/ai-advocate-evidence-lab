@@ -5,12 +5,10 @@
   "compatibility_flags": [],
   "routes": [
     {
-      "pattern": "cannainsider.eu/*",
-      "zone_name": "cannainsider.eu"
+      "pattern": "cannainsider.eu/*"
     },
     {
-      "pattern": "www.cannainsider.eu/*",
-      "zone_name": "cannainsider.eu"
+      "pattern": "www.cannainsider.eu/*"
     }
   ],
   "assets": {
