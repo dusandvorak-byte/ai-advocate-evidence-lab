@@ -287,7 +287,7 @@ def r2_object_absent(object_key):
         except (ValueError,TypeError,AttributeError):
             codes=[]
         print("R2 object probe HTTP",exc.code,"provider codes",",".join(c for c in codes if re.fullmatch(r"[0-9]{1,10}|NoSuchKey",c)))
-        require(exc.code==404 and codes==["NoSuchKey"],"R2 object absence not proven by provider")
+        require(exc.code==404 and codes in (["10007"],["NoSuchKey"]),"R2 object absence not proven by provider")
         return True
 
 def stage_objects(items,payloads,wrangler,output):
