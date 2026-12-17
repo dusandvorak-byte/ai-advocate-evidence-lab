@@ -54,6 +54,17 @@ class ActivationTests(unittest.TestCase):
             return json.dumps(c if path=="/data/documents-2026.json" else u).encode(),{}
         with patch.object(a,"read_public",side_effect=get):
             self.assertEqual(a.verify_live(reg(self.x),uni(self.x),[],NEW),1)
+    def test_slalom_history_preserves_prior_rows_and_metadata(self):
+        baseline={"filings":1,"rows":[{"id":"one","document_id":"doc-x","number":1,"pdf_sha256":"a"*64}]}
+        a.verify_slalom_history(baseline,baseline,[])
+        for field in ("pdf_sha256","number"):
+            altered={"filings":1,"rows":[{**baseline["rows"][0],field:"changed"}]}
+            with self.assertRaisesRegex(ValueError,"historical Slalom row changed"):
+                a.verify_slalom_history(baseline,altered,[])
+        added={"filings":2,"rows":[{"id":"two","document_id":"doc-y","number":2},*baseline["rows"]]}
+        with self.assertRaisesRegex(ValueError,"unexpected new Slalom relation"):
+            a.verify_slalom_history(baseline,added,[])
+        a.verify_slalom_history(baseline,added,[self.my])
     def test_exact_append_and_pending_activation(self):
         self.assertEqual(self.select(),[self.my])
         r={**self.r,"added":[],"pending_activation":["doc-y"]}
