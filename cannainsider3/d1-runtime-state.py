@@ -20,6 +20,7 @@ def main():
     p=argparse.ArgumentParser(); p.add_argument("--repo",type=Path,default=Path("."))
     p.add_argument("--revision",required=True); p.add_argument("--authorization",required=True)
     p.add_argument("--manifest-sha256",required=True); p.add_argument("--output",type=Path,required=True)
+    p.add_argument("--stage-only",action="store_true",help="insert immutable snapshot without changing runtime pointer")
     a=p.parse_args()
     if not SHA.fullmatch(a.revision) or not SHA.fullmatch(a.authorization) or not HEX.fullmatch(a.manifest_sha256):
         raise ValueError("invalid release identity")
@@ -53,6 +54,10 @@ ON CONFLICT(revision) DO UPDATE SET
 INSERT INTO runtime_pointer(singleton,revision) VALUES(1,%s)
 ON CONFLICT(singleton) DO UPDATE SET revision=excluded.revision;
 """ % tuple([*(sqlq(x) if i<6 else x for i,x in enumerate(values)),sqlq(a.revision)])
+    if a.stage_only:
+        # Resume never rewrites an existing release row and changes the
+        # pointer only after independently checking the staged row.
+        sql=sql[:sql.index("ON CONFLICT(revision) DO UPDATE SET")]+"ON CONFLICT(revision) DO NOTHING;\n"
     a.output.write_text(sql,encoding="utf-8")
     print(json.dumps({"revision":a.revision,"snapshot_sha256":digest,"document_count":len(ids)},separators=(",",":")))
 if __name__=="__main__": main()
