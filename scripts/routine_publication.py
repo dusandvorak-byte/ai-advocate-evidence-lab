@@ -358,6 +358,19 @@ CAPSULE_REVIEWED_BLOBS = {
         {"453ba6b02ef85fa88d8652358e6cba40d88b9823", "814a2091e2d59d58d151bbfbd51847f2e28263bf"}, "73e8010ea858858a917bff4a70f496b44f94dc81"),
 }
 
+# Reviewed technical Publisher transitions do not alter PDF audit identities.
+PUBLISHER_TECHNICAL_DELTA = {
+    ("M", ".github/workflows/cannainsider-publish.yml"): ("340becbac4dc949499e5d31f73771d22fa20c957", "d7eda4a67e29f6c7df5440e400ddc36049297d75"),
+    ("M", "cannainsider3/sync-public-mirrors.py"): ("2638e6530e3e3928dfc0fa2383e092e9db2d16f6", "58e7940b3277f5003ea24d81e7dad952a681d5d7"),
+    ("M", "cannainsider3/test_activate_public_mirror.py"): ("d6f1c846f3258744ac23a0267487c639e1e6fe5a", "d4564a2f1d373aa8ae3c1be1aa61d60c06d25caf"),
+    ("A", "cannainsider3/wrangler.d1.json"): (None, "86b5b0d87499637c287fd43fedf0b6045b8b5c78"),
+}
+
+def reviewed_publisher_technical_paths(base,head,changes):
+    return frozenset(rel for status,rel in changes
+                     if (status,rel) in PUBLISHER_TECHNICAL_DELTA
+                     and exact_reviewed_delta(base,head,changes,{(status,rel):PUBLISHER_TECHNICAL_DELTA[(status,rel)]}))
+
 def reviewed_capsule_paths(base,head,changes):
     verified=set()
     for status,rel in changes:
@@ -558,7 +571,7 @@ def find_baseline(root,current):
                 rel="scripts/reconcile-public-pdfs.mjs"
                 reconciliation_migration=is_repair_reconciliation_migration(
                     git("show",base+":"+rel),git("show",current["source_commit"]+":"+rel))
-            plan=route_delta(delta,verified_publisher_paths=verified_publisher_handoff(base,current["source_commit"],delta)|reviewed_capsule_paths(base,current["source_commit"],delta),reviewed_web_only_infra=exact_reviewed_delta(base,current["source_commit"],delta,WEB_ONLY_INFRA_DELTA),experimental_cleanup=cleanup,
+            plan=route_delta(delta,verified_publisher_paths=verified_publisher_handoff(base,current["source_commit"],delta)|reviewed_capsule_paths(base,current["source_commit"],delta)|reviewed_publisher_technical_paths(base,current["source_commit"],delta),reviewed_web_only_infra=exact_reviewed_delta(base,current["source_commit"],delta,WEB_ONLY_INFRA_DELTA),experimental_cleanup=cleanup,
                 reviewed_presentation=is_reviewed_presentation(base,current["source_commit"],delta),
                 reviewed_current_nav_repair=exact_reviewed_delta(base,current["source_commit"],delta,CURRENT_NAV_REPAIR_DELTA),
                 reviewed_attachment_dates=exact_reviewed_delta(base,current["source_commit"],delta,ATTACHMENT_DATE_DELTA),
