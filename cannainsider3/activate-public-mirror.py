@@ -284,6 +284,37 @@ def cf_version_api(account,token,method,suffix,body=None,content_type=None):
     require(data.get("success") is True and not data.get("errors"),"Cloudflare version operation failed")
     return data["result"]
 
+def cf_d1_query(account,token,database,sql):
+    """Use only the dedicated D1 credential and exact verified database."""
+    require(re.fullmatch(r"[a-f0-9]{32}",account or "") and token and
+            not any(c.isspace() for c in token) and UUID.fullmatch(database or ""),
+            "missing dedicated D1 authorization")
+    url="https://api.cloudflare.com/client/v4/accounts/"+account+"/d1/database/"+database+"/query"
+    request=urllib.request.Request(url,data=json.dumps({"sql":sql}).encode(),
+        headers={"Authorization":"Bearer "+token,"Content-Type":"application/json","Accept":"application/json"},method="POST")
+    try:
+        with urllib.request.build_opener(NoRedirect()).open(request,timeout=60) as response:
+            raw=response.read(4*1024*1024+1)
+    except urllib.error.HTTPError as error:
+        # Never log bearer credentials, SQL data or provider response bodies.
+        try:
+            codes=[str(e.get("code")) for e in json.loads(error.read(65536)).get("errors",[])]
+        except (ValueError,TypeError,AttributeError):codes=[]
+        raise ValueError("D1 query HTTP "+str(error.code)+" provider codes "+",".join(c for c in codes if re.fullmatch(r"[0-9]{1,10}",c))) from None
+    require(len(raw)<=4*1024*1024,"oversized D1 response")
+    data=json.loads(raw)
+    require(data.get("success") is True and not data.get("errors"),"Cloudflare D1 query failed")
+    rows=data.get("result")
+    require(isinstance(rows,list) and len(rows)==1 and rows[0].get("success") is True
+            and isinstance(rows[0].get("results"),list),"D1 query not verified")
+    return rows[0]["results"]
+
+def probe_d1(cfg):
+    check_config(cfg,keep_assets=True)
+    require(cf_d1_query(os.environ.get("CLOUDFLARE_ACCOUNT_ID"),os.environ.get("CLOUDFLARE_D1_API_TOKEN"),
+                        cfg["d1_databases"][0]["database_id"],"SELECT 1 AS authorized")==[{"authorized":1}],
+            "dedicated D1 read access not verified")
+
 def cf_read(account,token,path):
     require(re.fullmatch(r"[a-f0-9]{32}",account or "") and
             token and not any(c.isspace() for c in token),"missing Cloudflare read authorization")
@@ -888,6 +919,7 @@ def cloud_ci_plan(args):
     config=args.config.resolve()
     cfg=load(config);check_config(cfg,keep_assets=True)
     env=dict(os.environ,WRANGLER_SEND_METRICS="false")
+    env.pop("CLOUDFLARE_D1_API_TOKEN",None)
     # Read/deploy commands address the existing Worker by name. Do not feed
     # Wrangler an assets config without a directory, which is not an upload config.
     def wr(*cmd):
@@ -1083,14 +1115,14 @@ def cloud_ci_plan(args):
                     d1cfg=args.checkout.resolve()/"cannainsider3/wrangler.d1.json"
                     require(load(d1cfg).get("d1_databases")==[{"binding":"DB","database_id":cfg["d1_databases"][0]["database_id"]}],
                             "D1 command config differs from verified production binding")
+                    d1_token=os.environ.get("CLOUDFLARE_D1_API_TOKEN")
+                    require(d1_token,"dedicated D1 token required; do not broaden Worker/R2 token")
+                    dbid=cfg["d1_databases"][0]["database_id"]
                     def d1(*cmd):
                         return cli(["node",args.wrangler.resolve(),"d1","execute","DB","--remote","--config",d1cfg,*cmd],
-                                   cwd=args.checkout.resolve(),env=env)
+                                   cwd=args.checkout.resolve(),env={**env,"CLOUDFLARE_API_TOKEN":d1_token})
                     def query(sql):
-                        response=json.loads(d1("--command",sql,"--json"))
-                        require(isinstance(response,list) and len(response)==1 and response[0].get("success") is True
-                                and isinstance(response[0].get("results"),list),"D1 query not verified")
-                        return response[0]["results"]
+                        return cf_d1_query(account,d1_token,dbid,sql)
                     def pointer():
                         rows=query("SELECT revision FROM runtime_pointer WHERE singleton=1")
                         require(len(rows)<=1,"invalid D1 pointer")

@@ -19,6 +19,7 @@ def require(ok, message):
 publisher = PUBLISHER.read_text(encoding="utf-8")
 require("environment: cannainsider-production" in publisher, "publisher lost protected production environment")
 require("CLOUDFLARE_API_TOKEN" in publisher, "publisher lost production Cloudflare credential")
+require("CLOUDFLARE_D1_API_TOKEN" in publisher, "publisher lost isolated D1 credential")
 require("concurrency:" in publisher and "evidence-lab-production" in publisher,
         "publisher lost serialized production transaction")
 
@@ -26,7 +27,7 @@ for path in sorted(WORKFLOWS.glob("*.yml")) + sorted(WORKFLOWS.glob("*.yaml")):
     if path == PUBLISHER:
         continue
     text = path.read_text(encoding="utf-8")
-    require("CLOUDFLARE_API_TOKEN" not in text,
+    require("CLOUDFLARE_API_TOKEN" not in text and "CLOUDFLARE_D1_API_TOKEN" not in text,
             f"production Cloudflare write credential escaped Publisher: {path.relative_to(ROOT)}")
     require("environment: cannainsider-production" not in text,
             f"protected production environment escaped Publisher: {path.relative_to(ROOT)}")
