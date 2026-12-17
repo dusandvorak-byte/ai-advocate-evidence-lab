@@ -383,6 +383,44 @@ class ActivationTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 a.audited_web_projection(raw,{**web,"artifact_sha256":"0"*64},pathlib.Path(tmp)/"bad")
 
+    def test_web_upload_uses_valid_routes_dry_run_and_ndjson_identity(self):
+        from types import SimpleNamespace
+        cfg={"main":"versioned-preview-worker.mjs","assets":{"binding":"ASSETS"},
+             "routes":[{"pattern":"cannainsider.eu/*"},{"pattern":"www.cannainsider.eu/*"}]}
+        before=json.loads(json.dumps(cfg))
+        args=SimpleNamespace(checkout=HERE,wrangler=HERE/"wrangler.js")
+        web={"source_sha":"b"*40}
+        calls=[]
+        def run(command,**kw):
+            upload_cfg=json.loads(pathlib.Path(command[command.index("--config")+1]).read_text())
+            self.assertEqual(upload_cfg["routes"],["cannainsider.eu/*","www.cannainsider.eu/*"])
+            self.assertIn("--strict",command)
+            self.assertIn("--keep-vars",command)
+            calls.append(command)
+            if "--dry-run" in command:
+                self.assertNotIn("WRANGLER_OUTPUT_FILE_PATH",kw["env"])
+            else:
+                pathlib.Path(kw["env"]["WRANGLER_OUTPUT_FILE_PATH"]).write_text(
+                    json.dumps({"type":"metadata"})+"\n"+
+                    json.dumps({"type":"version-upload","worker_name":a.WORKER,"version_id":NEW})+"\n")
+        with patch.object(a.sync,"api",return_value=b"archive"),patch.object(a,"audited_web_projection",return_value={"probe":"digest"}), \
+             patch.object(a,"build_keep_assets_bundle",return_value=b"worker"),patch.object(a,"cli",side_effect=run):
+            self.assertEqual(a.upload_audited_web_assets(args,cfg,web,{"id":7},"tag",lambda:None,b"manifest","c"*40),
+                             (NEW,{"probe":"digest"}))
+            self.assertEqual(cfg,before)
+            self.assertEqual(len(calls),2)
+            self.assertIn("--dry-run",calls[0])
+            self.assertNotIn("--dry-run",calls[1])
+            with self.assertRaises(ValueError):
+                a.upload_audited_web_assets(args,{**cfg,"routes":[{"pattern":"other.example/*"}]},web,{"id":7},
+                                            "tag",lambda:None,b"manifest","c"*40)
+            self.assertEqual(len(calls),2)
+        with patch.object(a.sync,"api",return_value=b"archive"),patch.object(a,"audited_web_projection",return_value={}), \
+             patch.object(a,"build_keep_assets_bundle",return_value=b"worker"),patch.object(a,"cli",side_effect=RuntimeError("dry-run failed")) as runner:
+            with self.assertRaisesRegex(RuntimeError,"dry-run failed"):
+                a.upload_audited_web_assets(args,cfg,web,{"id":7},"tag",lambda:None,b"manifest","c"*40)
+            self.assertEqual(runner.call_count,1)
+
     def test_web_readback_checks_raw_snapshot_and_dynamic_public_projection(self):
         host=a.sync.HOSTS[0]
         article=b'<style>p{color:black}</style><article><pre>exact text</pre><a href="x">link</a></article>'
