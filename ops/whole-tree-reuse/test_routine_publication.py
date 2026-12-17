@@ -106,7 +106,7 @@ class RoutineTests(unittest.TestCase):
 
     def test_charta_graphics_preserve_exact_original_source(self):
         for rel in r.CHARTA_ARTICLES:
-            source=(r.ROOT/"web"/rel).read_bytes()
+            source=r.git("show","HEAD:web/"+rel)
             marker=b"\n/* Charter 77: presentation only; the transcript is never rewritten. */"
             self.assertEqual(source.count(marker),1)
             start=source.index(marker)
