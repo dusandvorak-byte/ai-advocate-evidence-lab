@@ -15,7 +15,7 @@ const cannaNews = [
     keywordsCs: 'Charta 77 50 let Cesta ke svobodě VONS konopná amnestie Dušan Dvořák',
     keywordsEn: 'Charter 77 50 years Road to Freedom VONS cannabis amnesty Dusan Dvorak',
     href: 'zpravy/15122026-014.html',
-    hrefEn: 'zpravy/15122026-014.html'
+    hrefEn: 'news/15122026-014.html'
   },
   {
     id: '11092026-013',
