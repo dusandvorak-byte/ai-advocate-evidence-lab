@@ -8,6 +8,8 @@ missing content-addressed public bytes and verifies fresh readback.
 import argparse
 import base64
 import datetime
+import concurrent.futures
+import time
 import hashlib
 import importlib.util
 import io
@@ -267,7 +269,7 @@ class R2NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
 
-def r2_object_absent(object_key):
+def r2_read(object_key, expected=None):
     """Only an explicit provider object-not-found code permits a new upload."""
     account=os.environ.get("CLOUDFLARE_ACCOUNT_ID","")
     token=os.environ.get("CLOUDFLARE_API_TOKEN","")
@@ -278,6 +280,8 @@ def r2_object_absent(object_key):
     try:
         with urllib.request.build_opener(R2NoRedirect()).open(req,timeout=60) as response:
             require(response.status==200,"unexpected R2 object response")
+            if expected is not None:
+                require(response.read(len(expected)+1)==expected,"R2 exact readback mismatch; do not overwrite")
             return False
     except urllib.error.HTTPError as exc:
         # Never log response bodies, headers or credentials.
@@ -290,27 +294,35 @@ def r2_object_absent(object_key):
         require(exc.code==404 and codes in (["10007"],["NoSuchKey"]),"R2 object absence not proven by provider")
         return True
 
+def r2_object_absent(object_key):
+    return r2_read(object_key)
+
 def stage_objects(items,payloads,wrangler,output):
-    results=[]
+    # Preserve the existing serialized Publisher write authority. Parallelize
+    # only distinct content-addressed keys within this authorized batch.
     env=dict(os.environ,WRANGLER_SEND_METRICS="false")
-    def cli(*args):
-        return subprocess.run(["node",str(wrangler),"r2","object",*args,"--remote","--jurisdiction","eu"],
-                              env=env,capture_output=True,text=True,encoding="utf-8",errors="replace",timeout=120)
+    keys=[m["object_key"] for m in items]
+    require(len(keys)==len(set(keys)),"duplicate R2 staging key")
     for m in items:
+        h=m["canonical"]["public"]["sha256"]
+        require(m["object_key"]=="legacy-public-mirror/"+h+".pdf" and digest(payloads[h])==h,"invalid staging payload")
+    def stage(m):
+        started=time.monotonic()
         h=m["canonical"]["public"]["sha256"];b=payloads[h]
-        path=output/(h+".pdf");path.write_bytes(b)
-        read=output/("readback-"+h+".pdf")
-        key=BUCKET+"/"+m["object_key"]
-        r=cli("get",key,"--file",str(read));action="retained"
-        if r.returncode:
-            require(r2_object_absent(m["object_key"]),"R2 object exists but CLI read failed; do not overwrite")
-            read.unlink(missing_ok=True)
-            r=cli("put",key,"--file",str(path),"--content-type","application/pdf")
+        action="retained"
+        if r2_read(m["object_key"],b):
+            path=output/(h+".pdf");path.write_bytes(b)
+            r=subprocess.run(["node",str(wrangler),"r2","object","put",BUCKET+"/"+m["object_key"],
+                              "--file",str(path),"--content-type","application/pdf","--remote","--jurisdiction","eu"],
+                              env=env,capture_output=True,text=True,encoding="utf-8",errors="replace",timeout=120)
             require(r.returncode==0,"R2 upload failed")
-            r=cli("get",key,"--file",str(read));action="uploaded"
-        require(r.returncode==0 and read.is_file() and read.read_bytes()==b,"R2 exact readback mismatch; do not overwrite")
-        results.append({"id":m["canonical"]["id"],"sha256":h,"size":len(b),"action":action})
-    return results
+            require(not r2_read(m["object_key"],b),"R2 upload missing on readback")
+            action="uploaded"
+        print("R2 staged",m["canonical"]["id"],action,"seconds",round(time.monotonic()-started,2),flush=True)
+        return {"id":m["canonical"]["id"],"sha256":h,"size":len(b),"action":action}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+        return list(pool.map(stage,items))
+
 def capsule_plan(capsule_bytes, authorization_bytes, previous, target, manifest,
                  frozen, canonical, unified, commit, source, run_id):
     """Reuse the existing incremental planner for an exact authorized append."""
