@@ -360,7 +360,7 @@ class ActivationTests(unittest.TestCase):
             self.assertEqual((dest/"index.html").read_bytes(),home)
             self.assertFalse((dest/"project-memory").exists())
             self.assertEqual(len(probes),len(a.sync.HOSTS)*len(paths))
-            self.assertEqual(probes[(a.sync.HOSTS[0],"/news/15122026-014.html")],a.sha(b"EN"))
+            self.assertEqual(probes[(a.sync.HOSTS[0],"/snapshot/news/15122026-014.html")],a.sha(b"EN"))
             for entries in ({**files,"../escape":b"x"},{**files,"release-site/web/.source-commit":b"wrong"},
                             {k:v for k,v in files.items() if k!="release-site/news/15122026-014.html"}):
                 bad=archive(entries)
@@ -368,6 +368,22 @@ class ActivationTests(unittest.TestCase):
                     a.audited_web_projection(bad,{**web,"artifact_sha256":a.sha(bad)},pathlib.Path(tmp)/"bad")
             with self.assertRaises(ValueError):
                 a.audited_web_projection(raw,{**web,"artifact_sha256":"0"*64},pathlib.Path(tmp)/"bad")
+
+    def test_web_readback_checks_raw_snapshot_and_dynamic_public_projection(self):
+        host=a.sync.HOSTS[0]
+        article=b'<style>p{color:black}</style><article><pre>exact text</pre><a href="x">link</a></article>'
+        home=b'<a data-nav-current-article href="zpravy/15122026-014.html">Latest</a>'
+        raw={"/snapshot/index.html":home,"/snapshot/zpravy/15122026-014.html":article}
+        live={"/index.html":home+b"<p>dynamic registry</p>","/zpravy/15122026-014.html":article}
+        probes={(host,p):a.sha(v) for p,v in raw.items()}
+        def get(h,p,v):return (raw[p] if p in raw else live[p],{})
+        with patch.object(a,"read_public",side_effect=get):
+            a.verify_web_readback(probes,OLD)
+            live["/zpravy/15122026-014.html"]=article.replace(b"exact text",b"changed")
+            with self.assertRaises(ValueError):a.verify_web_readback(probes,OLD)
+            live["/zpravy/15122026-014.html"]=article
+            live["/index.html"]=home.replace(b"15122026",b"11092026")
+            with self.assertRaises(ValueError):a.verify_web_readback(probes,OLD)
 
     def test_web_only_source_keeps_document_revision_and_exact_audit_source(self):
         cap={"source_sha":"a"*40,"documents":[],"web_assets":{"source_sha":"a"*40}}
