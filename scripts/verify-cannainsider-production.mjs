@@ -50,9 +50,10 @@ function exactRow(rows,id,label){
 }
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function date(d){return d.document_type==='state_record_attachment'&&d.timeline_date_basis&&d.timeline_date?d.timeline_date:d.issue_date??null;}
-export async function verifyProduction(previous,target,{fetchImpl=fetch,stamp=String(Date.now()),timeoutMs=30000}={}){
+export async function verifyProduction(previous,target,{fetchImpl=fetch,stamp=String(Date.now()),timeoutMs=30000,webOnly=false,expectedRevision=null}={}){
  const selected=selectDelta(previous,target);
- if(!selected.length)return {status:'no_document_delta',changed_documents:0,downloaded_pdfs:0,hosts:[]};
+ if(webOnly){assert.equal(selected.length,0,'Web-only cannot change a document');assert.ok(same(previous,target),'Web-only registry changed');assert.match(expectedRevision??'',commit);}
+ if(!selected.length&&!webOnly)return {status:'no_document_delta',changed_documents:0,downloaded_pdfs:0,hosts:[]};
  let version=null;const hosts=[];
  // Apex first, then secondary alias. No GitHub Pages or origin fallback.
  for(const host of origins){
@@ -69,6 +70,15 @@ export async function verifyProduction(previous,target,{fetchImpl=fetch,stamp=St
   const canon=await(await get('/data/documents-2026.json')).json();
   assert.equal(reg.counts.total,reg.documents.length,'Unified count');
   assert.equal(canon.documents.length,reg.documents.length,'Canonical count');
+  if(webOnly){
+   const expected=[...registryMap(target).keys()].sort();
+   assert.deepEqual([...registryMap(canon).keys()].sort(),expected,host+' canonical ID set');
+   assert.deepEqual(reg.documents.map(x=>x.id).sort(),expected,host+' unified ID set');
+   const release=await(await get('/api/release')).json();
+   assert.equal(release.version,version,host+' release runtime version');
+   assert.equal(release.runtime_revision,expectedRevision,host+' D1 revision changed');
+   assert.match(release.runtime_snapshot_sha256??'',sha,host+' D1 snapshot hash');
+  }
   const pages={};
   for(const lang of ['cs','en']){
    pages[lang]=await(await get('/chronology/?lang='+lang)).text();
@@ -99,11 +109,13 @@ export async function verifyProduction(previous,target,{fetchImpl=fetch,stamp=St
  return {status:'live_readback_verified',runtime_version:version,changed_documents:selected.length,downloaded_pdfs:selected.filter(x=>x.bytes).length,hosts};
 }
 async function main(){
- const [oldPath,targetPath,baselineSha,targetSha,output]=process.argv.slice(2);
+ const [oldPath,targetPath,baselineSha,targetSha,output,mode]=process.argv.slice(2);
+ assert.ok(mode===undefined||mode==='--web-only','Unknown readback mode');
+ if(mode==='--web-only')assert.equal(baselineSha,targetSha,'Web-only document revision changed');
  assert.ok(oldPath&&targetPath&&output,'Usage: node script previous.json target.json baselineCommit targetCommit receipt.json');
  assert.match(baselineSha??'',commit);assert.match(targetSha??'',commit);
  const [previous,target]=await Promise.all([oldPath,targetPath].map(async p=>JSON.parse(await readFile(p,'utf8'))));
- const result={...(await verifyProduction(previous,target)),baseline_sha:baselineSha,target_sha:targetSha,verified_at:new Date().toISOString()};
+ const result={...(await verifyProduction(previous,target,{webOnly:mode==='--web-only',expectedRevision:targetSha})),baseline_sha:baselineSha,target_sha:targetSha,verified_at:new Date().toISOString()};
  console.log(JSON.stringify(result));
  if(result.status==='live_readback_verified')await writeFile(output,JSON.stringify(result,null,2)+'\n',{flag:'wx'});
 }
