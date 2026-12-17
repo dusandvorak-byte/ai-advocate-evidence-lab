@@ -1,13 +1,13 @@
 {
   "schema_version": 1,
-  "source_sha": "b6ec5b179b5a3a647d42e37b550abfc735c6a044",
+  "source_sha": "152f41385cb56ce0a91f87560c70a9474aaaa35e",
   "prior_release_sha": "38cea880cbe41d979d853c79269c2c2f7b7e820e",
   "prior_worker_version": "bd9b4af0-17a9-4e6e-8005-fc04b46c052a",
   "documents": [],
   "web_assets": {
-    "source_sha": "b6ec5b179b5a3a647d42e37b550abfc735c6a044",
-    "audit_run": 50099850978,
-    "artifact_sha256": "b24b0da1f2053c0049fb8bd38d5958a814ef29e65f0aa49a94b839e55c5839e6",
+    "source_sha": "152f41385cb56ce0a91f87560c70a9474aaaa35e",
+    "audit_run": 50103021087,
+    "artifact_sha256": "116ea1c9c8704dfe4a91519002554e9502d4ecbd26a439925099ad27dfb6f192",
     "paths": [
       "index.html",
       "en.html",
