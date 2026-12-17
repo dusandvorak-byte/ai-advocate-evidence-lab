@@ -527,11 +527,22 @@ PUBLISHER_TECHNICAL_DELTA = {
     ("A", "cannainsider3/wrangler.d1.json"): (None, "86b5b0d87499637c287fd43fedf0b6045b8b5c78"),
 }
 
+# Exact paired read-only verifier and regression adjustment for web-only.
+WEB_ONLY_READBACK_DELTA = {
+    ("M","scripts/verify-cannainsider-production.mjs"): ("22f97754cf7f4a8730f66054ceb23b32af50da71","24b5236898fe8fce22e9f1220d06aa540f4223c7"),
+    ("M","test/verify-cannainsider-production.test.mjs"): ("1f76f1a8312d0e89cfcf2c282d3ab9c800973fc2","26e470544d6b613963d456510c77beefa85dfaa7"),
+}
+
+
 def reviewed_publisher_technical_paths(base,head,changes):
     reviewed = PUBLISHER_TECHNICAL_DELTA | AUTHORITY_REGRESSION_DELTA
-    return frozenset(rel for status,rel in changes
+    paths=frozenset(rel for status,rel in changes
                      if (status,rel) in reviewed
                      and exact_reviewed_delta(base,head,changes,{(status,rel):reviewed[(status,rel)]}))
+    if exact_reviewed_delta(base,head,changes,WEB_ONLY_READBACK_DELTA):
+        paths|=frozenset(rel for _,rel in WEB_ONLY_READBACK_DELTA)
+    return paths
+
 
 def reviewed_capsule_paths(base,head,changes):
     verified=set()

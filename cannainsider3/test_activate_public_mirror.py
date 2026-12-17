@@ -316,6 +316,85 @@ class ActivationTests(unittest.TestCase):
         self.assertEqual(web["audit_run"],77)
         self.assertEqual(artifact["id"],9)
 
+    def test_direct_web_anchor_requires_exact_protected_capsule(self):
+        capsule={"source_sha":"b"*40,"documents":[],"web_assets":{"source_sha":"b"*40,
+                 "audit_run":77,"artifact_sha256":"a"*64,"paths":["index.html"]}}
+        run={"head_sha":"b"*40}
+        artifacts={"artifacts":[{"id":9,"name":"trusted-public-tree-"+"b"*40,
+                    "digest":"sha256:"+"a"*64,"expired":False}]}
+        with patch.object(a.sync,"run_checked",return_value=run), \
+             patch.object(a.sync,"api",return_value=artifacts), \
+             patch.object(a.sync,"direct_authorization",return_value=(capsule,b"exact")) as verify, \
+             patch.object(a.sync,"json_raw",side_effect=AssertionError("legacy writer must not be used")):
+            web,item=a.audited_web_anchor(capsule,"c"*40,b"capsule")
+            verify.assert_called_once_with("c"*40,b"capsule")
+            self.assertEqual(item["id"],9)
+        with patch.object(a.sync,"run_checked",return_value=run), \
+             patch.object(a.sync,"api",return_value=artifacts), \
+             patch.object(a.sync,"direct_authorization",return_value=({},b"wrong")):
+            with self.assertRaises(ValueError):
+                a.audited_web_anchor(capsule,"c"*40,b"capsule")
+
+    def test_audited_web_projection_selects_release_site_and_rejects_tampering(self):
+        source="b"*40
+        home=b'<div class="justice-slalom-shell state-love-shell home-rollup justice-slalom state-love-panel"></div><a data-nav-current-article href="zpravy/15122026-014.html">Latest</a>'
+        en=b'<a data-nav-current-article href="news/15122026-014.html">Latest</a>'
+        paths=["index.html","en.html","zpravy/15122026-014.html","news/15122026-014.html"]
+        files={"release-site/index.html":home,"release-site/en.html":en,
+               "release-site/zpravy/15122026-014.html":b"CZ",
+               "release-site/news/15122026-014.html":b"EN",
+               "release-site/.source-commit":source.encode(),
+               "release-site/web/.source-commit":source.encode(),
+               "project-memory/private.json":b"not a public asset",
+               "web/index.html":b"wrong tree"}
+        def archive(entries):
+            stream=io.BytesIO()
+            with zipfile.ZipFile(stream,"w") as z:
+                for p,data in entries.items():z.writestr(p,data)
+            return stream.getvalue()
+        with tempfile.TemporaryDirectory() as tmp:
+            dest=pathlib.Path(tmp)/"public"
+            raw=archive(files)
+            web={"source_sha":source,"artifact_sha256":a.sha(raw),"paths":paths}
+            probes=a.audited_web_projection(raw,web,dest)
+            self.assertEqual((dest/"index.html").read_bytes(),home)
+            self.assertFalse((dest/"project-memory").exists())
+            self.assertEqual(len(probes),len(a.sync.HOSTS)*len(paths))
+            self.assertEqual(probes[(a.sync.HOSTS[0],"/snapshot/news/15122026-014.html")],a.sha(b"EN"))
+            for entries in ({**files,"../escape":b"x"},{**files,"release-site/web/.source-commit":b"wrong"},
+                            {k:v for k,v in files.items() if k!="release-site/news/15122026-014.html"}):
+                bad=archive(entries)
+                with self.assertRaises(ValueError):
+                    a.audited_web_projection(bad,{**web,"artifact_sha256":a.sha(bad)},pathlib.Path(tmp)/"bad")
+            with self.assertRaises(ValueError):
+                a.audited_web_projection(raw,{**web,"artifact_sha256":"0"*64},pathlib.Path(tmp)/"bad")
+
+    def test_web_readback_checks_raw_snapshot_and_dynamic_public_projection(self):
+        host=a.sync.HOSTS[0]
+        article=b'<style>p{color:black}</style><article><pre>exact text</pre><a href="x">link</a></article>'
+        home=b'<a data-nav-current-article href="zpravy/15122026-014.html">Latest</a>'
+        raw={"/snapshot/index.html":home,"/snapshot/zpravy/15122026-014.html":article}
+        live={"/index.html":home+b"<p>dynamic registry</p>","/zpravy/15122026-014.html":article}
+        probes={(host,p):a.sha(v) for p,v in raw.items()}
+        def get(h,p,v):return (raw[p] if p in raw else live[p],{})
+        with patch.object(a,"read_public",side_effect=get):
+            a.verify_web_readback(probes,OLD)
+            live["/zpravy/15122026-014.html"]=article.replace(b"exact text",b"changed")
+            with self.assertRaises(ValueError):a.verify_web_readback(probes,OLD)
+            live["/zpravy/15122026-014.html"]=article
+            live["/index.html"]=home.replace(b"15122026",b"11092026")
+            with self.assertRaises(ValueError):a.verify_web_readback(probes,OLD)
+
+    def test_web_only_source_keeps_document_revision_and_exact_audit_source(self):
+        cap={"source_sha":"a"*40,"documents":[],"web_assets":{"source_sha":"a"*40}}
+        self.assertEqual(a.sync.authorized_release_source(cap,"b"*40,"b"*40,"c"*40),"a"*40)
+        with self.assertRaises(ValueError):
+            a.sync.authorized_release_source(cap,"b"*40,"d"*40,"c"*40)
+        with self.assertRaises(ValueError):
+            a.sync.authorized_release_source({**cap,"web_assets":{"source_sha":"e"*40}},"b"*40,"b"*40,"c"*40)
+        with self.assertRaises(ValueError):
+            a.sync.authorized_release_source({"source_sha":"a"*40,"documents":[{}]},"b"*40,"d"*40,"c"*40)
+
     def test_keep_assets_payload_no_local_archive_or_secrets(self):
         cfg=self.code_only_config()
         bindings=[{"name":"ASSETS","type":"assets"},{"name":"TOKEN","type":"secret_text","text":"private-value"}]

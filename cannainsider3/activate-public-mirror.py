@@ -761,7 +761,7 @@ def materialize_web_asset_delta(target_release,entries,dest):
         out=dest/rel;out.parent.mkdir(parents=True,exist_ok=True);out.write_bytes(data)
     return {p:sha((dest/p).read_bytes()) for p in sorted(entries)}
 
-def audited_web_anchor(capsule):
+def audited_web_anchor(capsule,authorization_ref=None,raw_capsule=None):
     """Authenticate the exact trusted Evidence Lab audit artifact, never gh-pages."""
     web=capsule.get("web_assets")
     if not web:return None,{}
@@ -771,47 +771,111 @@ def audited_web_anchor(capsule):
     name="trusted-public-tree-"+web["source_sha"]
     rows=[x for x in result.get("artifacts",[]) if x.get("name")==name and not x.get("expired")]
     require(len(rows)==1 and rows[0].get("digest")=="sha256:"+web["artifact_sha256"],"trusted web artifact identity differs")
-    auth=sync.json_raw(".release/evidence-lab-publication-authorization.json",sync.branch("main"))
-    require(auth.get("authorized") is True and auth.get("authorization_scope")=="publish-evidence-lab-gh-pages"
-            and auth.get("authorized_target_sha")==web["source_sha"],"web assets lack exact Evidence Lab authorization")
+    if authorization_ref is not None:
+        # The single direct Publisher exact protected-main authorization
+        # binds the full capsule, including audit source, run, ZIP digest and
+        # approved paths. Do not start the retired gh-pages writer.
+        checked,_=sync.direct_authorization(authorization_ref,raw_capsule)
+        require(checked==capsule and checked["source_sha"]==web["source_sha"],
+                "web assets lack exact direct Publisher authorization")
+    else:
+        auth=sync.json_raw(".release/evidence-lab-publication-authorization.json",sync.branch("main"))
+        require(auth.get("authorized") is True and auth.get("authorization_scope")=="publish-evidence-lab-gh-pages"
+                and auth.get("authorized_target_sha")==web["source_sha"],"web assets lack exact Evidence Lab authorization")
     return web,rows[0]
 
-def upload_audited_web_assets(args,cfg,web,artifact,tag,guard):
-    """Upload an inactive Worker version with the exact audited public tree.
+def audited_web_projection(raw_zip,web,destination):
+    """Authenticate and materialize only the canonical staged public projection."""
+    require(sha(raw_zip)==web["artifact_sha256"],"trusted web artifact bytes differ")
+    require(not destination.exists(),"new web asset directory required")
+    with zipfile.ZipFile(io.BytesIO(raw_zip)) as z:
+        names=z.namelist()
+        require(len(names)==len(set(names)),"duplicate trusted web artifact member")
+        for info in z.infolist():
+            n=info.filename
+            require(not n.startswith("/") and "\\" not in n and ":" not in n
+                    and all(p not in ("",".","..") for p in n.rstrip("/").split("/"))
+                    and (info.external_attr>>16)&0o170000 in (0,0o100000,0o040000),
+                    "unsafe trusted web artifact path")
+        prefix="release-site/"
+        require(prefix+"index.html" in names and prefix+".source-commit" in names
+                and prefix+"web/.source-commit" in names,"audited public asset tree incomplete")
+        for marker in (".source-commit","web/.source-commit"):
+            require(z.read(prefix+marker).decode("utf-8").strip()==web["source_sha"],
+                    "trusted web artifact source marker differs")
+        require(all(prefix+p in names and not z.getinfo(prefix+p).is_dir() for p in web["paths"]),
+                "authorized web asset missing from trusted artifact")
+        home=z.read(prefix+"index.html").decode("utf-8")
+        require("justice-slalom-shell state-love-shell" in home
+                and "home-rollup justice-slalom state-love-panel" in home,
+                "trusted web artifact lost current Justice Slalom shell")
+        if "zpravy/15122026-014.html" in web["paths"]:
+            require('data-nav-current-article href="zpravy/15122026-014.html"' in home,
+                    "trusted web artifact homepage does not link current Charter article")
+        if "news/15122026-014.html" in web["paths"]:
+            require('data-nav-current-article href="news/15122026-014.html"' in z.read(prefix+"en.html").decode("utf-8"),
+                    "trusted web artifact English navigation differs")
+        probes={(h,"/snapshot/"+p):sha(z.read(prefix+p)) for h in sync.HOSTS for p in web["paths"]}
+        destination.mkdir(mode=0o700)
+        for info in z.infolist():
+            if not info.filename.startswith(prefix) or info.is_dir():continue
+            out=destination/info.filename[len(prefix):]
+            out.parent.mkdir(parents=True,exist_ok=True)
+            with out.open("xb") as f:f.write(z.read(info))
+    return probes
 
-    This is deliberately separate from document-only keep_assets. Wrangler is
-    used only for the approved web branch so its asset session can reuse
-    unchanged files while attaching a complete manifest to the new version.
-    """
+
+def verify_web_readback(probes,version):
+    """Check exact archived bytes and user-facing projections separately."""
+    for (host,path),digest in probes.items():
+        require(path.startswith("/snapshot/"),"invalid exact web readback path")
+        raw=read_public(host,path,version)[0]
+        require(sha(raw)==digest,"audited static asset readback mismatch")
+        public=path.removeprefix("/snapshot")
+        live=read_public(host,public,version)[0]
+        if public in ("/index.html","/en.html","/kc/index.html"):
+            pattern=rb'data-nav-current-article href="[^"]+"'
+            matches=re.findall(pattern,raw)
+            require(len(matches)==1 and re.findall(pattern,live)==matches,
+                    "live current article navigation differs from audited snapshot")
+        elif public in ("/zpravy/index.html","/news/index.html"):
+            pattern=rb'<article class="archive-item">(?:(?!</article>).)*REPORT 15122026-014(?:(?!</article>).)*</article>'
+            matches=re.findall(pattern,raw,re.S)
+            require(len(matches)==1 and re.findall(pattern,live,re.S)==matches,
+                    "live Charter archive entry differs")
+        elif public in ("/zpravy/15122026-014.html","/news/15122026-014.html"):
+            for pattern in (rb'<article>.*?</article>',rb'<style>.*?</style>'):
+                matches=re.findall(pattern,raw,re.S)
+                require(len(matches)==1 and re.findall(pattern,live,re.S)==matches,
+                        "live Charter authored text, links or presentation differs")
+        else:
+            require(sha(live)==digest,"live static asset differs")
+
+
+def upload_audited_web_assets(args,cfg,web,artifact,tag,guard,candidate,code_commit):
+    """Upload exact staged public assets and the same reviewed D1 runtime bundle."""
     require(sync.COMMIT.fullmatch(web["source_sha"]),"invalid audited asset source")
     guard()
     with tempfile.TemporaryDirectory(prefix="canna-web-assets-") as raw:
-        root=Path(raw);assets=root/"public";assets.mkdir()
+        root=Path(raw);assets=root/"public"
         raw_zip=sync.api("actions/artifacts/"+str(artifact["id"])+"/zip",raw=True)
-        require(sha(raw_zip)==web["artifact_sha256"],"trusted web artifact bytes differ")
-        with zipfile.ZipFile(io.BytesIO(raw_zip)) as z:
-            require(all(not Path(n).is_absolute() and ".." not in Path(n).parts for n in z.namelist()),"unsafe trusted web artifact path")
-            z.extractall(assets)
-        require((assets/"index.html").is_file() and (assets/".source-commit").is_file(),
-                "audited public asset tree incomplete")
-        source=(assets/".source-commit").read_text(encoding="utf-8").strip()
-        require(source==web["source_sha"],"trusted web artifact source marker differs")
-        require(all((assets/p).is_file() for p in web["paths"]),"authorized web asset missing from trusted artifact")
-        auth=sync.json_raw(".release/evidence-lab-publication-authorization.json",sync.branch("main"))
-        require(auth.get("authorized") is True and auth.get("authorization_scope")=="publish-evidence-lab-gh-pages"
-                and auth.get("authorized_target_sha")==source,"web assets lack exact Evidence Lab authorization")
-        upload_cfg=json.loads(json.dumps(cfg));upload_cfg["main"]=str((args.checkout/"cannainsider3/versioned-preview-worker.mjs").resolve())
+        probes=audited_web_projection(raw_zip,web,assets)
+        worker=root/"runtime.mjs"
+        worker.write_bytes(build_keep_assets_bundle(args.checkout.resolve(),args.wrangler.resolve(),
+                                                    cfg,candidate,code_commit))
+        upload_cfg=json.loads(json.dumps(cfg));upload_cfg["main"]=str(worker)
         upload_cfg["assets"]=dict(upload_cfg["assets"]);upload_cfg["assets"]["directory"]=str(assets)
         config_path=root/"wrangler.web-assets.json";config_path.write_text(json.dumps(upload_cfg),encoding="utf-8")
         output=root/"wrangler-output.json"
         env=dict(os.environ,WRANGLER_SEND_METRICS="false",WRANGLER_OUTPUT_FILE_PATH=str(output))
+        guard()
         cli(["node",args.wrangler.resolve(),"versions","upload","--config",config_path,"--name",WORKER,
              "--tag",tag,"--keep-vars","--strict"],cwd=args.checkout.resolve(),env=env)
         rows=json.loads(output.read_text(encoding="utf-8"))
         if isinstance(rows,dict):rows=[rows]
         versions=[x for x in rows if x.get("type")=="version-upload" and x.get("worker_name")==WORKER]
         require(len(versions)==1 and UUID.fullmatch(versions[0].get("version_id","")),"Wrangler asset version identity missing")
-        guard();return versions[0]["version_id"]
+        guard();return versions[0]["version_id"],probes
 
 def recovery_context_name(run_id,attempt_number):
     require(type(run_id) is int and run_id>0 and type(attempt_number) is int and attempt_number>0,"invalid recovery artifact identity")
@@ -983,7 +1047,13 @@ def cloud_ci_plan(args):
     tree={e["path"]:e for e in tree["tree"] if e["type"]=="blob"}
     read=(lambda rel:sync.git_blob(rel,tree)) if args.direct_capsule else (lambda rel:sync.public_blob(rel,target,tree))
     source=read(".source-commit").decode().strip()
-    require(source==capsule["source_sha"] and read("web/.source-commit").decode().strip()==source,"source aliases differ")
+    web_only=bool(args.direct_capsule and not capsule["documents"] and capsule.get("web_assets"))
+    require(sync.COMMIT.fullmatch(source) and read("web/.source-commit").decode().strip()==source,
+            "source aliases differ")
+    if args.direct_capsule:
+        sync.authorized_release_source(capsule,prior_receipt["target_sha"],target,source)
+    else:
+        require(source==capsule["source_sha"],"document source differs from authorization")
     b=read("data/documents-2026.json")
     require(b==read("web/data/documents-2026.json"),"registry aliases differ")
     if args.direct_capsule:
@@ -997,7 +1067,6 @@ def cloud_ci_plan(args):
     target_registry=json.loads(b)
     prior_registry=sync.json_raw("data/documents-2026.json",prior_receipt["target_sha"])
     mode=sync.capsule_contract.verify_append(capsule,prior_registry,target_registry)
-    web_only=bool(args.direct_capsule and not capsule["documents"] and capsule.get("web_assets"))
     if mode=="nothing_new" and not web_only:
         require(receipt["status"]=="no_append_delta" and
                 not any(receipt[k] for k in ("added","pending_activation","deferred","r2_readback")),
@@ -1107,9 +1176,11 @@ def cloud_ci_plan(args):
                 target_probes=recovered_target_probes
                 if not recovering:require(all(sha(read_public(h,p,anchor)[0])==value for (h,p),value in probes.items()),"static assets changed before switch")
                 def check_assets(version,new_side=False):
-                    expected=target_probes if new_side and target_probes else probes
-                    require(all(sha(read_public(host,p,version)[0])==value
-                                for (host,p),value in expected.items()),"static asset readback mismatch")
+                    if new_side and target_probes:
+                        verify_web_readback(target_probes,version)
+                    else:
+                        require(all(sha(read_public(host,p,version)[0])==value
+                                    for (host,p),value in probes.items()),"static asset readback mismatch")
                 def source_guard():
                     release_guard()
                     require(sync.branch("main")==head,"release source changed during activation")
@@ -1128,7 +1199,8 @@ def cloud_ci_plan(args):
                         verify_slalom_history(context["slalom"],capture_live_slalom(v),delta)
                     output=tmp/("final-"+uuid.uuid4().hex+".json")
                     cli(["node",args.checkout.resolve()/"scripts/verify-cannainsider-production.mjs",
-                         oldfile,newfile,prior_receipt["target_sha"],target,output],cwd=args.checkout.resolve())
+                         oldfile,newfile,prior_receipt["target_sha"],target,output,
+                         *(["--web-only"] if web_only else [])],cwd=args.checkout.resolve())
                     result=load(output)
                     require(result.get("status")=="live_readback_verified" and result.get("runtime_version")==v
                             and result.get("target_sha")==target and result.get("changed_documents")==len(delta)
@@ -1274,10 +1346,13 @@ def cloud_ci_plan(args):
                 print(json.dumps({"status":"published","target_sha":target,"runtime_version":new}))
                 return
         require(args.attempt_output and not args.attempt_output.exists(),"new attempt output path required")
-        web_anchor,web_artifact=audited_web_anchor(capsule)
+        web_anchor,web_artifact=audited_web_anchor(capsule,args.authorization_ref if args.direct_capsule else None,
+                                                   args.capsule.read_bytes())
         asset_mode="approved-web-change" if web_anchor else "document-only"
+        target_probes={}
         if asset_mode=="approved-web-change":
-            new=upload_audited_web_assets(args,cfg,web_anchor,web_artifact,version_tag(candidate),guard)
+            new,target_probes=upload_audited_web_assets(args,cfg,web_anchor,web_artifact,version_tag(candidate),guard,
+                                                         candidate,code_commit)
         else:
             bundle=build_keep_assets_bundle(args.checkout.resolve(),args.wrangler.resolve(),cfg,candidate,code_commit)
             new=upload_keep_assets(anchor,active_version,latest_version,
@@ -1290,21 +1365,6 @@ def cloud_ci_plan(args):
             stream.write(sync.capsule_contract.attempt_bytes(attempt))
         require(args.context_output and not args.context_output.exists(),"new recovery context output required")
         probes={(h,p):sha(read_public(h,p,anchor)[0]) for h in sync.HOSTS for p in PROBE_PATHS}
-        target_probes={}
-        if web_anchor:
-            raw_zip=sync.api("actions/artifacts/"+str(web_artifact["id"])+"/zip",raw=True)
-            with zipfile.ZipFile(io.BytesIO(raw_zip)) as z:
-                target_probes={(h,"/"+p):sha(z.read(p)) for h in sync.HOSTS for p in web_anchor["paths"]}
-                # Current editorial invariants move with the audited public tree.
-                # This replaces the legacy gh-pages transport greps without
-                # carrying historical per-document checks into every release.
-                home=z.read("index.html").decode("utf-8")
-                require("justice-slalom-shell state-love-shell" in home
-                        and "home-rollup justice-slalom state-love-panel" in home,
-                        "trusted web artifact lost current Justice Slalom shell")
-                if "zpravy/15122026-014.html" in web_anchor["paths"]:
-                    require("zpravy/15122026-014.html" in home,
-                            "trusted web artifact homepage does not link current Charter article")
         guard()
         require(active_version()==anchor,"active changed before context capture")
         with args.context_output.open("x",encoding="utf-8") as stream:

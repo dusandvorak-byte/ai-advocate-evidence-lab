@@ -337,6 +337,15 @@ def stage_objects(items,payloads,wrangler,output):
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
         return list(pool.map(stage,items))
 
+def authorized_release_source(capsule,prior_target,target,document_source):
+    require(COMMIT.fullmatch(document_source),"invalid document source marker")
+    if not capsule["documents"] and capsule.get("web_assets"):
+        require(target==prior_target and capsule["web_assets"]["source_sha"]==capsule["source_sha"],
+                "web-only document or audit anchor changed")
+        return capsule["source_sha"]
+    require(document_source==capsule["source_sha"],"document source differs from authorization")
+    return document_source
+
 def capsule_plan(capsule_bytes, authorization_bytes, previous, target, manifest,
                  frozen, canonical, unified, commit, source, run_id):
     """Reuse the existing incremental planner for an exact authorized append."""
@@ -695,6 +704,12 @@ def main():
             require(source==capsule["source_sha"],"direct document source differs")
     version,c,u=live_registry()
     if args.direct_capsule:require(version==live_version and c==live_c and u==live_u,"live registry changed during direct preparation")
+    # A web-only release retains the exact prior document tree. Its separate
+    # audited web source is authenticated by the capsule and used for the
+    # receipt; never pretend the historical document source marker changed.
+    release_source=source
+    if args.direct_capsule:
+        release_source=authorized_release_source(capsule,receipt["target_sha"],commit,source)
     if cloud:
         mode=capsule_contract.verify_append(capsule,previous,target)
         if mode=="append":
@@ -704,7 +719,7 @@ def main():
                     "no-op requires exact successful live receipt")
         next_manifest,added,pending,deferred,already=capsule_plan(
             capsule_bytes,authorization_bytes,previous,target,manifest,frozen,c,u,
-            commit,source,args.publication_run)
+            commit,release_source,args.publication_run)
     else:
         next_manifest,added,pending,deferred,already=plan(previous,target,manifest,frozen,c,u,commit,source,args.publication_run)
     payloads={}
@@ -728,7 +743,7 @@ def main():
         finally:os.close(fd);lock.unlink()
     guard()
     report={"status":"staged" if staged else "prepared" if payloads else "deferred_only" if deferred else "no_append_delta",
-            "source_gh_pages_commit":commit,"source_main_commit":source,"staging_commit":staging,
+            "source_gh_pages_commit":commit,"source_main_commit":release_source,"staging_commit":staging,
             "publication_workflow_run":args.publication_run,"trusted_audit_run":audit,"prior_receipt_run":rr,
             "prior_receipt_target":receipt["target_sha"],"live_version":version,"live_documents":len(c["documents"]),
             "added":[m["canonical"]["id"] for m in added],"pending_activation":[m["canonical"]["id"] for m in pending],
