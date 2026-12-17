@@ -155,7 +155,15 @@ def verify_live(previous_c,previous_u,delta,version,expected_revision=None):
         c=sync.by_id(json.loads(read_public(host,"/data/documents-2026.json",version)[0]))
         uj=json.loads(read_public(host,"/api/registry",version)[0]);u=sync.by_id(uj)
         require(set(c)==set(u)==set(c0)|set(additions) and uj["counts"]["total"]==len(u),"live registry count or identity mismatch: "+host)
-        require(all(c[id]==v for id,v in c0.items()) and all(u[id]==v for id,v in u0.items()),"prior registry row changed: "+host)
+        for registry, before, after in (("canonical", c0, c), ("api", u0, u)):
+            for id, row in before.items():
+                current = after[id]
+                if current != row:
+                    fields = sorted(k for k in set(row) | set(current)
+                                    if k not in row or k not in current or row[k] != current[k])
+                    raise ValueError("prior registry row changed: " + host
+                                     + " registry=" + registry + " id=" + str(id)
+                                     + " fields=" + ",".join(fields))
         for id,m in additions.items():
             d=m["canonical"];p=d["public"]
             require(sync.canon_equal(d,c[id]) and u[id]["pdf"]=="/"+p["pdf"] and u[id]["sha256"]==p["sha256"],"new record differs: "+id)
