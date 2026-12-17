@@ -38,3 +38,64 @@ class DurableReservationTest(unittest.TestCase):
             self.assertFalse(reserve_attempt(db,"anchor","tag"))
             self.assertFalse(reserve_attempt(db,"anchor","different-tag"))
             self.assertTrue(reserve_attempt(db,"new-anchor","tag"))
+
+
+class IsolatedHTTPTest(unittest.TestCase):
+
+    def test_production_worker_refused(self):
+        from asset_session import IsolatedAssetsAPI
+        with self.assertRaises(ValueError):
+            IsolatedAssetsAPI(
+                "a"*32, "synthetic-token",
+                "cannainsider-3-production"
+            )
+
+    def test_exact_http_endpoints(self):
+        from asset_session import IsolatedAssetsAPI
+        from unittest.mock import patch
+
+        worker = "cannainsider-assets-test-" + "a"*12
+        api = IsolatedAssetsAPI(
+            "a"*32, "synthetic-token", worker
+        )
+
+        with patch.object(
+            api, "_post",
+            return_value=(200, {"jwt":"synthetic"})
+        ) as post:
+            api.register({"manifest":{}})
+            self.assertEqual(
+                post.call_args.args[0],
+                "/scripts/"+worker+"/assets-upload-session"
+            )
+
+            api.send("synthetic-jwt", b"asset", "multipart/form-data")
+            self.assertEqual(
+                post.call_args.args[0],
+                "/assets/upload?base64=true"
+            )
+            self.assertEqual(
+                post.call_args.args[1], "synthetic-jwt"
+            )
+
+            api.upload(b"bundle", "multipart/form-data")
+            self.assertEqual(
+                post.call_args.args[0],
+                "/scripts/"+worker+"/versions?bindings_inherit=strict"
+            )
+
+    def test_failed_request_not_repeated(self):
+        from asset_session import IsolatedAssetsAPI
+        from unittest.mock import patch
+
+        api = IsolatedAssetsAPI(
+            "a"*32, "synthetic-token",
+            "cannainsider-assets-test-"+"a"*12
+        )
+
+        with patch.object(
+            api, "_post", side_effect=TimeoutError
+        ) as post:
+            with self.assertRaises(TimeoutError):
+                api.upload(b"bundle", "multipart/form-data")
+            self.assertEqual(post.call_count, 1)

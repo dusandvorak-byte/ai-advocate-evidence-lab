@@ -62,3 +62,85 @@ def reserve_attempt(database, anchor, tag):
             db.execute("CREATE TABLE IF NOT EXISTS asset_attempts (anchor TEXT PRIMARY KEY, tag TEXT NOT NULL)")
             result=db.execute("INSERT OR IGNORE INTO asset_attempts VALUES (?,?)",(anchor,tag))
             return result.rowcount==1
+
+
+class IsolatedAssetsAPI:
+    """Draft HTTP transport. Never targets production."""
+
+    def __init__(self, account, token, worker):
+        import re
+        if not re.fullmatch(r"[a-f0-9]{32}", account):
+            raise ValueError("Invalid account")
+        if not token or any(c.isspace() for c in token):
+            raise ValueError("Invalid authorization")
+        if not re.fullmatch(
+            r"cannainsider-assets-test-[a-f0-9]{12}", worker
+        ):
+            raise ValueError("Isolated Worker required")
+        self.base = (
+            "https://api.cloudflare.com/client/v4/accounts/"
+            + account + "/workers"
+        )
+        self.token = token
+        self.worker = worker
+
+    def _post(self, path, token, body, content_type):
+        import json
+        import urllib.request
+        import urllib.error
+
+        class NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, *args, **kwargs):
+                return None
+
+        request = urllib.request.Request(
+            self.base + path,
+            data=body,
+            headers={
+                "Authorization": "Bearer " + token,
+                "Content-Type": content_type,
+                "Accept": "application/json",
+            },
+            method="POST",
+        )
+        try:
+            opener = urllib.request.build_opener(NoRedirect())
+            with opener.open(request, timeout=120) as response:
+                status = response.status
+                raw = response.read(4 * 1024 * 1024 + 1)
+        except urllib.error.HTTPError as error:
+            raise ValueError(
+                "Cloudflare HTTP " + str(error.code)
+                + "; reconcile before retry"
+            ) from None
+        if len(raw) > 4 * 1024 * 1024:
+            raise ValueError("Oversized provider response")
+        data = json.loads(raw)
+        if data.get("success") is not True or data.get("errors"):
+            raise ValueError("Cloudflare operation failed")
+        result = data.get("result")
+        if not isinstance(result, dict):
+            raise ValueError("Invalid provider result")
+        return status, result
+
+    def register(self, manifest):
+        import json
+        return self._post(
+            "/scripts/" + self.worker + "/assets-upload-session",
+            self.token,
+            json.dumps(manifest).encode(),
+            "application/json",
+        )[1]
+
+    def send(self, jwt, body, content_type):
+        return self._post(
+            "/assets/upload?base64=true",
+            jwt, body, content_type,
+        )
+
+    def upload(self, body, content_type):
+        return self._post(
+            "/scripts/" + self.worker
+            + "/versions?bindings_inherit=strict",
+            self.token, body, content_type,
+        )[1]
