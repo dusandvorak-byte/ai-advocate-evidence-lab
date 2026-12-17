@@ -118,6 +118,13 @@ CUMULATIVE_PRODUCTION_READBACK_DELTA = {
 }
 
 
+# Exact cache-discovery-only maintenance; machine-facts engine and MACs unchanged.
+CLOUD_CACHE_DISCOVERY_DELTA = {
+    ("M", "ops/release-pipeline/restore_machine_facts.py"): ("ba26d6437120532e5442218473c5cc67c93261f2", "af400a685e727a8809504694f14aeb2a30d81118"),
+    ("M", "ops/release-pipeline/test_restore_machine_facts.py"): ("9d4783d95363c073468a1c1cad8855e70a06d3d9", "67446b7cc7df01fa4789c0870350e59045ab440e"),
+}
+
+
 def projection_assets(modified):
     paths={rel for _,rel in PROJECTION_RELEASE_DELTA}
     found=paths & set(modified)
@@ -288,6 +295,73 @@ def is_experimental_cleanup(before,after):
     return (before.count(EXPERIMENTAL_BASELINE_BLOCK)==1 and
             before.replace(EXPERIMENTAL_BASELINE_BLOCK,b'',1)==after)
 
+# Isolate only named, cloud-exclusive implementation paths from the legacy
+# baseline comparison. Never ignore a public tree, policy, shared scanner,
+# actual capsule, arbitrary directory, deletion or rename. Keep the existing
+# audit gates for every remaining change.
+CLOUD_ONLY_CODE = frozenset({
+    ".github/workflows/cannainsider-publish.yml",
+    "cannainsider3/activate-public-mirror.py",
+    "cannainsider3/d1-runtime-state.py",
+    "cannainsider3/prepare-archive-repairs.py",
+    "cannainsider3/production-bindings.json",
+    "cannainsider3/sync-public-mirrors.py",
+    "cannainsider3/test_activate_public_mirror.py",
+    "cannainsider3/wrangler.production.json",
+    "cannainsider3/wrangler.d1.json",
+    "ops/release-pipeline/publisher_capsule.py",
+    "ops/release-pipeline/test_publisher_capsule.py",
+    "scripts/private-drive-intake-adapter.py",
+    "scripts/scoped_owner_v2.py",
+    "test/test_private_drive_handoff.py",
+    "test/d1_runtime_state.test.py",
+    "docs/publisher-optimization-20261217.md",
+})
+CLOUD_ROUTING_WORKFLOW_BEFORE = frozenset({
+    "f7bacb12879eb5535b6e870dce1f6fd13925d08c",
+    "f76089963becae35690f4094fb33c845e1bf4828",
+})
+CLOUD_ROUTING_WORKFLOW_AFTER = "7d891d7cef25fa08e044d9bd816240c3a56978e8"
+
+
+def legacy_source_delta(base, head, changes):
+    require(len({rel for _, rel in changes}) == len(changes), "duplicate delta path")
+    retained = []
+    for status, rel in changes:
+        if rel in CLOUD_ONLY_CODE and status in ("A", "M"):
+            before, after = git("ls-tree", base, "--", rel), git("ls-tree", head, "--", rel)
+            regular = rb"100644 blob [0-9a-f]{40}\t" + re.escape(rel.encode("utf-8")) + rb"\n"
+            if ((status == "A" and before == b"") or
+                    (status == "M" and re.fullmatch(regular, before))) and re.fullmatch(regular, after):
+                continue
+        if status == "M" and rel == TRUSTED_WORKFLOW:
+            before, after = git("ls-tree", base, "--", rel), git("ls-tree", head, "--", rel)
+            expected = lambda h: f"100644 blob {h}\t{rel}\n".encode()
+            if before in {expected(h) for h in CLOUD_ROUTING_WORKFLOW_BEFORE} and after == expected(CLOUD_ROUTING_WORKFLOW_AFTER):
+                continue
+        retained.append((status, rel))
+    return retained
+
+
+def cloud_only_push(base, head):
+    """No-secret preflight for the actual push, not an audit or approval.
+
+    Unknown ancestry, empty changes, nonregular files, deletions, shared
+    code and any inspection error must run the existing legacy audit.
+    """
+    if not (SHA.fullmatch(base) and SHA.fullmatch(head)
+            and base != "0"*40 and base != head):
+        return False
+    try:
+        if git("rev-parse","HEAD").decode().strip() != head:
+            return False
+        git("merge-base","--is-ancestor",base,head)
+        changes = changes_between(base,head)
+        return bool(changes) and all(rel in CLOUD_ONLY_CODE for _,rel in changes) and not legacy_source_delta(base,head,changes)
+    except (OSError, ValueError, UnicodeError, subprocess.SubprocessError):
+        return False
+
+
 def exact_reviewed_delta(base,head,changes,expected_delta):
     paths={rel for _,rel in expected_delta}
     actual={x for x in changes if x[1] in paths}
@@ -399,7 +473,7 @@ def is_repair_reconciliation_migration(before,after):
     b=b"  return (status.includes('verified_byte_identical_original') &&\n      doc.public.sha256 === doc.public.source_original_sha256 &&\n      /^[a-f0-9]{64}$/.test(doc.public.sha256 || ''))\n    || status.includes('publication_policy_hardened')"
     return before.count(a)==1 and before.replace(a,b,1)==after
 
-def classify_delta(changes, *, verified_publisher_paths=frozenset(), reviewed_web_only_infra=False, experimental_cleanup=False, reviewed_presentation=False, reviewed_current_nav_repair=False, repair_build_migration=False, repair_reconciliation_migration=False, reviewed_cache_preflight=False, reviewed_attachment_dates=False, reviewed_signed_original_audit=False, reviewed_projection_release=False, reviewed_publish_summary=False, reviewed_multi_context_cache=False, reviewed_cumulative_multi_context_cache=False, reviewed_production_readback=False, reviewed_cumulative_production_readback=False, reviewed_private_intake=False, reviewed_bounded_cache_recovery=False):
+def classify_delta(changes, *, verified_publisher_paths=frozenset(), reviewed_web_only_infra=False, experimental_cleanup=False, reviewed_presentation=False, reviewed_current_nav_repair=False, repair_build_migration=False, repair_reconciliation_migration=False, reviewed_cache_preflight=False, reviewed_attachment_dates=False, reviewed_signed_original_audit=False, reviewed_projection_release=False, reviewed_publish_summary=False, reviewed_multi_context_cache=False, reviewed_cumulative_multi_context_cache=False, reviewed_production_readback=False, reviewed_cumulative_production_readback=False, reviewed_private_intake=False, reviewed_bounded_cache_recovery=False, reviewed_cloud_cache_discovery=False):
     supplements,pdfs,modified=set(),set(),set()
     seen=set()
     for status,rel in changes:
@@ -444,6 +518,8 @@ def classify_delta(changes, *, verified_publisher_paths=frozenset(), reviewed_we
         elif (status,rel) in PRIVATE_INTAKE_DELTA and reviewed_private_intake:
             modified.add(rel)
         elif (status,rel) in BOUNDED_CACHE_RECOVERY_DELTA and reviewed_bounded_cache_recovery:
+            modified.add(rel)
+        elif (status,rel) in CLOUD_CACHE_DISCOVERY_DELTA and reviewed_cloud_cache_discovery:
             modified.add(rel)
         elif (status,rel) in AUDIT_ONLY_DELTA:
             modified.add(rel)
@@ -544,20 +620,57 @@ def import_at(name,path):
     spec.loader.exec_module(module)
     return module
 
+def successful_audit_runs(api, *, push_only=False):
+    """Bounded pagination over successful legacy runs, including route-only runs.
+
+    No artifact is trusted by this listing. The consumers still verify exact
+    run identity, ancestry, artifact names/digests and authenticated contents.
+    GitHub filtered run listings are capped at 1000 results.
+    """
+    query = "actions/workflows/trusted-pdf-shard-diagnostic.yml/runs?branch=main&status=success"
+    if push_only:
+        query += "&event=push"
+    seen = set()
+    for page in range(1,11):
+        listing = api(query + f"&per_page=100&page={page}")
+        rows = listing.get("workflow_runs", [])
+        if not isinstance(rows, list) or len(rows) > 100:
+            raise ValueError("invalid workflow run listing")
+        for run in rows:
+            if not isinstance(run, dict):
+                raise ValueError("invalid workflow run entry")
+            rid = run.get("id")
+            if type(rid) is int and rid > 0 and rid not in seen:
+                seen.add(rid)
+                yield run
+        if len(rows) < 100:
+            return
+
+
 def find_baseline(root,current):
     helper=import_at("routine_artifact_fetch",ROOT/"scripts/fetch-benchmark-release.py")
-    listing=helper.api("actions/workflows/trusted-pdf-shard-diagnostic.yml/runs?branch=main&status=success&per_page=20")
-    for run in listing.get("workflow_runs",[]):
+    for run in successful_audit_runs(helper.api):
         source,rid=run.get("head_sha",""),run.get("id")
         if (type(rid) is not int or rid<=0 or rid==current["run_id"] or not SHA.fullmatch(source)
                 or run.get("run_attempt")!=1 or run.get("event") not in ("push","workflow_dispatch")):
+            continue
+        listing=helper.api(f"actions/runs/{rid}/artifacts?per_page=100")
+        artifacts={}
+        for kind,prefix in (("tree","trusted-public-tree-"),("report","evidence-lab-pdf-shard-diagnostic-")):
+            matches=[a for a in listing.get("artifacts",[]) if a.get("name")==prefix+source and a.get("expired") is False]
+            if len(matches)==1:
+                a=matches[0]
+                value=a.get("digest","")
+                if type(a.get("id")) is int and a["id"]>0 and isinstance(value,str) and re.fullmatch(r"sha256:[0-9a-f]{64}",value):
+                    artifacts[kind]=(a["id"],value[7:])
+        if len(artifacts)!=2:
             continue
         if subprocess.run(["git","-C",str(ROOT),"merge-base","--is-ancestor",source,current["source_commit"]],
                           stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=30).returncode:
             continue
         try:
             base=comparison_base(source,current["source_commit"])
-            delta=changes_between(base,current["source_commit"])
+            delta=legacy_source_delta(base,current["source_commit"],changes_between(base,current["source_commit"]))
             cleanup=False
             if ("M",TRUSTED_WORKFLOW) in delta:
                 cleanup=is_experimental_cleanup(git("show",base+":"+TRUSTED_WORKFLOW),
@@ -585,23 +698,13 @@ def find_baseline(root,current):
                 reviewed_production_readback=exact_reviewed_delta(base,current["source_commit"],delta,PRODUCTION_READBACK_DELTA),
                 reviewed_cumulative_production_readback=exact_reviewed_delta(base,current["source_commit"],delta,CUMULATIVE_PRODUCTION_READBACK_DELTA),
                 reviewed_private_intake=exact_reviewed_delta(base,current["source_commit"],delta,PRIVATE_INTAKE_DELTA),
-                reviewed_bounded_cache_recovery=exact_reviewed_delta(base,current["source_commit"],delta,BOUNDED_CACHE_RECOVERY_DELTA))
+                reviewed_bounded_cache_recovery=exact_reviewed_delta(base,current["source_commit"],delta,BOUNDED_CACHE_RECOVERY_DELTA),
+                reviewed_cloud_cache_discovery=exact_reviewed_delta(base,current["source_commit"],delta,CLOUD_CACHE_DISCOVERY_DELTA))
         except ValueError as exc:
             # Safe CI diagnostics: expose only the candidate run/source and the
             # fixed validation reason. Never emit scanner matches or private values.
             print(json.dumps({"event":"prior-tree-candidate-rejected","run_id":rid,
                               "source_sha":source,"reason":str(exc)}),flush=True)
-            continue
-        listing=helper.api(f"actions/runs/{rid}/artifacts?per_page=100")
-        artifacts={}
-        for kind,prefix in (("tree","trusted-public-tree-"),("report","evidence-lab-pdf-shard-diagnostic-")):
-            matches=[a for a in listing.get("artifacts",[]) if a.get("name")==prefix+source and a.get("expired") is False]
-            if len(matches)==1:
-                a=matches[0]
-                value=a.get("digest","")
-                if type(a.get("id")) is int and a["id"]>0 and isinstance(value,str) and re.fullmatch(r"sha256:[0-9a-f]{64}",value):
-                    artifacts[kind]=(a["id"],value[7:])
-        if len(artifacts)!=2:
             continue
         helper.fetch(root,"prior",rid,source,artifacts,allowed_events=("push","workflow_dispatch"))
         return root/"prior",source,base,plan

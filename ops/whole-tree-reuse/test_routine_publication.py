@@ -158,6 +158,108 @@ class RoutineTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 r.classify_delta(delta+[invalid],reviewed_web_only_infra=True)
 
+    def test_cloud_only_code_isolated_without_ignoring_documents_or_policy(self):
+        cloud = [("A", "cannainsider3/activate-public-mirror.py"),
+                 ("M", "scripts/private-drive-intake-adapter.py")]
+        def ls(*args):
+            _, commit, _, path = args
+            if commit == "base" and path == cloud[0][1]:
+                return b""
+            return f"100644 blob {'a'*40}\t{path}\n".encode()
+        with patch.object(r, "git", side_effect=ls):
+            self.assertEqual(r.legacy_source_delta("base","head",cloud), [])
+            mixed = r.legacy_source_delta("base","head",cloud+self.delta)
+            self.assertEqual(mixed,self.delta)
+            self.assertEqual(r.route_delta(mixed)[1][:2],({self.s},{self.p}))
+            for invalid in [("M",self.p),("M","project-memory/private-redaction-policy-contract.json"),
+                            ("A","cannainsider3/unreviewed.pdf"),("D",cloud[1][1]),
+                            ("A",".release/cannainsider-source/documents/example.pdf"),
+                            ("M","scripts/publication_redaction.py")]:
+                with self.assertRaises(ValueError):
+                    r.route_delta(r.legacy_source_delta("base","head",cloud+[invalid]))
+        with patch.object(r, "git", return_value=b"120000 blob "+b"a"*40+b"\tscripts/private-drive-intake-adapter.py\n"):
+            self.assertEqual(r.legacy_source_delta("base","head",[cloud[1]]),[cloud[1]])
+        with self.assertRaises(ValueError):
+            r.legacy_source_delta("base","head",cloud+cloud)
+
+    def test_only_exact_routing_workflow_migration_isolated(self):
+        delta=[("M",r.TRUSTED_WORKFLOW)]
+        for old in r.CLOUD_ROUTING_WORKFLOW_BEFORE:
+            def ls(*args):
+                _,commit,_,path=args
+                h=old if commit=="base" else r.CLOUD_ROUTING_WORKFLOW_AFTER
+                return f"100644 blob {h}\t{path}\n".encode()
+            with patch.object(r,"git",side_effect=ls):
+                self.assertEqual(r.legacy_source_delta("base","head",delta),[])
+                self.assertEqual(r.legacy_source_delta("base","head",delta+self.delta),self.delta)
+        with patch.object(r,"git",return_value=b"unexpected"):
+            self.assertEqual(r.legacy_source_delta("base","head",delta),delta)
+            with self.assertRaises(ValueError):r.route_delta(delta)
+
+    def test_cloud_push_gate_is_status_mode_and_ancestry_aware(self):
+        base,head="a"*40,"b"*40
+        path="scripts/private-drive-intake-adapter.py"
+        def ls(*args):
+            if args[0]=="rev-parse":return (head+"\n").encode()
+            if args[0]=="merge-base":return b""
+            return f"100644 blob {'c'*40}\t{path}\n".encode()
+        with patch.object(r,"git",side_effect=ls):
+            for delta,expected in [([("M",path)],True),([("D",path)],False),
+                                  ([("T",path)],False),([],False),
+                                  ([("M",path),("M",self.p)],False),
+                                  ([("M",path),("M",r.TRUSTED_WORKFLOW)],False)]:
+                with patch.object(r,"changes_between",return_value=delta):
+                    self.assertEqual(r.cloud_only_push(base,head),expected)
+            self.assertFalse(r.cloud_only_push("0"*40,head))
+            self.assertFalse(r.cloud_only_push(head,head))
+        def symlink(*args):
+            if args[0]=="ls-tree":return f"120000 blob {'c'*40}\t{path}\n".encode()
+            return ls(*args)
+        with patch.object(r,"git",side_effect=symlink),patch.object(r,"changes_between",return_value=[("M",path)]):
+            self.assertFalse(r.cloud_only_push(base,head))
+        with patch.object(r,"git",side_effect=subprocess.CalledProcessError(1,"git")):
+            self.assertFalse(r.cloud_only_push(base,head))
+
+    def test_cloud_trigger_uses_lightweight_routing_not_path_ignore(self):
+        root=Path(__file__).resolve().parents[2]
+        legacy=(root/r.TRUSTED_WORKFLOW).read_text("utf-8")
+        cloud=(root/".github/workflows/cannainsider-publish.yml").read_text("utf-8")
+        for path in r.CLOUD_ONLY_CODE:
+            self.assertNotIn("      - '"+path+"'",legacy.split("permissions:",1)[0])
+        self.assertIn("from routine_publication import cloud_only_push",legacy)
+        self.assertIn("needs.route.outputs.audit_required == 'true'",legacy)
+        self.assertIn("persist-credentials: false",legacy.split("  audit:",1)[0])
+        for path in ("scripts/scoped_owner_v2.py","scripts/private-drive-intake-adapter.py","test/test_private_drive_handoff.py"):
+            self.assertIn("      - '"+path+"'",cloud)
+        for path in ("cannainsider3/d1-runtime-state.py","cannainsider3/wrangler.d1.json","test/d1_runtime_state.test.py"):
+            self.assertIn(path,r.CLOUD_ONLY_CODE)
+        for path in ("scripts/publication_redaction.py","scripts/routine_publication.py","project-memory/**","web/**",r.TRUSTED_WORKFLOW):
+            self.assertNotIn("      - '"+path+"'",legacy.split("permissions:",1)[0])
+
+    def test_baseline_discovery_paginates_past_route_only_successes(self):
+        from types import SimpleNamespace
+        source="a"*40
+        current={"run_id":999,"source_commit":"b"*40}
+        good={"id":101,"head_sha":source,"run_attempt":1,"event":"push"}
+        recent=[{"id":i,"head_sha":"c"*40,"run_attempt":1,"event":"push"} for i in range(1,101)]
+        calls=[]
+        def api(path):
+            calls.append(path)
+            if "runs?" in path:
+                return {"workflow_runs":recent if path.endswith("page=1") else [good]}
+            if path=="actions/runs/101/artifacts?per_page=100":
+                return {"artifacts":[{"id":i,"name":prefix+source,"expired":False,"digest":"sha256:"+"d"*64}
+                    for i,prefix in enumerate(("trusted-public-tree-","evidence-lab-pdf-shard-diagnostic-"),1)]}
+            return {"artifacts":[]}
+        helper=SimpleNamespace(api=api,fetch=lambda *a,**kw: calls.append("fetch"))
+        with patch.object(r,"import_at",return_value=helper),patch.object(r.subprocess,"run",return_value=SimpleNamespace(returncode=0)), \
+             patch.object(r,"comparison_base",return_value=source),patch.object(r,"changes_between",return_value=[]):
+            prior,actual,base,plan=r.find_baseline(Path("synthetic"),current)
+        self.assertEqual((actual,base),(source,source))
+        self.assertEqual(plan,("new",(set(),set(),set())))
+        self.assertTrue(any(x.endswith("page=2") for x in calls))
+        self.assertEqual(calls[-1],"fetch")
+
     def test_exact_reviewed_private_intake_transport_only(self):
         delta=list(r.PRIVATE_INTAKE_DELTA)
         with self.assertRaises(ValueError):

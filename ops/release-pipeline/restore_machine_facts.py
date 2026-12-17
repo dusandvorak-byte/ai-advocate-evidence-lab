@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 from pdf_audit_incremental import (trusted_origin, private_store, derived_key, api,
     successful_prior, unpack_verified, PREFIX, ENTRY, HASH, MAX_ENTRIES, MAX_ARCHIVE, REPO)
 from pdf_audit_ledger import Ledger, MAX_ENTRY, cache_key, clean_facts, valid_origin
+from routine_publication import successful_audit_runs
 
 MAX_DOWNLOADS = 4
 MAX_CANDIDATES = 8
@@ -100,6 +101,13 @@ def merge_retained(root):
                       "release_authorized": False}), flush=True)
 
 
+def available_runs():
+    try:
+        yield from successful_audit_runs(api, push_only=True)
+    except (OSError, ValueError, TypeError, subprocess.SubprocessError):
+        return  # Cache transport is optional; no permission to skip scans.
+
+
 def restore(root):
     origin = trusted_origin(os.environ)
     root = private_store(root)
@@ -110,30 +118,30 @@ def restore(root):
         return
     ledger = Ledger(root, derived_key(os.environ["EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_HMAC_KEY"]), ROOT)
     downloads = examined = imported = 0
-    try:
-        listing = api("actions/workflows/trusted-pdf-shard-diagnostic.yml/runs?branch=main&event=push&status=success&per_page=20")
-    except (OSError, ValueError, subprocess.SubprocessError):
-        listing = {}
-    for summary in listing.get("workflow_runs", []):
+    for summary in available_runs():
         if downloads >= MAX_DOWNLOADS or examined >= MAX_CANDIDATES:
             break
         rid = summary.get("id")
         if type(rid) is not int or rid <= 0 or rid == origin["run_id"]:
             continue
-        examined += 1
         try:
-            run = api("actions/runs/" + str(rid))
-            if run.get("id") != rid or not successful_prior(run, origin):
-                continue
-            sha = run["head_sha"]
-            if subprocess.run(["git", "merge-base", "--is-ancestor", sha, origin["source_commit"]],
-                              cwd=ROOT, timeout=30, stdout=subprocess.DEVNULL,
-                              stderr=subprocess.DEVNULL).returncode:
-                continue
+            # Route-only successes have no retained facts and must not
+            # consume the bounded candidate/download budget.
+            sha = summary.get("head_sha", "")
             artifacts = api(f"actions/runs/{rid}/artifacts?per_page=100")
             found = [a for a in artifacts.get("artifacts", []) if a.get("name") == PREFIX+sha
                      and a.get("expired") is False]
             if len(found) != 1:
+                continue
+            examined += 1
+            run = api("actions/runs/" + str(rid))
+            if run.get("id") != rid or not successful_prior(run, origin):
+                continue
+            if run["head_sha"] != sha:
+                continue
+            if subprocess.run(["git", "merge-base", "--is-ancestor", sha, origin["source_commit"]],
+                              cwd=ROOT, timeout=30, stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL).returncode:
                 continue
             row = found[0]
             aid, digest, size = row.get("id"), row.get("digest"), row.get("size_in_bytes")

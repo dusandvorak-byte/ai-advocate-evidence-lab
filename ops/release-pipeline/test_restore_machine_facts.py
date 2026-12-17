@@ -111,6 +111,29 @@ class RestoreTests(unittest.TestCase):
         self.assertEqual(m.rejoin_contexts(self.ledger, retained), 0)
         self.assertEqual((self.ledger.entries/b.name).read_bytes(), b.read_bytes())
 
+    def test_route_only_successes_do_not_exhaust_retained_cache_search(self):
+        origin={"run_id":999,"source_commit":"d"*40}
+        good={"id":101,"head_sha":"a"*40}
+        summaries=[{"id":i,"head_sha":"b"*40} for i in range(1,101)]
+        attempted=[]
+        def api(path):
+            if "runs?" in path:
+                return {"workflow_runs":summaries if "page=1" == path.split("&")[-1] else [good]}
+            if path=="actions/runs/101":
+                attempted.append(101)
+                return {"id":101,"head_sha":"a"*40}
+            if path.startswith("actions/runs/") and path.endswith("/artifacts?per_page=100"):
+                return {"artifacts":[{"name":m.PREFIX+"a"*40,"expired":False,
+                    "id":1,"digest":"sha256:"+"f"*64,"size_in_bytes":1}]} if "/101/" in path else {"artifacts":[]}
+            raise AssertionError(path)
+        root=self.root/"restore"
+        with patch.object(m,"api",side_effect=api),patch.object(m,"trusted_origin",return_value=origin), \
+             patch.object(m,"private_store",return_value=root),patch.object(m,"derived_key",return_value=b"s"*32), \
+             patch.object(m,"successful_prior",return_value=True),patch.object(m.subprocess,"run",side_effect=OSError), \
+             patch.dict(m.os.environ,{"GITHUB_EVENT_NAME":"push","EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_HMAC_KEY":"synthetic"}):
+            m.restore(root)
+        self.assertEqual(attempted,[101])
+
     def test_byte_budget(self):
         self.entry("e"*64)
         with patch.object(m,"MAX_ARCHIVE",1):

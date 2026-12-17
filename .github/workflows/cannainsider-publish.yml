@@ -25,6 +25,7 @@ on:
       - '.release/cannainsider-public-capsule.json'
       - 'cannainsider3/**'
       - 'scripts/private-drive-intake-adapter.py'
+      - 'scripts/scoped_owner_v2.py'
       - 'test/test_private_drive_handoff.py'
       - 'ops/release-pipeline/publisher_capsule.py'
       - 'ops/release-pipeline/test_publisher_capsule.py'
