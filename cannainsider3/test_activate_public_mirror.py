@@ -524,7 +524,7 @@ class ResourceInventoryTests(unittest.TestCase):
 
 class R2AbsenceTests(unittest.TestCase):
     def test_only_explicit_absence(self):
-        for status,code,allowed in [(404,"NoSuchKey",True),(404,10000,False),(403,"NoSuchKey",False),(429,"NoSuchKey",False),(500,"NoSuchKey",False)]:
+        for status,code,allowed in [(404,"NoSuchKey",True),(404,10007,True),(404,10006,False),(404,10000,False),(401,10007,False),(403,10007,False),(429,10007,False),(500,10007,False),(403,"NoSuchKey",False),(429,"NoSuchKey",False),(500,"NoSuchKey",False)]:
             with self.subTest(status=status,code=code):
                 err=a.sync.urllib.error.HTTPError("https://example.test",status,"error",{},io.BytesIO(json.dumps({"errors":[{"code":code}]}).encode()))
                 with patch.dict(a.sync.os.environ,{"CLOUDFLARE_ACCOUNT_ID":"a"*32,"CLOUDFLARE_API_TOKEN":"test"}), patch.object(a.sync.urllib.request,"build_opener") as opener:
