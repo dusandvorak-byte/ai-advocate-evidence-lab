@@ -141,8 +141,22 @@ def receipt_for(run_id):
         require(run.get("event") in ("push","workflow_dispatch") and SHA.fullmatch(r.get("manifest_sha256",""))
                 and COMMIT.fullmatch(r.get("authorization_sha",""))
                 and r.get("code_commit") in (BOOT_CODE,SLALOM_CODE)
-                and r["authorization_sha"]==run.get("head_sha")
                 and direct_revision(r["authorization_sha"])==r["target_sha"],"invalid direct publisher receipt")
+        if r["authorization_sha"]!=run.get("head_sha"):
+            require(run.get("event")=="workflow_dispatch" and r.get("recovery_head")==run.get("head_sha")
+                    and type(r.get("recovered_run")) is int and type(r.get("recovered_attempt")) is int,
+                    "invalid historical recovery receipt")
+            original=api("actions/runs/"+str(r["recovered_run"]))
+            require(original.get("path")==DIRECT_PUBLISH and original.get("head_branch")=="main"
+                    and original.get("repository",{}).get("full_name")==REPO and original.get("head_repository",{}).get("full_name")==REPO
+                    and original.get("head_sha")==r["authorization_sha"] and original.get("status")=="completed",
+                    "recovered receipt original run identity")
+            name="cannainsider-activation-attempt-"+str(r["recovered_run"])+"-"+str(r["recovered_attempt"])
+            b=trusted_artifact(r["recovered_run"],name,"activation-attempt.json")
+            attempt=capsule_contract.validate_attempt(json.loads(b))
+            capsule_contract.verify_durable_attempt(b,attempt)
+            require(all(attempt[k]==r[k] for k in ("authorization_sha","target_sha","manifest_sha256","capsule_sha256","source_sha"))
+                    and attempt["new_version"]==r["runtime_version"],"recovered receipt differs from original attempt")
     return r
 def snapshot_digest(reg):
     return digest(json.dumps(reg,ensure_ascii=False,sort_keys=True,separators=(",",":")).encode())
@@ -366,15 +380,17 @@ def direct_revision(auth):
     require(obj.get("type")=="commit" and COMMIT.fullmatch(obj.get("sha","")),"invalid immutable release reference")
     return obj["sha"]
 
-def direct_guard(auth,target):
-    require(branch("main")==auth and direct_revision(auth)==target,
+def direct_guard(auth,target,*,recovery_head=None):
+    require(branch("main")==(recovery_head or auth) and direct_revision(auth)==target,
             "authorized main or immutable public release moved")
 
 def git_object_sha(data):
     return hashlib.sha1(b"blob "+str(len(data)).encode()+b"\x00"+data).hexdigest()
 
-def direct_authorization(auth,raw_capsule):
-    require(COMMIT.fullmatch(auth) and branch("main")==auth,"authorization is not current protected main")
+def direct_authorization(auth,raw_capsule,*,recovery_head=None):
+    require(COMMIT.fullmatch(auth) and branch("main")== (recovery_head or auth),"authorization is not current protected main")
+    if recovery_head:
+        require(COMMIT.fullmatch(recovery_head) and api("compare/"+auth+"..."+recovery_head)["status"] in ("identical","ahead"),"original authorization not retained on protected main")
     auth_bytes=raw(AUTH_PATH,auth)
     require(raw(CAPSULE_PATH,auth)==raw_capsule,"capsule differs from exact main authorization")
     cap=capsule_contract.verify_capsule(raw_capsule,auth_bytes)
@@ -403,6 +419,38 @@ def direct_authorization(auth,raw_capsule):
                     for f in changes["files"]),"source handoff changes unrelated paths")
     return cap,auth_bytes
 
+def recovery_approval_matches(original,current,old_registry,new_registry):
+    """A later approval may renew receipts, never change the batch or its metadata."""
+    require({k:v for k,v in original.items() if k!="source_sha"}==
+            {k:v for k,v in current.items() if k!="source_sha"},
+            "current approval changed the original batch or anchor")
+    def normalized(registry):
+        rows=by_id(registry)
+        require(set(rows)=={d["id"] for d in original["documents"]},"recovery approval registry coverage")
+        for d in original["documents"]:
+            row=rows[d["id"]];p=row["public"]
+            require(capsule_contract.public_identity(row)==d and
+                    p.get("verification_status")=="published" and
+                    isinstance(p.get("approval_receipt"),str) and p["approval_receipt"].strip(),
+                    "recovery approval missing or changed")
+        return {key:{**row,"public":{k:v for k,v in row["public"].items() if k!="approval_receipt"}} for key,row in rows.items()}
+    require(normalized(old_registry)==normalized(new_registry),"current approval changed original metadata")
+
+def verify_recovery_approval(auth,raw_capsule,head):
+    original,_=direct_authorization(auth,raw_capsule,recovery_head=head)
+    # Locate the current authorization's exact isolated commit, not a mutable
+    # caller-selected revision. Both capsule and authorization must still match.
+    commits=api("commits?sha="+head+"&path="+AUTH_PATH+"&per_page=1")
+    require(isinstance(commits,list) and len(commits)==1,"current authorization commit unavailable")
+    current_auth=commits[0]["sha"]
+    current_bytes=raw(CAPSULE_PATH,head)
+    current,current_approval=direct_authorization(current_auth,current_bytes,recovery_head=head)
+    require(current_approval==raw(AUTH_PATH,head),"current authorization changed")
+    recovery_approval_matches(original,current,
+        json_raw(SOURCE_PREFIX+"data/documents-2026.json",original["source_sha"]),
+        json_raw(SOURCE_PREFIX+"data/documents-2026.json",current["source_sha"]))
+    return original
+
 def direct_plan(cap,previous,source_registry,canonical,unified):
     """Build only the authorized append; unrelated source rows never enter it."""
     old,source,c,u=map(by_id,(previous,source_registry,canonical,unified))
@@ -426,8 +474,8 @@ def direct_plan(cap,previous,source_registry,canonical,unified):
     require(capsule_contract.verify_append(cap,previous,target)=="append","not an exact append")
     return "prepared",target
 
-def direct_inputs(auth,raw_capsule,receipt_run=None,*,recovery_snapshot=None):
-    cap,auth_bytes=direct_authorization(auth,raw_capsule)
+def direct_inputs(auth,raw_capsule,receipt_run=None,*,recovery_snapshot=None,recovery_head=None):
+    cap,auth_bytes=(direct_authorization(auth,raw_capsule,recovery_head=recovery_head) if recovery_head else direct_authorization(auth,raw_capsule))
     rr,receipt=(receipt_run,receipt_for(receipt_run)) if receipt_run else latest_receipt(include_direct=True)
     version,c,u=live_registry() if recovery_snapshot is None else recovery_snapshot
     receipt=resolve_direct_anchor(receipt,version,c,u)
@@ -474,13 +522,15 @@ def verify_revision_tree(base,actual,entries):
     observed={k:(e["mode"],e["type"],e["sha"]) for k,e in actual.items()}
     require(expected==observed,"public revision changed unexpected tree paths or modes")
 
-def verify_direct_revision(auth,target,prior,base,entries):
-    direct_guard(auth,target)
+def verify_direct_revision(auth,target,prior,base,entries,*,recovery_head=None):
+    if recovery_head:direct_guard(auth,target,recovery_head=recovery_head)
+    else:direct_guard(auth,target)
     commit=api("git/commits/"+target)
     require([p["sha"] for p in commit["parents"]]==[prior] and
             commit["message"]=="CannaInsider exact public capsule "+auth,"unexpected release parent or identity")
     verify_revision_tree(base,release_tree(target),entries)
-    direct_guard(auth,target)
+    if recovery_head:direct_guard(auth,target,recovery_head=recovery_head)
+    else:direct_guard(auth,target)
 
 def write_api(path,payload):
     # This function is called only by the protected main workflow's public

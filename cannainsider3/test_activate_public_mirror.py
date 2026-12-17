@@ -93,6 +93,46 @@ class ActivationTests(unittest.TestCase):
             return (b"wrong",h) if path.endswith(".pdf") else (b,h)
         with patch.object(a,"read_public",side_effect=wrong):
             with self.assertRaisesRegex(ValueError,"PDF readback mismatch"):a.verify_live(reg(self.x),uni(self.x),[self.my],NEW)
+    def test_resume_approval_only_renews_receipt(self):
+        import copy
+        original={"source_sha":"a"*40,"prior_release_sha":"b"*40,"prior_worker_version":OLD,
+                  "documents":[a.sync.capsule_contract.public_identity(self.y)]}
+        renewed={**original,"source_sha":"c"*40}
+        newer=copy.deepcopy(self.y);newer["public"]["approval_receipt"]="renewed approval"
+        a.sync.recovery_approval_matches(original,renewed,reg(self.y),reg(newer))
+        for bad in ({**renewed,"prior_worker_version":FOREIGN},{**renewed,"documents":[]}):
+            with self.assertRaises(ValueError):a.sync.recovery_approval_matches(original,bad,reg(self.y),reg(newer))
+        newer["user_title"]="changed"
+        with self.assertRaises(ValueError):a.sync.recovery_approval_matches(original,renewed,reg(self.y),reg(newer))
+    def test_resume_pointer_guard_and_rollback(self):
+        import sqlite3
+        target="a"*40;prior="b"*40;foreign="c"*40
+        db=sqlite3.connect(":memory:");db.row_factory=sqlite3.Row
+        query=lambda sql:[dict(r) for r in db.execute(sql).fetchall()]
+        self.assertIsNone(a.resume_prior_pointer(query,prior,[None,None]))
+        db.executescript("CREATE TABLE runtime_release (revision TEXT); CREATE TABLE runtime_pointer (singleton INTEGER PRIMARY KEY,revision TEXT);")
+        self.assertIsNone(a.resume_prior_pointer(query,prior,[None,None]))
+        query(a.resume_pointer_sql(None,target))
+        self.assertEqual(query("SELECT revision FROM runtime_pointer"),[{"revision":target}])
+        query(a.resume_pointer_sql(None,target,restore=True))
+        self.assertEqual(query("SELECT revision FROM runtime_pointer"),[])
+        db.execute("INSERT INTO runtime_pointer VALUES(1,?)",(prior,))
+        self.assertEqual(a.resume_prior_pointer(query,prior,[prior,prior]),prior)
+        query(a.resume_pointer_sql(prior,target))
+        db.execute("UPDATE runtime_pointer SET revision=?",(foreign,))
+        query(a.resume_pointer_sql(prior,target,restore=True))
+        self.assertEqual(query("SELECT revision FROM runtime_pointer"),[{"revision":foreign}])
+        with self.assertRaises(ValueError):a.resume_prior_pointer(query,prior,[prior,prior])
+        with self.assertRaises(ValueError):a.resume_prior_pointer(query,prior,[prior,None])
+    def test_resume_r2_reads_exact_bytes_and_never_uploads(self):
+        pdf=b"%PDF-1.4 y"
+        with patch.object(a.sync,"git_blob",return_value=pdf),patch.object(a.sync,"r2_read",return_value=False) as read:
+            a.verify_resume_r2([self.my],{})
+            read.assert_called_once_with(self.my["object_key"],pdf)
+        with patch.object(a.sync,"git_blob",return_value=pdf),patch.object(a.sync,"r2_read",return_value=True):
+            with self.assertRaises(ValueError):a.verify_resume_r2([self.my],{})
+        with patch.object(a.sync,"git_blob",return_value=b"changed"):
+            with self.assertRaises(ValueError):a.verify_resume_r2([self.my],{})
     def test_exact_review_requires_manifest_only_and_real_bot(self):
         merge,head,base="a"*40,"b"*40,"c"*40
         manifest_bytes=b"exact";r={**self.r,"staging_commit":base}

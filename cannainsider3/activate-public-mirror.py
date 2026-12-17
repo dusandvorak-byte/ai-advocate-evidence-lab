@@ -802,6 +802,38 @@ def read_recovery_context(run_id,attempt_number,head,*,require_terminal=True):
     require(len(target_probes)==len(context["target_assets"]) and all(sync.SHA.fullmatch(v) for v in target_probes.values()),"target asset probe identity")
     return attempt,context,candidate,probes,target_probes
 
+def resume_prior_pointer(query, old_revision, live_revisions):
+    """Derive a missing pre-D1 anchor only from independently verified live state."""
+    require(len(live_revisions)==len(sync.HOSTS) and len(set(live_revisions))==1,
+            "prior D1 revision differs across hosts")
+    expected=live_revisions[0]
+    require(expected in (None,old_revision),"unexpected prior live D1 revision")
+    tables=query("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('runtime_release','runtime_pointer')")
+    names={r["name"] for r in tables}
+    require(names in (set(),{"runtime_release","runtime_pointer"}),"partial runtime D1 schema")
+    rows=query("SELECT revision FROM runtime_pointer WHERE singleton=1") if names else []
+    require(len(rows)<=1 and (rows[0]["revision"] if rows else None)==expected,
+            "D1 pointer does not agree with exact prior live revision")
+    return expected
+
+def resume_pointer_sql(prior,target,restore=False):
+    require(sync.COMMIT.fullmatch(target) and (prior is None or sync.COMMIT.fullmatch(prior))
+            and prior!=target,"invalid resume D1 anchors")
+    if restore:
+        return ("DELETE FROM runtime_pointer WHERE singleton=1 AND revision='"+target+"';" if prior is None else
+                "UPDATE runtime_pointer SET revision='"+prior+"' WHERE singleton=1 AND revision='"+target+"';")
+    if prior is None:
+        return "INSERT INTO runtime_pointer(singleton,revision) SELECT 1,'"+target+"' WHERE NOT EXISTS (SELECT 1 FROM runtime_pointer WHERE singleton=1);"
+    return "UPDATE runtime_pointer SET revision='"+target+"' WHERE singleton=1 AND revision='"+prior+"';"
+
+def verify_resume_r2(delta,tree):
+    for m in delta:
+        d=m["canonical"]["public"]
+        b=sync.git_blob(d["pdf"],tree)
+        require(len(b)==m["size"] and sha(b)==d["sha256"] and
+                b==sync.git_blob("web/"+d["pdf"],tree),"recovery PDF aliases differ")
+        require(not sync.r2_read(m["object_key"],b),"previously staged R2 object missing")
+
 def cloud_ci_plan(args):
     """Resolve the live rollback anchor without persistent VONS state.
 
@@ -816,12 +848,16 @@ def cloud_ci_plan(args):
     head=sync.branch("main")
     require(sync.api("compare/"+args.authorization_ref+"..."+head)["status"] in ("identical","ahead"),
             "capsule authorization not on protected main ancestry")
+    recovering=args.recover
+    recovery_head=head if recovering else None
     if args.direct_capsule:
-        capsule,auth=sync.direct_authorization(args.authorization_ref,args.capsule.read_bytes())
+        if recovering and args.authorization_ref!=head:
+            capsule=sync.verify_recovery_approval(args.authorization_ref,args.capsule.read_bytes(),head)
+            auth=sync.raw(sync.AUTH_PATH,args.authorization_ref)
+        else:capsule,auth=sync.direct_authorization(args.authorization_ref,args.capsule.read_bytes())
     else:
         auth=git_file(".release/cannainsider-capsule-authorization.json",args.authorization_ref)
         capsule=sync.capsule_contract.verify_capsule(args.capsule.read_bytes(),auth)
-    recovering=args.recover
     if recovering:
         require(args.direct_capsule and args.attempt_run and args.attempt_number and args.final_receipt and not args.final_receipt.exists(),"exact original attempt and new receipt output required")
         require(os.environ.get("GITHUB_EVENT_NAME")=="workflow_dispatch","recovery requires protected manual invocation")
@@ -835,7 +871,9 @@ def cloud_ci_plan(args):
     target=args.expected_gh_pages
     require(bool(receipt.get("direct_capsule"))==args.direct_capsule,"sync receipt route mismatch")
     def release_guard():
-        if args.direct_capsule:sync.direct_guard(args.authorization_ref,target)
+        if args.direct_capsule:
+            if recovery_head:sync.direct_guard(args.authorization_ref,target,recovery_head=recovery_head)
+            else:sync.direct_guard(args.authorization_ref,target)
         else:require(sync.branch("gh-pages")==target and sync.branch(sync.STAGING)==args.expected_staging,"public source moved")
     release_guard()
     require(receipt["source_gh_pages_commit"]==target and receipt["source_main_commit"]==capsule["source_sha"],"public source moved")
@@ -891,11 +929,11 @@ def cloud_ci_plan(args):
     b=read("data/documents-2026.json")
     require(b==read("web/data/documents-2026.json"),"registry aliases differ")
     if args.direct_capsule:
-        cap,rr,checked,status,expected,base,entries,_=sync.direct_inputs(args.authorization_ref,args.capsule.read_bytes(),receipt["prior_receipt_run"],recovery_snapshot=(anchor,c,u) if recovering else None)
+        cap,rr,checked,status,expected,base,entries,_=sync.direct_inputs(args.authorization_ref,args.capsule.read_bytes(),receipt["prior_receipt_run"],recovery_snapshot=(anchor,c,u) if recovering else None,recovery_head=recovery_head)
         require(cap==capsule and checked==prior_receipt and status in ("prepared","web_only") and expected==json.loads(b),
                 "direct revision differs from authorized plan")
         if status=="prepared":
-            sync.verify_direct_revision(args.authorization_ref,target,prior_receipt["target_sha"],base,entries)
+            sync.verify_direct_revision(args.authorization_ref,target,prior_receipt["target_sha"],base,entries,recovery_head=recovery_head)
         else:
             require(target==prior_receipt["target_sha"] and not entries,"web-only changed document revision")
     target_registry=json.loads(b)
@@ -953,7 +991,7 @@ def cloud_ci_plan(args):
         require(os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_REF")=="refs/heads/main"
                 and os.environ.get("GITHUB_REPOSITORY")==REPO and
                 os.environ.get("GITHUB_EVENT_NAME") in ("push","workflow_dispatch")
-                and os.environ.get("GITHUB_SHA")==args.authorization_ref==head,"trusted exact main publisher required")
+                and os.environ.get("GITHUB_SHA")==head and (recovering or args.authorization_ref==head),"trusted exact main publisher required")
         account=os.environ.get("CLOUDFLARE_ACCOUNT_ID")
         token=os.environ.get("CLOUDFLARE_API_TOKEN")
         require(re.fullmatch(r"[a-f0-9]{32}",account or "") and token,"missing production environment authorization")
@@ -978,7 +1016,7 @@ def cloud_ci_plan(args):
             new=attempt["new_version"]
             expected=sync.capsule_contract.make_attempt(capsule,target,args.authorization_ref,
                        args.capsule.read_bytes(),candidate,config.read_bytes(),new)
-            require(attempt==expected and (recovering or latest_version()==new) and active_version()==expected_active,
+            require(attempt==expected and (recovering and not args.resume or latest_version()==new) and active_version()==expected_active,
                     "prepared version does not match exact expected transaction")
             uploaded=wr("versions","view",new,"--json")
             require(uploaded.get("id")==new and
@@ -995,6 +1033,13 @@ def cloud_ci_plan(args):
             new_cfg,new_bindings=sanitize_live_config(worker_details,new_details,routes,new)
             require(new_cfg==cfg,"candidate asset routing or resource IDs changed")
             sync.capsule_contract.verify_bindings(load(args.expected_bindings),new_bindings)
+            if args.resume:
+                original=sync.api("actions/runs/"+str(args.attempt_run))
+                require(original.get("status")=="completed" and original.get("conclusion") in ("failure","cancelled","timed_out")
+                        and original.get("run_attempt")==args.attempt_number,"resume requires exact failed terminal attempt")
+                require(not web_only and not capsule.get("web_assets") and mode=="append","resume supports exact document append only")
+                require(active_version()==anchor and latest_version()==new,"resume requires original inactive candidate and active rollback anchor")
+                verify_resume_r2(delta,tree)
             # Keep the existing final independent gate inside the transaction
             # so CZ/EN chronology failure also triggers verified rollback.
             with tempfile.TemporaryDirectory(prefix="canna-final-readback-") as tmp:
@@ -1029,7 +1074,91 @@ def cloud_ci_plan(args):
                 def rollback_readback(v):
                     verify_live(c,u,[],v);check_assets(v)
                     return True
-                if recovering:
+                if args.resume:
+                    # Reconfirm the entire old public baseline and retained assets
+                    # before any D1 mutation. A foreign or mixed state fails closed.
+                    source_guard()
+                    require(active_version()==anchor and latest_version()==new,"production changed before resume")
+                    rollback_readback(anchor)
+                    d1cfg=args.checkout.resolve()/"cannainsider3/wrangler.d1.json"
+                    require(load(d1cfg).get("d1_databases")==[{"binding":"DB","database_id":cfg["d1_databases"][0]["database_id"]}],
+                            "D1 command config differs from verified production binding")
+                    def d1(*cmd):
+                        return cli(["node",args.wrangler.resolve(),"d1","execute","DB","--remote","--config",d1cfg,*cmd],
+                                   cwd=args.checkout.resolve(),env=env)
+                    def query(sql):
+                        response=json.loads(d1("--command",sql,"--json"))
+                        require(isinstance(response,list) and len(response)==1 and response[0].get("success") is True
+                                and isinstance(response[0].get("results"),list),"D1 query not verified")
+                        return response[0]["results"]
+                    def pointer():
+                        rows=query("SELECT revision FROM runtime_pointer WHERE singleton=1")
+                        require(len(rows)<=1,"invalid D1 pointer")
+                        return rows[0]["revision"] if rows else None
+                    prior=resume_prior_pointer(query,prior_receipt["target_sha"],
+                        [json.loads(read_public(h,"/api/release",anchor)[0]).get("runtime_revision") for h in sync.HOSTS])
+                    original_name="cannainsider-d1-rollback-anchor-"+str(args.attempt_run)+"-"+str(args.attempt_number)
+                    artifacts=sync.api("actions/runs/"+str(args.attempt_run)+"/artifacts?per_page=100")
+                    require(artifacts.get("total_count",101)<=100,"original anchor enumeration incomplete")
+                    found=[x for x in artifacts["artifacts"] if x.get("name")==original_name]
+                    if found:
+                        raw_prior=sync.trusted_artifact(args.attempt_run,original_name,"prior-d1-revision").decode()
+                        require(raw_prior==(prior or ""),"original D1 rollback anchor differs from live")
+                    anchor_record={"attempt":expected,"prior_d1":prior}
+                    require(args.resume_anchor,"resume D1 anchor output required")
+                    if args.resume_check:
+                        with args.resume_anchor.open("x",encoding="utf-8") as stream:json.dump(anchor_record,stream,sort_keys=True)
+                        print(json.dumps({"status":"resume_preflight_verified","prior_version":anchor,"new_version":new}))
+                        return
+                    run_id=int(os.environ["GITHUB_RUN_ID"]);run_attempt=int(os.environ["GITHUB_RUN_ATTEMPT"])
+                    raw=sync.trusted_artifact(run_id,"cannainsider-resume-anchor-"+str(run_id)+"-"+str(run_attempt),"resume-anchor.json")
+                    require(json.loads(raw)==anchor_record and load(args.resume_anchor)==anchor_record,"durable resume D1 anchor differs")
+                    sql=tmp/"resume.sql"
+                    plan=json.loads(cli([sys.executable,args.checkout.resolve()/"cannainsider3/d1-runtime-state.py",
+                         "--repo",args.checkout.resolve(),"--revision",target,"--authorization",args.authorization_ref,
+                         "--manifest-sha256",sha(candidate),"--output",sql,"--stage-only"],cwd=args.checkout.resolve(),env=env))
+                    def resume_guard():
+                        source_guard()
+                        require(active_version()==anchor and latest_version()==new,"production changed before resume write")
+                    resume_guard()
+                    d1("--yes","--file",sql)
+                    rows=query("SELECT authorization_sha,manifest_sha256,snapshot_sha256,document_count FROM runtime_release WHERE revision='"+target+"'")
+                    require(rows==[{"authorization_sha":args.authorization_ref,"manifest_sha256":sha(candidate),
+                            "snapshot_sha256":plan["snapshot_sha256"],"document_count":plan["document_count"]}],
+                            "D1 staged snapshot differs from original transaction")
+                    def restore_pointer():
+                        # Compare-and-swap only this attempt's pointer; never
+                        # overwrite a different release or unknown deployment.
+                        require(active_version()==anchor,"foreign active version; stop D1 recovery")
+                        current=pointer()
+                        require(current in (prior,target),"foreign D1 pointer; stop recovery")
+                        if current==target:query(resume_pointer_sql(prior,target,restore=True))
+                        require(pointer()==prior,"D1 rollback not verified")
+                    def resume_deploy(v):
+                        if v==new:
+                            resume_guard()
+                            require(pointer()==prior,"D1 pointer changed before activation")
+                            query(resume_pointer_sql(prior,target))
+                            require(pointer()==target,"D1 switch not verified")
+                            resume_guard()
+                        deploy(v)
+                    def resume_rollback(v):
+                        restore_pointer()
+                        return rollback_readback(v)
+                    try:
+                        # Reuse the same durable activation and final public readback.
+                        result=activate_durable_attempt(expected,args.attempt_run,args.attempt_number,
+                            args.authorization_ref,active_version,resume_deploy,readback,resume_rollback,source_guard)
+                    except Exception:
+                        if active_version()==anchor:
+                            restore_pointer()
+                            rollback_readback(anchor)
+                        raise
+                    require(pointer()==target and active_version()==new,"final resume authority mismatch")
+                    result={**result,"recovery_head":head,"recovered_run":args.attempt_run,"recovered_attempt":args.attempt_number}
+                    args.sync_dir.mkdir()
+                    (args.sync_dir/"legacy-public-mirror.json").write_bytes(candidate)
+                elif recovering:
                     recovered={}
                     def checked_readback(v):
                         last=None
@@ -1049,7 +1178,7 @@ def cloud_ci_plan(args):
                         args.authorization_ref,active_version,deploy,checked_readback,checked_rollback,source_guard,recovery=True)
                     if status!="published":
                         print(json.dumps({"status":status,"runtime_version":anchor}));return
-                    result=recovered
+                    result={**recovered,"recovery_head":head,"recovered_run":args.attempt_run,"recovered_attempt":args.attempt_number}
                     args.sync_dir.mkdir()
                     (args.sync_dir/"legacy-public-mirror.json").write_bytes(candidate)
                 else:
@@ -1127,12 +1256,17 @@ def main():
     p.add_argument("--attempt-output",type=Path)
     p.add_argument("--activate-prepared",action="store_true")
     p.add_argument("--recover",action="store_true")
+    p.add_argument("--resume",action="store_true",help="continue exact authenticated inactive document version")
+    p.add_argument("--resume-check",action="store_true",help="read-only resume preflight and durable D1 anchor")
+    p.add_argument("--resume-anchor",type=Path)
     p.add_argument("--context-output",type=Path)
     p.add_argument("--attempt-run",type=int)
     p.add_argument("--attempt-number",type=int)
     p.add_argument("--final-receipt",type=Path)
     p.add_argument("--activate",action="store_true")
     args=p.parse_args()
+    require(not args.resume or (args.cloud_ci and args.recover and args.resume_anchor),"resume requires cloud recovery and anchor")
+    require(not args.resume_check or args.resume,"resume-check requires resume")
     if args.cloud_ci:
         require(not args.state and not args.manifest_pr,"cloud CI does not use local state or manifest PR")
         require(sum((args.provider_preflight,args.prepare_version,args.activate_prepared,args.recover))<=1,"choose one cloud phase")

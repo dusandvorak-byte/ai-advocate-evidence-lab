@@ -6,11 +6,11 @@ on:
       operation:
         description: Authorized publication or one-time read-only configuration capture
         type: choice
-        options: [publish, capture_config, recover]
+        options: [publish, capture_config, recover, resume]
         default: publish
         required: true
       authorization_sha:
-        description: Current protected main authorization SHA (defaults to workflow SHA)
+        description: Exact original authorization SHA for recovery/resume; current main SHA for publish
         required: false
       recovery_run:
         description: Original completed publisher run ID for recovery only
@@ -416,7 +416,7 @@ jobs:
           PY
 
   recover-production:
-    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.operation == 'recover' && vars.CANNAINSIDER_CLOUD_PUBLISH_ENABLED == 'true'
+    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.operation == 'recover' || inputs.operation == 'resume') && vars.CANNAINSIDER_CLOUD_PUBLISH_ENABLED == 'true'
     needs: verify-contract
     runs-on: ubuntu-24.04
     timeout-minutes: 12
@@ -427,6 +427,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       AUTH_SHA: ${{ inputs.authorization_sha || github.sha }}
+      RECOVERY_OPERATION: ${{ inputs.operation }}
       ORIGINAL_RUN: ${{ inputs.recovery_run }}
       ORIGINAL_ATTEMPT: ${{ inputs.recovery_attempt }}
       PRIOR_MANIFEST_SHA: ${{ vars.CANNAINSIDER_PRIOR_MANIFEST_SHA || '0cc6a6b56df70d70a0f21c39a02911bedf6917fd' }}
@@ -445,7 +446,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$ORIGINAL_RUN" =~ ^[1-9][0-9]*$ && "$ORIGINAL_ATTEMPT" =~ ^[1-9][0-9]*$ ]]
-          [[ "$AUTH_SHA" =~ ^[0-9a-f]{40}$ && "$AUTH_SHA" == "$GITHUB_SHA" ]]
+          [[ "$AUTH_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$WRANGLER_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           npm install --prefix "$RUNNER_TEMP/wrangler" --no-audit --no-fund "wrangler@$WRANGLER_VERSION"
           gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/.release/cannainsider-public-capsule.json?ref=$AUTH_SHA" > "$RUNNER_TEMP/capsule.json"
@@ -453,14 +454,17 @@ jobs:
           import importlib.util, os
           spec=importlib.util.spec_from_file_location("activation","cannainsider3/activate-public-mirror.py")
           a=importlib.util.module_from_spec(spec);spec.loader.exec_module(a)
-          attempt,_,_,_=a.read_recovery_context(int(os.environ["ORIGINAL_RUN"]),int(os.environ["ORIGINAL_ATTEMPT"]),os.environ["AUTH_SHA"])
-          a.sync.direct_guard(os.environ["AUTH_SHA"],attempt["target_sha"])
-          with open(os.environ["GITHUB_OUTPUT"],"a") as out:out.write("target="+attempt["target_sha"]+"\n")
+          attempt,context,_,_,_=a.read_recovery_context(int(os.environ["ORIGINAL_RUN"]),int(os.environ["ORIGINAL_ATTEMPT"]),os.environ["AUTH_SHA"])
+          a.sync.direct_guard(os.environ["AUTH_SHA"],attempt["target_sha"],recovery_head=os.environ["GITHUB_SHA"])
+          prior=context["sync_receipt"]["prior_manifest_ref"]
+          a.require(a.sync.COMMIT.fullmatch(prior),"invalid original prior manifest ref")
+          with open(os.environ["GITHUB_OUTPUT"],"a") as out:out.write("target="+attempt["target_sha"]+"\nprior="+prior+"\n")
           PY
-      - name: Reconcile exact interrupted release without new upload or forward deployment
-        id: recovery
+      - name: Verify exact original transaction before resuming (read only)
+        if: inputs.operation == 'resume'
         env:
           PUBLIC_SHA: ${{ steps.prepare.outputs.target }}
+          PRIOR_MANIFEST_SHA: ${{ steps.prepare.outputs.prior }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CANNAINSIDER_WORKER_ID: ${{ vars.CANNAINSIDER_WORKER_ID || '24a684438a51443b9b6dac70f4d473f1' }}
@@ -468,10 +472,37 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir "$RUNNER_TEMP/final"
-          python3 cannainsider3/activate-public-mirror.py --cloud-ci --direct-capsule --recover --sync-dir "$RUNNER_TEMP/recovered" --capsule "$RUNNER_TEMP/capsule.json" --authorization-ref "$AUTH_SHA" --prior-manifest-ref "$PRIOR_MANIFEST_SHA" --expected-public-revision "$PUBLIC_SHA" --checkout "$GITHUB_WORKSPACE" --config cannainsider3/wrangler.production.json --expected-bindings cannainsider3/production-bindings.json --wrangler "$RUNNER_TEMP/wrangler/node_modules/wrangler/bin/wrangler.js" --attempt-run "$ORIGINAL_RUN" --attempt-number "$ORIGINAL_ATTEMPT" --final-receipt "$RUNNER_TEMP/final/receipt.json" > "$RUNNER_TEMP/recovery-result.json"
+          mkdir "$RUNNER_TEMP/resume" "$RUNNER_TEMP/final"
+          python3 cannainsider3/activate-public-mirror.py --cloud-ci --direct-capsule --recover --resume --resume-check --resume-anchor "$RUNNER_TEMP/resume/resume-anchor.json" --sync-dir "$RUNNER_TEMP/recovered" --capsule "$RUNNER_TEMP/capsule.json" --authorization-ref "$AUTH_SHA" --prior-manifest-ref "$PRIOR_MANIFEST_SHA" --expected-public-revision "$PUBLIC_SHA" --checkout "$GITHUB_WORKSPACE" --config cannainsider3/wrangler.production.json --expected-bindings cannainsider3/production-bindings.json --wrangler "$RUNNER_TEMP/wrangler/node_modules/wrangler/bin/wrangler.js" --attempt-run "$ORIGINAL_RUN" --attempt-number "$ORIGINAL_ATTEMPT" --final-receipt "$RUNNER_TEMP/final/receipt.json"
+      - name: Persist verified resume rollback anchor before D1 mutation
+        if: inputs.operation == 'resume'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cannainsider-resume-anchor-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/resume/resume-anchor.json
+          if-no-files-found: error
+          retention-days: 90
+      - name: Reconcile or resume exact interrupted release without any new upload
+        id: recovery
+        env:
+          PUBLIC_SHA: ${{ steps.prepare.outputs.target }}
+          PRIOR_MANIFEST_SHA: ${{ steps.prepare.outputs.prior }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CANNAINSIDER_WORKER_ID: ${{ vars.CANNAINSIDER_WORKER_ID || '24a684438a51443b9b6dac70f4d473f1' }}
+          CANNAINSIDER_ZONE_ID: ${{ vars.CANNAINSIDER_ZONE_ID || '3e7705027de76b25b7e94bab3127cf75' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/final"
+          resume_args=()
+          if [[ "$RECOVERY_OPERATION" == resume ]]; then
+            resume_args=(--resume --resume-anchor "$RUNNER_TEMP/resume/resume-anchor.json")
+          fi
+          python3 cannainsider3/activate-public-mirror.py --cloud-ci --direct-capsule --recover "${resume_args[@]}" --sync-dir "$RUNNER_TEMP/recovered" --capsule "$RUNNER_TEMP/capsule.json" --authorization-ref "$AUTH_SHA" --prior-manifest-ref "$PRIOR_MANIFEST_SHA" --expected-public-revision "$PUBLIC_SHA" --checkout "$GITHUB_WORKSPACE" --config cannainsider3/wrangler.production.json --expected-bindings cannainsider3/production-bindings.json --wrangler "$RUNNER_TEMP/wrangler/node_modules/wrangler/bin/wrangler.js" --attempt-run "$ORIGINAL_RUN" --attempt-number "$ORIGINAL_ATTEMPT" --final-receipt "$RUNNER_TEMP/final/receipt.json" > "$RUNNER_TEMP/recovery-result.json"
           status="$(jq -er .status "$RUNNER_TEMP/recovery-result.json")"
           [[ "$status" == published || "$status" == previous_version_verified || "$status" == deployment_failed_rolled_back ]]
+          if [[ "$RECOVERY_OPERATION" == resume ]]; then test "$status" = published; fi
           wrangler="$RUNNER_TEMP/wrangler/node_modules/wrangler/bin/wrangler.js"
           if [[ "$status" == published ]]; then
             node "$wrangler" d1 execute DB --remote --config cannainsider3/wrangler.d1.json --command "SELECT revision FROM runtime_pointer WHERE singleton=1" --json > "$RUNNER_TEMP/recovery-d1.json"
