@@ -815,6 +815,22 @@ def upload_audited_web_assets(args,cfg,web,artifact,tag,guard):
 def recovery_context_name(run_id,attempt_number):
     require(type(run_id) is int and run_id>0 and type(attempt_number) is int and attempt_number>0,"invalid recovery artifact identity")
     return "cannainsider-activation-context-"+str(run_id)+"-"+str(attempt_number)
+def capture_live_slalom(version):
+    states=[json.loads(read_public(h,"/data/justice-slalom.json",version)[0]) for h in sync.HOSTS]
+    require(len(states)==2 and states[0]==states[1],"Slalom snapshots disagree across hosts")
+    require(isinstance(states[0].get("rows"),list),"invalid live Slalom snapshot")
+    return states[0]
+def verify_slalom_history(before,after,delta):
+    old={r["id"]:r for r in before["rows"]}; new={r["id"]:r for r in after["rows"]}
+    require(len(old)==len(before["rows"]) and len(new)==len(after["rows"]) and set(old)<=set(new),"Slalom history identity changed")
+    outgoing={m["canonical"]["id"] for m in delta if m["canonical"].get("submission_side")=="outgoing_from_user_or_alliance"}
+    require(all(new[k]["document_id"] in outgoing for k in set(new)-set(old)),"unexpected new Slalom relation")
+    for k,row in old.items():
+        expected=dict(row)
+        if set(new)-set(old): expected["number"]=new[k]["number"]
+        require(new[k]==expected,"historical Slalom row changed: "+k)
+    if not set(new)-set(old):
+        require(before==after,"Slalom projection changed without new relations")
 def make_recovery_context(attempt,receipt,candidate,canonical,unified,probes,target_probes=None):
     require(sha(candidate)==attempt["manifest_sha256"],"context manifest identity")
     return {"attempt":attempt,"sync_receipt":receipt,"manifest_base64":base64.b64encode(candidate).decode(),
@@ -830,7 +846,8 @@ def read_recovery_context(run_id,attempt_number,head,*,require_terminal=True):
     attempt=sync.capsule_contract.validate_attempt(json.loads(raw))
     sync.capsule_contract.verify_durable_attempt(raw,attempt)
     context=json.loads(sync.trusted_artifact(run_id,recovery_context_name(run_id,attempt_number),"activation-context.json",16*1024*1024))
-    require(set(context)=={"attempt","sync_receipt","manifest_base64","canonical","unified","assets","target_assets"} and context["attempt"]==attempt,
+    required={"attempt","sync_receipt","manifest_base64","canonical","unified","assets","target_assets"}
+    require(set(context) in (required,required|{"slalom"}) and context["attempt"]==attempt,
             "recovery context differs from authenticated attempt")
     candidate=base64.b64decode(context["manifest_base64"],validate=True)
     require(sha(candidate)==attempt["manifest_sha256"],"recovery manifest identity")
@@ -1102,6 +1119,8 @@ def cloud_ci_plan(args):
                         cwd=args.checkout.resolve(),env=env)
                 def readback(v):
                     verify_live(c,u,delta,v,target);check_assets(v,True)
+                    if "slalom" in context:
+                        verify_slalom_history(context["slalom"],capture_live_slalom(v),delta)
                     output=tmp/("final-"+uuid.uuid4().hex+".json")
                     cli(["node",args.checkout.resolve()/"scripts/verify-cannainsider-production.mjs",
                          oldfile,newfile,prior_receipt["target_sha"],target,output],cwd=args.checkout.resolve())
@@ -1113,6 +1132,8 @@ def cloud_ci_plan(args):
                             "capsule_sha256":sha(args.capsule.read_bytes()),"source_sha":capsule["source_sha"],"code_commit":code_commit}
                 def rollback_readback(v):
                     verify_live(c,u,[],v);check_assets(v)
+                    if "slalom" in context:
+                        verify_slalom_history(context["slalom"],capture_live_slalom(v),[])
                     return True
                 if args.resume:
                     # Reconfirm the entire old public baseline and retained assets
@@ -1120,6 +1141,9 @@ def cloud_ci_plan(args):
                     source_guard()
                     require(active_version()==anchor and latest_version()==new,"production changed before resume")
                     rollback_readback(anchor)
+                    current_slalom=capture_live_slalom(anchor)
+                    require("slalom" not in context or context["slalom"]==current_slalom,"prior Slalom snapshot changed")
+                    context={**context,"slalom":current_slalom}
                     d1cfg=args.checkout.resolve()/"cannainsider3/wrangler.d1.json"
                     require(load(d1cfg).get("d1_databases")==[{"binding":"DB","database_id":cfg["d1_databases"][0]["database_id"]}],
                             "D1 command config differs from verified production binding")
@@ -1144,7 +1168,15 @@ def cloud_ci_plan(args):
                     if found:
                         raw_prior=sync.trusted_artifact(args.attempt_run,original_name,"prior-d1-revision").decode()
                         require(raw_prior==(prior or ""),"original D1 rollback anchor differs from live")
-                    anchor_record={"attempt":expected,"prior_d1":prior}
+                    context_file=tmp/"verified-context.json"
+                    context_file.write_text(json.dumps(context,ensure_ascii=False),encoding="utf-8")
+                    sql=tmp/"resume.sql"
+                    plan=json.loads(cli([sys.executable,args.checkout.resolve()/"cannainsider3/d1-runtime-state.py",
+                         "--repo",args.checkout.resolve(),"--revision",target,"--authorization",args.authorization_ref,
+                         "--manifest-sha256",sha(candidate),"--output",sql,"--stage-only",
+                         "--activation-context",context_file,"--replace-unpublished"],cwd=args.checkout.resolve(),env=env))
+                    anchor_record={"attempt":expected,"prior_d1":prior,"slalom_sha256":sync.snapshot_digest(current_slalom),
+                                   "snapshot_sha256":plan["snapshot_sha256"]}
                     require(args.resume_anchor,"resume D1 anchor output required")
                     if args.resume_check:
                         with args.resume_anchor.open("x",encoding="utf-8") as stream:json.dump(anchor_record,stream,sort_keys=True)
@@ -1153,10 +1185,6 @@ def cloud_ci_plan(args):
                     run_id=int(os.environ["GITHUB_RUN_ID"]);run_attempt=int(os.environ["GITHUB_RUN_ATTEMPT"])
                     raw=sync.trusted_artifact(run_id,"cannainsider-resume-anchor-"+str(run_id)+"-"+str(run_attempt),"resume-anchor.json")
                     require(json.loads(raw)==anchor_record and load(args.resume_anchor)==anchor_record,"durable resume D1 anchor differs")
-                    sql=tmp/"resume.sql"
-                    plan=json.loads(cli([sys.executable,args.checkout.resolve()/"cannainsider3/d1-runtime-state.py",
-                         "--repo",args.checkout.resolve(),"--revision",target,"--authorization",args.authorization_ref,
-                         "--manifest-sha256",sha(candidate),"--output",sql,"--stage-only"],cwd=args.checkout.resolve(),env=env))
                     def resume_guard():
                         source_guard()
                         require(active_version()==anchor and latest_version()==new,"production changed before resume write")
@@ -1265,7 +1293,9 @@ def cloud_ci_plan(args):
         guard()
         require(active_version()==anchor,"active changed before context capture")
         with args.context_output.open("x",encoding="utf-8") as stream:
-            json.dump(make_recovery_context(attempt,receipt,candidate,c,u,probes,target_probes),stream,separators=(",",":"))
+            context=make_recovery_context(attempt,receipt,candidate,c,u,probes,target_probes)
+            context["slalom"]=capture_live_slalom(anchor)
+            json.dump(context,stream,separators=(",",":"))
         print(json.dumps({"status":"inactive_version_prepared","prior_version":anchor,
                           "new_version":new,"target_sha":target,"keep_assets":asset_mode=="document-only"}))
         return
