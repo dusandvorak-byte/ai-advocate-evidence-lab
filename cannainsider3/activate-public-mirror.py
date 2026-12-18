@@ -1034,14 +1034,15 @@ def audited_web_projection(raw_zip,web,destination):
     return probes
 
 
-def verify_web_readback(probes,version):
+def verify_web_readback(probes,version,*,reader=None):
     """Check exact archived bytes and user-facing projections separately."""
+    if reader is None:reader=read_public
     for (host,path),digest in probes.items():
         require(path.startswith("/snapshot/"),"invalid exact web readback path")
-        raw=read_public(host,path,version)[0]
+        raw=reader(host,path,version)[0]
         require(sha(raw)==digest,"audited static asset readback mismatch")
         public=path.removeprefix("/snapshot")
-        live=read_public(host,public,version)[0]
+        live=reader(host,public,version)[0]
         if public in ("/index.html","/en.html","/kc/index.html"):
             pattern=rb'data-nav-current-article href="[^"]+"'
             matches=re.findall(pattern,raw)
