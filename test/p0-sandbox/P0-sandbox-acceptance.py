@@ -48,10 +48,12 @@ def run(repo, execute):
     workers=read(prefix+'workers')
     req(isinstance(workers,list),'unexpected Worker inventory schema')
     matches=[w for w in workers if w.get('name')==WORKER]
-    if not matches and execute:
+    if execute and (not matches or (len(matches)==1 and getattr(a,'WORKER',None)=='ci-p0-test-59efe3e-b79c62' and read(prefix+'workers/'+matches[0]['id']+'/versions')==[])):
         req(WORKER=='ci-p0-test-59efe3e-b79c62' and a.WORKER==WORKER and ACCOUNT=='0f0e5d2092a89be0ef3bf82c1f2b62bb','wrong bootstrap target')
         def absent():
-            req(not any(w.get('name')==WORKER for w in read(prefix+'workers')),'sandbox name in use')
+            rows=[w for w in read(prefix+'workers') if w.get('name')==WORKER]
+            if rows:
+                req(len(rows)==1 and re.fullmatch('[a-f0-9]{32}',rows[0]['id']) and read(prefix+'workers/'+rows[0]['id']+'/versions')==[],'sandbox has existing versions')
         def send(suffix,method,body,ctype):
             request=Request('https://api.cloudflare.com/client/v4'+script+suffix,data=body,method=method,headers={'Authorization':'Bearer '+token,'Content-Type':ctype})
             with build_opener(a.NoRedirect()).open(request,timeout=90) as res:
