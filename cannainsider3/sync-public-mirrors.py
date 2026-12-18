@@ -446,7 +446,7 @@ def recovery_approval_matches(original,current,old_registry,new_registry):
     require(normalized(old_registry)==normalized(new_registry),"current approval changed original metadata")
 
 def verify_recovery_approval(auth,raw_capsule,head):
-    original,_=direct_authorization(auth,raw_capsule,recovery_head=head)
+    original,original_approval=direct_authorization(auth,raw_capsule,recovery_head=head)
     # Locate the current authorization's exact isolated commit, not a mutable
     # caller-selected revision. Both capsule and authorization must still match.
     commits=api("commits?sha="+head+"&path="+AUTH_PATH+"&per_page=1")
@@ -455,6 +455,10 @@ def verify_recovery_approval(auth,raw_capsule,head):
     current_bytes=raw(CAPSULE_PATH,head)
     current,current_approval=direct_authorization(current_auth,current_bytes,recovery_head=head)
     require(current_approval==raw(AUTH_PATH,head),"current authorization changed")
+    if not original["documents"] and original.get("web_assets"):
+        require(current==original and current_bytes==raw_capsule and current_approval==original_approval,
+                "web-only approval or capsule changed")
+        return original
     recovery_approval_matches(original,current,
         json_raw(SOURCE_PREFIX+"data/documents-2026.json",original["source_sha"]),
         json_raw(SOURCE_PREFIX+"data/documents-2026.json",current["source_sha"]))
@@ -730,7 +734,12 @@ def main():
         payloads[h]=b
     guard()
     output.mkdir()
-    (output/"legacy-public-mirror.json").write_text(json.dumps(next_manifest,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+    if args.direct_capsule and not capsule["documents"] and capsule.get("web_assets"):
+        require(next_manifest==json.loads(manifest_bytes) and not (payloads or added or pending or deferred),
+                "web-only manifest drift")
+        (output/"legacy-public-mirror.json").write_bytes(manifest_bytes)
+    else:
+        (output/"legacy-public-mirror.json").write_text(json.dumps(next_manifest,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
     staged=[]
     if args.stage_r2 and payloads:
         # Exclusive local lock, plus exact source/staging checks. Never run

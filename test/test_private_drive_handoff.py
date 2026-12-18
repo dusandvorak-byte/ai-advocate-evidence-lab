@@ -131,8 +131,13 @@ class HandoffTest(unittest.TestCase):
         row=self.public_row();doc={"id":"doc-test","pdf":"documents/test.pdf","sha256":self.args.pdf_sha256,"size":len(self.pdf)}
         approved=a["digest"](a["canonical_bytes"](row))
         head="1"*40;oldtree="2"*40;version="112255f7-8742-424b-b67d-3c76d8d887a3"
-        ref=[head];trees={oldtree:{"existing.txt":{"mode":"100644","type":"blob","sha":"3"*40}}}
+        checkpoints={};fail_phase=[None];ref=[head];trees={oldtree:{"existing.txt":{"mode":"100644","type":"blob","sha":"3"*40}}}
         commits={head:oldtree};parents={};writes=[];blobs={}
+        def save(key,state):
+            checkpoints[key]=dict(state)
+            if state["phase"]==fail_phase[0]:
+                raise RuntimeError("simulated process interruption after durable write")
+        def load(key):return checkpoints.get(key)
         def sha(n):return format(n,"040x")
         def write(method,path,payload):
             writes.append((method,path,payload))
@@ -151,8 +156,49 @@ class HandoffTest(unittest.TestCase):
             ref[0]=payload["sha"];return {"object":{"sha":ref[0]}}
         prior={"target_sha":"c"*40,"runtime_version":version}
         empty={"documents":[]}
-        with patch.dict(os.environ,{"EVIDENCE_LAB_PRIVATE_RUNTIME_APPROVED":"1"},clear=True),patch.object(sync,"latest_receipt",return_value=(7,prior)),patch.object(sync,"live_registry",return_value=(version,empty,empty)),patch.object(sync,"branch",side_effect=lambda n:ref[0]),patch.object(sync,"api",side_effect=lambda p:{"value":"true"} if p.startswith("actions/variables/") else {"tree":{"sha":commits[p.split("/")[-1]]}}),patch.object(sync,"release_tree",side_effect=lambda c:trees[commits[c]]):
-            result=a["submit_public_capsule"](doc,self.pdf,row,approved,sync=sync,write=write)
+        busy=[True]
+        def api(path):
+            if path.startswith("actions/variables/"):return {"value":"true"}
+            if path.startswith("commits?"):return [{"sha":"a"*40}]
+            if path.startswith("actions/workflows/"):
+                return {"total_count":int(busy[0]),"workflow_runs":[{}] if busy[0] else []}
+            return {"tree":{"sha":commits[path.split("/")[-1]]},"parents":[{"sha":h} for h in parents.get(path.split("/")[-1],[])]}
+        with patch.dict(os.environ,{"EVIDENCE_LAB_PRIVATE_RUNTIME_APPROVED":"1"},clear=True),patch.object(sync,"direct_revision",return_value=prior["target_sha"]),patch.object(sync,"latest_receipt",return_value=(7,prior)),patch.object(sync,"live_registry",return_value=(version,empty,empty)),patch.object(sync,"branch",side_effect=lambda n:ref[0]),patch.object(sync,"api",side_effect=api),patch.object(sync,"release_tree",side_effect=lambda c:trees[commits[c]]):
+            def submit():
+                return a["submit_public_capsule"](doc,self.pdf,row,approved,sync=sync,write=write,
+                    checkpoint_load=load,checkpoint_save=save)
+            with self.assertRaisesRegex(ValueError,"publisher_run_active"):submit()
+            self.assertEqual(writes,[])
+            busy[0]=False
+            fail_phase[0]="source_ready"
+            with self.assertRaises(RuntimeError):submit()
+            source=next(iter(checkpoints.values()))["source"]
+            self.assertEqual(ref[0],head)
+            self.assertEqual(sum(m=="PATCH" for m,_,_ in writes),0)
+            fail_phase[0]="authorization_ready"
+            with self.assertRaises(RuntimeError):submit()
+            state=next(iter(checkpoints.values()))
+            self.assertEqual(state["source"],source)
+            authorized=state["authorization"]
+            self.assertEqual(ref[0],head)
+            self.assertEqual(sum(p=="git/commits" for _,p,_ in writes),2)
+            fail_phase[0]=None
+            # A changed base and a tampered checkpoint must not write main.
+            ref[0]="f"*40
+            with self.assertRaisesRegex(ValueError,"main changed"):submit()
+            ref[0]=head
+            original=dict(state)
+            state["authorization"]=source
+            with self.assertRaisesRegex(ValueError,"parent differs"):submit()
+            checkpoints[state["key"]]=original
+            # A crash just after the one ref update must be recoverable.
+            fail_phase[0]="handoff_submitted"
+            with self.assertRaises(RuntimeError):submit()
+            self.assertEqual(ref[0],authorized)
+            fail_phase[0]=None
+            result=submit()
+            self.assertEqual(sum(p=="git/commits" for _,p,_ in writes),2)
+            self.assertEqual(next(iter(checkpoints.values()))["phase"],"handoff_submitted")
         self.assertEqual(result["status"],"handoff_submitted")
         self.assertFalse(result["published"])
         self.assertEqual(sum(m=="PATCH" for m,_,_ in writes),1)
@@ -163,4 +209,122 @@ class HandoffTest(unittest.TestCase):
         self.assertEqual(cap["documents"],[doc])
         self.assertEqual(blobs[trees[commits[source]][sync.SOURCE_PREFIX+doc["pdf"]]["sha"]],self.pdf)
         self.assertNotIn(self.args.pdf_id,str(writes))
+class QueueGuardTest(unittest.TestCase):
+    def setUp(self):
+        import re
+        self.sync=Mock()
+        self.sync.AUTH_PATH=".release/authorization.json"
+        self.sync.COMMIT=re.compile(r"[0-9a-f]{40}")
+        self.auth="a"*40
+        self.prior={"target_sha":"b"*40}
+        self.sync.direct_revision.return_value=self.prior["target_sha"]
+        self.active=None
+        self.sync.api.side_effect=self.api
+    def api(self,path):
+        if path.startswith("commits?"):
+            return [{"sha":self.auth}]
+        active=self.active and ("status="+self.active+"&") in path
+        return {"total_count":1 if active else 0,"workflow_runs":[{}] if active else []}
+    def test_idle_only_when_exact_latest_authorization_has_live_receipt(self):
+        a["require_idle_publisher"](self.sync,"c"*40,self.prior)
+        self.sync.direct_revision.return_value="d"*40
+        with self.assertRaisesRegex(ValueError,"previous_authorization_unresolved"):
+            a["require_idle_publisher"](self.sync,"c"*40,self.prior)
+    def test_all_nonterminal_states_block(self):
+        for state in ("queued","in_progress","requested","waiting","pending"):
+            self.active=state
+            with self.subTest(state=state),self.assertRaisesRegex(ValueError,"publisher_run_active"):
+                a["require_idle_publisher"](self.sync,"c"*40,self.prior)
+    def test_unverified_run_data_is_not_idle(self):
+        self.sync.api.side_effect=lambda p:[{"sha":self.auth}] if p.startswith("commits?") else {"total_count":1,"workflow_runs":[]}
+        with self.assertRaisesRegex(ValueError,"publisher_run_state_unverified"):
+            a["require_idle_publisher"](self.sync,"c"*40,self.prior)
+
+class CheckpointDriveTest(unittest.TestCase):
+    def setUp(self):
+        self.store=object.__new__(a["DriveCheckpointStore"])
+        self.store.folder="synthetic_folder_id"
+        self.store.owner="synthetic_owner_id"
+        self.store.drive=Mock()
+        self.owner=[{"id":self.store.owner,"type":"user","role":"owner"}]
+        self.files={}
+        self.raw={}
+        self.store.meta=Mock(side_effect=self.meta)
+        self.store.drive.download.side_effect=lambda identity,cap:self.raw[identity]
+        self.store.request=Mock(side_effect=self.request)
+        self.key="a"*64
+        self.base={"schema":"cannainsider-handoff-checkpoint-v1","key":self.key,"base":"1"*40,
+                   "prior_release":"2"*40,"prior_version":"synthetic-version","source":"3"*40}
+    def meta(self,identity):
+        if identity==self.store.folder:
+            return {"id":identity,"trashed":False,"permissions":self.owner,
+                    "mimeType":"application/vnd.google-apps.folder"}
+        return self.files[identity]
+    def request(self,method,url,**kwargs):
+        if method=="GET":
+            return json.dumps({"incompleteSearch":False,
+                "files":[{"id":i,"name":m["name"]} for i,m in self.files.items()]}).encode()
+        raw=kwargs["body"].split(b"Content-Type: application/json\r\n\r\n")[1].split(b"\r\n--")[0]
+        row=json.loads(raw)
+        identity="synthetic_file_"+str(len(self.files))
+        self.raw[identity]=raw
+        self.files[identity]={"id":identity,"name":self.store.names(self.key)[row["phase"]],
+            "permissions":self.owner,"parents":[self.store.folder],"mimeType":"application/json",
+            "trashed":False,"size":str(len(raw)),"version":"1","sha256Checksum":hashlib.sha256(raw).hexdigest()}
+        return json.dumps({"id":identity}).encode()
+    def state(self,phase):
+        return {**self.base,"phase":phase,"authorization":None if phase=="source_ready" else "4"*40}
+    def test_append_only_readback_idempotence_and_permission_gate(self):
+        self.assertIsNone(self.store.load(self.key))
+        for phase in self.store.PHASES:
+            row=self.state(phase)
+            self.store.save(self.key,row)
+            self.assertEqual(self.store.load(self.key),row)
+            self.store.save(self.key,row)
+        self.assertEqual(len(self.files),3)
+        latest=list(self.files)[-1]
+        self.files[latest]["permissions"]=[*self.owner,{"id":"other","type":"anyone","role":"reader"}]
+        with self.assertRaisesRegex(ValueError,"not verified owner-only"):self.store.load(self.key)
+    def test_corrupt_bytes_and_phase_gap_rejected(self):
+        with self.assertRaisesRegex(ValueError,"phase out of order"):
+            self.store.save(self.key,self.state("authorization_ready"))
+        self.store.save(self.key,self.state("source_ready"))
+        identity=next(iter(self.files))
+        self.raw[identity]=b"tampered"
+        with self.assertRaisesRegex(ValueError,"bytes or revision changed"):self.store.load(self.key)
+    def test_lost_upload_acknowledgement_reconciles_without_duplicate(self):
+        original=self.store.request.side_effect
+        posted=[0]
+        def lost_reply(method,url,**kwargs):
+            result=original(method,url,**kwargs)
+            if method=="POST":
+                posted[0]+=1
+                raise RuntimeError("lost upload acknowledgement")
+            return result
+        self.store.request.side_effect=lost_reply
+        self.store.save(self.key,self.state("source_ready"))
+        self.assertEqual(posted[0],1)
+        self.assertEqual(len(self.files),1)
+        self.assertEqual(self.store.load(self.key),self.state("source_ready"))
+        self.store.save(self.key,self.state("source_ready"))
+        self.assertEqual(posted[0],1)
+
+    def test_unreconciled_upload_does_not_repeat_write(self):
+        original=self.store.request.side_effect
+        posted=[0]
+        def rejected(method,url,**kwargs):
+            if method=="POST":
+                posted[0]+=1
+                raise RuntimeError("upload unavailable")
+            return original(method,url,**kwargs)
+        self.store.request.side_effect=rejected
+        with self.assertRaisesRegex(RuntimeError,"upload unavailable"):
+            self.store.save(self.key,self.state("source_ready"))
+        self.assertEqual(posted[0],1)
+        self.assertEqual(len(self.files),0)
+
+    def test_runtime_gate(self):
+        with patch.dict(os.environ,{"GITHUB_ACTIONS":"true","EVIDENCE_LAB_PRIVATE_RUNTIME_APPROVED":"1"},clear=True):
+            with self.assertRaisesRegex(ValueError,"private runtime not provisioned"):
+                a["DriveCheckpointStore"]("synthetic-token","synthetic_folder_id","synthetic_owner_id")
 if __name__=="__main__":unittest.main()

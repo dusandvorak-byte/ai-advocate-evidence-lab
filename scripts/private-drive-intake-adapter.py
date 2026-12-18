@@ -268,7 +268,166 @@ def github_handoff_transport():
         return json.loads(proc.stdout)
     return sync,write
 
-def submit_public_capsule(doc,pdf,row,approved_record_sha256,*,sync,write):
+class DriveCheckpointStore:
+    """Append-only exact checkpoints in the existing owner-only Drive folder.
+
+    Use a separately provisioned, short-lived, folder-scoped write credential
+    in the authenticated private runtime. The intake token remains read-only.
+    The runtime must serialize writers; Drive filenames are not unique locks.
+    No token, folder identity or checkpoint is written to Git or CI.
+    """
+    PHASES=("source_ready","authorization_ready","handoff_submitted")
+    FIELDS="id,name,mimeType,parents,size,sha256Checksum,version,trashed,permissions(id,type,role)"
+    def __init__(self, token, folder, owner_permission_id):
+        if (not sys.platform.startswith("linux") or os.getenv("GITHUB_ACTIONS")
+                or os.getenv("EVIDENCE_LAB_PRIVATE_RUNTIME_APPROVED")!="1"):
+            raise ValueError("private runtime not provisioned")
+        if not isinstance(folder,str) or not ID.fullmatch(folder) or not isinstance(owner_permission_id,str) or not ID.fullmatch(owner_permission_id):
+            raise ValueError("unverified checkpoint folder or owner")
+        self.drive=Drive(token)
+        self.folder=folder
+        self.owner=owner_permission_id
+
+    def request(self, method, url, *, body=None, content_type=None, cap=65536):
+        headers={"Authorization":"Bearer "+self.drive.token,"Accept-Encoding":"identity"}
+        if content_type:headers["Content-Type"]=content_type
+        req=urllib.request.Request(url,data=body,headers=headers,method=method)
+        with self.drive.opener.open(req,timeout=30) as resp:
+            if resp.status not in (200,201):
+                raise ValueError("Drive checkpoint transport failed")
+            raw=resp.read(cap+1)
+        if not raw or len(raw)>cap:raise ValueError("invalid checkpoint response size")
+        return raw
+
+    def meta(self, identity):
+        if not isinstance(identity,str) or not ID.fullmatch(identity):
+            raise ValueError("invalid checkpoint file identity")
+        return json.loads(self.request("GET",BASE+identity+"?"+urllib.parse.urlencode({"fields":self.FIELDS})),object_pairs_hook=unique_fields)
+
+    def verify_owner(self, meta):
+        if meta.get("trashed") is not False or meta.get("permissions")!=[{"id":self.owner,"type":"user","role":"owner"}]:
+            raise ValueError("checkpoint file or folder is not verified owner-only")
+
+    def verify_folder(self):
+        meta=self.meta(self.folder)
+        self.verify_owner(meta)
+        if meta.get("id")!=self.folder or meta.get("mimeType")!="application/vnd.google-apps.folder":
+            raise ValueError("checkpoint folder identity differs")
+
+    def names(self,key):
+        if not isinstance(key,str) or not SHA.fullmatch(key):raise ValueError("invalid checkpoint key")
+        return {phase:"publisher-"+key+"-"+phase+".json" for phase in self.PHASES}
+
+    def records(self,key):
+        self.verify_folder()
+        names=self.names(key)
+        query="'"+self.folder+"' in parents and trashed = false and ("+" or ".join("name = '"+name+"'" for name in names.values())+")"
+        response=json.loads(self.request("GET",BASE.rstrip("/")+"?"+urllib.parse.urlencode(
+            {"q":query,"fields":"nextPageToken,incompleteSearch,files(id,name)","pageSize":100})),object_pairs_hook=unique_fields)
+        if response.get("nextPageToken") or response.get("incompleteSearch") is not False:
+            raise ValueError("incomplete checkpoint listing")
+        records={}
+        for item in response["files"]:
+            phase=next((p for p,n in names.items() if n==item["name"]),None)
+            if phase is None or phase in records:raise ValueError("ambiguous checkpoint phase")
+            meta=self.meta(item["id"]);self.verify_owner(meta)
+            if (meta.get("id")!=item["id"] or meta.get("name")!=names[phase]
+                    or meta.get("parents")!=[self.folder] or meta.get("mimeType")!="application/json"
+                    or not isinstance(meta.get("version"),str)):
+                raise ValueError("checkpoint metadata differs")
+            raw=self.drive.download(item["id"],65536)
+            if digest(raw)!=meta.get("sha256Checksum") or len(raw)!=int(meta["size"]) or self.meta(item["id"])!=meta:
+                raise ValueError("checkpoint bytes or revision changed")
+            row=json.loads(raw,object_pairs_hook=unique_fields)
+            if not isinstance(row,dict) or row.get("key")!=key or row.get("phase")!=phase:
+                raise ValueError("checkpoint identity differs")
+            records[phase]=row
+        phases=[p for p in self.PHASES if p in records]
+        if phases!=list(self.PHASES[:len(phases)]):
+            raise ValueError("checkpoint history has a gap")
+        if phases:
+            baseline={k:v for k,v in records[phases[0]].items() if k not in ("phase","authorization")}
+            for p in phases:
+                if {k:v for k,v in records[p].items() if k not in ("phase","authorization")}!=baseline:
+                    raise ValueError("checkpoint history identity differs")
+            if len(phases)==3 and records[phases[1]].get("authorization")!=records[phases[2]].get("authorization"):
+                raise ValueError("checkpoint authorization history differs")
+        return records
+
+    def load(self,key):
+        records=self.records(key)
+        return next((records[p] for p in reversed(self.PHASES) if p in records),None)
+
+    def save(self,key,state):
+        records=self.records(key)
+        phase=state["phase"]
+        names=self.names(key)
+        if phase not in names or state.get("key")!=key:
+            raise ValueError("invalid checkpoint state")
+        if phase in records:
+            if records[phase]!=state:raise ValueError("immutable checkpoint differs")
+            return
+        if len(records)>=len(self.PHASES) or phase!=self.PHASES[len(records)]:
+            raise ValueError("checkpoint phase out of order")
+        if records:
+            previous=records[self.PHASES[len(records)-1]]
+            if {k:v for k,v in previous.items() if k not in ("phase","authorization")}!={k:v for k,v in state.items() if k not in ("phase","authorization")}:
+                raise ValueError("checkpoint transition identity differs")
+            if phase=="handoff_submitted" and state.get("authorization")!=previous.get("authorization"):
+                raise ValueError("checkpoint transition authorization differs")
+        raw=canonical_bytes(state)
+        boundary="cannainsider-checkpoint-"+digest(raw)
+        if boundary.encode() in raw:raise ValueError("invalid checkpoint multipart boundary")
+        metadata=canonical_bytes({"name":names[phase],"mimeType":"application/json","parents":[self.folder]})
+        body=(("--"+boundary+"\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n").encode()+metadata+
+              ("\r\n--"+boundary+"\r\nContent-Type: application/json\r\n\r\n").encode()+raw+
+              ("\r\n--"+boundary+"--\r\n").encode())
+        # The upload may succeed even if its response is lost. No blind retry:
+        # reconcile by reading the immutable phase before deciding whether to fail.
+        try:
+            self.request("POST","https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id",
+                         body=body,content_type="multipart/related; boundary="+boundary)
+        except Exception:
+            if self.load(key)!=state:
+                raise
+        if self.load(key)!=state:raise ValueError("Drive checkpoint readback mismatch")
+
+
+class HandoffBlocked(ValueError):
+    """Stable non-sensitive diagnostic code for the private queue."""
+    def __init__(self, code):
+        self.code=code
+        super().__init__(code)
+
+
+def require_idle_publisher(sync, head, prior):
+    """No new release may supersede an unresolved exact main authorization.
+
+    A successful live receipt is necessary, but it may belong to a *previous*
+    authorization. In particular a failed upload can leave the old live
+    receipt intact. Check the latest retained authorization, not just live state.
+    """
+    commits=sync.api("commits?sha="+head+"&path="+sync.AUTH_PATH+"&per_page=1")
+    if not isinstance(commits,list) or len(commits)!=1:
+        raise HandoffBlocked("authorization_history_unverified")
+    auth=commits[0].get("sha","")
+    if not isinstance(auth,str) or not sync.COMMIT.fullmatch(auth):
+        raise HandoffBlocked("authorization_history_unverified")
+    if sync.direct_revision(auth)!=prior.get("target_sha"):
+        raise HandoffBlocked("previous_authorization_unresolved")
+    # Filter by every currently nonterminal Actions state. An incomplete or
+    # surprising response is not evidence that the publisher is idle.
+    for status in ("queued","in_progress","requested","waiting","pending"):
+        response=sync.api("actions/workflows/cannainsider-publish.yml/runs?branch=main&status="+status+"&per_page=1")
+        count=response.get("total_count")
+        runs=response.get("workflow_runs")
+        if type(count) is not int or count<0 or not isinstance(runs,list) or bool(count)!=bool(runs):
+            raise HandoffBlocked("publisher_run_state_unverified")
+        if count:
+            raise HandoffBlocked("publisher_run_active")
+
+
+def submit_public_capsule(doc,pdf,row,approved_record_sha256,*,sync,write,checkpoint_load,checkpoint_save):
     """Atomic public Git handoff after the private authenticated approval.
 
     Called only by the approved-record receiver. The source and authorization
@@ -299,7 +458,50 @@ def submit_public_capsule(doc,pdf,row,approved_record_sha256,*,sync,write):
     # No public write if the new production publisher is not enabled.
     enabled=sync.api("actions/variables/CANNAINSIDER_CLOUD_PUBLISH_ENABLED")
     if enabled.get("value")!="true":raise ValueError("cloud publisher not enabled")
-    head=sync.branch("main")
+    # The checkpoint is a locator, never an approval. The caller must have
+    # freshly passed the authenticated inspection and approval boundary.
+    identity={"document":doc,"public_record_sha256":approved_record_sha256}
+    key=digest(canonical_bytes(identity))
+    saved=checkpoint_load(key)
+    current=sync.branch("main")
+    if saved is not None:
+        if not isinstance(saved,dict) or set(saved)!={"schema","key","base","prior_release","prior_version","source","authorization","phase"}:
+            raise ValueError("invalid private handoff checkpoint schema")
+        if saved["schema"]!="cannainsider-handoff-checkpoint-v1" or saved["key"]!=key:
+            raise ValueError("checkpoint identity differs")
+        if saved["phase"] not in ("source_ready","authorization_ready","handoff_submitted"):
+            raise ValueError("invalid checkpoint phase")
+        if not all(isinstance(saved[k],str) and sync.COMMIT.fullmatch(saved[k]) for k in ("base","source","prior_release")):
+            raise ValueError("invalid checkpoint commit identity")
+        auth_ref=saved["authorization"]
+        if saved["phase"]=="source_ready":
+            if auth_ref is not None:raise ValueError("unexpected authorization in source checkpoint")
+        elif not isinstance(auth_ref,str) or not sync.COMMIT.fullmatch(auth_ref):
+            raise ValueError("missing checkpoint authorization")
+        if saved["prior_release"]!=prior["target_sha"] or saved["prior_version"]!=version:
+            raise ValueError("checkpoint prior production changed; reconcile before retry")
+        if current not in (saved["base"],auth_ref):
+            raise ValueError("checkpoint main changed; reconcile before retry")
+        if saved["phase"]=="handoff_submitted" and current!=auth_ref:
+            raise ValueError("submitted checkpoint no longer matches main; reconcile before retry")
+        head=saved["base"]
+    else:
+        head=current
+    if not saved or current!=saved["authorization"]:
+        require_idle_publisher(sync,head,prior)
+    def persist(phase,source,authorization=None):
+        state={"schema":"cannainsider-handoff-checkpoint-v1","key":key,"base":head,
+               "prior_release":prior["target_sha"],"prior_version":version,
+               "source":source,"authorization":authorization,"phase":phase}
+        # Durable owner-only store, synchronously acknowledged and read back.
+        checkpoint_save(key,state)
+        if checkpoint_load(key)!=state:
+            raise ValueError("private checkpoint write/readback mismatch")
+    def verify_parent(commit,parent):
+        obj=sync.api("git/commits/"+commit)
+        if [p["sha"] for p in obj["parents"]]!=[parent]:
+            raise ValueError("checkpoint commit parent differs")
+        return obj["tree"]["sha"]
     prior_tree=sync.release_tree(head)
     def put_blob(data):
         sha=sync.git_object_sha(data)
@@ -320,26 +522,44 @@ def submit_public_capsule(doc,pdf,row,approved_record_sha256,*,sync,write):
         return {"path":path,"type":"blob","mode":"100644","sha":sha}
     pdf_path=sync.SOURCE_PREFIX+doc["pdf"]
     registry_path=sync.SOURCE_PREFIX+"data/documents-2026.json"
-    intended={pdf_path:put_blob(pdf),registry_path:put_blob(canonical_bytes({"documents":[row]}))}
-    deletions=[entry(p,None) for p in prior_tree if p.startswith(sync.SOURCE_PREFIX) and p not in intended]
-    base_sha=sync.api("git/commits/"+head)["tree"]["sha"]
-    source_tree=new_tree(base_sha,deletions+[entry(p,h) for p,h in sorted(intended.items())])
-    if source_tree==base_sha:raise ValueError("identical source already retained; reconcile existing authorization before retry")
-    source=new_commit(source_tree,head,"Prepare exact approved CannaInsider public derivative")
+    payloads={pdf_path:pdf,registry_path:canonical_bytes({"documents":[row]})}
+    intended={p:sync.git_object_sha(raw) for p,raw in payloads.items()}
     retained={p:e for p,e in prior_tree.items() if not p.startswith(sync.SOURCE_PREFIX)}
+    if saved:
+        source=saved["source"]
+        source_tree=verify_parent(source,head)
+    else:
+        for raw in payloads.values():put_blob(raw)
+        deletions=[entry(p,None) for p in prior_tree if p.startswith(sync.SOURCE_PREFIX) and p not in intended]
+        base_sha=sync.api("git/commits/"+head)["tree"]["sha"]
+        source_tree=new_tree(base_sha,deletions+[entry(p,h) for p,h in sorted(intended.items())])
+        if source_tree==base_sha:raise ValueError("identical source already retained; reconcile existing authorization before retry")
+        source=new_commit(source_tree,head,"Prepare exact approved CannaInsider public derivative")
     sync.verify_revision_tree(retained,sync.release_tree(source),intended)
+    if not saved: persist("source_ready",source)
     capsule={"schema_version":1,"source_sha":source,"prior_release_sha":prior["target_sha"],
              "prior_worker_version":version,"documents":[doc]}
     cap=canonical_bytes(capsule)
     auth=canonical_bytes({"schema_version":1,"authorization_scope":sync.capsule_contract.SCOPE,
                          "authorized":True,"authorized_target_sha":source,"capsule_sha256":digest(cap)})
     sync.capsule_contract.verify_capsule(cap,auth)
-    files={sync.CAPSULE_PATH:put_blob(cap),sync.AUTH_PATH:put_blob(auth)}
-    auth_tree=new_tree(source_tree,[entry(p,h) for p,h in sorted(files.items())])
-    authorization=new_commit(auth_tree,source,"Authorize exact CannaInsider public capsule")
+    files={sync.CAPSULE_PATH:sync.git_object_sha(cap),sync.AUTH_PATH:sync.git_object_sha(auth)}
+    if saved and saved["authorization"]:
+        authorization=saved["authorization"]
+        verify_parent(authorization,source)
+    else:
+        put_blob(cap);put_blob(auth)
+        auth_tree=new_tree(source_tree,[entry(p,h) for p,h in sorted(files.items())])
+        authorization=new_commit(auth_tree,source,"Authorize exact CannaInsider public capsule")
     sync.verify_revision_tree(sync.release_tree(source),sync.release_tree(authorization),files)
+    if not saved or saved["phase"]!="handoff_submitted":
+        persist("authorization_ready",source,authorization)
+    if sync.branch("main")==authorization:
+        persist("handoff_submitted",source,authorization)
+        return {"status":"handoff_submitted","authorization_sha":authorization,"published":False}
     if sync.branch("main")!=head or sync.live_registry()[0]!=version:
         raise ValueError("main or live production changed before handoff")
+    require_idle_publisher(sync,head,prior)
     try:
         result=write("PATCH","git/refs/heads/main",{"sha":authorization,"force":False})
         if result.get("object",{}).get("sha")!=authorization:
@@ -347,17 +567,20 @@ def submit_public_capsule(doc,pdf,row,approved_record_sha256,*,sync,write):
     except Exception:
         if sync.branch("main")!=authorization:raise
     if sync.branch("main")!=authorization:raise ValueError("public handoff not confirmed")
+    persist("handoff_submitted",source,authorization)
     return {"status":"handoff_submitted","authorization_sha":authorization,"published":False}
 
-def submit_approved_drive_handoff(api,args,inspector,approval_lookup,record_private):
+def submit_approved_drive_handoff(api,args,inspector,approval_lookup,record_private,*,checkpoint_load,checkpoint_save):
     """Integration entry point for the existing authorized private plugin runtime.
 
     The caller must supply the actual existing authenticated approval lookup and
-    private provenance store. Missing authority or runtime is a hard blocker.
+    private provenance store. The checkpoint callbacks must use the existing
+    owner-only durable Drive store, never a public CI artifact or session memory.
+    Missing authority, runtime or durable storage is a hard blocker.
     """
     sync,write=github_handoff_transport()
     return prepare_approved_handoff(api,args,inspector,approval_lookup,record_private,
-        lambda doc,pdf,row,approved_sha:submit_public_capsule(doc,pdf,row,approved_sha,sync=sync,write=write),include_record=True)
+        lambda doc,pdf,row,approved_sha:submit_public_capsule(doc,pdf,row,approved_sha,sync=sync,write=write,checkpoint_load=checkpoint_load,checkpoint_save=checkpoint_save),include_record=True)
 
 
 def inspect_existing(manifest, pdf):
