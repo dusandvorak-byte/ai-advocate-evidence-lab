@@ -144,3 +144,25 @@ class IsolatedAssetsAPI:
             + "/versions?bindings_inherit=strict",
             self.token, body, content_type,
         )[1]
+
+
+def reserve_cloud_attempt(query, anchor, tag):
+    """Atomic durable reservation; ambiguous responses require reconciliation."""
+    import re
+    if not isinstance(anchor, str) or not re.fullmatch(
+        r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", anchor
+    ):
+        raise ValueError("Invalid reservation anchor")
+    if not isinstance(tag, str) or not re.fullmatch(r"mirror-[0-9a-f]{40}", tag):
+        raise ValueError("Invalid reservation tag")
+    sql = (
+        "INSERT INTO publisher_asset_attempts(anchor,tag) "
+        f"VALUES ('{anchor}','{tag}') "
+        "ON CONFLICT(anchor) DO NOTHING RETURNING anchor,tag"
+    )
+    rows = query(sql)
+    if rows == [{"anchor": anchor, "tag": tag}]:
+        return True
+    if rows == []:
+        return False
+    raise ValueError("Unverified reservation result; reconcile before retry")
