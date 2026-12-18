@@ -1461,8 +1461,26 @@ def cloud_ci_plan(args):
         asset_mode="approved-web-change" if web_anchor else "document-only"
         target_probes={}
         if asset_mode=="approved-web-change":
-            new,target_probes=upload_audited_web_assets(args,cfg,web_anchor,web_artifact,version_tag(candidate),guard,
-                                                         candidate,code_commit)
+            from asset_session import ProductionAssetsAPI, reserve_cloud_attempt
+            transport=ProductionAssetsAPI(account,token,WORKER)
+            d1_token=os.environ.get("CLOUDFLARE_D1_API_TOKEN")
+            require(d1_token,"missing dedicated D1 authorization")
+            database=cfg["d1_databases"][0]["database_id"]
+
+            def reserve_web_attempt(version,tag):
+                guard()
+                require(active_version()==version and latest_version()==version,
+                        "provider drift before reservation")
+                return reserve_cloud_attempt(
+                    lambda sql:cf_d1_query(account,d1_token,database,sql),
+                    version,tag)
+
+            new,target_probes=upload_audited_web_assets_direct(
+                args,cfg,web_anchor,web_artifact,version_tag(candidate),guard,
+                candidate,code_commit,anchor,active_version,latest_version,
+                lambda v:wr("versions","view",v,"--json"),
+                transport.upload,load(args.expected_bindings),
+                transport.register,transport.send,reserve_web_attempt)
         else:
             bundle=build_keep_assets_bundle(args.checkout.resolve(),args.wrangler.resolve(),cfg,candidate,code_commit)
             new=upload_keep_assets(anchor,active_version,latest_version,

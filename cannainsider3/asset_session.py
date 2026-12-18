@@ -1,4 +1,4 @@
-﻿"""Draft asset-session transport; not enabled in production."""
+"""Draft asset-session transport; not enabled in production."""
 import base64
 import hashlib
 import mimetypes
@@ -147,6 +147,24 @@ class IsolatedAssetsAPI:
             + "/versions?bindings_inherit=strict",
             self.token, body, content_type,
         )[1]
+
+
+class ProductionAssetsAPI(IsolatedAssetsAPI):
+    """Exact production target; callable only from the reviewed Publisher."""
+
+    def __init__(self, account, token, worker):
+        if account != "7540766bdc2bb6a90073c511ae0643c4":
+            raise ValueError("Invalid production account")
+        if worker != "cannainsider-3-production":
+            raise ValueError("Invalid production Worker")
+        if not token or any(c.isspace() for c in token):
+            raise ValueError("Invalid authorization")
+        self.base = (
+            "https://api.cloudflare.com/client/v4/accounts/"
+            + account + "/workers"
+        )
+        self.token = token
+        self.worker = worker
 
 
 def reserve_cloud_attempt(query, anchor, tag):
