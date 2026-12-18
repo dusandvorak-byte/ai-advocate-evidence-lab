@@ -1,4 +1,4 @@
-﻿import tempfile
+import tempfile
 import unittest
 from pathlib import Path
 from asset_session import upload_session
@@ -160,3 +160,51 @@ class IsolatedHTTPTest(unittest.TestCase):
             with self.assertRaises(TimeoutError):
                 api.upload(b"bundle", "multipart/form-data")
             self.assertEqual(post.call_count, 1)
+
+
+class ProductionIsolationTest(unittest.TestCase):
+    def test_exact_production_target(self):
+        from asset_session import ProductionAssetsAPI
+        account = "7540766bdc2bb6a90073c511ae0643c4"
+        worker = "cannainsider-3-production"
+        api = ProductionAssetsAPI(account, "test-token", worker)
+        self.assertEqual(api.worker, worker)
+        self.assertTrue(api.base.endswith(account + "/workers"))
+
+    def test_reject_foreign_targets(self):
+        from asset_session import ProductionAssetsAPI
+        prod = "7540766bdc2bb6a90073c511ae0643c4"
+        sandbox = "0f0e5d2092a89be0ef3bf82c1f2b62bb"
+        for account, worker in [
+            (sandbox, "cannainsider-3-production"),
+            (prod, "foreign-worker"),
+            (prod, "cannainsider-assets-test-e1b6ae01afe8"),
+        ]:
+            with self.assertRaises(ValueError):
+                ProductionAssetsAPI(account, "test-token", worker)
+
+    def test_migration_and_duplicate_reservation(self):
+        import sqlite3
+        from contextlib import closing
+        from pathlib import Path
+        from asset_session import reserve_cloud_attempt
+        sql = Path(__file__).with_name(
+            "publisher-asset-reservation.sql"
+        ).read_text()
+        with closing(sqlite3.connect(":memory:")) as db:
+            db.row_factory = sqlite3.Row
+            db.executescript(sql)
+            db.executescript(sql)
+
+            def query(statement):
+                with db:
+                    return [dict(row) for row in db.execute(statement)]
+
+            anchor = "817b9032-dcd9-451f-a183-eeed753a8429"
+            tag = "mirror-" + "a" * 40
+            self.assertTrue(reserve_cloud_attempt(query, anchor, tag))
+            self.assertFalse(reserve_cloud_attempt(query, anchor, tag))
+            self.assertEqual(
+                query("SELECT anchor,tag FROM publisher_asset_attempts"),
+                [{"anchor": anchor, "tag": tag}]
+            )

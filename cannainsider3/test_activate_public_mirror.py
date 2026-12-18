@@ -163,6 +163,7 @@ class ActivationTests(unittest.TestCase):
         import sqlite3
         target="a"*40;prior="b"*40;foreign="c"*40
         db=sqlite3.connect(":memory:");db.row_factory=sqlite3.Row
+        self.addCleanup(db.close)
         query=lambda sql:[dict(r) for r in db.execute(sql).fetchall()]
         self.assertIsNone(a.resume_prior_pointer(query,prior,[None,None]))
         db.executescript("CREATE TABLE runtime_release (revision TEXT); CREATE TABLE runtime_pointer (singleton INTEGER PRIMARY KEY,revision TEXT);")
