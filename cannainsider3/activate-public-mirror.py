@@ -147,6 +147,9 @@ def verify_assets(assets,manifest):
 def read_public(host,path,version):
     url=host+path
     req=urllib.request.Request(url,headers={"Cache-Control":"no-cache","User-Agent":"CannaInsider-public-sync-readback/1.0"})
+    # Request the exact archive representation. Never strip or rewrite returned bytes.
+    if path.startswith("/snapshot/"):
+        req.add_header("Accept","application/octet-stream")
     with urllib.request.urlopen(req,timeout=30) as r:
         require(r.status==200 and r.geturl()==url and r.headers.get("X-CannaInsider-Version")==version,"runtime/status mismatch "+host+path)
         b=r.read(64*1024*1024+1)
@@ -993,7 +996,7 @@ def verify_web_readback(probes,version):
     for (host,path),digest in probes.items():
         require(path.startswith("/snapshot/"),"invalid exact web readback path")
         raw=read_public(host,path,version)[0]
-        require(sha(raw)==digest,"audited static asset readback mismatch")
+        require(sha(raw)==digest,f"audited static asset readback mismatch {host}{path}: expected {digest}, got {sha(raw)}")
         public=path.removeprefix("/snapshot")
         live=read_public(host,public,version)[0]
         if public in ("/index.html","/en.html","/kc/index.html"):
@@ -1096,6 +1099,18 @@ def read_recovery_context(run_id,attempt_number,head,*,require_terminal=True):
     require(len(target_probes)==len(context["target_assets"]) and all(sync.SHA.fullmatch(v) for v in target_probes.values()),"target asset probe identity")
     return attempt,context,candidate,probes,target_probes
 
+def web_resume_record(capsule,attempt,receipt,mode,delta,probes):
+    web=capsule["web_assets"]
+    require(not capsule["documents"] and mode=="nothing_new" and not delta
+            and receipt["status"]=="no_append_delta"
+            and not any(receipt[k] for k in ("added","pending_activation","deferred","r2_readback"))
+            and attempt["target_sha"]==capsule["prior_release_sha"]
+            and attempt["prior_version"]==capsule["prior_worker_version"],"web resume requires unchanged document authority")
+    paths={(host,"/snapshot/"+p) for host in sync.HOSTS for p in web["paths"]}
+    require(paths and set(probes)==paths and all(sync.SHA.fullmatch(v) for v in probes.values()),
+            "web resume requires complete authenticated snapshot coverage")
+    return {"attempt":attempt,"web_assets":web,"snapshots":[[h,p,probes[h,p]] for h,p in sorted(paths)]}
+
 def resume_prior_pointer(query, old_revision, live_revisions):
     """Derive a missing pre-D1 anchor only from independently verified live state."""
     require(len(live_revisions)==len(sync.HOSTS) and len(set(live_revisions))==1,
@@ -1145,7 +1160,14 @@ def cloud_ci_plan(args):
     recovering=args.recover
     recovery_head=head if recovering else None
     if args.direct_capsule:
-        if recovering and args.authorization_ref!=head:
+        if recovering and args.authorization_ref!=head and json.loads(args.capsule.read_bytes()).get("web_assets") and not json.loads(args.capsule.read_bytes())["documents"]:
+            # The original isolated owner approval must still be byte-identical on main.
+            capsule,auth=sync.direct_authorization(args.authorization_ref,args.capsule.read_bytes(),recovery_head=head)
+            require(sync.raw(sync.AUTH_PATH,head)==auth and sync.raw(sync.CAPSULE_PATH,head)==args.capsule.read_bytes(),
+                    "web authorization changed since original attempt")
+            approvals=sync.api("commits?sha="+head+"&path="+sync.AUTH_PATH+"&per_page=1")
+            require(approvals and approvals[0]["sha"]==args.authorization_ref,"web authorization superseded")
+        elif recovering and args.authorization_ref!=head:
             capsule=sync.verify_recovery_approval(args.authorization_ref,args.capsule.read_bytes(),head)
             auth=sync.raw(sync.AUTH_PATH,args.authorization_ref)
         else:capsule,auth=sync.direct_authorization(args.authorization_ref,args.capsule.read_bytes())
@@ -1336,9 +1358,9 @@ def cloud_ci_plan(args):
                 original=sync.api("actions/runs/"+str(args.attempt_run))
                 require(original.get("status")=="completed" and original.get("conclusion") in ("failure","cancelled","timed_out")
                         and original.get("run_attempt")==args.attempt_number,"resume requires exact failed terminal attempt")
-                require(not web_only and not capsule.get("web_assets") and mode=="append","resume supports exact document append only")
+                require(web_only or (not capsule.get("web_assets") and mode=="append"),"resume requires web only or exact document append")
                 require(active_version()==anchor and latest_version()==new,"resume requires original inactive candidate and active rollback anchor")
-                verify_resume_r2(delta,tree)
+                if not web_only:verify_resume_r2(delta,tree)
             # Keep the existing final independent gate inside the transaction
             # so CZ/EN chronology failure also triggers verified rollback.
             with tempfile.TemporaryDirectory(prefix="canna-final-readback-") as tmp:
@@ -1387,7 +1409,34 @@ def cloud_ci_plan(args):
                     if "slalom" in context:
                         verify_slalom_history(context["slalom"],capture_live_slalom(v),[])
                     return True
-                if args.resume:
+                if args.resume and web_only:
+                    record=web_resume_record(capsule,expected,receipt,mode,delta,target_probes)
+                    def web_guard():
+                        source_guard()
+                        require(active_version()==anchor and latest_version()==new,"web resume version drift")
+                    web_guard()
+                    rollback_readback(anchor)
+                    if "slalom" in context:
+                        verify_slalom_history(context["slalom"],capture_live_slalom(anchor),[])
+                    verify_live(c,u,[],anchor,target,verify_pdf_bytes=False)
+                    if args.resume_check:
+                        with args.resume_anchor.open("x",encoding="utf-8") as stream:json.dump(record,stream,sort_keys=True)
+                        print(json.dumps({"status":"resume_preflight_verified","prior_version":anchor,"new_version":new}))
+                        return
+                    key="cannainsider-resume-anchor-"+os.environ["GITHUB_RUN_ID"]+"-"+os.environ["GITHUB_RUN_ATTEMPT"]
+                    saved=sync.trusted_artifact(int(os.environ["GITHUB_RUN_ID"]),key,"resume-anchor.json")
+                    require(json.loads(saved)==record==load(args.resume_anchor),"durable web resume anchor differs")
+                    def web_deploy(v):
+                        if v==new:web_guard()
+                        deploy(v)
+                    web_guard()
+                    result=activate_durable_attempt(expected,args.attempt_run,args.attempt_number,
+                        args.authorization_ref,active_version,web_deploy,readback,rollback_readback,source_guard)
+                    require(active_version()==new,"web activation not retained")
+                    result={**result,"recovery_head":head,"recovered_run":args.attempt_run,"recovered_attempt":args.attempt_number}
+                    args.sync_dir.mkdir()
+                    (args.sync_dir/"legacy-public-mirror.json").write_bytes(candidate)
+                elif args.resume:
                     # Reconfirm the entire old public baseline and retained assets
                     # before any D1 mutation. A foreign or mixed state fails closed.
                     source_guard()
