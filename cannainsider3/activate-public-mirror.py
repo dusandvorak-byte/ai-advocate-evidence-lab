@@ -1436,7 +1436,7 @@ def cloud_ci_plan(args):
                     result={**result,"recovery_head":head,"recovered_run":args.attempt_run,"recovered_attempt":args.attempt_number}
                     args.sync_dir.mkdir()
                     (args.sync_dir/"legacy-public-mirror.json").write_bytes(candidate)
-                elif args.resume:
+                elif args.resume or (args.activate_prepared and not recovering and not web_only):
                     # Reconfirm the entire old public baseline and retained assets
                     # before any D1 mutation. A foreign or mixed state fails closed.
                     source_guard()
@@ -1466,6 +1466,7 @@ def cloud_ci_plan(args):
                     artifacts=sync.api("actions/runs/"+str(args.attempt_run)+"/artifacts?per_page=100")
                     require(artifacts.get("total_count",101)<=100,"original anchor enumeration incomplete")
                     found=[x for x in artifacts["artifacts"] if x.get("name")==original_name]
+                    require(args.resume or len(found)==1,"missing durable D1 rollback anchor")
                     if found:
                         raw_prior=sync.trusted_artifact(args.attempt_run,original_name,"prior-d1-revision").decode()
                         require(raw_prior==(prior or ""),"original D1 rollback anchor differs from live")
@@ -1475,22 +1476,23 @@ def cloud_ci_plan(args):
                     plan=json.loads(cli([sys.executable,args.checkout.resolve()/"cannainsider3/d1-runtime-state.py",
                          "--repo",args.checkout.resolve(),"--revision",target,"--authorization",args.authorization_ref,
                          "--manifest-sha256",sha(candidate),"--output",sql,"--stage-only",
-                         "--activation-context",context_file,"--replace-unpublished"],cwd=args.checkout.resolve(),env=env))
+                         "--activation-context",context_file,*(["--replace-unpublished"] if args.resume else [])],cwd=args.checkout.resolve(),env=env))
                     anchor_record={"attempt":expected,"prior_d1":prior,"slalom_sha256":sync.snapshot_digest(current_slalom),
                                    "snapshot_sha256":plan["snapshot_sha256"]}
-                    require(args.resume_anchor,"resume D1 anchor output required")
-                    if args.resume_check:
-                        with args.resume_anchor.open("x",encoding="utf-8") as stream:json.dump(anchor_record,stream,sort_keys=True)
-                        print(json.dumps({"status":"resume_preflight_verified","prior_version":anchor,"new_version":new}))
-                        return
-                    run_id=int(os.environ["GITHUB_RUN_ID"]);run_attempt=int(os.environ["GITHUB_RUN_ATTEMPT"])
-                    raw=sync.trusted_artifact(run_id,"cannainsider-resume-anchor-"+str(run_id)+"-"+str(run_attempt),"resume-anchor.json")
-                    require(json.loads(raw)==anchor_record and load(args.resume_anchor)==anchor_record,"durable resume D1 anchor differs")
+                    if args.resume:
+                        require(args.resume_anchor,"resume D1 anchor output required")
+                        if args.resume_check:
+                            with args.resume_anchor.open("x",encoding="utf-8") as stream:json.dump(anchor_record,stream,sort_keys=True)
+                            print(json.dumps({"status":"resume_preflight_verified","prior_version":anchor,"new_version":new}))
+                            return
+                        run_id=int(os.environ["GITHUB_RUN_ID"]);run_attempt=int(os.environ["GITHUB_RUN_ATTEMPT"])
+                        raw=sync.trusted_artifact(run_id,"cannainsider-resume-anchor-"+str(run_id)+"-"+str(run_attempt),"resume-anchor.json")
+                        require(json.loads(raw)==anchor_record and load(args.resume_anchor)==anchor_record,"durable resume D1 anchor differs")
                     def resume_guard():
                         source_guard()
                         require(active_version()==anchor and latest_version()==new,"production changed before resume write")
                     resume_guard()
-                    d1("--yes","--file",sql)
+                    if args.resume:d1("--yes","--file",sql)
                     rows=query("SELECT authorization_sha,manifest_sha256,snapshot_sha256,document_count FROM runtime_release WHERE revision='"+target+"'")
                     require(rows==[{"authorization_sha":args.authorization_ref,"manifest_sha256":sha(candidate),
                             "snapshot_sha256":plan["snapshot_sha256"],"document_count":plan["document_count"]}],
@@ -1531,9 +1533,10 @@ def cloud_ci_plan(args):
                             if not rollback_verified:rollback_readback(anchor)
                         raise
                     require(pointer()==target and active_version()==new,"final resume authority mismatch")
-                    result={**result,"recovery_head":head,"recovered_run":args.attempt_run,"recovered_attempt":args.attempt_number}
-                    args.sync_dir.mkdir()
-                    (args.sync_dir/"legacy-public-mirror.json").write_bytes(candidate)
+                    if args.resume:
+                        result={**result,"recovery_head":head,"recovered_run":args.attempt_run,"recovered_attempt":args.attempt_number}
+                        args.sync_dir.mkdir()
+                        (args.sync_dir/"legacy-public-mirror.json").write_bytes(candidate)
                 elif recovering:
                     recovered={}
                     def checked_readback(v):
