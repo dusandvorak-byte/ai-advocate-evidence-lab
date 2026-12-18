@@ -330,6 +330,25 @@ def probe_d1(cfg):
                         cfg["d1_databases"][0]["database_id"],"SELECT 1 AS authorized")==[{"authorized":1}],
             "dedicated D1 read access not verified")
 
+def probe_asset_reservation(query, anchor):
+    """Read-only preflight; never clear or recreate reservations."""
+    require(UUID.fullmatch(anchor or ""), "invalid reservation anchor")
+    rows = query("PRAGMA table_info(publisher_asset_attempts)")
+    shape = [
+        (r["name"], r["type"].upper(), r["notnull"], r["pk"])
+        for r in rows
+    ]
+    require(shape == [
+        ("anchor", "TEXT", 1, 1),
+        ("tag", "TEXT", 1, 0)
+    ], "asset reservation migration missing or incompatible")
+    rows = query(
+        "SELECT anchor,tag FROM publisher_asset_attempts "
+        "WHERE anchor='" + anchor + "'"
+    )
+    require(rows == [], "asset attempt already reserved; reconcile first")
+
+
 def cf_read(account,token,path):
     require(re.fullmatch(r"[a-f0-9]{32}",account or "") and
             token and not any(c.isspace() for c in token),"missing Cloudflare read authorization")
@@ -1210,6 +1229,16 @@ def cloud_ci_plan(args):
         release_guard()
         require(parse_active(wr("deployments","status","--json"))==anchor and sync.live_registry()[0]==anchor
                 and sync.branch("main")==head,"production changed before staging")
+        web_anchor,_=audited_web_anchor(
+            capsule,args.authorization_ref if args.direct_capsule else None,
+            args.capsule.read_bytes())
+        if web_anchor:
+            probe_asset_reservation(
+                lambda sql:cf_d1_query(
+                    account,os.environ.get("CLOUDFLARE_D1_API_TOKEN"),
+                    cfg["d1_databases"][0]["database_id"],sql),
+                anchor)
+            release_guard()
         print(json.dumps({"status":"provider_preflight_verified","prior_version":anchor,"target_sha":target}))
         return
     candidate=recovered_candidate if recovering else (args.sync_dir/"legacy-public-mirror.json").read_bytes()

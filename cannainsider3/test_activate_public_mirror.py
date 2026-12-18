@@ -28,6 +28,42 @@ def receipt(m):
             "source_gh_pages_commit":"a"*40,"source_main_commit":"b"*40,"publication_workflow_run":123,
             "r2_readback":[{"id":m["canonical"]["id"],"sha256":m["canonical"]["public"]["sha256"],"size":m["size"],"action":"retained"}]}
 class ActivationTests(unittest.TestCase):
+
+    def test_asset_reservation_preflight(self):
+        import sqlite3
+        from contextlib import closing
+        from pathlib import Path
+
+        anchor = "817b9032-dcd9-451f-a183-eeed753a8429"
+        with closing(sqlite3.connect(":memory:")) as db:
+            db.row_factory = sqlite3.Row
+
+            def query(sql):
+                return [dict(row) for row in db.execute(sql)]
+
+            with self.assertRaises(ValueError):
+                a.probe_asset_reservation(query, anchor)
+
+            db.executescript(Path(__file__).with_name(
+                "publisher-asset-reservation.sql"
+            ).read_text())
+
+            a.probe_asset_reservation(query, anchor)
+
+            db.execute(
+                "INSERT INTO publisher_asset_attempts VALUES (?,?)",
+                (anchor, "mirror-" + "a"*40)
+            )
+            with self.assertRaises(ValueError):
+                a.probe_asset_reservation(query, anchor)
+
+            self.assertEqual(
+                db.execute(
+                    "SELECT COUNT(*) FROM publisher_asset_attempts"
+                ).fetchone()[0], 1
+            )
+
+
     def setUp(self):
         self.x,self.y=doc("x"),doc("y")
         self.mx,self.my=desc(self.x),desc(self.y)
