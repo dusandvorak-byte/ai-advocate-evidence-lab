@@ -1343,7 +1343,21 @@ def cloud_ci_plan(args):
                 original=sync.api("actions/runs/"+str(args.attempt_run))
                 require(original.get("status")=="completed" and original.get("conclusion") in ("failure","cancelled","timed_out")
                         and original.get("run_attempt")==args.attempt_number,"resume requires exact failed terminal attempt")
-                require(not web_only and not capsule.get("web_assets") and mode=="append","resume supports exact document append only")
+                if web_only:
+                    require(args.direct_capsule and capsule.get("web_assets") and not delta
+                            and not capsule["documents"],
+                            "resume requires exact authorized web-only transaction")
+                    web,artifact=audited_web_anchor(
+                        capsule,args.authorization_ref,args.capsule.read_bytes())
+                    with tempfile.TemporaryDirectory(prefix="canna-resume-assets-") as raw:
+                        archive=sync.api("actions/artifacts/"+str(artifact["id"])+"/zip",raw=True)
+                        expected_probes=audited_web_projection(
+                            archive,web,Path(raw)/"public")
+                    require(expected_probes and expected_probes==recovered_target_probes,
+                            "resume audited asset identity differs")
+                else:
+                    require(not capsule.get("web_assets") and mode=="append",
+                            "resume supports exact document append only")
                 require(active_version()==anchor and latest_version()==new,"resume requires original inactive candidate and active rollback anchor")
                 verify_resume_r2(delta,tree)
             # Keep the existing final independent gate inside the transaction
@@ -1433,7 +1447,8 @@ def cloud_ci_plan(args):
                     plan=json.loads(cli([sys.executable,args.checkout.resolve()/"cannainsider3/d1-runtime-state.py",
                          "--repo",args.checkout.resolve(),"--revision",target,"--authorization",args.authorization_ref,
                          "--manifest-sha256",sha(candidate),"--output",sql,"--stage-only",
-                         "--activation-context",context_file,"--replace-unpublished"],cwd=args.checkout.resolve(),env=env))
+                         "--activation-context",context_file,"--replace-unpublished",
+                         *(["--web-only"] if web_only else [])],cwd=args.checkout.resolve(),env=env))
                     anchor_record={"attempt":expected,"prior_d1":prior,"slalom_sha256":sync.snapshot_digest(current_slalom),
                                    "snapshot_sha256":plan["snapshot_sha256"]}
                     require(args.resume_anchor,"resume D1 anchor output required")

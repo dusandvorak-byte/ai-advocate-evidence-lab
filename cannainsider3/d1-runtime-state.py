@@ -24,7 +24,7 @@ def by_id(registry):
     rows=registry["documents"]; indexed={row["id"]:row for row in rows}
     require(len(rows)==len(indexed),"duplicate registry identity")
     return indexed
-def append_live_snapshot(target, context, revision, authorization, manifest_sha):
+def append_live_snapshot(target, context, revision, authorization, manifest_sha, *, web_only=False):
     """Keep the authenticated public projection; use Git only for the authorized delta.
 
     The historical Git snapshot can intentionally differ from deployed archive
@@ -37,11 +37,12 @@ def append_live_snapshot(target, context, revision, authorization, manifest_sha)
     require(hashlib.sha256(raw).hexdigest()==manifest_sha,"runtime manifest identity")
     baseline=context["canonical"]; live=by_id(baseline); api=by_id(context["unified"]); new=by_id(target)
     ids=receipt["added"]+receipt["pending_activation"]
-    require(receipt["status"]=="staged" and len(ids)==len(set(ids)) and ids
+    require(receipt["status"]=="staged" and len(ids)==len(set(ids)) and (not ids if web_only else bool(ids))
             and set(api)==set(live) and set(new)==set(live)|set(ids)
             and not set(live)&set(ids),"runtime append identity")
     require(receipt["live_documents"]==len(live),"runtime baseline count")
     manifest=json.loads(raw)["documents"]
+    require(not web_only or not manifest,"web-only manifest must not contain documents")
     approved={m["canonical"]["id"]:m["canonical"] for m in manifest}
     require(len(approved)==len(manifest),"duplicate exact manifest record")
     require(all(new[id]==approved.get(id) for id in ids),"runtime append differs from authorized manifest")
@@ -53,7 +54,7 @@ def append_live_snapshot(target, context, revision, authorization, manifest_sha)
         original_paths.add(p["pdf"]); original_hashes.add(p["sha256"])
     documents=baseline["documents"]+[{**new[id],"publication_origin":"legacy_verified_publication"} for id in ids]
     canonical={**baseline,"documents":documents}
-    if "live_projection" in baseline:
+    if "live_projection" in baseline and not web_only:
         p=baseline["live_projection"];counts=dict(p["counts"])
         counts["total"]=len(documents)
         for id in ids:
@@ -75,6 +76,7 @@ def main():
     p=argparse.ArgumentParser(); p.add_argument("--repo",type=Path,default=Path("."))
     p.add_argument("--revision",required=True); p.add_argument("--authorization",required=True)
     p.add_argument("--manifest-sha256",required=True); p.add_argument("--output",type=Path,required=True)
+    p.add_argument("--web-only",action="store_true")
     p.add_argument("--stage-only",action="store_true",help="insert immutable snapshot without changing runtime pointer")
     p.add_argument("--activation-context",type=Path,help="verified pre-switch public snapshot and exact manifest")
     p.add_argument("--replace-unpublished",action="store_true",help="archive and replace only the exact old, inactive Git-derived attempt")
@@ -84,9 +86,10 @@ def main():
     parts={k:blob(a.repo,a.revision,v) for k,v in FILES.items()}
     old_digest=digest(parts["canonical"],parts["slalom"])
     require(not a.replace_unpublished or (a.stage_only and a.activation_context),"replacement requires an exact recovery context and stage-only")
+    require(not a.web_only or (a.stage_only and a.activation_context),"web-only requires exact staged context")
     if a.activation_context:
         canonical,slalom=append_live_snapshot(json.loads(parts["canonical"]),json.loads(a.activation_context.read_bytes()),
-                                             a.revision,a.authorization,a.manifest_sha256)
+                                             a.revision,a.authorization,a.manifest_sha256,web_only=a.web_only)
         parts={"canonical":encode(canonical),"slalom":encode(slalom)}
     canonical=json.loads(parts["canonical"]); slalom=json.loads(parts["slalom"])
     ids=[d["id"] for d in canonical.get("documents",[])]
