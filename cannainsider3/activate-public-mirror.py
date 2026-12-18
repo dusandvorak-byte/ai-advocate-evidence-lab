@@ -330,6 +330,40 @@ def probe_d1(cfg):
                         cfg["d1_databases"][0]["database_id"],"SELECT 1 AS authorized")==[{"authorized":1}],
             "dedicated D1 read access not verified")
 
+
+def probe_asset_recovery(query):
+    """Fail closed before upload if recovery migration is incomplete."""
+    rows = query("PRAGMA table_info(publisher_asset_recovery)")
+    expected = [
+        "anchor", "tag", "authorization_sha", "capsule_sha256",
+        "manifest_sha256", "archive_sha256", "bundle_sha256",
+        "config_sha256", "run_id", "run_attempt"
+    ]
+    require(
+        [(r["name"], r["type"].upper(), r["notnull"], r["pk"])
+         for r in rows] ==
+        [(name, "TEXT", 1, int(name == "anchor"))
+         for name in expected],
+        "asset recovery migration missing or incompatible"
+    )
+    rows = query(
+        "SELECT sql FROM sqlite_master WHERE type='trigger' "
+        "AND name='reserve_recovery_attempt' "
+        "AND tbl_name='publisher_asset_recovery'"
+    )
+    require(len(rows) == 1, "atomic recovery trigger missing")
+    actual = " ".join(rows[0]["sql"].lower().split())
+    expected_trigger = (
+        "create trigger reserve_recovery_attempt "
+        "before insert on publisher_asset_recovery begin "
+        "insert into publisher_asset_attempts(anchor,tag) "
+        "values(new.anchor,new.tag); end"
+    )
+    require(
+        actual.rstrip(";") == expected_trigger,
+        "atomic recovery trigger incompatible"
+    )
+
 def probe_asset_reservation(query, anchor):
     """Read-only preflight; never clear or recreate reservations."""
     require(UUID.fullmatch(anchor or ""), "invalid reservation anchor")
@@ -656,7 +690,7 @@ def upload_keep_assets(anchor,active,latest,metadata,upload,config,expected_bind
     require(active()==anchor and latest()==new,"provider changed during upload; no deployment")
     return new
 
-def draft_upload_web_version(anchor,active,latest,metadata,upload,config,expected_bindings,bundle,tag,guard,root,register,send,claim,*,sandbox=False):
+def draft_upload_web_version(anchor,active,latest,metadata,upload,config,expected_bindings,bundle,tag,guard,root,register,send,claim,*,sandbox=False,recovery_claim=None):
     """Isolated transport seam only; claim must durably reserve the attempt."""
     from asset_session import upload_session
     def pinned():
@@ -668,7 +702,11 @@ def draft_upload_web_version(anchor,active,latest,metadata,upload,config,expecte
     resources=previous.get("resources",{})
     require(resources.get("script_runtime") is not None,"missing provider runtime metadata")
     keep_assets_metadata(config,resources.get("bindings"),expected_bindings,tag,sandbox=sandbox)
-    require(claim(anchor,tag) is True,"attempt already reserved; reconcile first")
+    if recovery_claim is not None:
+        reserved = recovery_claim(anchor,tag,sha(bundle))
+    else:
+        reserved = claim(anchor,tag)
+    require(reserved is True,"attempt already reserved; reconcile first")
     jwt=upload_session(root,register,send,pinned)
     meta=web_assets_metadata(config,resources.get("bindings"),expected_bindings,tag,jwt,sandbox=sandbox)
     body,ctype=version_multipart(meta,bundle,web_assets=True)
@@ -945,7 +983,7 @@ def verify_web_readback(probes,version):
 def upload_audited_web_assets_direct(
         args,cfg,web,artifact,tag,guard,candidate,code_commit,
         anchor,active,latest,metadata,upload,expected_bindings,
-        register,send,claim):
+        register,send,claim,*,recovery_claim=None):
     """Reviewed assets through strict Versions API; draft integration."""
     require(sync.COMMIT.fullmatch(web["source_sha"]),
             "invalid audited asset source")
@@ -966,7 +1004,9 @@ def upload_audited_web_assets_direct(
         new=draft_upload_web_version(
             anchor,active,latest,metadata,upload,cfg,
             expected_bindings,bundle,tag,guard,
-            assets,register,send,claim)
+            assets,register,send,claim,
+            **({"recovery_claim": recovery_claim}
+               if recovery_claim is not None else {}))
         return new,probes
 
 
@@ -1490,26 +1530,40 @@ def cloud_ci_plan(args):
         asset_mode="approved-web-change" if web_anchor else "document-only"
         target_probes={}
         if asset_mode=="approved-web-change":
-            from asset_session import ProductionAssetsAPI, reserve_cloud_attempt
+            from asset_session import ProductionAssetsAPI, reserve_recovery_attempt
             transport=ProductionAssetsAPI(account,token,WORKER)
             d1_token=os.environ.get("CLOUDFLARE_D1_API_TOKEN")
             require(d1_token,"missing dedicated D1 authorization")
             database=cfg["d1_databases"][0]["database_id"]
 
-            def reserve_web_attempt(version,tag):
+            probe_asset_recovery(
+                lambda sql:cf_d1_query(account,d1_token,database,sql))
+
+            def reserve_web_attempt(version,tag,bundle_sha256):
                 guard()
                 require(active_version()==version and latest_version()==version,
                         "provider drift before reservation")
-                return reserve_cloud_attempt(
+                checkpoint = {
+                    "authorization_sha": args.authorization_ref,
+                    "capsule_sha256": sha(args.capsule.read_bytes()),
+                    "manifest_sha256": sha(candidate),
+                    "archive_sha256": web_anchor["artifact_sha256"],
+                    "bundle_sha256": bundle_sha256,
+                    "config_sha256": sha(config.read_bytes()),
+                    "run_id": os.environ.get("GITHUB_RUN_ID",""),
+                    "run_attempt": os.environ.get("GITHUB_RUN_ATTEMPT",""),
+                }
+                return reserve_recovery_attempt(
                     lambda sql:cf_d1_query(account,d1_token,database,sql),
-                    version,tag)
+                    version,tag,checkpoint)
 
             new,target_probes=upload_audited_web_assets_direct(
                 args,cfg,web_anchor,web_artifact,version_tag(candidate),guard,
                 candidate,code_commit,anchor,active_version,latest_version,
                 lambda v:wr("versions","view",v,"--json"),
                 transport.upload,load(args.expected_bindings),
-                transport.register,transport.send,reserve_web_attempt)
+                transport.register,transport.send,None,
+                recovery_claim=reserve_web_attempt)
         else:
             bundle=build_keep_assets_bundle(args.checkout.resolve(),args.wrangler.resolve(),cfg,candidate,code_commit)
             new=upload_keep_assets(anchor,active_version,latest_version,

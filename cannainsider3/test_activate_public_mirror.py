@@ -29,6 +29,44 @@ def receipt(m):
             "r2_readback":[{"id":m["canonical"]["id"],"sha256":m["canonical"]["public"]["sha256"],"size":m["size"],"action":"retained"}]}
 class ActivationTests(unittest.TestCase):
 
+    def test_recovery_schema_guard(self):
+        import sqlite3
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        db.row_factory = sqlite3.Row
+
+        def query(sql):
+            return [dict(r) for r in db.execute(sql)]
+
+        root = Path(__file__).resolve().parent
+
+        with self.assertRaises(ValueError):
+            a.probe_asset_recovery(query)
+
+        for name in ("reservation", "recovery"):
+            db.executescript(
+                (root / f"publisher-asset-{name}.sql").read_text()
+            )
+
+        a.probe_asset_recovery(query)
+
+        db.execute("DROP TRIGGER reserve_recovery_attempt")
+        with self.assertRaises(ValueError):
+            a.probe_asset_recovery(query)
+
+        db.executescript("""
+        CREATE TRIGGER reserve_recovery_attempt
+        BEFORE INSERT ON publisher_asset_recovery
+        BEGIN
+            SELECT 1;
+        END;
+        """)
+
+        with self.assertRaises(ValueError):
+            a.probe_asset_recovery(query)
+
+
+
     def test_asset_reservation_preflight(self):
         import sqlite3
         from contextlib import closing
