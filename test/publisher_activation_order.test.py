@@ -30,19 +30,54 @@ class PublisherActivationOrderTest(unittest.TestCase):
         )
 
     def test_recovery_never_overwrites_foreign_pointer(self):
-        workflow = WORKFLOW.read_text(encoding="utf-8")
-        mutations = [
-            line.strip()
-            for line in workflow.splitlines()
-            if 'sql="' in line and "runtime_pointer" in line
-        ]
-        self.assertEqual(len(mutations), 2)
-        for mutation in mutations:
-            self.assertIn(
-                "WHERE singleton=1 AND revision='$PUBLIC_SHA'",
-                mutation
-            )
-            self.assertNotIn("ON CONFLICT", mutation)
+        from pathlib import Path
+        workflow = Path(".github/workflows/cannainsider-publish.yml").read_text(encoding="utf-8")
+        recovery = workflow.split("  recover-production:",1)[1]
+        recovery = recovery.split('echo "Recovery: $status"',1)[0]
+        self.assertNotIn("UPDATE runtime_pointer",recovery)
+        self.assertNotIn("DELETE FROM runtime_pointer",recovery)
+        self.assertNotIn("INSERT INTO runtime_pointer",recovery)
+        self.assertIn("SELECT revision FROM runtime_pointer",recovery)
+        activation = Path("cannainsider3/activate-public-mirror.py").read_text(encoding="utf-8")
+        self.assertIn("def recovery_restore():",activation)
+        self.assertIn("recovery_restore()",activation)
+
+
+    def test_web_only_recovery_preserves_document_revision(self):
+        activation = (
+            ROOT / "cannainsider3/activate-public-mirror.py"
+        ).read_text(encoding="utf-8")
+
+        recovery = activation.split(
+            "                elif recovering:",1
+        )[1]
+
+        self.assertIn(
+            "web-only recovery changed document revision",
+            recovery
+        )
+        self.assertIn(
+            "web-only D1 pointer mismatch",
+            recovery
+        )
+        self.assertIn(
+            "rows==[{\"revision\":target}]",
+            recovery
+        )
+        self.assertIn(
+            "verify_web_pointer()",
+            recovery
+        )
+
+    def test_recovery_deployment_checks_foreign_pointer(self):
+        activation = (
+            ROOT / "cannainsider3/activate-public-mirror.py"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn(
+            "foreign D1 pointer before recovery deployment",
+            activation
+        )
 
 if __name__ == "__main__":
     unittest.main()

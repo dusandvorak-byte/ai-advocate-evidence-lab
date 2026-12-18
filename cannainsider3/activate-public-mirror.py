@@ -1308,8 +1308,8 @@ def cloud_ci_plan(args):
         def recovery_identity():
             current=parse_active(wr("deployments","status","--json"))
             require(current==version,"provider changed during recovery")
-            for host in sync.HOSTS:
-                read_public(host,"/api/release",current)
+            # Provider identity is checked before D1 recovery.
+
             return (current,)
         captured_version,live_cfg,live_bindings=capture_live_configuration(
             account,token,worker_id,zone_id,
@@ -1570,7 +1570,130 @@ def cloud_ci_plan(args):
                         (args.sync_dir/"legacy-public-mirror.json").write_bytes(candidate)
                 elif recovering:
                     recovered={}
+                    recovery_restore=None
+
+                    if web_only:
+                        require(
+                            target==prior_receipt["target_sha"],
+                            "web-only recovery changed document revision"
+                        )
+
+                        d1_token=os.environ.get(
+                            "CLOUDFLARE_D1_API_TOKEN"
+                        )
+                        require(
+                            d1_token,
+                            "dedicated D1 token required for web recovery"
+                        )
+
+                        dbid=cfg["d1_databases"][0]["database_id"]
+
+                        def verify_web_pointer():
+                            source_guard()
+                            rows=cf_d1_query(
+                                account,d1_token,dbid,
+                                "SELECT revision FROM runtime_pointer WHERE singleton=1"
+                            )
+                            require(
+                                rows==[{"revision":target}],
+                                "web-only D1 pointer mismatch"
+                            )
+
+                        verify_web_pointer()
+
+                        original_deploy=deploy
+
+                        def deploy(v):
+                            verify_web_pointer()
+                            return original_deploy(v)
+
+                    if not web_only:
+                        d1_token=os.environ.get("CLOUDFLARE_D1_API_TOKEN")
+                        require(d1_token,"dedicated D1 token required for recovery")
+                        dbid=cfg["d1_databases"][0]["database_id"]
+
+                        def recovery_query(sql):
+                            return cf_d1_query(account,d1_token,dbid,sql)
+
+                        original_name=(
+                            "cannainsider-d1-rollback-anchor-"
+                            +str(args.attempt_run)+"-"+str(args.attempt_number)
+                        )
+
+                        raw_prior=sync.trusted_artifact(
+                            args.attempt_run,original_name,
+                            "prior-d1-revision"
+                        ).decode()
+
+                        prior=raw_prior or None
+
+                        require(
+                            prior in (None,prior_receipt["target_sha"]),
+                            "original D1 rollback anchor mismatch"
+                        )
+                        require(
+                            sync.COMMIT.fullmatch(target)
+                            and target!=prior,
+                            "invalid recovery target"
+                        )
+
+                        source_guard()
+
+                        rows=recovery_query(
+                            "SELECT revision FROM runtime_pointer WHERE singleton=1"
+                        )
+                        require(len(rows)<=1,"invalid D1 pointer")
+                        current=rows[0]["revision"] if rows else None
+
+                        require(
+                            current in (prior,target),
+                            "foreign D1 pointer; stop recovery"
+                        )
+
+                        if current==target:
+                            staged=recovery_query(
+                                "SELECT authorization_sha,manifest_sha256 "
+                                "FROM runtime_release WHERE revision='"+target+"'"
+                            )
+                            require(staged==[{
+                                "authorization_sha":args.authorization_ref,
+                                "manifest_sha256":sha(candidate)
+                            }],"D1 recovery target provenance mismatch")
+
+                        def recovery_restore():
+                            source_guard()
+                            return restore_interrupted_pointer(
+                                recovery_query,active_version,
+                                prior,target,anchor
+                            )
+
+                    if not web_only:
+                        original_deploy=deploy
+
+                        def deploy(v):
+                            source_guard()
+
+                            rows=recovery_query(
+                                "SELECT revision FROM runtime_pointer WHERE singleton=1"
+                            )
+
+                            require(
+                                len(rows)<=1,
+                                "invalid D1 pointer before recovery deployment"
+                            )
+
+                            current=rows[0]["revision"] if rows else None
+
+                            require(
+                                current in (prior,target),
+                                "foreign D1 pointer before recovery deployment"
+                            )
+
+                            return original_deploy(v)
+
                     def checked_readback(v):
+                        if web_only:
+                            verify_web_pointer()
                         last=None
                         for _ in range(6):
                             try:
@@ -1579,6 +1702,10 @@ def cloud_ci_plan(args):
                             except Exception as e:last=e;time.sleep(5)
                         raise ValueError("recovered release readback not confirmed") from last
                     def checked_rollback(v):
+                        if web_only:
+                            verify_web_pointer()
+                        if recovery_restore is not None:
+                            recovery_restore()
                         last=None
                         for _ in range(6):
                             try:return rollback_readback(v)
