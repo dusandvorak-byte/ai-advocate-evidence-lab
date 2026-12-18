@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""One-shot isolated transport acceptance for PR510 exact source. No deploy,
+"""One-shot isolated transport acceptance for PR510 exact source. No candidate deploy,
 D1/R2 writes, route changes, production API, or secret logging. Synthetic assets.
-Requires a pre-existing, reconciled isolated sandbox (active == latest).
+Bootstrap an absent sandbox with an inert baseline before acceptance.
 """
 import argparse, hashlib, importlib, json, os, re, sys, tempfile
 from pathlib import Path
@@ -9,7 +9,7 @@ from urllib.request import Request, build_opener
 from urllib.error import HTTPError
 
 ACCOUNT = '0f0e5d2092a89be0ef3bf82c1f2b62bb'
-WORKER = 'cannainsider-assets-test-e1b6ae01afe8'
+WORKER = 'ci-p0-test-59efe3e-b79c62'
 DB = 'bbc6c667-7a03-4c22-a0e9-95b18cab9f7d'
 BUCKET = 'cannainsider-sandbox-pdf'
 SUBDOMAIN = 'cannainsider-sandbox.workers.dev'
@@ -48,6 +48,29 @@ def run(repo, execute):
     workers=read(prefix+'workers')
     req(isinstance(workers,list),'unexpected Worker inventory schema')
     matches=[w for w in workers if w.get('name')==WORKER]
+    if not matches and execute:
+        req(WORKER=='ci-p0-test-59efe3e-b79c62' and a.WORKER==WORKER and ACCOUNT=='0f0e5d2092a89be0ef3bf82c1f2b62bb','wrong bootstrap target')
+        def absent():
+            req(not any(w.get('name')==WORKER for w in read(prefix+'workers')),'sandbox name in use')
+        def send(suffix,method,body,ctype):
+            request=Request('https://api.cloudflare.com/client/v4'+script+suffix,data=body,method=method,headers={'Authorization':'Bearer '+token,'Content-Type':ctype})
+            with build_opener(a.NoRedirect()).open(request,timeout=90) as res:
+                req(json.load(res).get('success') is True,'sandbox initialization failed')
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            (root/'index.html').write_bytes(b'Sandbox baseline')
+            jwt=a.upload_asset_inventory(root,lambda body:a.cf_asset_api(ACCOUNT,token,'session',body,'application/json'),lambda jwt,body,ctype:a.cf_asset_api(ACCOUNT,jwt,'bucket',body,ctype),absent)
+        bindings=[dict(row) for row in BINDINGS]
+        for row in bindings:
+            if row['name']=='DB':row['id']=DB
+            if row['name']=='PUBLIC_PDF':row['bucket_name']=BUCKET
+        meta={'main_module':'worker.mjs','compatibility_date':CFG['compatibility_date'],'bindings':bindings,'assets':{'jwt':jwt,'config':ASSETS}}
+        body,ctype=a._version_multipart(meta,b'export default {fetch(){return new Response(null,{status:404})}}')
+        absent()
+        send('','PUT',body,ctype)
+        print('Created isolated 404 baseline',flush=True)
+        send('/subdomain','POST',b'{"enabled":true,"previews_enabled":true}','application/json')
+        matches=[w for w in read(prefix+'workers') if w.get('name')==WORKER]
     req(len(matches)==1 and re.fullmatch(r'[a-f0-9]{32}',matches[0].get('id','')),'sandbox Worker identity missing or ambiguous')
     worker_id=matches[0]['id']; modern=prefix+'workers/'+worker_id
     def active():
@@ -106,7 +129,7 @@ def run(repo, execute):
         except ValueError as exc: req('not latest' in str(exc),'unexpected second attempt refusal')
         else: raise ValueError('duplicate version not blocked')
         req(writes['session']==1 and writes['version']==1 and active()==anchor and latest()==new,'sandbox final invariant failed')
-        print(json.dumps({'status':'isolated_transport_verified','head':P0_HEAD,'active':anchor,'inactive_candidate':new,'fixture_paths':len(fixtures),'api_writes':writes,'production_writes':0,'deployments':0}),flush=True)
+        print(json.dumps({'status':'isolated_transport_verified','head':P0_HEAD,'active':anchor,'inactive_candidate':new,'fixture_paths':len(fixtures),'api_writes':writes,'production_writes':0,'candidate_deployments':0}),flush=True)
 
 if __name__=='__main__':
     cli=argparse.ArgumentParser(description=__doc__);cli.add_argument('--repo',type=Path,required=True);cli.add_argument('--execute',action='store_true',help='create one INACTIVE version in fixed sandbox only; no deployment')
