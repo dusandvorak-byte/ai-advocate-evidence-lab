@@ -42,11 +42,19 @@ class DurableReservationTest(unittest.TestCase):
 
 class IsolatedHTTPTest(unittest.TestCase):
 
+    def test_foreign_account_refused(self):
+        from asset_session import IsolatedAssetsAPI
+        with self.assertRaisesRegex(ValueError, "Invalid account"):
+            IsolatedAssetsAPI(
+                "a"*32, "synthetic-token",
+                "cannainsider-assets-test-"+"a"*12
+            )
+
     def test_production_worker_refused(self):
         from asset_session import IsolatedAssetsAPI
         with self.assertRaises(ValueError):
             IsolatedAssetsAPI(
-                "a"*32, "synthetic-token",
+                "0f0e5d2092a89be0ef3bf82c1f2b62bb", "synthetic-token",
                 "cannainsider-3-production"
             )
 
@@ -56,7 +64,7 @@ class IsolatedHTTPTest(unittest.TestCase):
 
         worker = "cannainsider-assets-test-" + "a"*12
         api = IsolatedAssetsAPI(
-            "a"*32, "synthetic-token", worker
+            "0f0e5d2092a89be0ef3bf82c1f2b62bb", "synthetic-token", worker
         )
 
         with patch.object(
@@ -89,7 +97,7 @@ class IsolatedHTTPTest(unittest.TestCase):
         from unittest.mock import patch
 
         api = IsolatedAssetsAPI(
-            "a"*32, "synthetic-token",
+            "0f0e5d2092a89be0ef3bf82c1f2b62bb", "synthetic-token",
             "cannainsider-assets-test-"+"a"*12
         )
 
