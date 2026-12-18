@@ -564,6 +564,21 @@ class ActivationTests(unittest.TestCase):
             live["/index.html"]=home.replace(b"15122026",b"11092026")
             with self.assertRaises(ValueError):a.verify_web_readback(probes,OLD)
 
+    def test_web_readback_explicit_reader_never_uses_live_hosts(self):
+        raw=b"audited javascript"
+        probes={(h,"/snapshot/news-feed.js"):a.sha(raw) for h in a.sync.HOSTS}
+        calls=[]
+        def candidate_reader(host,path,version):
+            calls.append((host,path,version))
+            return raw,{}
+        with patch.object(a,"read_public",side_effect=AssertionError("live read forbidden")):
+            a.verify_web_readback(probes,NEW,reader=candidate_reader)
+            self.assertEqual(set(calls),{(h,p,NEW) for h in a.sync.HOSTS
+                             for p in ("/snapshot/news-feed.js","/news-feed.js")})
+            def wrong_bytes(host,path,version):return b"foreign",{}
+            with self.assertRaises(ValueError):
+                a.verify_web_readback(probes,NEW,reader=wrong_bytes)
+
     def test_web_only_source_keeps_document_revision_and_exact_audit_source(self):
         cap={"source_sha":"a"*40,"documents":[],"web_assets":{"source_sha":"a"*40}}
         self.assertEqual(a.sync.authorized_release_source(cap,"b"*40,"b"*40,"c"*40),"a"*40)
