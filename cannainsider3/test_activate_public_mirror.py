@@ -31,6 +31,7 @@ class ActivationTests(unittest.TestCase):
 
     def test_recovery_schema_guard(self):
         import sqlite3
+        from pathlib import Path
         db = sqlite3.connect(":memory:")
         self.addCleanup(db.close)
         db.row_factory = sqlite3.Row
