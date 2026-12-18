@@ -431,6 +431,51 @@ def probe_asset_reservation(query, anchor):
     require(rows == [], "asset attempt already reserved; reconcile first")
 
 
+def web_runtime_identity(query, version, revision, manifest_sha, count):
+    """A web-only release must leave the canonical D1 state intact."""
+    rows = query("SELECT p.revision,r.manifest_sha256,r.snapshot_sha256,r.document_count "
+                 "FROM runtime_pointer p JOIN runtime_release r ON r.revision=p.revision "
+                 "WHERE p.singleton=1")
+    require(len(rows) == 1 and rows[0].get("revision") == revision
+            and rows[0].get("manifest_sha256") == manifest_sha
+            and rows[0].get("document_count") == count
+            and sync.SHA.fullmatch(rows[0].get("snapshot_sha256", "")),
+            "unexpected D1 web-only baseline")
+    snapshot = rows[0]["snapshot_sha256"]
+    for host in sync.HOSTS:
+        check_release_identity(read_public(host, "/api/release", version)[0],
+                               version, revision, snapshot)
+    return snapshot
+
+
+def check_release_identity(raw, version, revision, snapshot):
+    release = json.loads(raw)
+    require(release.get("scope") == "d1-authoritative"
+            and release.get("version") == version
+            and release.get("runtime_revision") == revision
+            and release.get("runtime_snapshot_sha256") == snapshot,
+            "web-only runtime identity differs")
+
+
+def ensure_web_schema(query, anchor, guard, *, prepare=False):
+    """Preflight is read-only. Only the protected prepare job can run DDL."""
+    from asset_session import pending_asset_schema, prepare_asset_schema
+    pending = pending_asset_schema(query)
+    if len(pending) < 3:
+        probe_asset_reservation(query, anchor)
+    if pending:
+        if not prepare:
+            return
+        require(os.environ.get("GITHUB_WORKFLOW_REF") ==
+                REPO + "/.github/workflows/cannainsider-publish.yml@refs/heads/main"
+                and os.environ.get("GITHUB_JOB") == "production"
+                and os.environ.get("RELEASE_STATUS") == "web_only",
+                "asset schema initialization requires the protected Publisher")
+        prepare_asset_schema(query, guard)
+    probe_asset_reservation(query, anchor)
+    probe_asset_recovery(query)
+
+
 def cf_read(account,token,path):
     require(re.fullmatch(r"[a-f0-9]{32}",account or "") and
             token and not any(c.isspace() for c in token),"missing Cloudflare read authorization")
@@ -1274,9 +1319,9 @@ def cloud_ci_plan(args):
     code_commit=prior_receipt.get("code_commit",BOOT_CODE)
     require(code_commit in (BOOT_CODE,sync.SLALOM_CODE),"unknown runtime source in trusted prior anchor")
     if no_op:
-        require(prior_receipt["target_sha"]==target and prior_receipt.get("runtime_version")==version,
+        anchor=recovered_attempt["prior_version"] if recovering else version
+        require(prior_receipt["target_sha"]==target and prior_receipt.get("runtime_version")==anchor,
                 "no-op requires exact successful live receipt")
-        anchor=version
     else:
         old=recovered_attempt["prior_version"] if recovering else active
         anchor=sync.capsule_contract.cold_start_anchor(capsule,old,old if recovering else version,prior_receipt)
@@ -1339,6 +1384,15 @@ def cloud_ci_plan(args):
         require(captured_version==(version if recovering else anchor) and live_cfg==cfg,
                 "approved production config differs from actual live version")
         sync.capsule_contract.verify_bindings(load(args.expected_bindings),live_bindings)
+    if web_only:
+        require(no_op and receipt["manifest_sha256"]==sha(prior_bytes)
+                and not any(receipt[k] for k in ("added","pending_activation","deferred","r2_readback")),
+                "web-only transaction changed document state")
+        def asset_query(sql):
+            return cf_d1_query(account,os.environ.get("CLOUDFLARE_D1_API_TOKEN"),
+                               cfg["d1_databases"][0]["database_id"],sql)
+        def web_baseline():
+            return web_runtime_identity(asset_query,anchor,target,sha(prior_bytes),len(c["documents"]))
     if args.provider_preflight:
         expected_status="no_append_delta" if web_only else "prepared"
         require(receipt["status"]==expected_status and not receipt["r2_readback"] and not receipt["deferred"],
@@ -1354,7 +1408,12 @@ def cloud_ci_plan(args):
         web_anchor,_=audited_web_anchor(
             capsule,args.authorization_ref if args.direct_capsule else None,
             args.capsule.read_bytes())
-        if web_anchor:
+        if web_only:
+            require(web_anchor, "missing audited web authorization")
+            web_baseline()
+            ensure_web_schema(asset_query, anchor, release_guard)
+            release_guard()
+        elif web_anchor:
             probe_asset_reservation(
                 lambda sql:cf_d1_query(
                     account,os.environ.get("CLOUDFLARE_D1_API_TOKEN"),
@@ -1655,10 +1714,21 @@ def cloud_ci_plan(args):
             require(d1_token,"missing dedicated D1 authorization")
             database=cfg["d1_databases"][0]["database_id"]
 
-            probe_asset_recovery(
-                lambda sql:cf_d1_query(account,d1_token,database,sql))
+            if web_only:
+                require(database=="296a64f3-78db-44c9-a3f8-1fd651f8b7b4",
+                        "unexpected production D1 database")
+                snapshot=web_baseline()
+                def schema_guard():
+                    guard()
+                    require(active_version()==anchor and latest_version()==anchor
+                            and web_baseline()==snapshot,"production moved during schema preparation")
+                ensure_web_schema(asset_query,anchor,schema_guard,prepare=True)
+            else:
+                probe_asset_recovery(
+                    lambda sql:cf_d1_query(account,d1_token,database,sql))
 
             def reserve_web_attempt(version,tag,bundle_sha256):
+                if web_only:schema_guard()
                 guard()
                 require(active_version()==version and latest_version()==version,
                         "provider drift before reservation")

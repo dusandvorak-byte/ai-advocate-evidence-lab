@@ -27,6 +27,115 @@ def receipt(m):
     return {"status":"staged","added":[m["canonical"]["id"]],"pending_activation":[],
             "source_gh_pages_commit":"a"*40,"source_main_commit":"b"*40,"publication_workflow_run":123,
             "r2_readback":[{"id":m["canonical"]["id"],"sha256":m["canonical"]["public"]["sha256"],"size":m["size"],"action":"retained"}]}
+class WebSchemaTests(unittest.TestCase):
+    def setUp(self):
+        import sqlite3
+        self.db = sqlite3.connect(":memory:")
+        self.addCleanup(self.db.close)
+        self.db.row_factory = sqlite3.Row
+        self.db.executescript("""
+        CREATE TABLE runtime_pointer(singleton INTEGER PRIMARY KEY,revision TEXT);
+        CREATE TABLE runtime_release(revision TEXT PRIMARY KEY,manifest_sha256 TEXT,
+           snapshot_sha256 TEXT,document_count INTEGER);
+        """)
+        self.rev, self.digest, self.snapshot = "c"*40, "a"*64, "b"*64
+        self.db.execute("INSERT INTO runtime_pointer VALUES(1,?)", (self.rev,))
+        self.db.execute("INSERT INTO runtime_release VALUES(?,?,?,?)",
+                        (self.rev,self.digest,self.snapshot,420))
+        self.writes = []
+        self.env = patch.dict(a.os.environ, {
+            "GITHUB_WORKFLOW_REF":a.REPO+"/.github/workflows/cannainsider-publish.yml@refs/heads/main",
+            "GITHUB_JOB":"production", "RELEASE_STATUS":"web_only"})
+        self.env.start()
+        self.addCleanup(self.env.stop)
+
+    def query(self, sql):
+        if not sql.startswith(("SELECT","PRAGMA")):
+            self.writes.append(sql)
+        return [dict(row) for row in self.db.execute(sql)]
+
+    def test_preflight_has_no_side_effects_and_prepare_is_idempotent(self):
+        a.ensure_web_schema(self.query, OLD, self.fail)
+        self.assertEqual(self.writes, [])
+        for _ in range(2):
+            a.ensure_web_schema(self.query, OLD, lambda:None, prepare=True)
+        self.assertEqual(len(self.writes), 3)
+        self.assertTrue(all(s.startswith("CREATE ") for s in self.writes))
+        self.assertEqual(self.query("SELECT revision FROM runtime_pointer"),[{"revision":self.rev}])
+        self.assertEqual(self.query("SELECT document_count FROM runtime_release"),[{"document_count":420}])
+
+    def test_missing_workflow_authority_never_writes(self):
+        for key in ("GITHUB_WORKFLOW_REF","GITHUB_JOB","RELEASE_STATUS"):
+            with patch.dict(a.os.environ,{key:"other"}), self.assertRaises(ValueError):
+                a.ensure_web_schema(self.query, OLD, lambda:None, prepare=True)
+        self.assertEqual(self.writes, [])
+
+    def test_lost_ddl_acknowledgement_resumes_exact_prefix(self):
+        def interrupted(sql):
+            result = self.query(sql)
+            if sql.startswith("CREATE "):
+                raise TimeoutError
+            return result
+        for n in range(1,4):
+            with self.assertRaises(TimeoutError):
+                a.ensure_web_schema(interrupted,OLD,lambda:None,prepare=True)
+            self.assertEqual(len(self.writes), n)
+        a.ensure_web_schema(self.query,OLD,self.fail,prepare=True)
+        self.assertEqual(len(set(self.writes)),3)
+
+    def test_guard_drift_stops_before_ddl(self):
+        def drift():
+            raise ValueError("provider moved")
+        with self.assertRaisesRegex(ValueError,"provider moved"):
+            a.ensure_web_schema(self.query,OLD,drift,prepare=True)
+        self.assertEqual(self.writes, [])
+
+    def test_foreign_schema_never_repaired(self):
+        self.db.execute("CREATE TABLE publisher_asset_attempts(anchor TEXT PRIMARY KEY,tag TEXT NOT NULL)")
+        with self.assertRaises(ValueError):
+            a.ensure_web_schema(self.query,OLD,self.fail,prepare=True)
+        self.assertEqual(self.writes, [])
+
+    def test_no_overwrite_of_reservations_or_unknown_trigger(self):
+        a.ensure_web_schema(self.query,OLD,lambda:None,prepare=True)
+        self.db.execute("INSERT INTO publisher_asset_attempts VALUES(?,?)",(OLD,"old"))
+        with self.assertRaisesRegex(ValueError,"already reserved"):
+            a.ensure_web_schema(self.query,OLD,self.fail,prepare=True)
+        self.db.execute("CREATE TRIGGER foreign_trigger AFTER INSERT ON publisher_asset_attempts BEGIN SELECT 1; END")
+        with self.assertRaises(ValueError):
+            a.ensure_web_schema(self.query,NEW,self.fail,prepare=True)
+        self.assertEqual(self.query("SELECT tag FROM publisher_asset_attempts"),[{"tag":"old"}])
+        self.assertEqual(len(self.writes),3)
+
+    def test_web_d1_requires_agreement_with_both_hosts(self):
+        payload = dict(version=OLD,scope="d1-authoritative",runtime_revision=self.rev,
+                       runtime_snapshot_sha256=self.snapshot)
+        def identity():
+            return a.web_runtime_identity(self.query,OLD,self.rev,self.digest,420)
+        good = (json.dumps(payload),{})
+        with patch.object(a,"read_public",return_value=good) as read:
+            self.assertEqual(identity(),self.snapshot)
+            self.assertEqual([x.args[0] for x in read.call_args_list],list(a.sync.HOSTS))
+        for key in payload:
+            with patch.object(a,"read_public",side_effect=[good,(json.dumps({**payload,key:"bad"}),{})]):
+                with self.assertRaises(ValueError):
+                    identity()
+        self.db.execute("UPDATE runtime_release SET document_count=421")
+        with patch.object(a,"read_public",side_effect=self.fail),self.assertRaises(ValueError):
+            identity()
+        self.assertEqual(self.writes, [])
+
+    def test_exact_web_recovery_skips_document_handoff_only(self):
+        cap = dict(documents=[],web_assets={"source_sha": "a"*40})
+        with patch.object(a.sync,"direct_authorization",return_value=(cap,b"auth")), \
+             patch.object(a.sync,"api",return_value=[{"sha":"b"*40}]), \
+             patch.object(a.sync,"json_raw",side_effect=self.fail), \
+             patch.object(a.sync,"raw",side_effect=[b"cap",b"auth",b"different",b"auth"]):
+            self.assertEqual(a.sync.verify_recovery_approval("a"*40,b"cap","b"*40),cap)
+            with self.assertRaises(ValueError):
+                a.sync.verify_recovery_approval("a"*40,b"cap","b"*40)
+
+
 class ActivationTests(unittest.TestCase):
 
     def test_recovery_schema_guard(self):

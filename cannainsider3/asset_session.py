@@ -1,8 +1,61 @@
-"""Draft asset-session transport; not enabled in production."""
+"""Audited asset transport and the Publisher's append-only recovery state."""
 import base64
 import hashlib
 import mimetypes
 import uuid
+from pathlib import Path
+
+
+def _asset_ddl():
+    """Only these reviewed statements can run in the production prepare phase."""
+    root = Path(__file__).resolve().parent
+    scripts = []
+    for name, digest in (
+        ("reservation", "8a61ebdc832c34116824bee3f339a9a6a40d38a5eb8d85e737abca72543114fe"),
+        ("recovery", "aa70e2578f32b2b93c15f6d44b893d28dc120d6376e1451368ef1cec80c90deb"),
+    ):
+        sql = (root / ("publisher-asset-" + name + ".sql")).read_text(encoding="utf-8")
+        if hashlib.sha256(sql.encode()).hexdigest() != digest:
+            raise ValueError("unreviewed Publisher asset schema")
+        scripts.append(sql)
+    recovery, trigger = scripts[1].split("CREATE TRIGGER ", 1)
+    return {
+        "publisher_asset_attempts": scripts[0].strip(),
+        "publisher_asset_recovery": recovery.strip(),
+        "reserve_recovery_attempt": "CREATE TRIGGER " + trigger.strip(),
+    }
+
+
+def pending_asset_schema(query):
+    """Accept an empty schema or an exact prefix after a lost DDL response."""
+    ddl = _asset_ddl()
+    rows = query(
+        "SELECT name,sql FROM sqlite_master WHERE lower(name) IN "
+        "('publisher_asset_attempts','publisher_asset_recovery','reserve_recovery_attempt') "
+        "OR (type='trigger' AND lower(tbl_name) IN "
+        "('publisher_asset_attempts','publisher_asset_recovery'))"
+    )
+    existing = {r["name"]: r["sql"] for r in rows}
+    if len(existing) != len(rows) or set(existing) != set(list(ddl)[:len(rows)]):
+        raise ValueError("unexpected Publisher asset schema or trigger")
+    for name, sql in existing.items():
+        expected = ddl[name].replace(" IF NOT EXISTS", "")
+        if not isinstance(sql, str) or " ".join(sql.split()).rstrip(";") != " ".join(expected.split()).rstrip(";"):
+            raise ValueError("incompatible Publisher asset schema")
+    return list(ddl.values())[len(existing):]
+
+
+def prepare_asset_schema(query, guard):
+    """One D1 statement per request. Never retry a write with unknown outcome."""
+    pending = pending_asset_schema(query)
+    while pending:
+        guard()
+        query(pending[0])
+        remaining = pending_asset_schema(query)
+        if remaining != pending[1:]:
+            raise ValueError("unverified Publisher asset schema transition")
+        pending = remaining
+    guard()
 
 def upload_session(root, register, send, guard):
     manifest, files = {}, {}
