@@ -1,4 +1,4 @@
-﻿import unittest
+import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,6 +28,21 @@ class PublisherActivationOrderTest(unittest.TestCase):
             commands[0],
             "D1 preparation must not change the live runtime pointer"
         )
+
+    def test_recovery_never_overwrites_foreign_pointer(self):
+        workflow = WORKFLOW.read_text(encoding="utf-8")
+        mutations = [
+            line.strip()
+            for line in workflow.splitlines()
+            if 'sql="' in line and "runtime_pointer" in line
+        ]
+        self.assertEqual(len(mutations), 2)
+        for mutation in mutations:
+            self.assertIn(
+                "WHERE singleton=1 AND revision='$PUBLIC_SHA'",
+                mutation
+            )
+            self.assertNotIn("ON CONFLICT", mutation)
 
 if __name__ == "__main__":
     unittest.main()

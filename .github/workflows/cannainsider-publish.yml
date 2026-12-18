@@ -532,11 +532,14 @@ jobs:
               prior="$(cat "$RUNNER_TEMP/d1-anchor/prior-d1-revision")"
               if [[ -n "$prior" ]]; then
                 [[ "$prior" =~ ^[0-9a-f]{40}$ ]]
-                sql="INSERT INTO runtime_pointer(singleton,revision) VALUES(1,'$prior') ON CONFLICT(singleton) DO UPDATE SET revision=excluded.revision;"
+                sql="UPDATE runtime_pointer SET revision='$prior' WHERE singleton=1 AND revision='$PUBLIC_SHA';"
               else
-                sql="DELETE FROM runtime_pointer WHERE singleton=1;"
+                sql="DELETE FROM runtime_pointer WHERE singleton=1 AND revision='$PUBLIC_SHA';"
               fi
+              [[ "$PUBLIC_SHA" =~ ^[0-9a-f]{40}$ ]]
               node "$wrangler" d1 execute DB --remote --config cannainsider3/wrangler.d1.json --command "$sql" --yes >/dev/null
+              node "$wrangler" d1 execute DB --remote --config cannainsider3/wrangler.d1.json --command "SELECT revision FROM runtime_pointer WHERE singleton=1" --json > "$RUNNER_TEMP/recovery-d1.json"
+              test "$(jq -r '.[0].results[0].revision // ""' "$RUNNER_TEMP/recovery-d1.json")" = "$prior"
             fi
           fi
           echo "status=$status" >> "$GITHUB_OUTPUT"
