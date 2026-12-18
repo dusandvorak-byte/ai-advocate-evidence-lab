@@ -89,13 +89,16 @@ def upload_session(root, register, send, guard):
             seen.add(digest)
     for index, bucket in enumerate(buckets):
         boundary = "canna-" + uuid.uuid4().hex
-        body = b""
+        parts = []
         for digest in bucket:
             raw, mime = files[digest]
-            body += (f'--{boundary}\r\nContent-Disposition: form-data; name="{digest}"; filename="{digest}"\r\nContent-Type: {mime}\r\n\r\n').encode() + base64.b64encode(raw) + b"\r\n"
-        body += f"--{boundary}--\r\n".encode()
+            parts.extend(((f'--{boundary}\r\nContent-Disposition: form-data; name="{digest}"; filename="{digest}"\r\nContent-Type: {mime}\r\n\r\n').encode(), base64.b64encode(raw), b"\r\n"))
+        parts.append(f"--{boundary}--\r\n".encode())
+        body = b"".join(parts)
+        del parts
         guard()
         status, result = send(jwt, body, "multipart/form-data; boundary=" + boundary)
+        del body
         if index == len(buckets)-1:
             if status != 201 or not isinstance(result.get("jwt"), str) or not result["jwt"]:
                 raise ValueError("missing completion token; do not retry")

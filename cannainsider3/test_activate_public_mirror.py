@@ -136,6 +136,114 @@ class WebSchemaTests(unittest.TestCase):
                 a.sync.verify_recovery_approval("a"*40,b"cap","b"*40)
 
 
+class WebResumeTests(unittest.TestCase):
+    def try_upload(self, scenario):
+        self.calls = []
+        meta = {"annotations":{"workers/tag":"mirror-"+"a"*40},
+                "assets":{"config":{},"jwt":"test.asset.token"}}
+        def upload(body,ctype):
+            self.calls.append(body)
+            if scenario=="denied":
+                raise ValueError("provider refused")
+            raise TimeoutError("lost")
+        def latest():
+            return NEW if self.calls and scenario!="absent" else OLD
+        def metadata(v):
+            self.assertEqual(v,NEW)
+            annotations = dict(meta["annotations"])
+            self.assertIn(annotations["workers/message"].encode(),self.calls[0])
+            if scenario=="foreign":
+                annotations["workers/message"]="not this upload"
+            if scenario=="tag":
+                annotations["workers/tag"]="mirror-"+"b"*40
+            return {"id":v, "number":3 if scenario=="gap" else 2, "annotations":annotations}
+        return a.create_web_version_once(meta,b"bundle",{"id":OLD,"number":1},
+            upload,lambda:None,lambda:FOREIGN if self.calls and scenario=="moved" else OLD,
+            latest,metadata,wait=lambda _:None)
+
+    def test_exact_successor_after_lost_ack_is_read_without_second_upload(self):
+        self.assertEqual(self.try_upload("timeout"),NEW)
+        self.assertEqual(len(self.calls),1)
+
+    def test_ambiguous_successor_never_retried(self):
+        for case in ("foreign","tag","gap","absent","moved","denied"):
+            with self.subTest(case=case):
+                with self.assertRaises(ValueError):
+                    self.try_upload(case)
+                self.assertEqual(len(self.calls),1)
+
+    def test_d1_reservation_pins_original_run_and_content(self):
+        import sqlite3
+        from asset_session import prepare_asset_schema, reserve_recovery_attempt
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        db.row_factory = sqlite3.Row
+        query = lambda sql:[dict(r) for r in db.execute(sql)]
+        prepare_asset_schema(query,lambda:None)
+        attempt = dict(prior_version=OLD,authorization_sha="a"*40,manifest_sha256="b"*64,
+                       config_sha256="c"*64,capsule_sha256="d"*64)
+        checkpoint = dict(attempt,archive_sha256="e"*64,bundle_sha256="f"*64,run_id="10",run_attempt="2")
+        del checkpoint["prior_version"]
+        reserve_recovery_attempt(query,OLD,"mirror-"+"b"*40,checkpoint)
+        web = dict(artifact_sha256="e"*64)
+        count = db.total_changes
+        a.check_web_reservation(query,attempt,web,10,2,"f"*64)
+        for args in ((web,11,2,"f"*64),(web,10,1,"f"*64),(web,10,2,"a"*64),
+                     (dict(artifact_sha256="0"*64),10,2,"f"*64)):
+            with self.assertRaises(ValueError):
+                a.check_web_reservation(query,attempt,*args)
+        self.assertEqual(db.total_changes,count)
+
+    def test_disabled_or_foreign_preview_never_uses_live_host(self):
+        for subdomain,enabled in (("elsewhere",True),("openroyalacademy",False)):
+            with patch.object(a,"cf_read",side_effect=[{"subdomain":subdomain},{"previews_enabled":enabled}]), \
+                 patch.object(a,"read_preview",side_effect=self.fail), \
+                 patch.object(a,"read_public",side_effect=self.fail),self.assertRaises(ValueError):
+                a.check_web_resume_preview("acct","token",NEW,{},"a"*40,"b"*64)
+
+    def test_only_exact_candidate_renders_before_resume(self):
+        expected = "https://"+NEW[:8]+"-"+a.WORKER+".openroyalacademy.workers.dev"
+        raw = b"reviewed feed"
+        probes = {(h,"/snapshot/news-feed.js"):a.sha(raw) for h in a.sync.HOSTS}
+        for drift in ("", "release", "snapshot", "public"):
+            seen = []
+            def read(host,path,v):
+                self.assertEqual((host,v),(expected,NEW))
+                seen.append(path)
+                if path=="/api/release":
+                    return json.dumps(dict(scope="d1-authoritative",version=v,runtime_revision="a"*40,
+                                   runtime_snapshot_sha256=("c" if drift=="release" else "b")*64)),{}
+                which = "snapshot" if path.startswith("/snapshot/") else "public"
+                return (b"wrong" if which==drift else raw),{}
+            with patch.object(a,"cf_read",side_effect=[{"subdomain":"openroyalacademy"},{"previews_enabled":True}]), \
+                 patch.object(a,"read_public",side_effect=self.fail),patch.object(a,"read_preview",side_effect=read):
+                args = ("acct","token",NEW,probes,"a"*40,"b"*64)
+                if drift:
+                    with self.assertRaises(ValueError):
+                        a.check_web_resume_preview(*args)
+                else:
+                    a.check_web_resume_preview(*args)
+                    self.assertCountEqual(seen,["/snapshot/news-feed.js","/api/release","/news-feed.js"])
+
+    def test_preview_identity_and_redirect_rejected(self):
+        from unittest.mock import MagicMock
+        host = "https://"+NEW[:8]+"-worker.test.workers.dev"
+        probes = {(h,"/snapshot/file.js"):a.sha(b"ok") for h in a.sync.HOSTS}
+        for status,url,version in [(307,host+"/",NEW),(200,host+"/",NEW),
+                                   (200,host+"/snapshot/file.js",FOREIGN)]:
+            response=MagicMock()
+            response.status=status
+            response.headers={"X-CannaInsider-Version":version}
+            response.geturl.return_value=url
+            response.read.return_value=b"ok"
+            with patch.object(a.urllib.request,"build_opener") as opener:
+                opener.return_value.open.return_value.__enter__.return_value=response
+                with self.assertRaises(ValueError):
+                    a.verify_candidate_preview(host,NEW,probes)
+                self.assertIsInstance(opener.call_args.args[0],a.NoRedirect)
+                response.read.assert_not_called()
+
+
 class ActivationTests(unittest.TestCase):
 
     def test_recovery_schema_guard(self):

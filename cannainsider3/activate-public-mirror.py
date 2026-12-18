@@ -143,7 +143,7 @@ def verify_assets(assets,manifest):
     for rel,p in actual.items():
         f=expected[rel]
         require(not p.is_symlink() and p.stat().st_size==f["size"] and sha(p.read_bytes())==f["sha256"],"frozen asset differs: "+rel)
-def verify_candidate_preview(host, version, probes):
+def verify_candidate_preview(host, version, probes, *, reader=None):
     """Verify exact audited snapshot bytes before any live switch."""
     require(UUID.fullmatch(version), "invalid preview version")
     require(re.fullmatch(
@@ -171,24 +171,58 @@ def verify_candidate_preview(host, version, probes):
         (origin, path) for origin in sync.HOSTS for path in paths
     }, "incomplete audited host coverage")
 
-    opener = urllib.request.build_opener(NoRedirect())
     for path, digest in sorted(paths.items()):
-        url = host + path
-        req = urllib.request.Request(url, headers={
-            "Cache-Control": "no-cache",
-            "User-Agent": "CannaInsider-Publisher/1.0"
-        })
-        with opener.open(req, timeout=60) as response:
-            require(response.status == 200
-                    and response.geturl() == url
-                    and response.headers.get("X-CannaInsider-Version") == version,
-                    "candidate preview identity mismatch: " + path)
-            raw = response.read(64 * 1024 * 1024 + 1)
-        require(len(raw) <= 64 * 1024 * 1024
-                and sha(raw) == digest,
+        raw = (reader or read_preview)(host, path, version)[0]
+        require(sha(raw) == digest,
                 "candidate preview digest mismatch: " + path)
 
     return len(paths)
+
+
+def read_preview(host, path, version):
+    url = host + path
+    req = urllib.request.Request(url, headers={
+        "Cache-Control":"no-cache", "User-Agent":"CannaInsider-Publisher/1.0"})
+    with urllib.request.build_opener(NoRedirect()).open(req, timeout=60) as response:
+        require(response.status == 200 and response.geturl() == url
+                and response.headers.get("X-CannaInsider-Version") == version,
+                "candidate preview identity mismatch: " + path)
+        raw = response.read(64 * 1024 * 1024 + 1)
+        require(len(raw) <= 64 * 1024 * 1024, "oversized candidate preview")
+        return raw, response.headers
+
+
+def check_web_resume_preview(account, token, version, probes, revision, snapshot):
+    """Only read a provider-confirmed candidate. No route changes or live fallback."""
+    root = "/accounts/" + account + "/workers/"
+    require(cf_read(account,token,root+"subdomain").get("subdomain")=="openroyalacademy"
+            and cf_read(account,token,root+"scripts/"+WORKER+"/subdomain").get("previews_enabled") is True,
+            "protected candidate preview unavailable")
+    host = "https://" + version[:8] + "-" + WORKER + ".openroyalacademy.workers.dev"
+    cache = {}
+    def reader(origin, path, requested):
+        require(requested == version and (origin == host or origin in sync.HOSTS),
+                "foreign candidate request")
+        if path not in cache:
+            cache[path] = read_preview(host, path, version)
+        return cache[path]
+    verify_candidate_preview(host, version, probes, reader=reader)
+    check_release_identity(reader(host,"/api/release",version)[0],version,revision,snapshot)
+    verify_web_readback(probes,version,reader=reader)
+
+
+def check_web_reservation(query, attempt, web, run, number, bundle_digest):
+    anchor = attempt["prior_version"]
+    require(UUID.fullmatch(anchor) and sync.SHA.fullmatch(bundle_digest or ""),
+            "invalid recovery identity")
+    expected = {key:attempt[key] for key in
+                ("authorization_sha","manifest_sha256","capsule_sha256","config_sha256")}
+    expected.update(anchor=anchor,tag="mirror-"+attempt["manifest_sha256"][:40],
+                    archive_sha256=web["artifact_sha256"],bundle_sha256=bundle_digest,
+                    run_id=str(run),run_attempt=str(number))
+    require(query("SELECT r.* FROM publisher_asset_recovery r JOIN publisher_asset_attempts a "
+                  "ON r.anchor=a.anchor AND r.tag=a.tag WHERE r.anchor='"+anchor+"'")==[expected],
+            "web reservation and trusted attempt differ")
 
 
 def read_public(host,path,version):
@@ -811,6 +845,48 @@ def verify_web_runtime_transition(before, after, config):
             "unauthorized Worker runtime transition")
 
 
+def create_web_version_once(meta, bundle, previous, upload, guard, active, latest, metadata,
+                            *, wait=time.sleep):
+    """Reconcile a lost response by reading the sole tagged successor. Never resend."""
+    import http.client
+    anchor = previous["id"]
+    # The manifest tag alone can be shared by multiple web-only releases.
+    message = "Publisher attempt " + uuid.uuid4().hex
+    meta["annotations"]["workers/message"] = message
+    body, ctype = version_multipart(meta, bundle, web_assets=True)
+    guard()
+    require(active() == anchor and latest() == anchor, "version changed before upload")
+    try:
+        result = upload(body, ctype)
+    except (OSError, http.client.IncompleteRead) as error:
+        # Refusals, malformed responses and unknown provenance remain blocked.
+        if isinstance(error, urllib.error.HTTPError):
+            raise
+        number = previous.get("number")
+        require(type(number) is int and number > 0, "missing prior version number")
+        for delay in (0, 2, 5):
+            if delay:
+                wait(delay)
+            guard()
+            require(active() == anchor, "traffic changed after lost acknowledgement")
+            candidate = latest()
+            if candidate == anchor:
+                continue
+            require(UUID.fullmatch(candidate or ""), "invalid successor identity")
+            entry = metadata(candidate)
+            annotations = entry.get("annotations", {})
+            require(entry.get("id") == candidate and entry.get("number") == number + 1
+                    and annotations.get("workers/message") == message
+                    and annotations.get("workers/tag") == meta["annotations"]["workers/tag"]
+                    and active() == anchor and latest() == candidate,
+                    "unverified version after lost acknowledgement")
+            return candidate
+        raise ValueError("version outcome unknown; upload not repeated") from None
+    new = result.get("id", "")
+    require(UUID.fullmatch(new) and new != anchor, "new version identity unavailable; do not retry")
+    return new
+
+
 def draft_upload_web_version(anchor,active,latest,metadata,upload,config,expected_bindings,bundle,tag,guard,root,register,send,claim,*,sandbox=False,recovery_claim=None):
     """Isolated transport seam only; claim must durably reserve the attempt."""
     from asset_session import upload_session
@@ -830,11 +906,7 @@ def draft_upload_web_version(anchor,active,latest,metadata,upload,config,expecte
     require(reserved is True,"attempt already reserved; reconcile first")
     jwt=upload_session(root,register,send,pinned)
     meta=web_assets_metadata(config,resources.get("bindings"),expected_bindings,tag,jwt,sandbox=sandbox)
-    body,ctype=version_multipart(meta,bundle,web_assets=True)
-    pinned()
-    result=upload(body,ctype)
-    new=result.get("id","")
-    require(UUID.fullmatch(new) and new!=anchor,"new version identity unavailable; do not retry")
+    new=create_web_version_once(meta,bundle,previous,upload,guard,active,latest,metadata)
     uploaded=metadata(new)
     require(uploaded.get("id")==new and uploaded.get("annotations",{}).get("workers/tag")==tag,
             "uploaded version identity mismatch")
@@ -1015,7 +1087,7 @@ def materialize_web_asset_delta(target_release,entries,dest):
         out=dest/rel;out.parent.mkdir(parents=True,exist_ok=True);out.write_bytes(data)
     return {p:sha((dest/p).read_bytes()) for p in sorted(entries)}
 
-def audited_web_anchor(capsule,authorization_ref=None,raw_capsule=None):
+def audited_web_anchor(capsule,authorization_ref=None,raw_capsule=None,*,recovery_head=None):
     """Authenticate the exact trusted Evidence Lab audit artifact, never gh-pages."""
     web=capsule.get("web_assets")
     if not web:return None,{}
@@ -1029,7 +1101,10 @@ def audited_web_anchor(capsule,authorization_ref=None,raw_capsule=None):
         # The single direct Publisher exact protected-main authorization
         # binds the full capsule, including audit source, run, ZIP digest and
         # approved paths. Do not start the retired gh-pages writer.
-        checked,_=sync.direct_authorization(authorization_ref,raw_capsule)
+        if recovery_head:
+            checked,_=sync.direct_authorization(authorization_ref,raw_capsule,recovery_head=recovery_head)
+        else:
+            checked,_=sync.direct_authorization(authorization_ref,raw_capsule)
         require(checked==capsule and checked["source_sha"]==web["source_sha"],
                 "web assets lack exact direct Publisher authorization")
     else:
@@ -1208,7 +1283,7 @@ def read_recovery_context(run_id,attempt_number,head,*,require_terminal=True):
     sync.capsule_contract.verify_durable_attempt(raw,attempt)
     context=json.loads(sync.trusted_artifact(run_id,recovery_context_name(run_id,attempt_number),"activation-context.json",16*1024*1024))
     required={"attempt","sync_receipt","manifest_base64","canonical","unified","assets","target_assets"}
-    require(set(context) in (required,required|{"slalom"}) and context["attempt"]==attempt,
+    require(set(context) in (required,required|{"slalom"},required|{"slalom","web_baseline"}) and context["attempt"]==attempt,
             "recovery context differs from authenticated attempt")
     candidate=base64.b64decode(context["manifest_base64"],validate=True)
     require(sha(candidate)==attempt["manifest_sha256"],"recovery manifest identity")
@@ -1478,6 +1553,11 @@ def cloud_ci_plan(args):
                     and resources["bindings"] == uploaded_resources.get("bindings"),
                     "Worker bindings changed or unavailable")
             if web_only:
+                baseline=context.get("web_baseline",{})
+                require(sync.SHA.fullmatch(baseline.get("snapshot_sha256",""))
+                        and sync.SHA.fullmatch(baseline.get("bundle_sha256",""))
+                        and recovered_target_probes and candidate==prior_bytes,
+                        "missing exact web release evidence")
                 verify_web_runtime_transition(
                     resources.get("script_runtime"),
                     uploaded_resources.get("script_runtime"),
@@ -1503,7 +1583,7 @@ def cloud_ci_plan(args):
                             and not capsule["documents"],
                             "resume requires exact authorized web-only transaction")
                     web,artifact=audited_web_anchor(
-                        capsule,args.authorization_ref,args.capsule.read_bytes())
+                        capsule,args.authorization_ref,args.capsule.read_bytes(),recovery_head=head)
                     with tempfile.TemporaryDirectory(prefix="canna-resume-assets-") as raw:
                         archive=sync.api("actions/artifacts/"+str(artifact["id"])+"/zip",raw=True)
                         expected_probes=audited_web_projection(
@@ -1533,7 +1613,13 @@ def cloud_ci_plan(args):
                     release_guard()
                     require(sync.branch("main")==head,"release source changed during activation")
                 def deploy(v):
-                    if v==new:source_guard()
+                    if v==new:
+                        source_guard()
+                        if web_only:
+                            require(latest_version()==new,"web candidate superseded")
+                            for host in sync.HOSTS:
+                                check_release_identity(read_public(host,"/api/release",anchor)[0],
+                                                       anchor,target,baseline["snapshot_sha256"])
                     require(v in (anchor,new) and active_version()==(anchor if v==new else new),"unexpected active version before switch")
                     cli(["node",args.wrangler.resolve(),"versions","deploy",v+"@100","--yes","--name",WORKER],
                         cwd=args.checkout.resolve(),env=env)
@@ -1543,6 +1629,10 @@ def cloud_ci_plan(args):
                     # size and MIME. Keep every historical row and runtime
                     # check here, without downloading the identical bytes twice.
                     verify_live(c,u,delta,v,target,verify_pdf_bytes=False);check_assets(v,True)
+                    if web_only:
+                        for host in sync.HOSTS:
+                            check_release_identity(read_public(host,"/api/release",v)[0],
+                                                   v,target,baseline["snapshot_sha256"])
                     if "slalom" in context:
                         verify_slalom_history(context["slalom"],capture_live_slalom(v),delta)
                     output=tmp/("final-"+uuid.uuid4().hex+".json")
@@ -1563,20 +1653,44 @@ def cloud_ci_plan(args):
                     if "slalom" in context:
                         verify_slalom_history(context["slalom"],capture_live_slalom(v),[])
                     return True
-                if args.resume:
+                if args.resume and web_only:
+                    # The prior D1 revision is also the target. Never run document
+                    # replacement, pointer mutation or a second version upload.
+                    source_guard()
+                    rollback_readback(anchor)
+                    probe_asset_recovery(asset_query)
+                    check_web_reservation(asset_query,expected,web,args.attempt_run,
+                                          args.attempt_number,baseline["bundle_sha256"])
+                    require(web_baseline()==baseline["snapshot_sha256"],
+                            "prior web snapshot moved")
+                    check_web_resume_preview(account,token,new,target_probes,target,
+                                             baseline["snapshot_sha256"])
+                    source_guard()
+                    require(active_version()==anchor and latest_version()==new
+                            and web_baseline()==baseline["snapshot_sha256"]
+                            and capture_live_slalom(anchor)==context["slalom"],
+                            "production moved during web recovery verification")
+                    record={"attempt":expected,"web_baseline":baseline,
+                            "slalom_sha256":sync.snapshot_digest(context["slalom"])}
+                    require(args.resume_anchor,"missing verified web anchor")
+                    if args.resume_check:
+                        with args.resume_anchor.open("x",encoding="utf-8") as stream:
+                            json.dump(record,stream,sort_keys=True)
+                        print(json.dumps({"status":"resume_preflight_verified","new_version":new}))
+                        return
+                    require(load(args.resume_anchor)==record,"verified web anchor changed")
+                    result=activate_durable_attempt(expected,args.attempt_run,args.attempt_number,
+                        args.authorization_ref,active_version,deploy,readback,rollback_readback,source_guard)
+                    result={**result,"recovery_head":head,"recovered_run":args.attempt_run,
+                            "recovered_attempt":args.attempt_number}
+                    args.sync_dir.mkdir()
+                    (args.sync_dir/"legacy-public-mirror.json").write_bytes(candidate)
+                elif args.resume:
                     # Reconfirm the entire old public baseline and retained assets
                     # before any D1 mutation. A foreign or mixed state fails closed.
                     source_guard()
                     require(active_version()==anchor and latest_version()==new,"production changed before resume")
                     rollback_readback(anchor)
-                    if web_only:
-                        require(target_probes,
-                                "missing audited web recovery probes")
-                        require(False,
-                                "candidate preview verification not configured")
-                        source_guard()
-                        require(active_version()==anchor and latest_version()==new,
-                                "provider changed during web recovery verification")
                     current_slalom=capture_live_slalom(anchor)
                     require("slalom" not in context or context["slalom"]==current_slalom,"prior Slalom snapshot changed")
                     context={**context,"slalom":current_slalom}
@@ -1610,8 +1724,7 @@ def cloud_ci_plan(args):
                     plan=json.loads(cli([sys.executable,args.checkout.resolve()/"cannainsider3/d1-runtime-state.py",
                          "--repo",args.checkout.resolve(),"--revision",target,"--authorization",args.authorization_ref,
                          "--manifest-sha256",sha(candidate),"--output",sql,"--stage-only",
-                         "--activation-context",context_file,"--replace-unpublished",
-                         *(["--web-only"] if web_only else [])],cwd=args.checkout.resolve(),env=env))
+                         "--activation-context",context_file,"--replace-unpublished"],cwd=args.checkout.resolve(),env=env))
                     anchor_record={"attempt":expected,"prior_d1":prior,"slalom_sha256":sync.snapshot_digest(current_slalom),
                                    "snapshot_sha256":plan["snapshot_sha256"]}
                     require(args.resume_anchor,"resume D1 anchor output required")
@@ -1727,6 +1840,7 @@ def cloud_ci_plan(args):
                 probe_asset_recovery(
                     lambda sql:cf_d1_query(account,d1_token,database,sql))
 
+            web_evidence={}
             def reserve_web_attempt(version,tag,bundle_sha256):
                 if web_only:schema_guard()
                 guard()
@@ -1742,6 +1856,8 @@ def cloud_ci_plan(args):
                     "run_id": os.environ.get("GITHUB_RUN_ID",""),
                     "run_attempt": os.environ.get("GITHUB_RUN_ATTEMPT",""),
                 }
+                if web_only:
+                    web_evidence.update(snapshot_sha256=snapshot,bundle_sha256=bundle_sha256)
                 return reserve_recovery_attempt(
                     lambda sql:cf_d1_query(account,d1_token,database,sql),
                     version,tag,checkpoint)
@@ -1769,6 +1885,11 @@ def cloud_ci_plan(args):
         require(active_version()==anchor,"active changed before context capture")
         with args.context_output.open("x",encoding="utf-8") as stream:
             context=make_recovery_context(attempt,receipt,candidate,c,u,probes,target_probes)
+            if web_only:
+                check_web_reservation(asset_query,attempt,web_anchor,os.environ["GITHUB_RUN_ID"],
+                                      os.environ["GITHUB_RUN_ATTEMPT"],web_evidence["bundle_sha256"])
+                require(web_baseline()==snapshot,"web baseline changed during preparation")
+                context["web_baseline"]=web_evidence
             context["slalom"]=capture_live_slalom(anchor)
             json.dump(context,stream,separators=(",",":"))
         print(json.dumps({"status":"inactive_version_prepared","prior_version":anchor,
