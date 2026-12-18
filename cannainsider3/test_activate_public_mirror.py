@@ -421,6 +421,57 @@ class ActivationTests(unittest.TestCase):
                 a.upload_audited_web_assets(args,cfg,web,{"id":7},"tag",lambda:None,b"manifest","c"*40)
             self.assertEqual(runner.call_count,1)
 
+    def direct_assets_fixture(self):
+        from types import SimpleNamespace
+        cfg={"main":"versioned-preview-worker.mjs",
+             "assets":{"binding":"ASSETS"},
+             "routes":[{"pattern":"cannainsider.eu/*"},
+                       {"pattern":"www.cannainsider.eu/*"}]}
+        args=SimpleNamespace(checkout=HERE,wrangler=HERE/"wrangler.js")
+        return [args,cfg,{"source_sha":"b"*40},{"id":7},
+                "tag",lambda:None,b"manifest","c"*40,
+                OLD,lambda:OLD,lambda:OLD,lambda v:{},
+                lambda *x:{},[],lambda *x:{},
+                lambda *x:{},lambda *x:True]
+
+    def test_direct_audited_assets_success(self):
+        args=self.direct_assets_fixture()
+        before=json.loads(json.dumps(args[1]))
+        def projection(raw,web,root):
+            self.assertEqual(raw,b"archive")
+            root.mkdir()
+            (root/"index.html").write_bytes(b"exact audited HTML")
+            return {"probe":"digest"}
+        def direct(*values):
+            self.assertEqual(values[7],b"worker")
+            self.assertEqual((values[10]/"index.html").read_bytes(),
+                             b"exact audited HTML")
+            return NEW
+        with patch.object(a.sync,"api",return_value=b"archive") as fetch, patch.object(a,"audited_web_projection",side_effect=projection), patch.object(a,"build_keep_assets_bundle",return_value=b"worker"), patch.object(a,"draft_upload_web_version",side_effect=direct) as upload, patch.object(a,"cli") as cli:
+            self.assertEqual(a.upload_audited_web_assets_direct(*args),
+                             (NEW,{"probe":"digest"}))
+            fetch.assert_called_once_with("actions/artifacts/7/zip",raw=True)
+            upload.assert_called_once()
+            cli.assert_not_called()
+            self.assertEqual(args[1],before)
+
+    def test_direct_audited_assets_reject_foreign_routes(self):
+        args=self.direct_assets_fixture()
+        args[1]["routes"]=[{"pattern":"foreign.example/*"}]
+        with patch.object(a.sync,"api") as fetch, patch.object(a,"draft_upload_web_version") as upload:
+            with self.assertRaises(ValueError):
+                a.upload_audited_web_assets_direct(*args)
+            fetch.assert_not_called()
+            upload.assert_not_called()
+
+    def test_direct_audited_assets_reject_invalid_archive(self):
+        args=self.direct_assets_fixture()
+        with patch.object(a.sync,"api",return_value=b"invalid"), patch.object(a,"audited_web_projection",side_effect=ValueError("invalid archive")), patch.object(a,"build_keep_assets_bundle") as bundle, patch.object(a,"draft_upload_web_version") as upload:
+            with self.assertRaisesRegex(ValueError,"invalid archive"):
+                a.upload_audited_web_assets_direct(*args)
+            bundle.assert_not_called()
+            upload.assert_not_called()
+
     def test_web_readback_checks_raw_snapshot_and_dynamic_public_projection(self):
         host=a.sync.HOSTS[0]
         article=b'<style>p{color:black}</style><article><pre>exact text</pre><a href="x">link</a></article>'

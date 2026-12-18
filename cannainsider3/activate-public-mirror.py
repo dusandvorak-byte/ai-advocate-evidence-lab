@@ -904,6 +904,34 @@ def verify_web_readback(probes,version):
             require(sha(live)==digest,"live static asset differs")
 
 
+def upload_audited_web_assets_direct(
+        args,cfg,web,artifact,tag,guard,candidate,code_commit,
+        anchor,active,latest,metadata,upload,expected_bindings,
+        register,send,claim):
+    """Reviewed assets through strict Versions API; draft integration."""
+    require(sync.COMMIT.fullmatch(web["source_sha"]),
+            "invalid audited asset source")
+    routes=cfg["routes"]
+    require(len(routes)==2
+            and all(isinstance(r,dict) and set(r)=={"pattern"} for r in routes)
+            and {r["pattern"] for r in routes}==
+                {"cannainsider.eu/*","www.cannainsider.eu/*"},
+            "unexpected audited web routes")
+    guard()
+    with tempfile.TemporaryDirectory(prefix="canna-direct-assets-") as raw:
+        assets=Path(raw)/"public"
+        raw_zip=sync.api("actions/artifacts/"+str(artifact["id"])+"/zip",raw=True)
+        probes=audited_web_projection(raw_zip,web,assets)
+        bundle=build_keep_assets_bundle(
+            args.checkout.resolve(),args.wrangler.resolve(),
+            cfg,candidate,code_commit)
+        new=draft_upload_web_version(
+            anchor,active,latest,metadata,upload,cfg,
+            expected_bindings,bundle,tag,guard,
+            assets,register,send,claim)
+        return new,probes
+
+
 def upload_audited_web_assets(args,cfg,web,artifact,tag,guard,candidate,code_commit):
     """Upload exact staged public assets and the same reviewed D1 runtime bundle."""
     require(sync.COMMIT.fullmatch(web["source_sha"]),"invalid audited asset source")
