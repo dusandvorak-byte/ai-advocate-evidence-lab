@@ -12,7 +12,7 @@ jobs:
     if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/techagent/p0-sandbox-acceptance-59efe3e'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    environment: cannainsider-sandbox
+    environment: CLOUDFLARE_SANDBOX_API_TOKEN
     steps:
       - uses: actions/checkout@v4
         with:
