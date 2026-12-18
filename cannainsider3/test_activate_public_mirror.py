@@ -610,6 +610,39 @@ class ActivationTests(unittest.TestCase):
         del metadata["assets"]["jwt"]
         with self.assertRaises(ValueError):a.audited_assets_version_multipart(metadata,b"worker")
 
+    def test_snapshot_accept_is_limited_to_archival_bytes(self):
+        for path in ("/snapshot/index.html","/index.html","/api/release"):
+            url=a.sync.HOSTS[0]+path
+            with patch.object(a.urllib.request,"urlopen") as op:
+                r=op.return_value.__enter__.return_value
+                r.status=200;r.geturl.return_value=url;r.headers={"X-CannaInsider-Version":OLD}
+                r.read.return_value=b"fixture"
+                self.assertEqual(a.read_public(a.sync.HOSTS[0],path,OLD)[0],b"fixture")
+                self.assertEqual(op.call_args.args[0].get_header("Accept"),"application/octet-stream" if path.startswith("/snapshot/") else None)
+                r.headers={}
+                with self.assertRaises(ValueError):a.read_public(a.sync.HOSTS[0],path,OLD)
+
+    def test_injected_snapshot_bytes_rejected_even_with_correct_visible_link(self):
+        host=a.sync.HOSTS[0];path="/snapshot/index.html"
+        b=b'<a data-nav-current-article href="zpravy/15122026-014.html">Latest</a>'
+        with patch.object(a,"read_public",return_value=(b+b"<script></script>",{})):
+            with self.assertRaisesRegex(ValueError,"snapshot/index.html"):
+                a.verify_web_readback({(host,path):a.sha(b)},OLD)
+
+    def test_web_resume_requires_both_hosts_and_unchanged_document_authority(self):
+        cap={"web_assets":{"paths":["index.html"]},"prior_release_sha":"a"*40,"prior_worker_version":OLD,"documents":[]}
+        record={"target_sha":"a"*40,"prior_version":OLD,"new_version":NEW}
+        receipt={"status":"no_append_delta","added":[],"pending_activation":[],"deferred":[],"r2_readback":[]}
+        probes={(h,"/snapshot/index.html"):"b"*64 for h in a.sync.HOSTS}
+        def verify(c=cap,r=record,s=receipt,m="nothing_new",d=(),p=probes):
+            return a.web_resume_record(c,r,s,m,d,p)
+        self.assertEqual(len(verify()["snapshots"]),2)
+        for kwargs in (dict(c=dict(cap,documents=[{}])),dict(r=dict(record,target_sha="f"*40)),
+                       dict(r=dict(record,prior_version=NEW)),dict(s=dict(receipt,added=["x"])),
+                       dict(m="append"),dict(d=[{}]),dict(p=dict(list(probes.items())[:1])),
+                       dict(p={k:"" for k in probes})):
+            with self.assertRaises(ValueError):verify(**kwargs)
+
     def test_web_readback_checks_raw_snapshot_and_dynamic_public_projection(self):
         host=a.sync.HOSTS[0]
         article=b'<style>p{color:black}</style><article><pre>exact text</pre><a href="x">link</a></article>'
