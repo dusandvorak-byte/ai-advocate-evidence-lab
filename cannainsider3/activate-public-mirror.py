@@ -685,6 +685,31 @@ def _version_multipart(metadata,bundle):
         parts.append(("--"+boundary+"\r\n"+disposition+"\r\nContent-Type: "+mime+"\r\n\r\n").encode()+data+b"\r\n")
     return b"".join(parts)+("--"+boundary+"--\r\n").encode(),"multipart/form-data; boundary="+boundary
 
+def verify_uploaded_resources(before,after,config,*,web_assets=False):
+    """Keep exact resource equality; permit only approved routing serialization.
+
+    Versions API can express explicitly configured `none` asset routing fields
+    which were omitted in legacy runtime metadata. Only the audited web-assets
+    path may accept this additive representation; bindings, all other runtime
+    fields and independent version-API configuration checks remain exact.
+    """
+    require(isinstance(before,dict) and isinstance(after,dict),"missing Worker resources")
+    require(before.get("bindings") is not None and before["bindings"]==after.get("bindings"),
+            "Worker resource/runtime settings changed or unavailable: bindings")
+    prior=before.get("script_runtime");candidate=after.get("script_runtime")
+    require(isinstance(prior,dict) and isinstance(candidate,dict),
+            "Worker resource/runtime settings changed or unavailable: script_runtime")
+    if prior==candidate:return
+    if web_assets:
+        original=prior.get("assets");updated=candidate.get("assets");routing=config.get("assets",{})
+        if isinstance(original,dict) and isinstance(updated,dict):
+            expected=dict(original)
+            for key in ("html_handling","not_found_handling"):
+                if key not in original and routing.get(key)=="none":
+                    expected[key]="none"
+            if candidate=={**prior,"assets":expected}:return
+    raise ValueError("Worker resource/runtime settings changed or unavailable: script_runtime")
+
 def upload_keep_assets(anchor,active,latest,metadata,upload,config,expected_bindings,bundle,tag,guard):
     """Create an inactive version. Refuse drift before and after the upload."""
     return upload_strict_version(anchor,active,latest,metadata,upload,config,expected_bindings,bundle,tag,guard)
@@ -723,10 +748,8 @@ def upload_strict_version(anchor,active,latest,metadata,upload,config,expected_b
     uploaded=metadata(new)
     require(uploaded.get("id")==new and uploaded.get("annotations",{}).get("workers/tag")==tag,
             "uploaded version identity mismatch")
-    for key in ("bindings","script_runtime"):
-        before=resources.get(key)
-        require(before is not None and before==uploaded.get("resources",{}).get(key),
-                "Worker resource/runtime settings changed or unavailable: "+key)
+    verify_uploaded_resources(resources,uploaded.get("resources",{}),config,
+                              web_assets=asset_directory is not None)
     if configuration is not None:
         for version in (anchor,new):
             current,bindings=configuration(version)
@@ -1299,9 +1322,8 @@ def cloud_ci_plan(args):
             require(uploaded.get("id")==new and
                     uploaded.get("annotations",{}).get("workers/tag")==version_tag(candidate),
                     "uploaded version identity mismatch")
-            for key in ("bindings","script_runtime"):
-                require(resources.get(key) is not None and resources[key]==uploaded.get("resources",{}).get(key),
-                        "Worker resource/runtime settings changed or unavailable: "+key)
+            verify_uploaded_resources(resources,uploaded.get("resources",{}),cfg,
+                                      web_assets=bool(capsule.get("web_assets")))
             # Validate the new version asset routing without activating it.
             api_prefix="/accounts/"+account+"/workers/workers/"+worker_id
             new_details=cf_read(account,token,api_prefix+"/versions/"+new)

@@ -486,10 +486,13 @@ class ActivationTests(unittest.TestCase):
     def test_strict_web_version_guards_config_and_latest_before_and_after_upload(self):
         bindings=[{"name":"ASSETS","type":"assets"},{"name":"TOKEN","type":"secret_text"}]
         cfg=self.code_only_config();tag="mirror-"+"a"*40
+        cfg["assets"].update(html_handling="none",not_found_handling="none")
         latest=[OLD];active=[OLD];events=[];changed=[None]
         def meta(v):
+            assets={"serve_directly":False,"raw_run_worker_first":True,"base_path":"/"}
+            if v==NEW:assets.update(html_handling="none",not_found_handling="none")
             return {"id":v,"annotations":{"workers/tag":tag},
-                "resources":{"bindings":bindings,"script_runtime":{"compatibility_date":"2026-01-01"}}}
+                "resources":{"bindings":bindings,"script_runtime":{"compatibility_date":"2026-01-01","assets":assets}}}
         def configuration(v):
             return ({**cfg,"compatibility_date":"2026-02-02"} if changed[0]==v else cfg),bindings
         def upload(body,ctype):
@@ -530,6 +533,39 @@ class ActivationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"routing or resource IDs changed"):go()
             self.assertEqual(events,["session","version"])
             self.assertEqual(active[0],OLD)
+
+    def test_web_resource_metadata_only_allows_explicit_none_serialization(self):
+        import copy
+        cfg=self.code_only_config()
+        cfg["assets"].update(html_handling="none",not_found_handling="none")
+        prior={"bindings":[{"name":"ASSETS","type":"assets"}],"script_runtime":{
+            "compatibility_date":"2026-01-01","usage_model":"standard",
+            "assets":{"serve_directly":False,"raw_run_worker_first":True,"base_path":"/"}}}
+        candidate=copy.deepcopy(prior)
+        candidate["script_runtime"]["assets"].update(html_handling="none",not_found_handling="none")
+        a.verify_uploaded_resources(prior,candidate,cfg,web_assets=True)
+        a.verify_uploaded_resources(prior,prior,cfg)
+        a.verify_uploaded_resources(candidate,candidate,cfg,web_assets=True)
+        with self.assertRaisesRegex(ValueError,"script_runtime"):
+            a.verify_uploaded_resources(prior,candidate,cfg)
+        for key in ("html_handling","not_found_handling"):
+            approved=copy.deepcopy(cfg);del approved["assets"][key]
+            with self.assertRaises(ValueError):
+                a.verify_uploaded_resources(prior,candidate,approved,web_assets=True)
+            bad=copy.deepcopy(prior);bad["script_runtime"]["assets"][key]="different"
+            with self.assertRaises(ValueError):
+                a.verify_uploaded_resources(bad,candidate,cfg,web_assets=True)
+        for key,value in (("html_handling","auto-trailing-slash"),("not_found_handling","single-page-application"),
+                          ("serve_directly",True),("raw_run_worker_first",False),("base_path","/other")):
+            bad=copy.deepcopy(candidate);bad["script_runtime"]["assets"][key]=value
+            with self.subTest(key=key),self.assertRaises(ValueError):
+                a.verify_uploaded_resources(prior,bad,cfg,web_assets=True)
+        bad=copy.deepcopy(candidate);bad["script_runtime"]["usage_model"]="different"
+        with self.assertRaises(ValueError):
+            a.verify_uploaded_resources(prior,bad,cfg,web_assets=True)
+        bad=copy.deepcopy(candidate);bad["bindings"]=[]
+        with self.assertRaisesRegex(ValueError,"bindings"):
+            a.verify_uploaded_resources(prior,bad,cfg,web_assets=True)
 
     def test_asset_and_version_api_use_only_allowlisted_provider_endpoints(self):
         from unittest.mock import MagicMock
