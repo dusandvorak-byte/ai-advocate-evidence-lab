@@ -582,7 +582,13 @@ class ActivationTests(unittest.TestCase):
             "compatibility_date": "2026-12-17",
             "compatibility_flags": [],
             "routes": [],
-            "assets": {"binding": "ASSETS", "run_worker_first": True},
+            "assets": {
+                "binding": "ASSETS",
+                "run_worker_first": True,
+                "html_handling": "none",
+                "not_found_handling": "none",
+                "base_path": "/",
+            },
             "version_metadata": {"binding": "CF_VERSION_METADATA"},
             "r2_buckets": [{"binding": "PUBLIC_PDF",
                             "bucket_name": "cannainsider-sandbox-pdf"}],
@@ -590,6 +596,16 @@ class ActivationTests(unittest.TestCase):
                               "database_id": "bbc6c667-7a03-4c22-a0e9-95b18cab9f7d"}],
         }
         a.check_sandbox_config(cfg)
+
+        for key, value in (
+            ("html_handling", "auto-trailing-slash"),
+            ("not_found_handling", "single-page-application"),
+            ("base_path", "/unexpected"),
+        ):
+            bad = {**cfg, "assets": {**cfg["assets"], key: value}}
+            with self.assertRaises(ValueError):
+                a.check_sandbox_config(bad)
+
         with self.assertRaises(Exception):
             a.check_config(cfg, keep_assets=True)
         with self.assertRaises(Exception):
@@ -657,8 +673,34 @@ class ActivationTests(unittest.TestCase):
                 if key in claims:return False
                 claims.add(key)
                 return True
+            cfg=self.code_only_config()
+            cfg["assets"].update({
+                "html_handling":"none",
+                "not_found_handling":"none",
+                "base_path":"/"
+            })
             def metadata(v):
-                return {"id":v,"annotations":{"workers/tag":tag},"resources":{"bindings":([] if drift and v==new else bindings),"script_runtime":{"compatibility_date":"2026-01-01"}}}
+                assets={
+                    "serve_directly":False,
+                    "raw_run_worker_first":True,
+                    "base_path":"/"
+                }
+                if v==new:
+                    assets.update({
+                        "html_handling":"none",
+                        "not_found_handling":"none"
+                    })
+                return {
+                    "id":v,
+                    "annotations":{"workers/tag":tag},
+                    "resources":{
+                        "bindings":([] if drift and v==new else bindings),
+                        "script_runtime":{
+                            "compatibility_date":"2026-01-01",
+                            "assets":assets
+                        }
+                    }
+                }
             def upload(body,ctype):
                 calls.append(body)
                 latest[0]=new
@@ -667,7 +709,7 @@ class ActivationTests(unittest.TestCase):
                 root=Path(d)
                 (root/"index.html").write_text("synthetic")
                 def run():
-                    return a.draft_upload_web_version(old,lambda:old,lambda:latest[0],metadata,upload,self.code_only_config(),bindings,b"worker",tag,lambda:None,root,lambda manifest:{"jwt":"synthetic.payload.signature","buckets":[]},lambda *args:self.fail("unexpected asset send"),claim)
+                    return a.draft_upload_web_version(old,lambda:old,lambda:latest[0],metadata,upload,cfg,bindings,b"worker",tag,lambda:None,root,lambda manifest:{"jwt":"synthetic.payload.signature","buckets":[]},lambda *args:self.fail("unexpected asset send"),claim)
                 if drift:
                     with self.assertRaises(ValueError):run()
                 else:
@@ -676,6 +718,63 @@ class ActivationTests(unittest.TestCase):
                 with self.assertRaises(ValueError):run()
                 self.assertEqual(len(calls),1)
                 self.assertIn(b"synthetic.payload.signature",calls[0])
+
+    def test_web_runtime_transition_strict(self):
+        import copy
+        before={
+            "compatibility_date":"2026-12-17",
+            "usage_model":"standard",
+            "assets":{
+                "serve_directly":False,
+                "raw_run_worker_first":True,
+                "base_path":"/"
+            }
+        }
+        cfg={"assets":{
+            "html_handling":"none",
+            "not_found_handling":"none"
+        }}
+        after=copy.deepcopy(before)
+        after["assets"].update(cfg["assets"])
+
+        a.verify_web_runtime_transition(before,after,cfg)
+        a.verify_web_runtime_transition(after,after,cfg)
+
+        for key,value in (
+            ("serve_directly",True),
+            ("raw_run_worker_first",False),
+            ("base_path","/unexpected"),
+            ("html_handling","auto-trailing-slash"),
+            ("not_found_handling","single-page-application")
+        ):
+            with self.subTest(key=key):
+                bad=copy.deepcopy(after)
+                bad["assets"][key]=value
+                with self.assertRaises(ValueError):
+                    a.verify_web_runtime_transition(before,bad,cfg)
+
+        for key in ("compatibility_date","usage_model","unexpected"):
+            with self.subTest(key=key):
+                bad=copy.deepcopy(after)
+                bad[key]="changed"
+                with self.assertRaises(ValueError):
+                    a.verify_web_runtime_transition(before,bad,cfg)
+
+        for key in cfg["assets"]:
+            bad=copy.deepcopy(after)
+            del bad["assets"][key]
+            with self.assertRaises(ValueError):
+                a.verify_web_runtime_transition(before,bad,cfg)
+
+            bad_cfg=copy.deepcopy(cfg)
+            del bad_cfg["assets"][key]
+            with self.assertRaises(ValueError):
+                a.verify_web_runtime_transition(before,after,bad_cfg)
+
+            bad_before=copy.deepcopy(before)
+            bad_before["assets"][key]="unexpected"
+            with self.assertRaises(ValueError):
+                a.verify_web_runtime_transition(bad_before,after,cfg)
 
     def test_keep_assets_upload_guards_and_no_traffic_switch(self):
         bindings=[{"name":"ASSETS","type":"assets"}]

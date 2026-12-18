@@ -143,6 +143,54 @@ def verify_assets(assets,manifest):
     for rel,p in actual.items():
         f=expected[rel]
         require(not p.is_symlink() and p.stat().st_size==f["size"] and sha(p.read_bytes())==f["sha256"],"frozen asset differs: "+rel)
+def verify_candidate_preview(host, version, probes):
+    """Verify exact audited snapshot bytes before any live switch."""
+    require(UUID.fullmatch(version), "invalid preview version")
+    require(re.fullmatch(
+        r"https://" + version[:8] +
+        r"-[a-z0-9-]+[.][a-z0-9-]+[.]workers[.]dev", host),
+        "invalid candidate preview hostname")
+    require(probes, "missing candidate snapshot probes")
+
+    paths = {}
+    for (origin, path), digest in probes.items():
+        require(origin in sync.HOSTS,
+                "unexpected audited origin")
+        require(path.startswith("/snapshot/")
+                and all(part not in ("", ".", "..")
+                        for part in path.split("/")[1:])
+                and re.fullmatch(r"/[a-zA-Z0-9_./-]+", path),
+                "invalid audited snapshot path")
+        require(re.fullmatch(r"[a-f0-9]{64}", digest),
+                "invalid snapshot digest")
+        require(path not in paths or paths[path] == digest,
+                "audited host digests differ")
+        paths[path] = digest
+
+    require(set(probes) == {
+        (origin, path) for origin in sync.HOSTS for path in paths
+    }, "incomplete audited host coverage")
+
+    opener = urllib.request.build_opener(NoRedirect())
+    for path, digest in sorted(paths.items()):
+        url = host + path
+        req = urllib.request.Request(url, headers={
+            "Cache-Control": "no-cache",
+            "User-Agent": "CannaInsider-Publisher/1.0"
+        })
+        with opener.open(req, timeout=60) as response:
+            require(response.status == 200
+                    and response.geturl() == url
+                    and response.headers.get("X-CannaInsider-Version") == version,
+                    "candidate preview identity mismatch: " + path)
+            raw = response.read(64 * 1024 * 1024 + 1)
+        require(len(raw) <= 64 * 1024 * 1024
+                and sha(raw) == digest,
+                "candidate preview digest mismatch: " + path)
+
+    return len(paths)
+
+
 def read_public(host,path,version):
     url=host+path
     req=urllib.request.Request(url,headers={"Cache-Control":"no-cache","User-Agent":"CannaInsider-public-sync-readback/1.0"})
@@ -598,7 +646,13 @@ def check_sandbox_config(cfg):
         "compatibility_date": "2026-12-17",
         "compatibility_flags": [],
         "routes": [],
-        "assets": {"binding": "ASSETS", "run_worker_first": True},
+        "assets": {
+            "binding": "ASSETS",
+            "run_worker_first": True,
+            "html_handling": "none",
+            "not_found_handling": "none",
+            "base_path": "/",
+        },
         "version_metadata": {"binding": "CF_VERSION_METADATA"},
         "r2_buckets": [{"binding": "PUBLIC_PDF",
                         "bucket_name": "cannainsider-sandbox-pdf"}],
@@ -690,6 +744,28 @@ def upload_keep_assets(anchor,active,latest,metadata,upload,config,expected_bind
     require(active()==anchor and latest()==new,"provider changed during upload; no deployment")
     return new
 
+def verify_web_runtime_transition(before, after, config):
+    """Permit only the explicitly configured HTML routing transition."""
+    require(isinstance(before, dict) and isinstance(after, dict),
+            "missing Worker runtime metadata")
+
+    expected = dict(before)
+    assets = dict(expected.get("assets", {}))
+    routing = config.get("assets", {})
+
+    for key in ("html_handling", "not_found_handling"):
+        require(routing.get(key) == "none",
+                "unexpected configured HTML routing: " + key)
+        require(key not in assets or assets[key] == "none",
+                "unexpected prior HTML routing: " + key)
+        assets[key] = "none"
+
+    expected["assets"] = assets
+
+    require(after == expected,
+            "unauthorized Worker runtime transition")
+
+
 def draft_upload_web_version(anchor,active,latest,metadata,upload,config,expected_bindings,bundle,tag,guard,root,register,send,claim,*,sandbox=False,recovery_claim=None):
     """Isolated transport seam only; claim must durably reserve the attempt."""
     from asset_session import upload_session
@@ -717,9 +793,14 @@ def draft_upload_web_version(anchor,active,latest,metadata,upload,config,expecte
     uploaded=metadata(new)
     require(uploaded.get("id")==new and uploaded.get("annotations",{}).get("workers/tag")==tag,
             "uploaded version identity mismatch")
-    for key in ("bindings","script_runtime"):
-        require(resources.get(key) is not None and resources[key]==uploaded.get("resources",{}).get(key),
-                "Worker resource/runtime settings changed or unavailable: "+key)
+    uploaded_resources = uploaded.get("resources", {})
+    require(resources.get("bindings") is not None
+            and resources["bindings"] == uploaded_resources.get("bindings"),
+            "Worker bindings changed or unavailable")
+    verify_web_runtime_transition(
+        resources.get("script_runtime"),
+        uploaded_resources.get("script_runtime"),
+        config)
     guard()
     require(active()==anchor and latest()==new,"provider changed during upload; no deployment")
     return new
@@ -1278,6 +1359,10 @@ def cloud_ci_plan(args):
                     account,os.environ.get("CLOUDFLARE_D1_API_TOKEN"),
                     cfg["d1_databases"][0]["database_id"],sql),
                 anchor)
+            probe_asset_recovery(
+                lambda sql:cf_d1_query(
+                    account,os.environ.get("CLOUDFLARE_D1_API_TOKEN"),
+                    cfg["d1_databases"][0]["database_id"],sql))
             release_guard()
         print(json.dumps({"status":"provider_preflight_verified","prior_version":anchor,"target_sha":target}))
         return
@@ -1328,9 +1413,19 @@ def cloud_ci_plan(args):
             require(uploaded.get("id")==new and
                     uploaded.get("annotations",{}).get("workers/tag")==version_tag(candidate),
                     "uploaded version identity mismatch")
-            for key in ("bindings","script_runtime"):
-                require(resources.get(key) is not None and resources[key]==uploaded.get("resources",{}).get(key),
-                        "Worker resource/runtime settings changed or unavailable: "+key)
+            uploaded_resources = uploaded.get("resources", {})
+            require(resources.get("bindings") is not None
+                    and resources["bindings"] == uploaded_resources.get("bindings"),
+                    "Worker bindings changed or unavailable")
+            if web_only:
+                verify_web_runtime_transition(
+                    resources.get("script_runtime"),
+                    uploaded_resources.get("script_runtime"),
+                    cfg)
+            else:
+                require(resources.get("script_runtime") is not None
+                        and resources["script_runtime"] == uploaded_resources.get("script_runtime"),
+                        "Worker runtime settings changed or unavailable")
             # Validate the new version asset routing without activating it.
             api_prefix="/accounts/"+account+"/workers/workers/"+worker_id
             new_details=cf_read(account,token,api_prefix+"/versions/"+new)
@@ -1414,6 +1509,14 @@ def cloud_ci_plan(args):
                     source_guard()
                     require(active_version()==anchor and latest_version()==new,"production changed before resume")
                     rollback_readback(anchor)
+                    if web_only:
+                        require(target_probes,
+                                "missing audited web recovery probes")
+                        require(False,
+                                "candidate preview verification not configured")
+                        source_guard()
+                        require(active_version()==anchor and latest_version()==new,
+                                "provider changed during web recovery verification")
                     current_slalom=capture_live_slalom(anchor)
                     require("slalom" not in context or context["slalom"]==current_slalom,"prior Slalom snapshot changed")
                     context={**context,"slalom":current_slalom}
