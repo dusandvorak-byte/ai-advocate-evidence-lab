@@ -61,6 +61,7 @@ jobs:
         run: python3 cannainsider3/test_activate_public_mirror.py -v
       - name: Test direct Cloudflare asset transport
         run: python3 -m unittest discover -s cannainsider3 -p 'test_*reservation.py' -v && python3 -m unittest discover -s cannainsider3 -p 'test_asset_session.py' -v
+        run: python3 -m unittest discover -s cannainsider3 -p 'test_*reservation.py' -v && python3 -m unittest discover -s cannainsider3 -p 'test_asset_recovery.py' -v
       - name: Test private handoff boundary using synthetic data only
         run: python3 test/test_private_drive_handoff.py -v
       - name: Enforce Publisher-only production D1/R2 write authority

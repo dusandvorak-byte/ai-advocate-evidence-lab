@@ -187,3 +187,44 @@ def reserve_cloud_attempt(query, anchor, tag):
     if rows == []:
         return False
     raise ValueError("Unverified reservation result; reconcile before retry")
+
+
+def reserve_recovery_attempt(query, anchor, tag, checkpoint):
+    """Reserve and persist recovery identity before provider upload."""
+    import re
+
+    patterns = {
+        "anchor": r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+        "tag": r"mirror-[0-9a-f]{40}",
+        "authorization_sha": r"[0-9a-f]{40}",
+        "capsule_sha256": r"[0-9a-f]{64}",
+        "manifest_sha256": r"[0-9a-f]{64}",
+        "archive_sha256": r"[0-9a-f]{64}",
+        "bundle_sha256": r"[0-9a-f]{64}",
+        "config_sha256": r"[0-9a-f]{64}",
+        "run_id": r"[1-9][0-9]{0,19}",
+        "run_attempt": r"[1-9][0-9]{0,9}",
+    }
+
+    if set(checkpoint) != set(patterns) - {"anchor", "tag"}:
+        raise ValueError("Invalid recovery checkpoint fields")
+
+    record = dict(checkpoint, anchor=anchor, tag=tag)
+
+    for key, pattern in patterns.items():
+        value = record[key]
+        if not isinstance(value, str) or not re.fullmatch(pattern, value):
+            raise ValueError("Invalid recovery identity: " + key)
+
+    columns = ",".join(patterns)
+    values = ",".join("'" + record[key] + "'" for key in patterns)
+    sql = (
+        "INSERT INTO publisher_asset_recovery (" + columns + ") "
+        "VALUES (" + values + ") RETURNING " + columns
+    )
+
+    rows = query(sql)
+    if rows != [record]:
+        raise ValueError("Unverified checkpoint; reconcile before retry")
+
+    return True
