@@ -1135,6 +1135,28 @@ def resume_pointer_sql(prior,target,restore=False):
         return "INSERT INTO runtime_pointer(singleton,revision) SELECT 1,'"+target+"' WHERE NOT EXISTS (SELECT 1 FROM runtime_pointer WHERE singleton=1);"
     return "UPDATE runtime_pointer SET revision='"+target+"' WHERE singleton=1 AND revision='"+prior+"';"
 
+def restore_interrupted_pointer(query, active, prior, target, anchor):
+    """Restore only the authenticated interrupted transaction."""
+    sql = resume_pointer_sql(prior, target, restore=True)
+
+    def pointer():
+        rows = query("SELECT revision FROM runtime_pointer WHERE singleton=1")
+        require(len(rows)<=1, "invalid D1 pointer")
+        return rows[0]["revision"] if rows else None
+
+    require(active()==anchor, "foreign Worker version; stop recovery")
+    current=pointer()
+    require(current in (prior,target), "foreign D1 pointer; stop recovery")
+
+    if current==target:
+        require(active()==anchor, "Worker changed before D1 rollback")
+        query(sql)
+
+    require(pointer()==prior and active()==anchor,
+            "interrupted D1 rollback not verified")
+    return True
+
+
 def verify_resume_r2(delta,tree):
     for m in delta:
         d=m["canonical"]["public"]
@@ -1194,11 +1216,10 @@ def cloud_ci_plan(args):
     release_guard()
     require(receipt["source_gh_pages_commit"]==target and receipt["source_main_commit"]==capsule["source_sha"],"public source moved")
     prior_receipt=sync.receipt_for(receipt["prior_receipt_run"])
-    version,live_c,live_u=sync.live_registry()
     if recovering:
         c,u=context["canonical"],context["unified"]
-        require(version in (recovered_attempt["prior_version"],recovered_attempt["new_version"]),"foreign active version; stop recovery")
-    else:c,u=live_c,live_u
+    else:
+        version,c,u=sync.live_registry()
     require(receipt["live_version"]==(recovered_attempt["prior_version"] if recovering else version) and receipt["live_documents"]==len(c["documents"]),
             "live registry changed since staging")
     config=args.config.resolve()
@@ -1211,7 +1232,12 @@ def cloud_ci_plan(args):
         return json.loads(cli(["node",args.wrangler.resolve(),*cmd,"--name",WORKER],
                               cwd=args.checkout.resolve(),env=env))
     active=parse_active(wr("deployments","status","--json"))
-    require(active==version,"provider and live version differ")
+    if recovering:
+        version=active
+        require(version in (recovered_attempt["prior_version"],recovered_attempt["new_version"]),
+                "foreign active version; stop recovery")
+    else:
+        require(active==version,"provider and live version differ")
     no_op=receipt["status"]=="no_append_delta"
     if args.direct_capsule:
         prior_receipt=sync.resolve_direct_anchor(prior_receipt,recovered_attempt["prior_version"] if recovering else version,c,u)
@@ -1279,7 +1305,15 @@ def cloud_ci_plan(args):
         token=os.environ.get("CLOUDFLARE_API_TOKEN")
         worker_id=os.environ.get("CANNAINSIDER_WORKER_ID")
         zone_id=os.environ.get("CANNAINSIDER_ZONE_ID")
-        captured_version,live_cfg,live_bindings=capture_live_configuration(account,token,worker_id,zone_id)
+        def recovery_identity():
+            current=parse_active(wr("deployments","status","--json"))
+            require(current==version,"provider changed during recovery")
+            for host in sync.HOSTS:
+                read_public(host,"/api/release",current)
+            return (current,)
+        captured_version,live_cfg,live_bindings=capture_live_configuration(
+            account,token,worker_id,zone_id,
+            live=recovery_identity if recovering else sync.live_registry)
         require(captured_version==(version if recovering else anchor) and live_cfg==cfg,
                 "approved production config differs from actual live version")
         sync.capsule_contract.verify_bindings(load(args.expected_bindings),live_bindings)
@@ -1307,7 +1341,9 @@ def cloud_ci_plan(args):
             "staged append differs from authorized capsule")
     release_guard()
     expected_active=version if recovering else anchor
-    require(parse_active(wr("deployments","status","--json"))==expected_active and sync.live_registry()[0]==expected_active,"production changed during preflight")
+    require(parse_active(wr("deployments","status","--json"))==expected_active
+            and (recovery_identity()[0] if recovering else sync.live_registry()[0])==expected_active,
+            "production changed during preflight")
     if args.prepare_version or args.activate_prepared or recovering:
         require(not(args.prepare_version and args.activate_prepared),"choose only one activation phase")
         require(os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_REF")=="refs/heads/main"
@@ -1498,13 +1534,8 @@ def cloud_ci_plan(args):
                             "snapshot_sha256":plan["snapshot_sha256"],"document_count":plan["document_count"]}],
                             "D1 staged snapshot differs from original transaction")
                     def restore_pointer():
-                        # Compare-and-swap only this attempt's pointer; never
-                        # overwrite a different release or unknown deployment.
-                        require(active_version()==anchor,"foreign active version; stop D1 recovery")
-                        current=pointer()
-                        require(current in (prior,target),"foreign D1 pointer; stop recovery")
-                        if current==target:query(resume_pointer_sql(prior,target,restore=True))
-                        require(pointer()==prior,"D1 rollback not verified")
+                        return restore_interrupted_pointer(
+                            query,active_version,prior,target,anchor)
                     def resume_deploy(v):
                         if v==new:
                             resume_guard()

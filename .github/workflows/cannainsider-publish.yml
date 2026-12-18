@@ -67,6 +67,7 @@ jobs:
         run: python3 test/d1_runtime_state.test.py
       - name: Test Publisher activation order
         run: python3 test/publisher_activation_order.test.py
+        run: python3 test/publisher_interrupted_recovery.test.py
       - name: Test production Worker bundler without credentials
         if: github.event_name == 'pull_request' || github.ref == 'refs/heads/publisher/cloud-ci'
         shell: bash
