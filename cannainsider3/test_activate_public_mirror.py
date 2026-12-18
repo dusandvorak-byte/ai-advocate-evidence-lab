@@ -498,6 +498,35 @@ class ActivationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             a.sync.authorized_release_source({"source_sha":"a"*40,"documents":[{}]},"b"*40,"d"*40,"c"*40)
 
+    def test_sandbox_configuration_isolation(self):
+        import copy
+        cfg = {
+            "name": "cannainsider-assets-test-e1b6ae01afe8",
+            "main": "versioned-preview-worker.mjs",
+            "compatibility_date": "2026-12-17",
+            "compatibility_flags": [],
+            "routes": [],
+            "assets": {"binding": "ASSETS", "run_worker_first": True},
+            "version_metadata": {"binding": "CF_VERSION_METADATA"},
+            "r2_buckets": [{"binding": "PUBLIC_PDF",
+                            "bucket_name": "cannainsider-sandbox-pdf"}],
+            "d1_databases": [{"binding": "DB",
+                              "database_id": "bbc6c667-7a03-4c22-a0e9-95b18cab9f7d"}],
+        }
+        a.check_sandbox_config(cfg)
+        with self.assertRaises(Exception):
+            a.check_config(cfg, keep_assets=True)
+        with self.assertRaises(Exception):
+            a.check_sandbox_config(self.code_only_config())
+        for key in cfg:
+            bad = copy.deepcopy(cfg)
+            bad[key] = None
+            with self.assertRaises(Exception):
+                a.check_sandbox_config(bad)
+        bad = dict(cfg, routes=[{"pattern": "cannainsider.eu/*"}])
+        with self.assertRaises(Exception):
+            a.check_sandbox_config(bad)
+
     def test_keep_assets_payload_no_local_archive_or_secrets(self):
         cfg=self.code_only_config()
         bindings=[{"name":"ASSETS","type":"assets"},{"name":"TOKEN","type":"secret_text","text":"private-value"}]

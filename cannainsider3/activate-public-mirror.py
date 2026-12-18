@@ -538,9 +538,28 @@ def capture_config_cli():
     with (args.output/"version-reconciliation.json").open("x",encoding="utf-8") as out:json.dump(report,out,indent=2)
     print(json.dumps({"status":"live_config_captured","version":anchor,"bindings":len(bindings),**report}))
 
-def keep_assets_metadata(cfg,provider_bindings,expected_bindings,tag):
+def check_sandbox_config(cfg):
+    require(cfg == {
+        "name": "cannainsider-assets-test-e1b6ae01afe8",
+        "main": "versioned-preview-worker.mjs",
+        "compatibility_date": "2026-12-17",
+        "compatibility_flags": [],
+        "routes": [],
+        "assets": {"binding": "ASSETS", "run_worker_first": True},
+        "version_metadata": {"binding": "CF_VERSION_METADATA"},
+        "r2_buckets": [{"binding": "PUBLIC_PDF",
+                        "bucket_name": "cannainsider-sandbox-pdf"}],
+        "d1_databases": [{"binding": "DB",
+                          "database_id": "bbc6c667-7a03-4c22-a0e9-95b18cab9f7d"}],
+    }, "unexpected isolated Sandbox configuration")
+
+
+def keep_assets_metadata(cfg,provider_bindings,expected_bindings,tag,*,sandbox=False):
     """No assets directory, completion JWT or secret values are transmitted."""
-    check_config(cfg,keep_assets=True)
+    if sandbox:
+        check_sandbox_config(cfg)
+    else:
+        check_config(cfg,keep_assets=True)
     sync.capsule_contract.verify_bindings(expected_bindings,provider_bindings)
     shape=sync.capsule_contract.binding_shape(provider_bindings)
     require(shape.get("ASSETS")=="assets","missing existing assets binding")
@@ -562,11 +581,11 @@ def keep_assets_metadata(cfg,provider_bindings,expected_bindings,tag):
         if key in cfg:metadata[key]=cfg[key]
     return metadata
 
-def web_assets_metadata(cfg,provider_bindings,expected_bindings,tag,completion_jwt):
+def web_assets_metadata(cfg,provider_bindings,expected_bindings,tag,completion_jwt,*,sandbox=False):
     """Draft only: reuse the existing verified binding and runtime contract."""
     require(isinstance(completion_jwt,str) and re.fullmatch(r"[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+",completion_jwt),
             "invalid asset completion JWT")
-    meta=keep_assets_metadata(cfg,provider_bindings,expected_bindings,tag)
+    meta=keep_assets_metadata(cfg,provider_bindings,expected_bindings,tag,sandbox=sandbox)
     del meta["keep_assets"]
     meta["assets"]["jwt"]=completion_jwt
     return meta
@@ -618,7 +637,7 @@ def upload_keep_assets(anchor,active,latest,metadata,upload,config,expected_bind
     require(active()==anchor and latest()==new,"provider changed during upload; no deployment")
     return new
 
-def draft_upload_web_version(anchor,active,latest,metadata,upload,config,expected_bindings,bundle,tag,guard,root,register,send,claim):
+def draft_upload_web_version(anchor,active,latest,metadata,upload,config,expected_bindings,bundle,tag,guard,root,register,send,claim,*,sandbox=False):
     """Isolated transport seam only; claim must durably reserve the attempt."""
     from asset_session import upload_session
     def pinned():
@@ -629,10 +648,10 @@ def draft_upload_web_version(anchor,active,latest,metadata,upload,config,expecte
     require(previous.get("id")==anchor,"prior provider version identity")
     resources=previous.get("resources",{})
     require(resources.get("script_runtime") is not None,"missing provider runtime metadata")
-    keep_assets_metadata(config,resources.get("bindings"),expected_bindings,tag)
+    keep_assets_metadata(config,resources.get("bindings"),expected_bindings,tag,sandbox=sandbox)
     require(claim(anchor,tag) is True,"attempt already reserved; reconcile first")
     jwt=upload_session(root,register,send,pinned)
-    meta=web_assets_metadata(config,resources.get("bindings"),expected_bindings,tag,jwt)
+    meta=web_assets_metadata(config,resources.get("bindings"),expected_bindings,tag,jwt,sandbox=sandbox)
     body,ctype=version_multipart(meta,bundle,web_assets=True)
     pinned()
     result=upload(body,ctype)
