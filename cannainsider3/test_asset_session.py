@@ -15,6 +15,59 @@ class AssetSessionTest(unittest.TestCase):
                 self.assertIn(b"aGVsbG8=",body)
                 return 201, {"jwt":"complete"}
             self.assertEqual(upload_session(root,register,send,lambda:None),"complete")
+    def test_multiple_buckets(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            for name in ("index.html", "cs.html", "en.html"):
+                (root / name).write_bytes(name.encode())
+            calls = []
+            def register(payload):
+                return {
+                    "jwt": "session",
+                    "buckets": [[v["hash"]] for v in
+                                payload["manifest"].values()]
+                }
+            def send(jwt, body, ctype):
+                self.assertEqual(jwt, "session")
+                calls.append(body)
+                if len(calls) < 3:
+                    return 202, {}
+                return 201, {"jwt": "complete"}
+            self.assertEqual(
+                upload_session(root, register, send, lambda: None),
+                "complete"
+            )
+            self.assertEqual(len(calls), 3)
+
+    def test_invalid_intermediate_response(self):
+        for response in (
+            (200, {}),
+            (201, {"jwt": "premature"}),
+            (202, {"jwt": "unexpected"})
+        ):
+            with self.subTest(status=response[0]):
+                with tempfile.TemporaryDirectory() as d:
+                    root = Path(d)
+                    (root / "cs.html").write_bytes(b"CZ")
+                    (root / "en.html").write_bytes(b"EN")
+                    calls = []
+                    def register(payload):
+                        return {
+                            "jwt": "session",
+                            "buckets": [[v["hash"]] for v in
+                                        payload["manifest"].values()]
+                        }
+                    def send(*args):
+                        calls.append(1)
+                        return response
+                    with self.assertRaisesRegex(
+                        ValueError, "Invalid intermediate asset response"
+                    ):
+                        upload_session(
+                            root, register, send, lambda: None
+                        )
+                    self.assertEqual(len(calls), 1)
+
     def test_unknown_hash(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)

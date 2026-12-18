@@ -47,8 +47,11 @@ def upload_session(root, register, send, guard):
             if status != 201 or not isinstance(result.get("jwt"), str) or not result["jwt"]:
                 raise ValueError("missing completion token; do not retry")
             jwt = result["jwt"]
-        elif status != 200:
-            raise ValueError("unexpected intermediate status")
+        elif status != 202 or result != {}:
+            raise ValueError(
+                f"Invalid intermediate asset response: HTTP {status}, "
+                f"bucket {index+1}/{len(buckets)}; reconcile before retry"
+            )
     guard()
     return jwt
 
