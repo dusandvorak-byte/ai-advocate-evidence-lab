@@ -1,0 +1,37 @@
+name: Charter snapshot comparison
+on:
+  push:
+    branches: [techagent/readback-50279288731]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fetch pinned public artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/17140267147/zip > "$RUNNER_TEMP/archive.zip"
+          echo "116ea1c9c8704dfe4a91519002554e9502d4ecbd26a439925099ad27dfb6f192  $RUNNER_TEMP/archive.zip" | sha256sum -c
+      - name: Compare public response bytes without credentials
+        shell: python
+        run: |
+          import os,zipfile,hashlib,urllib.request as u,re
+          z=zipfile.ZipFile(os.environ['RUNNER_TEMP']+'/archive.zip')
+          def info(b):
+              return [len(b),hashlib.sha256(b).hexdigest()[:14],*[b.count(k) for k in (b'cf-email',b'/cdn-cgi/',b'mailto:',b'@',b'cloudflareinsights',b'rocket-loader',b'\r\n')]]
+          for p in ["index.html","en.html","news-feed.js","zpravy/index.html","news/index.html","zpravy/15122026-014.html","news/15122026-014.html"]:
+              b=z.read('release-site/'+p)
+              print('archive',p,info(b))
+              for h in ('cannainsider.eu','www.cannainsider.eu'):
+                  try:
+                      with u.urlopen(u.Request('https://'+h+'/snapshot/'+p,headers={'User-Agent':'CannaInsider-public-sync-readback/1.0','Cache-Control':'no-cache'}),timeout=15) as r:
+                          a=r.read(8000000)
+                          print(h,p,r.status,info(a),r.headers.get('X-CannaInsider-Version'),r.headers.get('Content-Encoding'))
+                          if a!=b:
+                              n=next((i for i,(x,y) in enumerate(zip(a,b)) if x!=y),min(len(a),len(b)))
+                              print('first difference',n,repr(b[n:n+50]),repr(a[n:n+50]))
+                  except Exception as e: print(h,p,str(e)[:80])
