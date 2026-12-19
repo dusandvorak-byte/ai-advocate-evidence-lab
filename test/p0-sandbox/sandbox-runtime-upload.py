@@ -13,8 +13,8 @@ WORKER = 'ci-p0-test-59efe3e-b79c62'
 DB = 'bbc6c667-7a03-4c22-a0e9-95b18cab9f7d'
 BUCKET = 'cannainsider-sandbox-pdf'
 SUBDOMAIN = 'cannainsider-sandbox.workers.dev'
-SOURCE_SHA256 = '7bcd9f5eeb14435654471b6b56d6afb7380b65db8e0790071d388dbc2110ac9e'
-P0_HEAD = 'b78c37bd51f259a84cd2f544ff8414863fdfd783'
+SOURCE_SHA256 = '6a9cf4f5cbeac4979b6439d51db697c3884b698dc3f79e5d2896faeb1a83baba'
+P0_HEAD = '40aae69d6b9d69c418f9c7fc82e8bc037cabb0c0'
 BINDINGS = [{'name':k,'type':v} for k,v in sorted({'ASSETS':'assets','DB':'d1','PUBLIC_PDF':'r2_bucket','CF_VERSION_METADATA':'version_metadata'}.items())]
 ASSETS = {'run_worker_first':True,'html_handling':'none','not_found_handling':'none','base_path':'/'}
 CFG = {'name':WORKER,'main':'versioned-preview-worker.mjs','compatibility_date':'2026-12-17','compatibility_flags':[], 'routes':[], 'assets':{'binding':'ASSETS',**ASSETS}, 'version_metadata':{'binding':'CF_VERSION_METADATA'},'r2_buckets':[{'binding':'PUBLIC_PDF','bucket_name':BUCKET}], 'd1_databases':[{'binding':'DB','database_id':DB}]}
@@ -103,7 +103,7 @@ def run(repo, execute):
     if not execute:return
     pre=metadata(anchor); req(pre.get('id')==anchor,'anchor metadata mismatch')
 
-    req(anchor=="51368665-b524-46ca-87ee-bdce693d1ae0",
+    req(anchor=="e91ca787-7e8d-4886-865e-9bcc59deb15f",
         "unexpected sandbox anchor")
 
     bundle_path=Path(os.environ["SANDBOX_BUNDLE_DIR"])/"sandbox-worker.mjs"
@@ -137,7 +137,7 @@ def run(repo, execute):
             "?bindings_inherit=strict",body,ctype
         )
 
-    req(digest=="3b45b7aeb90485bf4a6e220f8788690e0e4e3994be213e2ae1194f48ec32d7d2",
+    req(digest=="76bc7f1ecc897146efaef3c11c59383fd8fe99143458e7b9baeb88213fad1457",
         "unexpected runtime bundle")
 
     fixtures={

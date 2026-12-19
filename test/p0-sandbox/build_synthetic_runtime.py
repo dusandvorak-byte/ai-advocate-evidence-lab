@@ -1,4 +1,4 @@
-﻿import hashlib, importlib, json, os
+import hashlib, importlib, json, os
 import subprocess, sys, tempfile
 from pathlib import Path
 
@@ -9,7 +9,7 @@ out.mkdir(parents=True, exist_ok=True)
 
 source = repo / "cannainsider3/activate-public-mirror.py"
 
-assert hashlib.sha256(source.read_bytes()).hexdigest() == "7bcd9f5eeb14435654471b6b56d6afb7380b65db8e0790071d388dbc2110ac9e"
+assert hashlib.sha256(source.read_bytes()).hexdigest() == "6a9cf4f5cbeac4979b6439d51db697c3884b698dc3f79e5d2896faeb1a83baba"
 
 sys.path.insert(0,str(source.parent))
 a = importlib.import_module("activate-public-mirror")
@@ -51,7 +51,9 @@ with tempfile.TemporaryDirectory(prefix="canna-cloud-synthetic-") as tmp:
         assert not git("-C",work,"status","--porcelain","--untracked-files=all")
 
         (work/a.MANIFEST).write_bytes(manifest)
+        a.install_registry_projection(work)
         a.install_d1_runtime_authority(work)
+        a.install_unified_registry_authority(work)
 
         expected = {
             a.MANIFEST,
@@ -59,11 +61,31 @@ with tempfile.TemporaryDirectory(prefix="canna-cloud-synthetic-") as tmp:
             "cannainsider3/native-slalom.mjs",
             "cannainsider3/versioned-preview-worker.mjs",
             "cannainsider3/unified-preview-worker.test.mjs",
-            "cannainsider3/versioned-preview-worker.test.mjs"
+            "cannainsider3/versioned-preview-worker.test.mjs",
+            "cannainsider3/unified-preview-worker.mjs",
+            "cannainsider3/runtime-registry-contract.mjs",
+            "cannainsider3/runtime-registry-contract.test.mjs",
+            "cannainsider3/runtime-authority-integration.test.mjs"
         }
 
         actual = set(git("-C",work,"diff","--name-only").decode().splitlines())
-        assert actual == expected
+        added = set(git(
+            "-C",work,"ls-files","--others","--exclude-standard"
+        ).decode().splitlines())
+
+        assert added == {
+            "cannainsider3/runtime-registry-contract.mjs",
+            "cannainsider3/runtime-registry-contract.test.mjs",
+            "cannainsider3/runtime-authority-integration.test.mjs"
+        }
+
+        assert actual | added == expected
+
+        subprocess.run([
+            "node","--test",
+            str(work/"cannainsider3/runtime-registry-contract.test.mjs"),
+            str(work/"cannainsider3/runtime-authority-integration.test.mjs")
+        ],cwd=work,env=env,check=True)
 
         cfg = work/"cannainsider3/wrangler.synthetic.json"
         cfg.write_text(json.dumps({

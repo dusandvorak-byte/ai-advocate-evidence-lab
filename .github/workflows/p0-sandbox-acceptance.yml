@@ -1,7 +1,7 @@
 name: P0 isolated Cloudflare transport acceptance
 on:
   push:
-    branches: ['techagent/p0-sandbox-acceptance-512']
+    branches: ['techagent/p215-cloud-authority-28']
 permissions:
   contents: read
 concurrency:
@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   isolated-sandbox:
-    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/techagent/p0-sandbox-acceptance-512'
+    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/techagent/p215-cloud-authority-28'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     environment: CLOUDFLARE_SANDBOX_API_TOKEN
