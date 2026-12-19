@@ -103,7 +103,7 @@ def run(repo, execute):
     if not execute:return
     pre=metadata(anchor); req(pre.get('id')==anchor,'anchor metadata mismatch')
 
-    req(anchor=="7e98abc9-c747-46a3-8317-246ed517a059",
+    req(anchor=="51368665-b524-46ca-87ee-bdce693d1ae0",
         "unexpected sandbox anchor")
 
     bundle_path=Path(os.environ["SANDBOX_BUNDLE_DIR"])/"sandbox-worker.mjs"
@@ -137,11 +137,48 @@ def run(repo, execute):
             "?bindings_inherit=strict",body,ctype
         )
 
-    new=a.upload_strict_version(
-        anchor,active,latest,metadata,upload,
-        CFG,BINDINGS,bundle,tag,guard,
-        configuration=configuration
-    )
+    req(digest=="3b45b7aeb90485bf4a6e220f8788690e0e4e3994be213e2ae1194f48ec32d7d2",
+        "unexpected runtime bundle")
+
+    fixtures={
+        "index.html":b"<!doctype html><title>Sandbox CZ</title><article>Testovaci obsah, ne Charta 77.</article>",
+        "news/index.html":b"<!doctype html><title>Sandbox EN</title><article>Synthetic test, not Charter 77.</article>",
+        "fixture.css":b"body{color:#123456}",
+        "fixture.js":b"export const check = true;",
+        "fixture.json":b'{"synthetic":true}',
+        "empty.txt":b"",
+        "data/institutions.json":b'{"institutions":[{"id":"SANDBOX","name":"Synthetic sandbox institution"}]}'
+    }
+
+    sessions=0
+    buckets=0
+
+    def session(body):
+        nonlocal sessions
+        sessions+=1
+        req(sessions==1,"repeat asset session blocked")
+        return a.cf_asset_api(ACCOUNT,token,"session",body,"application/json")
+
+    def bucket(jwt,body,ctype):
+        nonlocal buckets
+        buckets+=1
+        return a.cf_asset_api(ACCOUNT,jwt,"bucket",body,ctype)
+
+    with tempfile.TemporaryDirectory(prefix="sandbox-registry-") as tmp:
+        root=Path(tmp)
+        for name,raw in fixtures.items():
+            dest=root/name
+            dest.parent.mkdir(parents=True,exist_ok=True)
+            dest.write_bytes(raw)
+
+        new=a.upload_strict_version(
+            anchor,active,latest,metadata,upload,
+            CFG,BINDINGS,bundle,tag,guard,
+            asset_directory=root,
+            asset_session=session,
+            asset_bucket=bucket,
+            configuration=configuration
+        )
 
     req(active()==anchor and latest()==new,
         "sandbox final invariant failed")
@@ -152,7 +189,7 @@ def run(repo, execute):
         "candidate":new,
         "bundle_sha256":digest,
         "version_uploads":writes,
-        "asset_uploads":0,
+        "asset_sessions":sessions,"asset_bucket_requests":buckets,"asset_paths":7,
         "candidate_deployments":0,
         "production_writes":0
     }
