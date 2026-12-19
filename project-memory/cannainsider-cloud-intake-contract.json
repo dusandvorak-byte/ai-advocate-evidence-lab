@@ -8,7 +8,7 @@
     "id_sha256": "ddbca8c37131d293aba045a183894a57fa73aa8f87ccb87f8f9949774608e1c8",
     "scope": "USER",
     "discoverability": "PRIVATE",
-    "adopted_version": "0.1.11",
+    "adopted_version": "0.1.12",
     "policy_sha256": "b7fe8f698b52c1dfb1874678c9503ef4c98075b204fee300afd1a85aec165a7f",
     "inspector_sha256": "bf1e0d5cc30c238895a991e3e572db81ca01ffa3a8e880a3ebfabf53b4d351d9",
     "intake_verifier_sha256": "691eb419fa39ffd2936d3e85ef91dad3e4c096109a69dee5abd26f18b66b4350",
@@ -26,5 +26,6 @@
     "deduplication": "Check complete private intake/production receipts and current registry before upload. Reuse an existing exact Drive identity; a production NO-OP requires live readback and original-to-public mapping. Verify exact source and downloaded bytes, owner-only permissions and unchanged current revision. Never interpret a private receipt as publication authorization.",
     "handoff": "Existing Drive manifest/PDF verification and existing authorized production workflow only.",
     "transport_verified": "Private test PDF uploaded, exact SHA-256 and revision read back; duplicate decision reused existing record. No public test release."
-  }
+  },
+  "plugin_version_adoption": "Full historical archive binary comparison is not required when authenticated plugin identity, USER/PRIVATE scope and all pinned security hashes match, and current changed guidance is reviewed for preservation of security and publication controls. If a pinned hash changes, perform targeted review and explicit adoption of that component before use. Record evidence and limitations; no historical audit or archive retrieval is required solely for a version increment. All exact intake, authorization and production gates remain mandatory."
 }
