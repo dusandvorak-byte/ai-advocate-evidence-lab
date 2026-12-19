@@ -144,6 +144,7 @@ def verify_assets(assets,manifest):
     for rel,p in actual.items():
         f=expected[rel]
         require(not p.is_symlink() and p.stat().st_size==f["size"] and sha(p.read_bytes())==f["sha256"],"frozen asset differs: "+rel)
+@sync.timed("http.public_endpoint")
 def read_public(host,path,version):
     url=host+path
     req=urllib.request.Request(url,headers={"Cache-Control":"no-cache","User-Agent":"CannaInsider-public-sync-readback/1.0"})
@@ -155,15 +156,19 @@ def read_public(host,path,version):
         b=r.read(64*1024*1024+1)
         require(len(b)<=64*1024*1024,"response too large")
         return b,r.headers
+@sync.timed("activation.live_verification")
 def verify_live(previous_c,previous_u,delta,version,expected_revision=None,*,verify_pdf_bytes=True):
     c0,u0=map(sync.by_id,(previous_c,previous_u))
     additions={m["canonical"]["id"]:m for m in delta}
+    paths=(["/api/release"] if expected_revision else [])+["/data/documents-2026.json","/api/registry"]
+    rows=sync.parallel_reads(lambda pair:read_public(*pair,version),[(host,path) for host in sync.HOSTS for path in paths])
+    reads={(host,path):row for (host,path),row in zip(((host,path) for host in sync.HOSTS for path in paths),rows)}
     for host in sync.HOSTS:
         if expected_revision:
-            release=json.loads(read_public(host,"/api/release",version)[0])
+            release=json.loads(reads[host,"/api/release"][0])
             require(release.get("runtime_revision")==expected_revision,"D1 runtime revision mismatch: "+host)
-        c=sync.by_id(json.loads(read_public(host,"/data/documents-2026.json",version)[0]))
-        uj=json.loads(read_public(host,"/api/registry",version)[0]);u=sync.by_id(uj)
+        c=sync.by_id(json.loads(reads[host,"/data/documents-2026.json"][0]))
+        uj=json.loads(reads[host,"/api/registry"][0]);u=sync.by_id(uj)
         require(set(c)==set(u)==set(c0)|set(additions) and uj["counts"]["total"]==len(u),"live registry count or identity mismatch: "+host)
         for registry, before, after in (("canonical", c0, c), ("api", u0, u)):
             for id, row in before.items():
@@ -177,11 +182,16 @@ def verify_live(previous_c,previous_u,delta,version,expected_revision=None,*,ver
         for id,m in additions.items():
             d=m["canonical"];p=d["public"]
             require(sync.canon_equal(d,c[id]) and u[id]["pdf"]=="/"+p["pdf"] and u[id]["sha256"]==p["sha256"],"new record differs: "+id)
-            if verify_pdf_bytes:
-                for prefix in ("/","/web/"):
-                    b,h=read_public(host,prefix+p["pdf"],version)
-                    require(len(b)==m["size"] and sha(b)==p["sha256"] and h.get("Content-Type","").lower().startswith("application/pdf"),"PDF readback mismatch: "+id)
+    if verify_pdf_bytes:
+        def verify_pdf(task):
+            host,prefix,m=task
+            d=m["canonical"];p=d["public"]
+            b,h=read_public(host,prefix+p["pdf"],version)
+            require(len(b)==m["size"] and sha(b)==p["sha256"] and h.get("Content-Type","").lower().startswith("application/pdf"),"PDF readback mismatch: "+d["id"])
+        # Validate in workers, retaining neither PDF bytes nor historical PDFs.
+        sync.parallel_reads(verify_pdf,[(host,prefix,m) for host in sync.HOSTS for m in delta for prefix in ("/","/web/")],workers=4)
     return len(c0)+len(delta)
+@sync.timed("activation.transaction")
 def activate_transaction(active,deploy,readback,rollback_readback,guard,old,new,wait=time.sleep):
     # Recheck the control plane, not only lagging edge responses. Never
     # retry an ambiguous deployment or roll back somebody else's version.
@@ -222,6 +232,7 @@ def activate_transaction(active,deploy,readback,rollback_readback,guard,old,new,
         if v==old:
             raise RuntimeError("activation acknowledgement lost; provider currently reports old version; inspect before retry") from failure
         raise ValueError("activation failed; another version is active; do not overwrite") from failure
+@sync.timed("activation.cli")
 def cli(args,cwd=None,env=None,timeout=180):
     cmd=[str(x) for x in args]
     try:
@@ -287,6 +298,7 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):
         raise ValueError("unexpected Cloudflare API redirect")
 
+@sync.timed("provider.versions_api")
 def cf_version_api(account,token,method,suffix,body=None,content_type=None):
     require(re.fullmatch(r"[a-f0-9]{32}",account or "") and
             token and not any(c.isspace() for c in token),"missing Cloudflare environment authorization")
@@ -434,6 +446,7 @@ def probe_d1(cfg):
                         cfg["d1_databases"][0]["database_id"],"SELECT 1 AS authorized")==[{"authorized":1}],
             "dedicated D1 read access not verified")
 
+@sync.timed("provider.read")
 def cf_read(account,token,path):
     require(re.fullmatch(r"[a-f0-9]{32}",account or "") and
             token and not any(c.isspace() for c in token),"missing Cloudflare read authorization")
@@ -502,16 +515,18 @@ def sanitize_live_config(worker,version,routes,anchor):
     check_config(cfg,keep_assets=True)
     return cfg,[{"name":k,"type":v} for k,v in sorted(shape.items())]
 
+@sync.timed("provider.configuration")
 def capture_live_configuration(account,token,worker_id,zone_id,reader=cf_read,live=sync.live_registry):
     require(re.fullmatch(r"[a-f0-9]{32}",worker_id or "") and re.fullmatch(r"[a-f0-9]{32}",zone_id or ""),
             "exact Worker ID and zone ID required")
     anchor=live()[0]
     prefix="/accounts/"+account+"/workers/"
-    worker=reader(account,token,prefix+"workers/"+worker_id)
-    version=reader(account,token,prefix+"workers/"+worker_id+"/versions/"+anchor)
-    deployments=reader(account,token,prefix+"scripts/"+WORKER+"/deployments").get("deployments",[])
+    worker,version,deployment_data,routes=sync.parallel_reads(
+        lambda path:reader(account,token,path),
+        [prefix+"workers/"+worker_id,prefix+"workers/"+worker_id+"/versions/"+anchor,
+         prefix+"scripts/"+WORKER+"/deployments","/zones/"+zone_id+"/workers/routes"],workers=4)
+    deployments=deployment_data.get("deployments",[])
     require(deployments and parse_active(deployments[0])==anchor,"provider traffic differs from public version")
-    routes=reader(account,token,"/zones/"+zone_id+"/workers/routes")
     cfg,bindings=sanitize_live_config(worker,version,routes,anchor)
     require(live()[0]==anchor,"production changed during configuration capture")
     return anchor,cfg,bindings
@@ -919,6 +934,7 @@ def install_d1_runtime_authority(work):
     require(text.count(old_version)==1,"release identity D1 test fixture boundary changed")
     versioned.write_text(text.replace(old_version,new_version))
 
+@sync.timed("worker.build")
 def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_CODE):
     """Build only the proven runtime plus the new manifest, never the asset tree."""
     require(code_commit in (BOOT_CODE,sync.SLALOM_CODE),"unapproved runtime source")
@@ -1252,6 +1268,7 @@ def verify_resume_r2(delta,tree):
                 b==sync.git_blob("web/"+d["pdf"],tree),"recovery PDF aliases differ")
         require(not sync.r2_read(m["object_key"],b),"previously staged R2 object missing")
 
+@sync.timed("activation.phase")
 def cloud_ci_plan(args):
     """Resolve the live rollback anchor without persistent VONS state.
 
@@ -1896,7 +1913,8 @@ def cloud_ci_plan(args):
         with args.attempt_output.open("xb") as stream:
             stream.write(sync.capsule_contract.attempt_bytes(attempt))
         require(args.context_output and not args.context_output.exists(),"new recovery context output required")
-        probes={(h,p):sha(read_public(h,p,anchor)[0]) for h in sync.HOSTS for p in PROBE_PATHS}
+        probe_keys=[(h,p) for h in sync.HOSTS for p in PROBE_PATHS]
+        probes=dict(zip(probe_keys,sync.parallel_reads(lambda pair:sha(read_public(*pair,anchor)[0]),probe_keys,workers=4)))
         guard()
         require(active_version()==anchor,"active changed before context capture")
         with args.context_output.open("x",encoding="utf-8") as stream:

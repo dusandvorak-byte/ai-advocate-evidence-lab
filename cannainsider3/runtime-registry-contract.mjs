@@ -40,6 +40,13 @@ export function assertRegistryIdentity(canonical, registry) {
       throw Error('Registry PDF path mismatch');
     }
 
+    // The canonical record is authoritative for public metadata. A transport
+    // row with a different historical date is a data regression, not a value
+    // that may be silently projected into /api/registry.
+    if ((doc.issue_date ?? null) !== (row.issue_date ?? null)) {
+      throw Error('Registry issue_date mismatch');
+    }
+
     const canonicalHash = doc.public?.sha256 ?? null;
     const publicHash = row.sha256 ?? null;
     const sourceHash = row.registry_sha256 ?? null;

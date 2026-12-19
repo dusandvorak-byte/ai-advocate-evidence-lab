@@ -9,6 +9,8 @@ import argparse
 import base64
 import datetime
 import concurrent.futures
+import functools
+from collections import OrderedDict
 import time
 import hashlib
 import importlib.util
@@ -28,7 +30,52 @@ import zipfile
 HERE=Path(__file__).resolve().parent
 spec=importlib.util.spec_from_file_location("public_transport",HERE/"prepare-archive-repairs.py")
 transport=importlib.util.module_from_spec(spec);spec.loader.exec_module(transport)
-api,require,digest=transport.api,transport.require,transport.digest
+require,digest=transport.require,transport.digest
+
+def timed(label):
+    """Emit only operation name, elapsed seconds and success; no payloads or secrets."""
+    def decorate(fn):
+        @functools.wraps(fn)
+        def run(*args, **kwargs):
+            started=time.monotonic()
+            ok=False
+            try:
+                result=fn(*args, **kwargs)
+                ok=True
+                return result
+            finally:
+                print(f"PERF {label} seconds={time.monotonic()-started:.3f} ok={int(ok)}",file=sys.stderr,flush=True)
+        return run
+    return decorate
+
+def api(path,raw=False):
+    # Fixed allowlisted metric categories, never print the actual path/query.
+    categories=(("git/blobs/","blob"),("git/trees/","tree"),("git/commits/","commit"),
+                ("git/ref/","ref"),("git/matching-refs/","matching_ref"),
+                ("compare/","compare"),("contents/","contents"),("actions/","actions"))
+    kind=next((label for prefix,label in categories if path.startswith(prefix)),"other")
+    return timed("github."+kind)(transport.api)(path,raw=raw)
+
+def parallel_reads(fn,items,workers=6):
+    """Bound independent read-only work; propagate every error before returning."""
+    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+        return list(pool.map(fn,items))
+
+# Process-local, bounded cache of already validated immutable Git blob bytes.
+# Never cache refs, receipt state, provider state, live HTTP or R2 reads.
+_BLOB_CACHE=OrderedDict()
+_BLOB_CACHE_LIMIT=64*1024*1024
+_blob_cache_bytes=0
+
+def _remember_blob(key,b):
+    global _blob_cache_bytes
+    if len(b)>_BLOB_CACHE_LIMIT:return
+    while _BLOB_CACHE and _blob_cache_bytes+len(b)>_BLOB_CACHE_LIMIT:
+        _,evicted=_BLOB_CACHE.popitem(last=False)
+        _blob_cache_bytes-=len(evicted)
+    _BLOB_CACHE[key]=b
+    _blob_cache_bytes+=len(b)
+
 REPO=transport.REPO
 SHA=transport.SHA
 COMMIT=transport.COMMIT
@@ -66,16 +113,23 @@ import publisher_capsule as capsule_contract
 def branch(name):return api("git/ref/heads/"+name)["object"]["sha"]
 def raw(path,commit):return api("contents/"+path+"?ref="+commit,raw=True)
 def json_raw(path,commit):return json.loads(raw(path,commit))
+@timed("github.verified_blob")
 def git_blob(rel,tree):
     # gh.exe raw binary stdout can be transformed by the Windows terminal
     # encoding layer. Fetch the exact Git blob as JSON/Base64 instead.
     e=tree.get(rel)
     require(e and e["type"]=="blob" and e["mode"]=="100644" and
             type(e["size"]) is int and 0<=e["size"]<=64*1024*1024,"missing or oversized public Git blob")
+    require(COMMIT.fullmatch(e["sha"]),"invalid Git blob identity")
+    key=(e["sha"],e["size"])
+    if key in _BLOB_CACHE:
+        _BLOB_CACHE.move_to_end(key)
+        return _BLOB_CACHE[key]
     obj=api("git/blobs/"+e["sha"])
     require(obj["sha"]==e["sha"] and obj["size"]==e["size"] and obj["encoding"]=="base64","Git blob descriptor mismatch")
     b=base64.b64decode("".join(obj["content"].split()),validate=True)
     require(len(b)==e["size"] and hashlib.sha1(b"blob "+str(len(b)).encode()+b"\x00"+b).hexdigest()==e["sha"],"Git blob differs")
+    _remember_blob(key,b)
     return b
 
 def public_blob(rel,commit,tree):
@@ -130,6 +184,7 @@ def trusted_artifact(run_id,name,filename,limit=1048576):
         require(z.namelist()==[filename] and z.getinfo(filename).file_size<=limit,"receipt archive shape")
         return z.read(filename)
 
+@timed("github.receipt")
 def receipt_for(run_id):
     run=api("actions/runs/"+str(run_id))
     require(run.get("path") in (READBACK,DIRECT_PUBLISH),"unknown production receipt authority")
@@ -198,6 +253,7 @@ def latest_receipt(include_direct=False, expected_target=None):
             if include_direct and version==SLALOM_VERSION and receipt.get("runtime_version")==DIRECT_BOOT_VERSION and receipt.get("target_sha")==DIRECT_BOOT_RELEASE:
                 return r["id"],resolve_direct_anchor(receipt,version,canonical,unified)
     raise ValueError("no exact successful receipt for current live Worker")
+@timed("http.registry_endpoint")
 def read_host(host,path):
     url=host+path
     req=urllib.request.Request(url,headers={"Cache-Control":"no-cache","User-Agent":"CannaInsider-public-sync-readback/1.0"})
@@ -206,12 +262,13 @@ def read_host(host,path):
         b=r.read(8*1024*1024+1)
         require(len(b)<=8*1024*1024,"registry too large")
         return json.loads(b),r.headers.get("X-CannaInsider-Version")
+@timed("http.live_registry")
 def live_registry():
     snapshots=[]
-    for host in HOSTS:
-        version,v=read_host(host,"/api/release")
-        canonical,cv=read_host(host,"/data/documents-2026.json")
-        unified,uv=read_host(host,"/api/registry")
+    paths=("/api/release","/data/documents-2026.json","/api/registry")
+    reads=parallel_reads(lambda pair:read_host(*pair),[(host,path) for host in HOSTS for path in paths])
+    for i,host in enumerate(HOSTS):
+        (version,v),(canonical,cv),(unified,uv)=reads[i*3:i*3+3]
         require(version.get("version") and v==cv==uv==version["version"],"runtime version changed")
         c,u=by_id(canonical),by_id(unified)
         missing=sorted(set(c)-set(u))
@@ -293,6 +350,7 @@ class R2NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
 
+@timed("r2.read")
 def r2_read(object_key, expected=None):
     """Only an explicit provider object-not-found code permits a new upload."""
     account=os.environ.get("CLOUDFLARE_ACCOUNT_ID","")
@@ -321,6 +379,7 @@ def r2_read(object_key, expected=None):
 def r2_object_absent(object_key):
     return r2_read(object_key)
 
+@timed("r2.stage_batch")
 def stage_objects(items,payloads,wrangler,output):
     # Preserve the existing serialized Publisher write authority. Parallelize
     # only distinct content-addressed keys within this authorized batch.
@@ -336,7 +395,7 @@ def stage_objects(items,payloads,wrangler,output):
         action="retained"
         if r2_read(m["object_key"],b):
             path=output/(h+".pdf");path.write_bytes(b)
-            r=subprocess.run(["node",str(wrangler),"r2","object","put",BUCKET+"/"+m["object_key"],
+            r=timed("r2.wrangler_put")(subprocess.run)(["node",str(wrangler),"r2","object","put",BUCKET+"/"+m["object_key"],
                               "--file",str(path),"--content-type","application/pdf","--remote","--jurisdiction","eu"],
                               env=env,capture_output=True,text=True,encoding="utf-8",errors="replace",timeout=120)
             require(r.returncode==0,"R2 upload failed")
@@ -406,6 +465,7 @@ def direct_guard(auth,target,*,recovery_head=None):
 def git_object_sha(data):
     return hashlib.sha1(b"blob "+str(len(data)).encode()+b"\x00"+data).hexdigest()
 
+@timed("github.authorization")
 def direct_authorization(auth,raw_capsule,*,recovery_head=None):
     require(COMMIT.fullmatch(auth) and branch("main")== (recovery_head or auth),"authorization is not current protected main")
     if recovery_head:
@@ -493,6 +553,7 @@ def direct_plan(cap,previous,source_registry,canonical,unified):
     require(capsule_contract.verify_append(cap,previous,target)=="append","not an exact append")
     return "prepared",target
 
+@timed("github.direct_inputs")
 def direct_inputs(auth,raw_capsule,receipt_run=None,*,recovery_snapshot=None,recovery_head=None):
     cap,auth_bytes=(direct_authorization(auth,raw_capsule,recovery_head=recovery_head) if recovery_head else direct_authorization(auth,raw_capsule))
     rr,receipt=(receipt_run,receipt_for(receipt_run)) if receipt_run else latest_receipt(include_direct=True, expected_target=cap["prior_release_sha"])
@@ -541,6 +602,7 @@ def verify_revision_tree(base,actual,entries):
     observed={k:(e["mode"],e["type"],e["sha"]) for k,e in actual.items()}
     require(expected==observed,"public revision changed unexpected tree paths or modes")
 
+@timed("github.revision_verify")
 def verify_direct_revision(auth,target,prior,base,entries,*,recovery_head=None):
     if recovery_head:direct_guard(auth,target,recovery_head=recovery_head)
     else:direct_guard(auth,target)
@@ -623,6 +685,7 @@ def prior_manifest_bytes(rr,receipt,ref):
     require(digest(b)==DIRECT_BOOT_MANIFEST_SHA,"legacy production manifest digest differs")
     return b
 
+@timed("sync.total")
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--expected-gh-pages","--expected-public-revision",dest="expected_gh_pages")

@@ -52,6 +52,16 @@ test('different PDF path rejected',()=>{
   ));
 });
 
+test('historical issue_date drift is rejected before projection',()=>{
+  const canonicalDoc={...doc,issue_date:'2026-11-29'};
+  assert.throws(()=>assertRegistryIdentity(
+    canonical(canonicalDoc),registry({...row,issue_date:'2026-11-28'})
+  ),/issue_date mismatch/);
+  assert.equal(projectRuntimeRegistry(
+    canonical(canonicalDoc),registry({...row,issue_date:'2026-11-29'})
+  ).documents[0].issue_date,'2026-11-29');
+});
+
 test('rollback to empty baseline',()=>{
   assertRegistryIdentity(canonical(doc),registry(row));
   assert.equal(assertRegistryIdentity(canonical(),registry()),true);

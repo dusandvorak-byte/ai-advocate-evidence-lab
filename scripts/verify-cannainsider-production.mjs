@@ -11,6 +11,25 @@ const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const digest=b=>createHash('sha256').update(b).digest('hex');
 const fields=['user_title','title_en','issue_date','received_date','timeline_date','timeline_date_basis','institution_id','reference','document_type','submission_side'];
 const publicFields=['pdf','sha256','source_original_sha256','source_public_size_bytes','source_public_page_count','verification_status','repair_history'];
+// Bounded read-only jobs. On failure drain all already started reads before
+// returning an error to the rollback transaction; never start further work.
+async function boundedReads(items,fn,limit=6){
+ const results=new Array(items.length);let next=0,failed=false,error;
+ async function worker(){
+  while(!failed&&next<items.length){
+   const i=next++;
+   try{results[i]=await fn(items[i]);}catch(e){if(!failed){failed=true;error=e;}}
+  }
+ }
+ await Promise.all(Array.from({length:Math.min(limit,items.length)},worker));
+ if(failed)throw error;
+ return results;
+}
+async function timed(label,fn){
+ const start=performance.now();let ok=0;
+ try{const result=await fn();ok=1;return result;}
+ finally{console.error('PERF '+label+' seconds='+((performance.now()-start)/1000).toFixed(3)+' ok='+ok);}
+}
 const value=(o,k)=>o?.[k]??null;
 const canonical=d=>Object.fromEntries([...fields.map(k=>[k,value(d,k)]),['public',Object.fromEntries(publicFields.map(k=>[k,value(d.public,k)]))]]);
 const sorted=o=>Array.isArray(o)?o.map(sorted):o&&typeof o==='object'?Object.fromEntries(Object.keys(o).sort().map(k=>[k,sorted(o[k])])):o;
@@ -55,7 +74,8 @@ export async function verifyProduction(previous,target,{fetchImpl=fetch,stamp=St
  if(webOnly){assert.equal(selected.length,0,'Web-only cannot change a document');assert.ok(same(previous,target),'Web-only registry changed');assert.match(expectedRevision??'',commit);}
  if(!selected.length&&!webOnly)return {status:'no_document_delta',changed_documents:0,downloaded_pdfs:0,hosts:[]};
  let version=null;const hosts=[];
- // Apex first, then secondary alias. No GitHub Pages or origin fallback.
+ // Both production hostnames are mandatory; no source-site fallback.
+ const pdfChecks=[];
  for(const host of origins){
   const get=async(p,method='GET')=>{
    const u=new URL(host+p);u.searchParams.set('production_verify',stamp);
@@ -66,8 +86,7 @@ export async function verifyProduction(previous,target,{fetchImpl=fetch,stamp=St
    if(version===null)version=v;else assert.equal(v,version,host+' runtime version changed');
    return r;
   };
-  const reg=await(await get('/api/registry')).json();
-  const canon=await(await get('/data/documents-2026.json')).json();
+  const [reg,canon]=await timed('final.registry_pair',()=>boundedReads(['/api/registry','/data/documents-2026.json'],async p=>(await get(p)).json(),2));
   assert.equal(reg.counts.total,reg.documents.length,'Unified count');
   assert.equal(canon.documents.length,reg.documents.length,'Canonical count');
   if(webOnly){
@@ -80,10 +99,10 @@ export async function verifyProduction(previous,target,{fetchImpl=fetch,stamp=St
    assert.match(release.runtime_snapshot_sha256??'',sha,host+' D1 snapshot hash');
   }
   const pages={};
-  for(const lang of ['cs','en']){
+  await timed('final.chronology_pair',()=>boundedReads(['cs','en'],async lang=>{
    pages[lang]=await(await get('/chronology/?lang='+lang)).text();
    assert.ok(pages[lang].includes('lang="'+lang+'"'),host+' chronology language '+lang);
-  }
+  },2));
   for(const {d,bytes} of selected){
    const p=d.public,u=exactRow(reg.documents,d.id,host+' unified registry'),c=exactRow(canon.documents,d.id,host+' canonical registry');
    assert.ok(same(canonical(c),canonical(d)),host+' canonical identity mismatch '+d.id);
@@ -95,17 +114,22 @@ export async function verifyProduction(previous,target,{fetchImpl=fetch,stamp=St
     assert.ok(pages[lang].includes('<a href="/'+esc(p.pdf)+'">'+esc(title)+'</a>'),host+' chronology link '+lang+' '+d.id);
    }
    for(const alias of ['/'+p.pdf,'/web/'+p.pdf]){
-    const head=await get(alias,'HEAD');assert.match(head.headers.get('content-type')??'',/^application\/pdf\b/i);
-    assert.equal(Number(head.headers.get('content-length')),p.source_public_size_bytes,host+' HEAD size '+alias);
-    if(bytes){
-     const r=await get(alias);assert.match(r.headers.get('content-type')??'',/^application\/pdf\b/i);
-     const b=Buffer.from(await r.arrayBuffer());assert.equal(b.length,p.source_public_size_bytes,host+' PDF size '+alias);
-     assert.equal(digest(b),p.sha256,host+' PDF SHA-256 '+alias);
-    }
+    pdfChecks.push(async()=>{
+     const head=await timed('final.pdf_head',()=>get(alias,'HEAD'));assert.match(head.headers.get('content-type')??'',/^application\/pdf\b/i);
+     assert.equal(Number(head.headers.get('content-length')),p.source_public_size_bytes,host+' HEAD size '+alias);
+     if(bytes){
+      await timed('final.pdf_get',async()=>{
+       const r=await get(alias);assert.match(r.headers.get('content-type')??'',/^application\/pdf\b/i);
+       const b=Buffer.from(await r.arrayBuffer());assert.equal(b.length,p.source_public_size_bytes,host+' PDF size '+alias);
+       assert.equal(digest(b),p.sha256,host+' PDF SHA-256 '+alias);
+      });
+     }
+    });
    }
   }
   hosts.push({host,registry_count:reg.documents.length,verified_documents:selected.length});
  }
+ await timed('final.pdf_batch',()=>boundedReads(pdfChecks,check=>check()));
  return {status:'live_readback_verified',runtime_version:version,changed_documents:selected.length,downloaded_pdfs:selected.filter(x=>x.bytes).length,hosts};
 }
 async function main(){
@@ -120,3 +144,4 @@ async function main(){
  if(result.status==='live_readback_verified')await writeFile(output,JSON.stringify(result,null,2)+'\n',{flag:'wx'});
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)await main();
+
