@@ -49,6 +49,8 @@ concurrency:
 
 jobs:
   verify-contract:
+    env:
+      CANNAINSIDER_MANUAL_AUTH: 'false'
     if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/publisher/cloud-ci' || github.ref == 'refs/heads/main')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
