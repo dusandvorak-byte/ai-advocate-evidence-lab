@@ -214,7 +214,17 @@ def live_registry():
         unified,uv=read_host(host,"/api/registry")
         require(version.get("version") and v==cv==uv==version["version"],"runtime version changed")
         c,u=by_id(canonical),by_id(unified)
-        require(set(c)==set(u) and unified["counts"]["total"]==len(u),"live registry identity mismatch")
+        missing=sorted(set(c)-set(u))
+        extra=sorted(set(u)-set(c))
+        declared=unified["counts"]["total"]
+        require(
+            not missing and not extra and declared==len(u),
+            "live registry identity mismatch: "
+            f"host={host}; version={version['version']}; "
+            f"canonical={len(c)}; unified={len(u)}; "
+            f"declared={declared}; "
+            f"missing={missing}; extra={extra}"
+        )
         snapshots.append((version["version"],canonical,unified))
     require(snapshots[0]==snapshots[1],"apex/www disagree")
     return snapshots[0]

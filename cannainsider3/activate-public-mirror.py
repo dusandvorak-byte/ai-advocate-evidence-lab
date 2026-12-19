@@ -778,6 +778,82 @@ def read_single_worker_bundle(dest):
     require(bool(bundle),"empty Worker module")
     return bundle
 
+def install_registry_projection(work):
+    """Install the reviewed registry identity and projection contract."""
+    source = Path(__file__).resolve().parent
+    target = work / "cannainsider3"
+    for name in (
+        "runtime-registry-contract.mjs",
+        "runtime-registry-contract.test.mjs",
+        "runtime-authority-integration.test.mjs",
+    ):
+        raw = (source / name).read_bytes()
+        require(bool(raw), "empty registry contract")
+        require(not (target / name).exists(), "unexpected registry contract")
+        (target / name).write_bytes(raw)
+
+def install_unified_registry_authority(work):
+    """Project public registry membership from the active D1 snapshot."""
+    worker = work / "cannainsider3/unified-preview-worker.mjs"
+    text = worker.read_text()
+
+    old = "async function load(env){"
+    new = "async function loadTransport(env){"
+    require(text.count(old) == 1, "transport boundary changed")
+    text = text.replace(old, new)
+
+    old = "async function loadRepairedCanonical(env,url,reg){"
+    new = """async function load(env){
+ const transport=await loadTransport(env);
+ const q=await env.DB.prepare('SELECT r.canonical_json FROM runtime_pointer p JOIN runtime_release r ON r.revision=p.revision WHERE p.singleton=1').all();
+ if(!Array.isArray(q.results)||q.results.length!==1)throw Error('Runtime release unavailable');
+ const canonical=JSON.parse(q.results[0].canonical_json);
+ return projectRuntimeRegistry(canonical,transport);
+}
+async function loadRepairedCanonical(env,url,reg){"""
+    require(text.count(old) == 1, "canonical boundary changed")
+    text = text.replace(old, new)
+
+    text = "import {projectRuntimeRegistry,assertRegistryIdentity} from './runtime-registry-contract.mjs';\n" + text
+    old = "const method=request.method,url=new URL(request.url);"
+    new = """const method=request.method,url=new URL(request.url);
+ const originalDB=env.DB;
+ const snapshots=new Map();
+ const db={prepare(sql){
+   if(!sql.includes('FROM runtime_pointer p JOIN runtime_release r'))return originalDB.prepare(sql);
+   return {all:async()=>{
+     const key='active-runtime-release';
+     if(!snapshots.has(key)){
+       snapshots.set(key,originalDB.prepare(
+         'SELECT r.revision,r.snapshot_sha256,r.canonical_json,r.slalom_json,r.document_count FROM runtime_pointer p JOIN runtime_release r ON r.revision=p.revision WHERE p.singleton=1'
+       ).all());
+     }
+     return snapshots.get(key);
+   }};
+ }};
+ env={...env,DB:db};"""
+    require(text.count(old)==1,"request scope boundary changed")
+    text=text.replace(old,new)
+    mirror_changes = (
+        (
+            "const seen=new Set(),newRows=[];",
+            "const seen=new Set(),newRows=[],nativeMirrorIds=[];",
+        ),
+        (
+            "continue; // retain historical titles, metadata and evidence classification",
+            "nativeMirrorIds.push(n.id);continue; // retain historical titles, metadata and evidence classification",
+        ),
+        (
+            "documents:docs,counts:{total:docs.length,archive:base.documents.length",
+            "documents:docs,native_mirror_ids:nativeMirrorIds,counts:{total:docs.length,archive:base.documents.length",
+        ),
+    )
+    for before, after in mirror_changes:
+        require(text.count(before) == 1, "native mirror identity boundary changed")
+        text = text.replace(before, after)
+
+    worker.write_text(text)
+
 def install_d1_runtime_authority(work):
     """Make the reviewed legacy runtime consume the single active D1 release snapshot."""
     canonical=work/"cannainsider3/canonical-live.mjs"
@@ -827,15 +903,15 @@ def install_d1_runtime_authority(work):
     require(env_at>=0 and env_end>env_at,"unified D1 test fixture boundary changed")
     old_env=text[env_at:env_end+1]
     require("q.includes('native_document_metadata')?[]:[fresh]" in old_env,"unified DB fixture shape changed")
-    canonical="const canonical=()=>({documents:[...baseline.documents.map(d=>({id:d.id,user_title:d.title_cs,title_en:d.title_en,issue_date:d.date,submission_side:d.side,document_type:d.document_type,public:{pdf:d.pdf?.slice(1)??null,sha256:d.sha256}})),{id:fresh.id,user_title:fresh.title_cs,title_en:fresh.title_en,issue_date:null,received_date:null,timeline_date:fresh.timeline_date,institution_id:null,reference:null,case_ids:[],document_type:'other',topics:[],public:{html:null,pdf:fresh.url_path.slice(1),sha256:fresh.sha256,verification_status:'native_publication_registry'},relations:[],submission_side:'unclassified',submission_side_basis:'metadata_not_available',publication_origin:'fastpublish'}]});\n"
-    new_env=old_env.replace("if(failDb)throw Error('down');return {results:q.includes('native_document_metadata')?[]:[fresh]};","if(failDb)throw Error('down');if(q.includes('canonical_json'))return {results:[{canonical_json:JSON.stringify(canonical())}]};return {results:q.includes('native_document_metadata')?[]:[fresh]};")
+    canonical="const canonical=()=>({documents:[...baseline.documents.map(d=>({id:d.id,user_title:d.title_cs,title_en:d.title_en,issue_date:d.date,submission_side:d.side,document_type:d.document_type,public:{pdf:d.pdf?.slice(1)??null,sha256:d.pdf?d.sha256:(d.registry_sha256??null)}})),{id:fresh.id,user_title:fresh.title_cs,title_en:fresh.title_en,issue_date:null,received_date:null,timeline_date:fresh.timeline_date,institution_id:null,reference:null,case_ids:[],document_type:'other',topics:[],public:{html:null,pdf:fresh.url_path.slice(1),sha256:fresh.sha256,verification_status:'native_publication_registry'},relations:[],submission_side:'unclassified',submission_side_basis:'metadata_not_available',publication_origin:'fastpublish'}]});\n"
+    new_env=old_env.replace("if(failDb)throw Error('down');return {results:q.includes('native_document_metadata')?[]:[fresh]};","if(failDb)throw Error('down');if(q.includes('FROM runtime_pointer'))return {results:[{canonical_json:JSON.stringify(canonical()),slalom_json:JSON.stringify({schema_version:'1.0',filings:0,rows:[],native_new_rows:0,native_row_ids:[]}),document_count:canonical().documents.length}]};return {results:q.includes('native_document_metadata')?[]:[fresh]};")
     require(new_env!=old_env,"unified D1 fixture patch not applied")
     text=text[:env_at]+canonical+new_env+text[env_end+1:]
     slalom_marker="e.DB.prepare=q=>({all:async()=>{\n   if(q.includes('JOIN native_filing_recipients'))return {results:[n]};"
     code=cli(["git","-C",work,"rev-parse","HEAD"]).decode().strip()
     require(code in (BOOT_CODE,sync.SLALOM_CODE),"unknown fixture source")
     require(text.count(slalom_marker)==(1 if code==sync.SLALOM_CODE else 0),"Slalom D1 test fixture boundary changed")
-    slalom_replacement="e.DB.prepare=q=>({all:async()=>{\n   if(q.includes('slalom_json'))return {results:[{slalom_json:JSON.stringify({schema_version:'1.0',filings:2,rows:[{id:fresh.id+'--CZ-X',document_id:fresh.id,archive_number:2,number:2,recipient_order:0,date:fresh.timeline_date,recipient_id:'CZ-X',recipient_cs:'Soud',recipient_en:'Court',role:'primary',reference:'Ref',subject_cs:fresh.title_cs,subject_en:fresh.title_en,pdf:fresh.url_path.slice(1),pdf_sha256:fresh.sha256,pdf_kind:'reviewed_public_copy'},old],native_new_rows:1,native_row_ids:[fresh.id+'--CZ-X']})}]};\n   if(q.includes('JOIN native_filing_recipients'))return {results:[n]};"
+    slalom_replacement="e.DB.prepare=q=>({all:async()=>{\n   if(q.includes('FROM runtime_pointer'))return {results:[{canonical_json:JSON.stringify(canonical()),slalom_json:JSON.stringify({schema_version:'1.0',filings:2,rows:[{id:fresh.id+'--CZ-X',document_id:fresh.id,archive_number:2,number:2,recipient_order:0,date:fresh.timeline_date,recipient_id:'CZ-X',recipient_cs:'Soud',recipient_en:'Court',role:'primary',reference:'Ref',subject_cs:fresh.title_cs,subject_en:fresh.title_en,pdf:fresh.url_path.slice(1),pdf_sha256:fresh.sha256,pdf_kind:'reviewed_public_copy'},old],native_new_rows:1,native_row_ids:[fresh.id+'--CZ-X']})}]};\n   if(q.includes('JOIN native_filing_recipients'))return {results:[n]};"
     unified.write_text(text.replace(slalom_marker,slalom_replacement))
     versioned=work/"cannainsider3/versioned-preview-worker.test.mjs";text=versioned.read_text()
     old_version="const env={CF_VERSION_METADATA:{id:v}};"
@@ -856,7 +932,9 @@ def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_
             require(cli(["git","-C",work,"rev-parse","HEAD"]).decode().strip()==code_commit and
                     not cli(["git","-C",work,"status","--porcelain","--untracked-files=all"]),"production checkout not exact")
             (work/MANIFEST).write_bytes(candidate_bytes)
+            install_registry_projection(work)
             install_d1_runtime_authority(work)
+            install_unified_registry_authority(work)
             # Fetch only the immutable public test anchor if not already present.
             if subprocess.run(["git","-C",str(repo),"cat-file","-e",TEST_REF+"^{commit}"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode:
                 cli(["git","-C",repo,"fetch","--no-tags","--depth=1","origin",TEST_REF])
@@ -864,10 +942,19 @@ def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_
             require(cli(["git","-C",repo,"rev-parse",test_object]).decode().strip()==TEST_BLOB,"reviewed test blob mismatch")
             test_bytes=cli(["git","-C",repo,"show",test_object])
             expected_changed={"cannainsider3/canonical-live.mjs","cannainsider3/native-slalom.mjs","cannainsider3/versioned-preview-worker.mjs","cannainsider3/unified-preview-worker.test.mjs","cannainsider3/versioned-preview-worker.test.mjs"}
+            expected_changed.add("cannainsider3/unified-preview-worker.mjs")
+            expected_changed.update({
+                "cannainsider3/runtime-registry-contract.mjs",
+                "cannainsider3/runtime-registry-contract.test.mjs",
+                "cannainsider3/runtime-authority-integration.test.mjs",
+            })
             if cli(["git","-C",work,"show",code_commit+":"+MANIFEST])!=candidate_bytes:expected_changed.add(MANIFEST)
             if (work/TEST_FILE).read_bytes()!=test_bytes:expected_changed.add(TEST_FILE)
             (work/TEST_FILE).write_bytes(test_bytes)
-            require(set(cli(["git","-C",work,"diff","--name-only"]).decode().splitlines())==expected_changed,
+            added={"cannainsider3/runtime-registry-contract.mjs","cannainsider3/runtime-registry-contract.test.mjs","cannainsider3/runtime-authority-integration.test.mjs"}
+            untracked=set(cli(["git","-C",work,"ls-files","--others","--exclude-standard"]).decode().splitlines())
+            require(untracked==added,"unexpected generated runtime files")
+            require((set(cli(["git","-C",work,"diff","--name-only"]).decode().splitlines())|untracked)==expected_changed,
                     "unexpected candidate code diff")
             tests=sorted((work/"cannainsider3").glob("*.test.mjs"))+[work/"scripts/render-latest-records.test.mjs"]
             cli(["node","--test",*tests],cwd=work)
@@ -1135,6 +1222,28 @@ def resume_pointer_sql(prior,target,restore=False):
         return "INSERT INTO runtime_pointer(singleton,revision) SELECT 1,'"+target+"' WHERE NOT EXISTS (SELECT 1 FROM runtime_pointer WHERE singleton=1);"
     return "UPDATE runtime_pointer SET revision='"+target+"' WHERE singleton=1 AND revision='"+prior+"';"
 
+def restore_interrupted_pointer(query, active, prior, target, anchor):
+    """Restore only the authenticated interrupted transaction."""
+    sql = resume_pointer_sql(prior, target, restore=True)
+
+    def pointer():
+        rows = query("SELECT revision FROM runtime_pointer WHERE singleton=1")
+        require(len(rows)<=1, "invalid D1 pointer")
+        return rows[0]["revision"] if rows else None
+
+    require(active()==anchor, "foreign Worker version; stop recovery")
+    current=pointer()
+    require(current in (prior,target), "foreign D1 pointer; stop recovery")
+
+    if current==target:
+        require(active()==anchor, "Worker changed before D1 rollback")
+        query(sql)
+
+    require(pointer()==prior and active()==anchor,
+            "interrupted D1 rollback not verified")
+    return True
+
+
 def verify_resume_r2(delta,tree):
     for m in delta:
         d=m["canonical"]["public"]
@@ -1194,11 +1303,10 @@ def cloud_ci_plan(args):
     release_guard()
     require(receipt["source_gh_pages_commit"]==target and receipt["source_main_commit"]==capsule["source_sha"],"public source moved")
     prior_receipt=sync.receipt_for(receipt["prior_receipt_run"])
-    version,live_c,live_u=sync.live_registry()
     if recovering:
         c,u=context["canonical"],context["unified"]
-        require(version in (recovered_attempt["prior_version"],recovered_attempt["new_version"]),"foreign active version; stop recovery")
-    else:c,u=live_c,live_u
+    else:
+        version,c,u=sync.live_registry()
     require(receipt["live_version"]==(recovered_attempt["prior_version"] if recovering else version) and receipt["live_documents"]==len(c["documents"]),
             "live registry changed since staging")
     config=args.config.resolve()
@@ -1211,7 +1319,12 @@ def cloud_ci_plan(args):
         return json.loads(cli(["node",args.wrangler.resolve(),*cmd,"--name",WORKER],
                               cwd=args.checkout.resolve(),env=env))
     active=parse_active(wr("deployments","status","--json"))
-    require(active==version,"provider and live version differ")
+    if recovering:
+        version=active
+        require(version in (recovered_attempt["prior_version"],recovered_attempt["new_version"]),
+                "foreign active version; stop recovery")
+    else:
+        require(active==version,"provider and live version differ")
     no_op=receipt["status"]=="no_append_delta"
     if args.direct_capsule:
         prior_receipt=sync.resolve_direct_anchor(prior_receipt,recovered_attempt["prior_version"] if recovering else version,c,u)
@@ -1279,7 +1392,15 @@ def cloud_ci_plan(args):
         token=os.environ.get("CLOUDFLARE_API_TOKEN")
         worker_id=os.environ.get("CANNAINSIDER_WORKER_ID")
         zone_id=os.environ.get("CANNAINSIDER_ZONE_ID")
-        captured_version,live_cfg,live_bindings=capture_live_configuration(account,token,worker_id,zone_id)
+        def recovery_identity():
+            current=parse_active(wr("deployments","status","--json"))
+            require(current==version,"provider changed during recovery")
+            # Provider identity is checked before D1 recovery.
+
+            return (current,)
+        captured_version,live_cfg,live_bindings=capture_live_configuration(
+            account,token,worker_id,zone_id,
+            live=recovery_identity if recovering else sync.live_registry)
         require(captured_version==(version if recovering else anchor) and live_cfg==cfg,
                 "approved production config differs from actual live version")
         sync.capsule_contract.verify_bindings(load(args.expected_bindings),live_bindings)
@@ -1307,7 +1428,9 @@ def cloud_ci_plan(args):
             "staged append differs from authorized capsule")
     release_guard()
     expected_active=version if recovering else anchor
-    require(parse_active(wr("deployments","status","--json"))==expected_active and sync.live_registry()[0]==expected_active,"production changed during preflight")
+    require(parse_active(wr("deployments","status","--json"))==expected_active
+            and (recovery_identity()[0] if recovering else sync.live_registry()[0])==expected_active,
+            "production changed during preflight")
     if args.prepare_version or args.activate_prepared or recovering:
         require(not(args.prepare_version and args.activate_prepared),"choose only one activation phase")
         require(os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_REF")=="refs/heads/main"
@@ -1409,6 +1532,46 @@ def cloud_ci_plan(args):
                     if "slalom" in context:
                         verify_slalom_history(context["slalom"],capture_live_slalom(v),[])
                     return True
+                # Preserve document authority during web-only activation.
+                if web_only and (not recovering or args.resume):
+                    require(target==prior_receipt["target_sha"],
+                            "web activation changed document revision")
+
+                    web_d1_token=os.environ.get("CLOUDFLARE_D1_API_TOKEN")
+                    require(web_d1_token,"dedicated D1 token required")
+
+                    web_dbid=cfg["d1_databases"][0]["database_id"]
+
+                    def verify_web_activation_pointer():
+                        rows=cf_d1_query(
+                            account,web_d1_token,web_dbid,
+                            "SELECT revision FROM runtime_pointer WHERE singleton=1"
+                        )
+                        require(rows==[{"revision":target}],
+                                "web activation D1 pointer mismatch")
+
+                    verify_web_activation_pointer()
+
+                    web_original_deploy=deploy
+                    web_original_readback=readback
+                    web_original_rollback=rollback_readback
+
+                    def deploy(v):
+                        verify_web_activation_pointer()
+                        return web_original_deploy(v)
+
+                    def readback(v):
+                        verify_web_activation_pointer()
+                        result=web_original_readback(v)
+                        verify_web_activation_pointer()
+                        return result
+
+                    def rollback_readback(v):
+                        verify_web_activation_pointer()
+                        result=web_original_rollback(v)
+                        verify_web_activation_pointer()
+                        return result
+
                 if args.resume and web_only:
                     record=web_resume_record(capsule,expected,receipt,mode,delta,target_probes)
                     def web_guard():
@@ -1436,7 +1599,7 @@ def cloud_ci_plan(args):
                     result={**result,"recovery_head":head,"recovered_run":args.attempt_run,"recovered_attempt":args.attempt_number}
                     args.sync_dir.mkdir()
                     (args.sync_dir/"legacy-public-mirror.json").write_bytes(candidate)
-                elif args.resume:
+                elif args.resume or (args.activate_prepared and not recovering and not web_only):
                     # Reconfirm the entire old public baseline and retained assets
                     # before any D1 mutation. A foreign or mixed state fails closed.
                     source_guard()
@@ -1466,6 +1629,7 @@ def cloud_ci_plan(args):
                     artifacts=sync.api("actions/runs/"+str(args.attempt_run)+"/artifacts?per_page=100")
                     require(artifacts.get("total_count",101)<=100,"original anchor enumeration incomplete")
                     found=[x for x in artifacts["artifacts"] if x.get("name")==original_name]
+                    require(args.resume or len(found)==1,"missing durable D1 rollback anchor")
                     if found:
                         raw_prior=sync.trusted_artifact(args.attempt_run,original_name,"prior-d1-revision").decode()
                         require(raw_prior==(prior or ""),"original D1 rollback anchor differs from live")
@@ -1475,34 +1639,30 @@ def cloud_ci_plan(args):
                     plan=json.loads(cli([sys.executable,args.checkout.resolve()/"cannainsider3/d1-runtime-state.py",
                          "--repo",args.checkout.resolve(),"--revision",target,"--authorization",args.authorization_ref,
                          "--manifest-sha256",sha(candidate),"--output",sql,"--stage-only",
-                         "--activation-context",context_file,"--replace-unpublished"],cwd=args.checkout.resolve(),env=env))
+                         "--activation-context",context_file,*(["--replace-unpublished"] if args.resume else [])],cwd=args.checkout.resolve(),env=env))
                     anchor_record={"attempt":expected,"prior_d1":prior,"slalom_sha256":sync.snapshot_digest(current_slalom),
                                    "snapshot_sha256":plan["snapshot_sha256"]}
-                    require(args.resume_anchor,"resume D1 anchor output required")
-                    if args.resume_check:
-                        with args.resume_anchor.open("x",encoding="utf-8") as stream:json.dump(anchor_record,stream,sort_keys=True)
-                        print(json.dumps({"status":"resume_preflight_verified","prior_version":anchor,"new_version":new}))
-                        return
-                    run_id=int(os.environ["GITHUB_RUN_ID"]);run_attempt=int(os.environ["GITHUB_RUN_ATTEMPT"])
-                    raw=sync.trusted_artifact(run_id,"cannainsider-resume-anchor-"+str(run_id)+"-"+str(run_attempt),"resume-anchor.json")
-                    require(json.loads(raw)==anchor_record and load(args.resume_anchor)==anchor_record,"durable resume D1 anchor differs")
+                    if args.resume:
+                        require(args.resume_anchor,"resume D1 anchor output required")
+                        if args.resume_check:
+                            with args.resume_anchor.open("x",encoding="utf-8") as stream:json.dump(anchor_record,stream,sort_keys=True)
+                            print(json.dumps({"status":"resume_preflight_verified","prior_version":anchor,"new_version":new}))
+                            return
+                        run_id=int(os.environ["GITHUB_RUN_ID"]);run_attempt=int(os.environ["GITHUB_RUN_ATTEMPT"])
+                        raw=sync.trusted_artifact(run_id,"cannainsider-resume-anchor-"+str(run_id)+"-"+str(run_attempt),"resume-anchor.json")
+                        require(json.loads(raw)==anchor_record and load(args.resume_anchor)==anchor_record,"durable resume D1 anchor differs")
                     def resume_guard():
                         source_guard()
                         require(active_version()==anchor and latest_version()==new,"production changed before resume write")
                     resume_guard()
-                    d1("--yes","--file",sql)
+                    if args.resume:d1("--yes","--file",sql)
                     rows=query("SELECT authorization_sha,manifest_sha256,snapshot_sha256,document_count FROM runtime_release WHERE revision='"+target+"'")
                     require(rows==[{"authorization_sha":args.authorization_ref,"manifest_sha256":sha(candidate),
                             "snapshot_sha256":plan["snapshot_sha256"],"document_count":plan["document_count"]}],
                             "D1 staged snapshot differs from original transaction")
                     def restore_pointer():
-                        # Compare-and-swap only this attempt's pointer; never
-                        # overwrite a different release or unknown deployment.
-                        require(active_version()==anchor,"foreign active version; stop D1 recovery")
-                        current=pointer()
-                        require(current in (prior,target),"foreign D1 pointer; stop recovery")
-                        if current==target:query(resume_pointer_sql(prior,target,restore=True))
-                        require(pointer()==prior,"D1 rollback not verified")
+                        return restore_interrupted_pointer(
+                            query,active_version,prior,target,anchor)
                     def resume_deploy(v):
                         if v==new:
                             resume_guard()
@@ -1531,12 +1691,148 @@ def cloud_ci_plan(args):
                             if not rollback_verified:rollback_readback(anchor)
                         raise
                     require(pointer()==target and active_version()==new,"final resume authority mismatch")
-                    result={**result,"recovery_head":head,"recovered_run":args.attempt_run,"recovered_attempt":args.attempt_number}
-                    args.sync_dir.mkdir()
-                    (args.sync_dir/"legacy-public-mirror.json").write_bytes(candidate)
+                    if args.resume:
+                        result={**result,"recovery_head":head,"recovered_run":args.attempt_run,"recovered_attempt":args.attempt_number}
+                        args.sync_dir.mkdir()
+                        (args.sync_dir/"legacy-public-mirror.json").write_bytes(candidate)
                 elif recovering:
                     recovered={}
+                    recovery_restore=None
+
+                    if web_only:
+                        require(
+                            target==prior_receipt["target_sha"],
+                            "web-only recovery changed document revision"
+                        )
+
+                        d1_token=os.environ.get(
+                            "CLOUDFLARE_D1_API_TOKEN"
+                        )
+                        require(
+                            d1_token,
+                            "dedicated D1 token required for web recovery"
+                        )
+
+                        dbid=cfg["d1_databases"][0]["database_id"]
+
+                        def verify_web_pointer():
+                            source_guard()
+                            rows=cf_d1_query(
+                                account,d1_token,dbid,
+                                "SELECT revision FROM runtime_pointer WHERE singleton=1"
+                            )
+                            require(
+                                rows==[{"revision":target}],
+                                "web-only D1 pointer mismatch"
+                            )
+
+                        verify_web_pointer()
+
+                        original_deploy=deploy
+
+                        def deploy(v):
+                            verify_web_pointer()
+                            return original_deploy(v)
+
+                    if not web_only:
+                        d1_token=os.environ.get("CLOUDFLARE_D1_API_TOKEN")
+                        require(d1_token,"dedicated D1 token required for recovery")
+                        dbid=cfg["d1_databases"][0]["database_id"]
+
+                        def recovery_query(sql):
+                            return cf_d1_query(account,d1_token,dbid,sql)
+
+                        original_name=(
+                            "cannainsider-d1-rollback-anchor-"
+                            +str(args.attempt_run)+"-"+str(args.attempt_number)
+                        )
+
+                        raw_prior=sync.trusted_artifact(
+                            args.attempt_run,original_name,
+                            "prior-d1-revision"
+                        ).decode()
+
+                        prior=raw_prior or None
+
+                        require(
+                            prior in (None,prior_receipt["target_sha"]),
+                            "original D1 rollback anchor mismatch"
+                        )
+                        require(
+                            sync.COMMIT.fullmatch(target)
+                            and target!=prior,
+                            "invalid recovery target"
+                        )
+
+                        source_guard()
+
+                        rows=recovery_query(
+                            "SELECT revision FROM runtime_pointer WHERE singleton=1"
+                        )
+                        require(len(rows)<=1,"invalid D1 pointer")
+                        current=rows[0]["revision"] if rows else None
+
+                        require(
+                            current in (prior,target),
+                            "foreign D1 pointer; stop recovery"
+                        )
+
+                        def verify_recovery_provenance():
+                            staged=recovery_query(
+                                "SELECT authorization_sha,manifest_sha256 "
+                                "FROM runtime_release WHERE revision='"+target+"'"
+                            )
+                            require(staged==[{
+                                "authorization_sha":args.authorization_ref,
+                                "manifest_sha256":sha(candidate)
+                            }],"D1 recovery target provenance mismatch")
+
+                        if current==target:
+                            verify_recovery_provenance()
+
+                        def recovery_restore():
+                            source_guard()
+                            rows=recovery_query(
+                                "SELECT revision FROM runtime_pointer WHERE singleton=1"
+                            )
+                            require(len(rows)<=1,"invalid D1 recovery pointer")
+                            if rows==[{"revision":target}]:
+                                verify_recovery_provenance()
+                            return restore_interrupted_pointer(
+                                recovery_query,active_version,
+                                prior,target,anchor
+                            )
+
+                    if not web_only:
+                        original_deploy=deploy
+
+                        def deploy(v):
+                            source_guard()
+
+                            rows=recovery_query(
+                                "SELECT revision FROM runtime_pointer WHERE singleton=1"
+                            )
+
+                            require(
+                                len(rows)<=1,
+                                "invalid D1 pointer before recovery deployment"
+                            )
+
+                            current=rows[0]["revision"] if rows else None
+
+                            require(
+                                current in (prior,target),
+                                "foreign D1 pointer before recovery deployment"
+                            )
+
+                            if current==target:
+                                verify_recovery_provenance()
+
+                            return original_deploy(v)
+
                     def checked_readback(v):
+                        if web_only:
+                            verify_web_pointer()
                         last=None
                         for _ in range(6):
                             try:
@@ -1545,6 +1841,10 @@ def cloud_ci_plan(args):
                             except Exception as e:last=e;time.sleep(5)
                         raise ValueError("recovered release readback not confirmed") from last
                     def checked_rollback(v):
+                        if web_only:
+                            verify_web_pointer()
+                        if recovery_restore is not None:
+                            recovery_restore()
                         last=None
                         for _ in range(6):
                             try:return rollback_readback(v)
