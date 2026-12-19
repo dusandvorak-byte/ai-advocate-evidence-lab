@@ -778,6 +778,82 @@ def read_single_worker_bundle(dest):
     require(bool(bundle),"empty Worker module")
     return bundle
 
+def install_registry_projection(work):
+    """Install the reviewed registry identity and projection contract."""
+    source = Path(__file__).resolve().parent
+    target = work / "cannainsider3"
+    for name in (
+        "runtime-registry-contract.mjs",
+        "runtime-registry-contract.test.mjs",
+        "runtime-authority-integration.test.mjs",
+    ):
+        raw = (source / name).read_bytes()
+        require(bool(raw), "empty registry contract")
+        require(not (target / name).exists(), "unexpected registry contract")
+        (target / name).write_bytes(raw)
+
+def install_unified_registry_authority(work):
+    """Project public registry membership from the active D1 snapshot."""
+    worker = work / "cannainsider3/unified-preview-worker.mjs"
+    text = worker.read_text()
+
+    old = "async function load(env){"
+    new = "async function loadTransport(env){"
+    require(text.count(old) == 1, "transport boundary changed")
+    text = text.replace(old, new)
+
+    old = "async function loadRepairedCanonical(env,url,reg){"
+    new = """async function load(env){
+ const transport=await loadTransport(env);
+ const q=await env.DB.prepare('SELECT r.canonical_json FROM runtime_pointer p JOIN runtime_release r ON r.revision=p.revision WHERE p.singleton=1').all();
+ if(!Array.isArray(q.results)||q.results.length!==1)throw Error('Runtime release unavailable');
+ const canonical=JSON.parse(q.results[0].canonical_json);
+ return projectRuntimeRegistry(canonical,transport);
+}
+async function loadRepairedCanonical(env,url,reg){"""
+    require(text.count(old) == 1, "canonical boundary changed")
+    text = text.replace(old, new)
+
+    text = "import {projectRuntimeRegistry,assertRegistryIdentity} from './runtime-registry-contract.mjs';\n" + text
+    old = "const method=request.method,url=new URL(request.url);"
+    new = """const method=request.method,url=new URL(request.url);
+ const originalDB=env.DB;
+ const snapshots=new Map();
+ const db={prepare(sql){
+   if(!sql.includes('FROM runtime_pointer p JOIN runtime_release r'))return originalDB.prepare(sql);
+   return {all:async()=>{
+     const key='active-runtime-release';
+     if(!snapshots.has(key)){
+       snapshots.set(key,originalDB.prepare(
+         'SELECT r.revision,r.snapshot_sha256,r.canonical_json,r.slalom_json,r.document_count FROM runtime_pointer p JOIN runtime_release r ON r.revision=p.revision WHERE p.singleton=1'
+       ).all());
+     }
+     return snapshots.get(key);
+   }};
+ }};
+ env={...env,DB:db};"""
+    require(text.count(old)==1,"request scope boundary changed")
+    text=text.replace(old,new)
+    mirror_changes = (
+        (
+            "const seen=new Set(),newRows=[];",
+            "const seen=new Set(),newRows=[],nativeMirrorIds=[];",
+        ),
+        (
+            "continue; // retain historical titles, metadata and evidence classification",
+            "nativeMirrorIds.push(n.id);continue; // retain historical titles, metadata and evidence classification",
+        ),
+        (
+            "documents:docs,counts:{total:docs.length,archive:base.documents.length",
+            "documents:docs,native_mirror_ids:nativeMirrorIds,counts:{total:docs.length,archive:base.documents.length",
+        ),
+    )
+    for before, after in mirror_changes:
+        require(text.count(before) == 1, "native mirror identity boundary changed")
+        text = text.replace(before, after)
+
+    worker.write_text(text)
+
 def install_d1_runtime_authority(work):
     """Make the reviewed legacy runtime consume the single active D1 release snapshot."""
     canonical=work/"cannainsider3/canonical-live.mjs"
@@ -827,15 +903,15 @@ def install_d1_runtime_authority(work):
     require(env_at>=0 and env_end>env_at,"unified D1 test fixture boundary changed")
     old_env=text[env_at:env_end+1]
     require("q.includes('native_document_metadata')?[]:[fresh]" in old_env,"unified DB fixture shape changed")
-    canonical="const canonical=()=>({documents:[...baseline.documents.map(d=>({id:d.id,user_title:d.title_cs,title_en:d.title_en,issue_date:d.date,submission_side:d.side,document_type:d.document_type,public:{pdf:d.pdf?.slice(1)??null,sha256:d.sha256}})),{id:fresh.id,user_title:fresh.title_cs,title_en:fresh.title_en,issue_date:null,received_date:null,timeline_date:fresh.timeline_date,institution_id:null,reference:null,case_ids:[],document_type:'other',topics:[],public:{html:null,pdf:fresh.url_path.slice(1),sha256:fresh.sha256,verification_status:'native_publication_registry'},relations:[],submission_side:'unclassified',submission_side_basis:'metadata_not_available',publication_origin:'fastpublish'}]});\n"
-    new_env=old_env.replace("if(failDb)throw Error('down');return {results:q.includes('native_document_metadata')?[]:[fresh]};","if(failDb)throw Error('down');if(q.includes('canonical_json'))return {results:[{canonical_json:JSON.stringify(canonical())}]};return {results:q.includes('native_document_metadata')?[]:[fresh]};")
+    canonical="const canonical=()=>({documents:[...baseline.documents.map(d=>({id:d.id,user_title:d.title_cs,title_en:d.title_en,issue_date:d.date,submission_side:d.side,document_type:d.document_type,public:{pdf:d.pdf?.slice(1)??null,sha256:d.pdf?d.sha256:(d.registry_sha256??null)}})),{id:fresh.id,user_title:fresh.title_cs,title_en:fresh.title_en,issue_date:null,received_date:null,timeline_date:fresh.timeline_date,institution_id:null,reference:null,case_ids:[],document_type:'other',topics:[],public:{html:null,pdf:fresh.url_path.slice(1),sha256:fresh.sha256,verification_status:'native_publication_registry'},relations:[],submission_side:'unclassified',submission_side_basis:'metadata_not_available',publication_origin:'fastpublish'}]});\n"
+    new_env=old_env.replace("if(failDb)throw Error('down');return {results:q.includes('native_document_metadata')?[]:[fresh]};","if(failDb)throw Error('down');if(q.includes('FROM runtime_pointer'))return {results:[{canonical_json:JSON.stringify(canonical()),slalom_json:JSON.stringify({schema_version:'1.0',filings:0,rows:[],native_new_rows:0,native_row_ids:[]}),document_count:canonical().documents.length}]};return {results:q.includes('native_document_metadata')?[]:[fresh]};")
     require(new_env!=old_env,"unified D1 fixture patch not applied")
     text=text[:env_at]+canonical+new_env+text[env_end+1:]
     slalom_marker="e.DB.prepare=q=>({all:async()=>{\n   if(q.includes('JOIN native_filing_recipients'))return {results:[n]};"
     code=cli(["git","-C",work,"rev-parse","HEAD"]).decode().strip()
     require(code in (BOOT_CODE,sync.SLALOM_CODE),"unknown fixture source")
     require(text.count(slalom_marker)==(1 if code==sync.SLALOM_CODE else 0),"Slalom D1 test fixture boundary changed")
-    slalom_replacement="e.DB.prepare=q=>({all:async()=>{\n   if(q.includes('slalom_json'))return {results:[{slalom_json:JSON.stringify({schema_version:'1.0',filings:2,rows:[{id:fresh.id+'--CZ-X',document_id:fresh.id,archive_number:2,number:2,recipient_order:0,date:fresh.timeline_date,recipient_id:'CZ-X',recipient_cs:'Soud',recipient_en:'Court',role:'primary',reference:'Ref',subject_cs:fresh.title_cs,subject_en:fresh.title_en,pdf:fresh.url_path.slice(1),pdf_sha256:fresh.sha256,pdf_kind:'reviewed_public_copy'},old],native_new_rows:1,native_row_ids:[fresh.id+'--CZ-X']})}]};\n   if(q.includes('JOIN native_filing_recipients'))return {results:[n]};"
+    slalom_replacement="e.DB.prepare=q=>({all:async()=>{\n   if(q.includes('FROM runtime_pointer'))return {results:[{canonical_json:JSON.stringify(canonical()),slalom_json:JSON.stringify({schema_version:'1.0',filings:2,rows:[{id:fresh.id+'--CZ-X',document_id:fresh.id,archive_number:2,number:2,recipient_order:0,date:fresh.timeline_date,recipient_id:'CZ-X',recipient_cs:'Soud',recipient_en:'Court',role:'primary',reference:'Ref',subject_cs:fresh.title_cs,subject_en:fresh.title_en,pdf:fresh.url_path.slice(1),pdf_sha256:fresh.sha256,pdf_kind:'reviewed_public_copy'},old],native_new_rows:1,native_row_ids:[fresh.id+'--CZ-X']})}]};\n   if(q.includes('JOIN native_filing_recipients'))return {results:[n]};"
     unified.write_text(text.replace(slalom_marker,slalom_replacement))
     versioned=work/"cannainsider3/versioned-preview-worker.test.mjs";text=versioned.read_text()
     old_version="const env={CF_VERSION_METADATA:{id:v}};"
@@ -856,7 +932,9 @@ def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_
             require(cli(["git","-C",work,"rev-parse","HEAD"]).decode().strip()==code_commit and
                     not cli(["git","-C",work,"status","--porcelain","--untracked-files=all"]),"production checkout not exact")
             (work/MANIFEST).write_bytes(candidate_bytes)
+            install_registry_projection(work)
             install_d1_runtime_authority(work)
+            install_unified_registry_authority(work)
             # Fetch only the immutable public test anchor if not already present.
             if subprocess.run(["git","-C",str(repo),"cat-file","-e",TEST_REF+"^{commit}"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode:
                 cli(["git","-C",repo,"fetch","--no-tags","--depth=1","origin",TEST_REF])
@@ -864,10 +942,19 @@ def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_
             require(cli(["git","-C",repo,"rev-parse",test_object]).decode().strip()==TEST_BLOB,"reviewed test blob mismatch")
             test_bytes=cli(["git","-C",repo,"show",test_object])
             expected_changed={"cannainsider3/canonical-live.mjs","cannainsider3/native-slalom.mjs","cannainsider3/versioned-preview-worker.mjs","cannainsider3/unified-preview-worker.test.mjs","cannainsider3/versioned-preview-worker.test.mjs"}
+            expected_changed.add("cannainsider3/unified-preview-worker.mjs")
+            expected_changed.update({
+                "cannainsider3/runtime-registry-contract.mjs",
+                "cannainsider3/runtime-registry-contract.test.mjs",
+                "cannainsider3/runtime-authority-integration.test.mjs",
+            })
             if cli(["git","-C",work,"show",code_commit+":"+MANIFEST])!=candidate_bytes:expected_changed.add(MANIFEST)
             if (work/TEST_FILE).read_bytes()!=test_bytes:expected_changed.add(TEST_FILE)
             (work/TEST_FILE).write_bytes(test_bytes)
-            require(set(cli(["git","-C",work,"diff","--name-only"]).decode().splitlines())==expected_changed,
+            added={"cannainsider3/runtime-registry-contract.mjs","cannainsider3/runtime-registry-contract.test.mjs","cannainsider3/runtime-authority-integration.test.mjs"}
+            untracked=set(cli(["git","-C",work,"ls-files","--others","--exclude-standard"]).decode().splitlines())
+            require(untracked==added,"unexpected generated runtime files")
+            require((set(cli(["git","-C",work,"diff","--name-only"]).decode().splitlines())|untracked)==expected_changed,
                     "unexpected candidate code diff")
             tests=sorted((work/"cannainsider3").glob("*.test.mjs"))+[work/"scripts/render-latest-records.test.mjs"]
             cli(["node","--test",*tests],cwd=work)
