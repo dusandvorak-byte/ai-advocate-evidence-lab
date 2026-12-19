@@ -1453,7 +1453,11 @@ def cloud_ci_plan(args):
         require(os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_REF")=="refs/heads/main"
                 and os.environ.get("GITHUB_REPOSITORY")==REPO and
                 os.environ.get("GITHUB_EVENT_NAME") in ("push","workflow_dispatch")
-                and os.environ.get("GITHUB_SHA")==head and (recovering or args.authorization_ref==head),"trusted exact main publisher required")
+                and os.environ.get("GITHUB_SHA")==head and
+                (recovering or args.authorization_ref==head or
+                 (os.environ.get("GITHUB_EVENT_NAME")=="workflow_dispatch" and
+                  sync.api("compare/"+args.authorization_ref+"..."+head).get("status") in ("identical","ahead"))),
+                "trusted exact main publisher required")
         account=os.environ.get("CLOUDFLARE_ACCOUNT_ID")
         token=os.environ.get("CLOUDFLARE_API_TOKEN")
         require(re.fullmatch(r"[a-f0-9]{32}",account or "") and token,"missing production environment authorization")

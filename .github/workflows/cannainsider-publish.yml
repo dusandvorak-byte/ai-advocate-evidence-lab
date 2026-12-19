@@ -175,7 +175,12 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$AUTH_SHA" =~ ^[0-9a-f]{40}$ ]]
-          test "$AUTH_SHA" = "$GITHUB_SHA"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            [[ -n "${{ inputs.authorization_sha }}" ]]
+            gh api "repos/$GITHUB_REPOSITORY/compare/$AUTH_SHA...$GITHUB_SHA" --jq '.status' | grep -Eq '^(identical|ahead)$'
+          else
+            test "$AUTH_SHA" = "$GITHUB_SHA"
+          fi
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
             # The Actions push payload omits added/modified/removed paths.
             # Only the exact head authorization commit may start publication.
@@ -220,7 +225,11 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$AUTH_SHA" =~ ^[0-9a-f]{40}$ && "$PRIOR_RECEIPT_RUN" =~ ^[1-9][0-9]*$ ]]
-          test "$AUTH_SHA" = "$GITHUB_SHA"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/compare/$AUTH_SHA...$GITHUB_SHA" --jq '.status' | grep -Eq '^(identical|ahead)$'
+          else
+            test "$AUTH_SHA" = "$GITHUB_SHA"
+          fi
           gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/.release/cannainsider-public-capsule.json?ref=$AUTH_SHA" > "$RUNNER_TEMP/capsule.json"
           python3 cannainsider3/sync-public-mirrors.py --direct-capsule --create-revision --capsule "$RUNNER_TEMP/capsule.json" --authorization-ref "$AUTH_SHA" --receipt-run "$PRIOR_RECEIPT_RUN" > "$RUNNER_TEMP/revision.json"
           test "$(jq -er .status "$RUNNER_TEMP/revision.json")" = revision_ready
@@ -267,7 +276,11 @@ jobs:
             [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
           done
           [[ "$PRIOR_RECEIPT_RUN" =~ ^[1-9][0-9]*$ ]]
-          test "$AUTH_SHA" = "$GITHUB_SHA"
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/compare/$AUTH_SHA...$GITHUB_SHA" --jq '.status' | grep -Eq '^(identical|ahead)$'
+          else
+            test "$AUTH_SHA" = "$GITHUB_SHA"
+          fi
           gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/.release/cannainsider-public-capsule.json?ref=$AUTH_SHA" > "$RUNNER_TEMP/capsule.json"
       - name: Verify dedicated D1 token before any publication write
         if: env.RELEASE_STATUS == 'prepared'
