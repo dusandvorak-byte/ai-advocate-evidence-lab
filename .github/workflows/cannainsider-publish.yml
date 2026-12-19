@@ -40,6 +40,9 @@ on:
 permissions:
   contents: read
 
+env:
+  CANNAINSIDER_MANUAL_AUTH: ${{ github.event_name == 'workflow_dispatch' && inputs.authorization_sha != '' && 'true' || 'false' }}
+
 concurrency:
   group: ${{ github.ref == 'refs/heads/main' && 'evidence-lab-production' || 'cannainsider-publisher-migration-tests' }}
   cancel-in-progress: false
