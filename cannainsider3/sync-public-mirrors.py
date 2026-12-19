@@ -459,6 +459,7 @@ def direct_revision(auth):
     return obj["sha"]
 
 def direct_guard(auth,target,*,recovery_head=None):
+    recovery_head=recovery_head or dispatch_recovery_head(auth)
     require(branch("main")==(recovery_head or auth) and direct_revision(auth)==target,
             "authorized main or immutable public release moved")
 
@@ -497,6 +498,24 @@ def direct_authorization(auth,raw_capsule,*,recovery_head=None):
                 all(f["filename"].startswith(SOURCE_PREFIX) and f["status"] in ("added","modified","removed")
                     for f in changes["files"]),"source handoff changes unrelated paths")
     return cap,auth_bytes
+
+def dispatch_recovery_head(auth):
+    """Allow an exact older authorization only for an explicit manual dispatch.
+
+    Push publication remains bound to its head authorization commit. Manual
+    publication may reuse an immutable owner authorization already contained
+    in protected main ancestry, but never a sibling or rewritten commit.
+    """
+    if (os.environ.get("GITHUB_EVENT_NAME")=="workflow_dispatch" and
+            os.environ.get("GITHUB_ACTIONS")=="true" and
+            os.environ.get("CANNAINSIDER_MANUAL_AUTH")=="true" and
+            re.fullmatch(r"[1-9][0-9]*",os.environ.get("GITHUB_RUN_ID", ""))):
+        head=branch("main")
+        if auth==head:return None
+        require(api("compare/"+auth+"..."+head).get("status") in ("identical","ahead"),
+                "manual authorization is not an ancestor of protected main")
+        return head
+    return None
 
 def recovery_approval_matches(original,current,old_registry,new_registry):
     """A later approval may renew receipts, never change the batch or its metadata."""
@@ -555,7 +574,8 @@ def direct_plan(cap,previous,source_registry,canonical,unified):
 
 @timed("github.direct_inputs")
 def direct_inputs(auth,raw_capsule,receipt_run=None,*,recovery_snapshot=None,recovery_head=None):
-    cap,auth_bytes=(direct_authorization(auth,raw_capsule,recovery_head=recovery_head) if recovery_head else direct_authorization(auth,raw_capsule))
+    recovery_head=recovery_head or dispatch_recovery_head(auth)
+    cap,auth_bytes=direct_authorization(auth,raw_capsule,recovery_head=recovery_head)
     rr,receipt=(receipt_run,receipt_for(receipt_run)) if receipt_run else latest_receipt(include_direct=True, expected_target=cap["prior_release_sha"])
     version,c,u=live_registry() if recovery_snapshot is None else recovery_snapshot
     receipt=resolve_direct_anchor(receipt,version,c,u)
@@ -727,7 +747,8 @@ def main():
     if args.direct_capsule:
         require(args.capsule and args.authorization_ref and args.receipt_run,"direct capsule and exact prior receipt required")
         capsule_bytes=args.capsule.read_bytes()
-        capsule,authorization_bytes=direct_authorization(args.authorization_ref,capsule_bytes)
+        capsule,authorization_bytes=direct_authorization(args.authorization_ref,capsule_bytes,
+                                                         recovery_head=dispatch_recovery_head(args.authorization_ref))
         rr,receipt=args.receipt_run,receipt_for(args.receipt_run)
         live_version,live_c,live_u=live_registry()
         receipt=resolve_direct_anchor(receipt,live_version,live_c,live_u)
