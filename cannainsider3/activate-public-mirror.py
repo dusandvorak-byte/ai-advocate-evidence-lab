@@ -1445,6 +1445,46 @@ def cloud_ci_plan(args):
                     if "slalom" in context:
                         verify_slalom_history(context["slalom"],capture_live_slalom(v),[])
                     return True
+                # Preserve document authority during web-only activation.
+                if web_only and (not recovering or args.resume):
+                    require(target==prior_receipt["target_sha"],
+                            "web activation changed document revision")
+
+                    web_d1_token=os.environ.get("CLOUDFLARE_D1_API_TOKEN")
+                    require(web_d1_token,"dedicated D1 token required")
+
+                    web_dbid=cfg["d1_databases"][0]["database_id"]
+
+                    def verify_web_activation_pointer():
+                        rows=cf_d1_query(
+                            account,web_d1_token,web_dbid,
+                            "SELECT revision FROM runtime_pointer WHERE singleton=1"
+                        )
+                        require(rows==[{"revision":target}],
+                                "web activation D1 pointer mismatch")
+
+                    verify_web_activation_pointer()
+
+                    web_original_deploy=deploy
+                    web_original_readback=readback
+                    web_original_rollback=rollback_readback
+
+                    def deploy(v):
+                        verify_web_activation_pointer()
+                        return web_original_deploy(v)
+
+                    def readback(v):
+                        verify_web_activation_pointer()
+                        result=web_original_readback(v)
+                        verify_web_activation_pointer()
+                        return result
+
+                    def rollback_readback(v):
+                        verify_web_activation_pointer()
+                        result=web_original_rollback(v)
+                        verify_web_activation_pointer()
+                        return result
+
                 if args.resume and web_only:
                     record=web_resume_record(capsule,expected,receipt,mode,delta,target_probes)
                     def web_guard():
@@ -1650,7 +1690,7 @@ def cloud_ci_plan(args):
                             "foreign D1 pointer; stop recovery"
                         )
 
-                        if current==target:
+                        def verify_recovery_provenance():
                             staged=recovery_query(
                                 "SELECT authorization_sha,manifest_sha256 "
                                 "FROM runtime_release WHERE revision='"+target+"'"
@@ -1660,8 +1700,17 @@ def cloud_ci_plan(args):
                                 "manifest_sha256":sha(candidate)
                             }],"D1 recovery target provenance mismatch")
 
+                        if current==target:
+                            verify_recovery_provenance()
+
                         def recovery_restore():
                             source_guard()
+                            rows=recovery_query(
+                                "SELECT revision FROM runtime_pointer WHERE singleton=1"
+                            )
+                            require(len(rows)<=1,"invalid D1 recovery pointer")
+                            if rows==[{"revision":target}]:
+                                verify_recovery_provenance()
                             return restore_interrupted_pointer(
                                 recovery_query,active_version,
                                 prior,target,anchor
@@ -1688,6 +1737,9 @@ def cloud_ci_plan(args):
                                 current in (prior,target),
                                 "foreign D1 pointer before recovery deployment"
                             )
+
+                            if current==target:
+                                verify_recovery_provenance()
 
                             return original_deploy(v)
 

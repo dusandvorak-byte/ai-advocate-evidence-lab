@@ -215,5 +215,175 @@ class WorkerD1RecoveryTest(InterruptedRecoveryTest):
         )
         self.assertEqual(self.pointer(), OLD)
 
+
+
+class RecoveryProvenanceTest(unittest.TestCase):
+
+    def setUp(self):
+        import ast
+        import hashlib
+        from types import SimpleNamespace
+        from pathlib import Path
+
+        source = Path("cannainsider3/activate-public-mirror.py")
+        tree = ast.parse(source.read_text(encoding="utf-8"))
+
+        nodes = [
+            n for n in ast.walk(tree)
+            if isinstance(n, ast.FunctionDef)
+            and n.name == "verify_recovery_provenance"
+        ]
+
+        self.assertEqual(len(nodes), 1)
+
+        self.auth = "a" * 40
+        self.target = "b" * 40
+        self.candidate = b"authorized manifest"
+        self.digest = hashlib.sha256(self.candidate).hexdigest()
+
+        self.rows = [{
+            "authorization_sha": self.auth,
+            "manifest_sha256": self.digest
+        }]
+
+        def require(condition, message):
+            if not condition:
+                raise ValueError(message)
+
+        def query(sql):
+            self.assertIn(self.target, sql)
+            self.assertIn("runtime_release", sql)
+            return self.rows
+
+        scope = {
+            "require": require,
+            "recovery_query": query,
+            "target": self.target,
+            "args": SimpleNamespace(
+                authorization_ref=self.auth
+            ),
+            "candidate": self.candidate,
+            "sha": lambda b: hashlib.sha256(b).hexdigest()
+        }
+
+        module = ast.Module(
+            body=nodes,
+            type_ignores=[]
+        )
+
+        exec(compile(module, str(source), "exec"), scope)
+
+        self.verify = scope["verify_recovery_provenance"]
+
+    def test_exact_authorization_and_manifest(self):
+        self.verify()
+
+    def test_foreign_authorization_rejected(self):
+        self.rows[0]["authorization_sha"] = "c" * 40
+        with self.assertRaises(ValueError):
+            self.verify()
+
+    def test_foreign_manifest_rejected(self):
+        self.rows[0]["manifest_sha256"] = "d" * 64
+        with self.assertRaises(ValueError):
+            self.verify()
+
+    def test_missing_release_rejected(self):
+        self.rows = []
+        with self.assertRaises(ValueError):
+            self.verify()
+
+    def test_duplicate_release_rejected(self):
+        self.rows.append(dict(self.rows[0]))
+        with self.assertRaises(ValueError):
+            self.verify()
+
+    def test_changed_provenance_after_initial_check(self):
+        self.verify()
+        self.rows[0]["authorization_sha"] = "e" * 40
+        with self.assertRaises(ValueError):
+            self.verify()
+
+
+
+
+class WebActivationPointerTest(unittest.TestCase):
+
+    def setUp(self):
+        import ast
+        from pathlib import Path
+
+        source = Path("cannainsider3/activate-public-mirror.py")
+        tree = ast.parse(source.read_text(encoding="utf-8-sig"))
+
+        nodes = [
+            n for n in ast.walk(tree)
+            if isinstance(n, ast.FunctionDef)
+            and n.name == "verify_web_activation_pointer"
+        ]
+
+        self.assertEqual(len(nodes), 1)
+        self.target = "a" * 40
+        self.rows = [{"revision": self.target}]
+
+        def require(condition, message):
+            if not condition:
+                raise ValueError(message)
+
+        def query(account, token, dbid, sql):
+            self.assertEqual(account, "test-account")
+            self.assertEqual(token, "dedicated-test-token")
+            self.assertEqual(dbid, "test-db")
+            self.assertEqual(
+                sql,
+                "SELECT revision FROM runtime_pointer WHERE singleton=1"
+            )
+            return self.rows
+
+        scope = {
+            "require": require,
+            "cf_d1_query": query,
+            "account": "test-account",
+            "web_d1_token": "dedicated-test-token",
+            "web_dbid": "test-db",
+            "target": self.target
+        }
+
+        exec(
+            compile(
+                ast.Module(body=nodes, type_ignores=[]),
+                str(source),
+                "exec"
+            ),
+            scope
+        )
+
+        self.verify = scope["verify_web_activation_pointer"]
+
+    def test_exact_document_revision(self):
+        self.verify()
+
+    def test_foreign_revision_rejected(self):
+        self.rows = [{"revision": "b" * 40}]
+        with self.assertRaises(ValueError):
+            self.verify()
+
+    def test_missing_pointer_rejected(self):
+        self.rows = []
+        with self.assertRaises(ValueError):
+            self.verify()
+
+    def test_duplicate_pointer_rejected(self):
+        self.rows.append(dict(self.rows[0]))
+        with self.assertRaises(ValueError):
+            self.verify()
+
+    def test_revision_changed_after_verification(self):
+        self.verify()
+        self.rows = [{"revision": "c" * 40}]
+        with self.assertRaises(ValueError):
+            self.verify()
+
+
 if __name__ == "__main__":
     unittest.main()
