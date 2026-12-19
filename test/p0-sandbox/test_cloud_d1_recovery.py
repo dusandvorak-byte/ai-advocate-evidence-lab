@@ -1,4 +1,4 @@
-﻿import hashlib
+import hashlib
 import importlib
 import json
 import os
@@ -42,7 +42,20 @@ assert pointer() == [{"revision": PRIOR}], "Unexpected sandbox D1 baseline"
 
 # Never reuse a real production revision.
 # All writes are confined to the pinned sandbox database.
+assert query("SELECT revision FROM runtime_release WHERE revision='"+TARGET+"'") == []
+
 try:
+    query(
+        "INSERT INTO runtime_release "
+        "(revision, authorization_sha, manifest_sha256, snapshot_sha256, "
+        "canonical_json, slalom_json, document_count) "
+        "SELECT '"+TARGET+"', authorization_sha, manifest_sha256, "
+        "snapshot_sha256, canonical_json, slalom_json, document_count "
+        "FROM runtime_release WHERE revision='"+PRIOR+"';"
+    )
+
+    assert query("SELECT revision FROM runtime_release WHERE revision='"+TARGET+"'") == [{"revision": TARGET}]
+
     query(a.resume_pointer_sql(PRIOR, TARGET))
     assert pointer() == [{"revision": TARGET}]
 
@@ -74,8 +87,12 @@ finally:
             query, active, PRIOR, TARGET, ANCHOR
         )
 
+    if active() == ANCHOR and pointer() == [{"revision": PRIOR}]:
+        query("DELETE FROM runtime_release WHERE revision='"+TARGET+"';")
+
 assert active() == ANCHOR
 assert pointer() == [{"revision": PRIOR}]
+assert query("SELECT revision FROM runtime_release WHERE revision='"+TARGET+"'") == []
 
 print(json.dumps({
     "status": "isolated_d1_recovery_verified",
