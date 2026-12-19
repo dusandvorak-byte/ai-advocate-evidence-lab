@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "source_gh_pages_commit": "796eb32a7390ac2da2085f922a258a9b9d44488b",
+  "source_main_commit": "627413c8cb8ecd0b680e13bfe177dc496889760e",
+  "publication_workflow_run": 49195304272,
+  "documents": [
+    {
+      "object_key": "legacy-public-mirror/b4f066a72dd22a7aac8c028426022695915444869351bf1cb625e5aaea6d6b88.pdf",
+      "size": 606,
+      "canonical": {
+        "id": "doc-sandbox-acceptance-215-13",
+        "user_title": "Sandbox acceptance test",
+        "title_en": "Sandbox acceptance test",
+        "issue_date": "2026-12-19",
+        "institution_id": "SANDBOX",
+        "reference": "SYNTHETIC-215-13",
+        "case_ids": [],
+        "topics": [],
+        "relations": [],
+        "public": {
+          "pdf": "documents/sandbox/acceptance-215-13.pdf",
+          "sha256": "b4f066a72dd22a7aac8c028426022695915444869351bf1cb625e5aaea6d6b88",
+          "source_public_size_bytes": 606,
+          "verification_status": "published"
+        }
+      }
+    }
+  ]
+}
