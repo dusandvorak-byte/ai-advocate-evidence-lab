@@ -984,4 +984,52 @@ class R2AbsenceTests(unittest.TestCase):
                     else:
                         with self.assertRaises(ValueError):a.sync.r2_object_absent("legacy-public-mirror/"+"b"*64+".pdf")
 
+class PerformanceRegressionTests(unittest.TestCase):
+    def test_live_registry_parallel_reads_are_fresh_and_fail_closed(self):
+        import threading
+        s=a.sync; x=doc("x")
+        def batch(drift=False):
+            barrier=threading.Barrier(6)
+            def read(host,path):
+                barrier.wait(timeout=3)
+                version=NEW if drift and host==s.HOSTS[1] and path=="/api/registry" else OLD
+                return ({"/api/release":{"version":OLD},"/data/documents-2026.json":reg(x),
+                         "/api/registry":uni(x)}[path],version)
+            return read
+        with patch.object(s,"read_host",side_effect=batch()) as reader:
+            self.assertEqual(s.live_registry(),(OLD,reg(x),uni(x)))
+            self.assertEqual(reader.call_count,6)
+        with patch.object(s,"read_host",side_effect=batch(True)) as reader:
+            with self.assertRaisesRegex(ValueError,"runtime version changed"):
+                s.live_registry()
+            self.assertEqual(reader.call_count,6)
+
+    def test_verified_blob_alias_cache_checks_descriptor_and_rejects_bad_bytes(self):
+        import base64
+        s=a.sync;b=b"public test";key=s.git_object_sha(b)
+        row={"type":"blob","mode":"100644","sha":key,"size":len(b)}
+        tree={"a":row,"web/a":dict(row),"unsafe":{**row,"mode":"120000"}}
+        response={"sha":key,"size":len(b),"encoding":"base64","content":base64.b64encode(b).decode()}
+        with patch.dict(s._BLOB_CACHE,{},clear=True),patch.object(s,"_blob_cache_bytes",0):
+            with patch.object(s,"api",return_value=response) as api:
+                self.assertEqual(s.git_blob("a",tree),b)
+                self.assertEqual(s.git_blob("web/a",tree),b)
+                self.assertEqual(api.call_count,1)
+                with self.assertRaises(ValueError):s.git_blob("unsafe",tree)
+            s._BLOB_CACHE.clear();s._blob_cache_bytes=0
+            with patch.object(s,"api",return_value={**response,"content":base64.b64encode(b"X"*len(b)).decode()}):
+                with self.assertRaisesRegex(ValueError,"Git blob differs"):s.git_blob("a",tree)
+                self.assertFalse(s._BLOB_CACHE)
+
+    def test_prior_issue_date_drift_still_fails_without_pdf_check(self):
+        x=doc("x");old=uni(x);old["documents"][0]["issue_date"]="2026-01-01"
+        new=json.loads(json.dumps(old));new["documents"][0]["issue_date"]="2026-01-02"
+        def read(host,path,v):
+            row={"/api/release":{"runtime_revision":"a"*40},"/data/documents-2026.json":reg(x),
+                 "/api/registry":new}[path]
+            return json.dumps(row).encode(),{}
+        with patch.object(a,"read_public",side_effect=read):
+            with self.assertRaisesRegex(ValueError,"prior registry row changed.*issue_date"):
+                a.verify_live(reg(x),old,[],OLD,"a"*40,verify_pdf_bytes=False)
+
 if __name__=="__main__":unittest.main()

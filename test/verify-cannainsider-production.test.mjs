@@ -66,3 +66,40 @@ test('authorized web-only verifies both live D1 anchors without PDF downloads',a
   await assert.rejects(verifyProduction(wrap(d),wrap(d),{...options,fetchImpl:fake(invalid).fn}));
  await assert.rejects(verifyProduction(wrap(),wrap(d),options));
 });
+
+
+test('prepared 10 and 30 document batches preserve all HEAD/GET checks with bounded concurrency',async()=>{
+ for(const size of [10,30]){
+  const docs=Array.from({length:size},(_,i)=>({...d,id:'doc-test-'+i,public:{...d.public,pdf:'documents/test/'+i+'.pdf'}}));
+  const rows=docs.map(x=>({id:x.id,pdf:'/'+x.public.pdf,sha256:sha,registry_sha256:sha,title_cs:x.user_title,title_en:x.title_en,date:x.timeline_date,issue_date:x.issue_date,side:x.submission_side,document_type:x.document_type,institution_id:x.institution_id}));
+  const calls=[];let active=0,peak=0;
+  const fn=async(url,{method,redirect,cache})=>{
+   const u=new URL(url),headers={'x-cannainsider-version':version};assert.equal(redirect,'error');assert.equal(cache,'no-store');
+   if(u.pathname==='/api/registry')return new Response(JSON.stringify({counts:{total:size},documents:rows}),{headers});
+   if(u.pathname==='/data/documents-2026.json')return new Response(JSON.stringify(wrap(...docs)),{headers});
+   if(u.pathname==='/chronology/'){const lang=u.searchParams.get('lang');return new Response('<html lang="'+lang+'">'+docs.map(x=>'<a href="/'+x.public.pdf+'">'+(lang==='cs'?x.user_title:x.title_en)+'</a>').join('')+'</html>',{headers});}
+   active++;peak=Math.max(peak,active);calls.push([u.hostname,u.pathname,method].join(' '));
+   await new Promise(resolve=>setTimeout(resolve,2));active--;
+   return new Response(method==='HEAD'?null:bytes,{headers:{...headers,'content-type':'application/pdf','content-length':String(bytes.length)}});
+  };
+  const t=performance.now();const result=await verifyProduction(wrap(),wrap(...docs),{fetchImpl:fn});
+  assert.equal(result.downloaded_pdfs,size);assert.equal(calls.length,8*size);assert.equal(new Set(calls).size,calls.length);
+  assert.ok(peak>1&&peak<=6);assert.equal(active,0);
+  console.log('PERF synthetic batch='+size+' seconds='+((performance.now()-t)/1000).toFixed(3)+' requests='+calls.length+' peak='+peak);
+ }
+});
+
+test('parallel PDF verification drains started reads before rejecting a corrupt response',async()=>{
+ const original=fake().fn;let active=0,peak=0;
+ const fn=async(url,options)=>{
+  if(!new URL(url).pathname.endsWith('.pdf'))return original(url,options);
+  active++;peak=Math.max(peak,active);
+  try{
+   await new Promise(resolve=>setTimeout(resolve,5));
+   if(options.method==='GET'&&new URL(url).hostname==='www.cannainsider.eu')return fake({corrupt:true}).fn(url,options);
+   return original(url,options);
+  }finally{active--;}
+ };
+ await assert.rejects(verifyProduction(wrap(),wrap(d),{fetchImpl:fn}),/PDF SHA-256/);
+ assert.equal(active,0);assert.ok(peak>1);
+});
