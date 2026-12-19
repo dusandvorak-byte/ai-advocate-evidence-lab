@@ -507,7 +507,9 @@ def dispatch_recovery_head(auth):
     in protected main ancestry, but never a sibling or rewritten commit.
     """
     head=branch("main")
-    if os.environ.get("GITHUB_EVENT_NAME")=="workflow_dispatch" and auth!=head:
+    if (os.environ.get("GITHUB_EVENT_NAME")=="workflow_dispatch" and
+            os.environ.get("GITHUB_ACTIONS")=="true" and
+            re.fullmatch(r"[1-9][0-9]*",os.environ.get("GITHUB_RUN_ID", "")) and auth!=head):
         require(api("compare/"+auth+"..."+head).get("status") in ("identical","ahead"),
                 "manual authorization is not an ancestor of protected main")
         return head
