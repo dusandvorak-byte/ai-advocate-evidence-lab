@@ -1,0 +1,25 @@
+name: P0 isolated Cloudflare transport acceptance
+on:
+  push:
+    branches: ['techagent/p0-sandbox-acceptance-512']
+permissions:
+  contents: read
+concurrency:
+  group: cannainsider-p0-isolated-sandbox
+  cancel-in-progress: false
+jobs:
+  isolated-sandbox:
+    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/techagent/p0-sandbox-acceptance-512'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: CLOUDFLARE_SANDBOX_API_TOKEN
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Synthetic safety regression tests
+        run: python3 test/p0-sandbox/test_P0_sandbox_acceptance.py
+      - name: Pinned sandbox inactive version acceptance (no production)
+        env:
+          CLOUDFLARE_SANDBOX_API_TOKEN: ${{ secrets.CLOUDFLARE_SANDBOX_API_TOKEN }}
+        run: python3 test/p0-sandbox/P0-sandbox-acceptance.py --repo . --execute
