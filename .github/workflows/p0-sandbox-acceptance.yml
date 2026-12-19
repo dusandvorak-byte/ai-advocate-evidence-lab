@@ -19,7 +19,8 @@ jobs:
           persist-credentials: false
       - name: Synthetic safety regression tests
         run: python3 test/p0-sandbox/test_P0_sandbox_acceptance.py
-      - name: Pinned sandbox inactive version acceptance (no production)
+      - name: Cloud D1 recovery acceptance (sandbox only)
         env:
           CLOUDFLARE_SANDBOX_API_TOKEN: ${{ secrets.CLOUDFLARE_SANDBOX_API_TOKEN }}
-        run: python3 test/p0-sandbox/P0-sandbox-acceptance.py --repo . --execute
+          CLOUDFLARE_D1_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_API_TOKEN }}
+        run: python3 test/p0-sandbox/test_cloud_d1_recovery.py
