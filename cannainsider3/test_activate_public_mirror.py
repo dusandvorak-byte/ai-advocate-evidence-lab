@@ -1021,6 +1021,36 @@ class PerformanceRegressionTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,"Git blob differs"):s.git_blob("a",tree)
                 self.assertFalse(s._BLOB_CACHE)
 
+    def test_legacy_missing_issue_date_only_exact_materialization(self):
+        old_doc=doc("x"); fresh=doc("fresh")
+        old=uni(old_doc)
+        old["documents"][0]["date"]=old_doc["issue_date"]
+        additions=[{"canonical":fresh,"size":1}]
+        for scenario in ("exact", "wrong", "extra", "existing", "different_date", "rollback"):
+            with self.subTest(scenario=scenario):
+                before=json.loads(json.dumps(old))
+                row=before["documents"][0]
+                if scenario=="existing": row["issue_date"]="2026-01-01"
+                if scenario=="different_date": row["date"]="2026-01-01"
+                projection={**row,"issue_date":old_doc["issue_date"]}
+                if scenario=="wrong": projection["issue_date"]="2026-01-02"
+                if scenario=="extra": projection["title_cs"]="unexpected"
+                forward=scenario!="rollback"
+                canon=reg(old_doc,fresh) if forward else reg(old_doc)
+                unified=uni(old_doc,fresh) if forward else uni(old_doc)
+                unified["documents"][0]=projection
+                unified["counts"]={"total":len(unified["documents"])}
+                def read(host,path,v):
+                    data={"/api/release":{"runtime_revision":"a"*40},
+                          "/data/documents-2026.json":canon,"/api/registry":unified}[path]
+                    return json.dumps(data).encode(),{}
+                with patch.object(a,"read_public",side_effect=read):
+                    if scenario=="exact":
+                        self.assertEqual(a.verify_live(reg(old_doc),before,additions,NEW,"a"*40,verify_pdf_bytes=False),2)
+                    else:
+                        with self.assertRaisesRegex(ValueError,"prior registry row changed"):
+                            a.verify_live(reg(old_doc),before,additions if forward else [],NEW,"a"*40,verify_pdf_bytes=False)
+
     def test_prior_issue_date_drift_still_fails_without_pdf_check(self):
         x=doc("x");old=uni(x);old["documents"][0]["issue_date"]="2026-01-01"
         new=json.loads(json.dumps(old));new["documents"][0]["issue_date"]="2026-01-02"
