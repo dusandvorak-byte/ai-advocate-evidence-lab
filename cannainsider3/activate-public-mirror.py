@@ -1187,7 +1187,27 @@ def verify_slalom_history(before,after,delta):
         if set(new)-set(old): expected["number"]=new[k]["number"]
         require(new[k]==expected,"historical Slalom row changed: "+k)
     if not set(new)-set(old):
-        require(before==after,"Slalom projection changed without new relations")
+        # The read-only projection counts newly published outgoing filings
+        # without reviewed recipients as pending, not as historical relations.
+        # Allow only the exact derived counter increment; retain every other
+        # byte-equivalent field and the entire row order, including rollback.
+        expected=dict(before)
+        pending=0
+        for item in delta:
+            d=item["canonical"]
+            date=d.get("issue_date")
+            if (d.get("submission_side")=="outgoing_from_user_or_alliance"
+                    and d.get("document_type")=="user_submission"
+                    and isinstance(date,str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}",date)
+                    and date>="2026-07-01"
+                    and not (d.get("justice_slalom",{}).get("recipients") or d.get("recipients"))):
+                try: time.strptime(date,"%Y-%m-%d")
+                except ValueError: continue
+                pending+=1
+        if pending and type(before.get("projection_pending_count")) is int:
+            require(before["projection_pending_count"]>=0,"invalid Slalom pending counter")
+            expected["projection_pending_count"]+=pending
+        require(expected==after,"Slalom projection changed without new relations")
 def make_recovery_context(attempt,receipt,candidate,canonical,unified,probes,target_probes=None):
     require(sha(candidate)==attempt["manifest_sha256"],"context manifest identity")
     return {"attempt":attempt,"sync_receipt":receipt,"manifest_base64":base64.b64encode(candidate).decode(),
