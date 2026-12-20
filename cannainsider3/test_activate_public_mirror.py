@@ -79,6 +79,18 @@ class ActivationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"unexpected new Slalom relation"):
             a.verify_slalom_history(baseline,added,[])
         a.verify_slalom_history(baseline,added,[self.my])
+    def test_slalom_missing_recipient_only_exact_pending_increment(self):
+        baseline={"filings":1,"projection_pending_count":15,"rows":[{"id":"one","document_id":"doc-x","number":1,"pdf_sha256":"a"*64}]}
+        after={**baseline,"projection_pending_count":16}
+        a.verify_slalom_history(baseline,after,[self.my])
+        for changed,delta in (({**after,"projection_pending_count":17},[self.my]),(baseline,[self.my]),
+                              ({**after,"filings":2},[self.my]),(after,[]),
+                              (after,[{"canonical":{**self.y,"submission_side":"incoming_from_state_or_public_institution"}}]),
+                              (after,[{"canonical":{**self.y,"recipients":[{"institution_id":"CZ-OS-PRO"}]}}])):
+            with self.subTest(changed=changed,delta=delta),self.assertRaisesRegex(ValueError,"Slalom projection changed"):
+                a.verify_slalom_history(baseline,changed,delta)
+        a.verify_slalom_history(baseline,{**baseline,"projection_pending_count":17},[self.my,desc(doc("z"))])
+        a.verify_slalom_history(baseline,baseline,[])
     def test_exact_append_and_pending_activation(self):
         self.assertEqual(self.select(),[self.my])
         r={**self.r,"added":[],"pending_activation":["doc-y"]}
