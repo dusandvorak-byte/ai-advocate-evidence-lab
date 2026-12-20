@@ -17962,6 +17962,25 @@
         "approval_receipt": "Authenticated owner approval for incoming document 19, prioritised on 2026-12-18, bound to the reviewed public copy SHA-256 59be448ffa2b1b67f1294d47efedb7de1417df7f5e6c8dd57faf1bf4f556eb5e and its bilingual record.",
         "public_copy_note": "Veřejná kopie. Elektronický podpis originálu se na tuto kopii nevztahuje."
       }
+    },
+    {
+      "document_type": "user_submission",
+      "user_title": "Stížnost ve věci neustanovení obhájce",
+      "id": "doc-cz-2026-11-25-os-prostejov-cak-stiznost",
+      "submission_side": "outgoing_from_user_or_alliance",
+      "issue_date": "2026-11-25",
+      "title_en": "Complaint concerning the failure to appoint defence counsel",
+      "submission_side_basis": "deterministic_document_type",
+      "institution_id": "CZ-OS-PRO",
+      "public": {
+        "pdf": "documents/2026-11-25/2026-11-25-os-prostejov-cak-stiznost.pdf",
+        "sha256": "a4b3422a53c8dcf39768a6d0b57c66a72a0bb8fb410fb7619ddf39ab07dbd8fc",
+        "source_public_page_count": 1,
+        "source_public_size_bytes": 45089,
+        "verification_status": "published",
+        "approval_receipt": "Authenticated owner approval for document 19, bound to SHA-256 a4b3422a53c8dcf39768a6d0b57c66a72a0bb8fb410fb7619ddf39ab07dbd8fc; professional identification expressly approved on 2026-12-19. Exact-copy production retry on 2026-12-20 after verified rollback.",
+        "public_copy_note": "Veřejná kopie listiny."
+      }
     }
   ],
   "reconciliation": {
