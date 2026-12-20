@@ -174,6 +174,19 @@ def verify_live(previous_c,previous_u,delta,version,expected_revision=None,*,ver
             for id, row in before.items():
                 current = after[id]
                 if current != row:
+                    # Legacy unified rows omitted issue_date although their date
+                    # already equalled the immutable canonical issue_date. Permit
+                    # only its exact materialization on forward document activation.
+                    # All other fields, explicit dates, and rollback stay exact.
+                    historical_date = c0[id].get("issue_date")
+                    if (registry == "api" and additions and expected_revision
+                            and "issue_date" not in row
+                            and isinstance(historical_date, str)
+                            and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", historical_date)
+                            and row.get("date") == historical_date
+                            and c[id] == c0[id]
+                            and current == {**row, "issue_date": historical_date}):
+                        continue
                     fields = sorted(k for k in set(row) | set(current)
                                     if k not in row or k not in current or row[k] != current[k])
                     raise ValueError("prior registry row changed: " + host
