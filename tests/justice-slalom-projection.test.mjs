@@ -25,3 +25,17 @@ test('unpublished, unaddressed and attachments do not create rows',()=>{
 test('duplicate PDF is not counted twice',()=>{
  const f=fixture();f[0].documents[1].public.sha256=a;const r=projectSlalom(...f);assert.equal(r.rows.length,1);assert.equal(r.pending[0].reason,'possible_duplicate');
 });
+test('mixed outgoing submission and appeals produce exactly three pending entries, no rows',()=>{
+ const f=fixture(), before=projectSlalom({documents:[f[0].documents[0]]},f[1],f[2],f[3]);
+ const one={...f[0].documents[1],recipients:[]};
+ const appeal1={...filing('doc-appeal-one','2026-11-29',b,[]),document_type:'appeal'};
+ const appeal2={...filing('doc-appeal-two','2026-11-11',c,[recipient]),document_type:'appeal'};
+ const incoming={...appeal1,id:'doc-incoming',submission_side:'incoming_from_state_or_public_institution'};
+ const early={...appeal1,id:'doc-early',issue_date:'2026-06-30'};
+ const invalid={...appeal1,id:'doc-invalid',issue_date:'2026-11-31'};
+ const r=projectSlalom({documents:[f[0].documents[0],one,appeal1,appeal2,incoming,early,invalid]},f[1],
+   {public_pdf_links:[...f[2].public_pdf_links,appeal1.public.pdf,appeal2.public.pdf]},f[3]);
+ assert.deepEqual(r.rows,before.rows);assert.equal(r.filings,before.filings);
+ assert.deepEqual(r.pending.map(x=>x.reason),['recipient_metadata_missing','not_independent_submission','not_independent_submission']);
+ assert.equal(r.added.length,0);
+});
