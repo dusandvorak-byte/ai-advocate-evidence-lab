@@ -1187,20 +1187,21 @@ def verify_slalom_history(before,after,delta):
         if set(new)-set(old): expected["number"]=new[k]["number"]
         require(new[k]==expected,"historical Slalom row changed: "+k)
     if not set(new)-set(old):
-        # The read-only projection counts newly published outgoing filings
-        # without reviewed recipients as pending, not as historical relations.
-        # Allow only the exact derived counter increment; retain every other
-        # byte-equivalent field and the entire row order, including rollback.
+        # Match the read-only projection's pending classification: eligible
+        # outgoing non-independent documents (including appeals) are pending
+        # even with recipients; independent filings without recipients are
+        # pending too. Allow only the exact derived counter increment and
+        # preserve every other field and the entire row order.
         expected=dict(before)
         pending=0
         for item in delta:
             d=item["canonical"]
             date=d.get("issue_date")
             if (d.get("submission_side")=="outgoing_from_user_or_alliance"
-                    and d.get("document_type")=="user_submission"
                     and isinstance(date,str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}",date)
                     and date>="2026-07-01"
-                    and not (d.get("justice_slalom",{}).get("recipients") or d.get("recipients"))):
+                    and (d.get("document_type")!="user_submission"
+                         or not (d.get("justice_slalom",{}).get("recipients") or d.get("recipients")))):
                 try: time.strptime(date,"%Y-%m-%d")
                 except ValueError: continue
                 pending+=1

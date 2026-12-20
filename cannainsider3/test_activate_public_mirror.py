@@ -91,6 +91,25 @@ class ActivationTests(unittest.TestCase):
                 a.verify_slalom_history(baseline,changed,delta)
         a.verify_slalom_history(baseline,{**baseline,"projection_pending_count":17},[self.my,desc(doc("z"))])
         a.verify_slalom_history(baseline,baseline,[])
+    def test_slalom_mixed_submission_and_appeals_exact_pending_increment(self):
+        # The read-only projection marks every eligible-date non-independent
+        # outgoing filing pending, even if it has recipient metadata.
+        baseline={"filings":1,"projection_pending_count":15,"rows":[{"id":"one","document_id":"doc-x","number":1,"pdf_sha256":"a"*64}]}
+        appeal1={**doc("appeal-one"),"document_type":"appeal"}
+        appeal2={**doc("appeal-two"),"document_type":"appeal","recipients":[{"institution_id":"CZ-OS-PRO"}]}
+        incoming={**doc("incoming"),"document_type":"appeal","submission_side":"incoming_from_state_or_public_institution"}
+        early={**doc("early"),"document_type":"appeal","issue_date":"2026-06-30"}
+        invalid={**doc("invalid"),"document_type":"appeal","issue_date":"2026-11-31"}
+        delta=[self.my,*[{"canonical":d} for d in (appeal1,appeal2,incoming,early,invalid)]]
+        after={**baseline,"projection_pending_count":18}
+        a.verify_slalom_history(baseline,after,delta)
+        for changed in ({**after,"projection_pending_count":16},
+                        {**after,"projection_pending_count":19},
+                        {**after,"filings":2},
+                        {**after,"rows":[{**baseline["rows"][0],"pdf_sha256":"b"*64}]}):
+            with self.subTest(changed=changed),self.assertRaises(ValueError):
+                a.verify_slalom_history(baseline,changed,delta)
+        a.verify_slalom_history(baseline,baseline,[])
     def test_exact_append_and_pending_activation(self):
         self.assertEqual(self.select(),[self.my])
         r={**self.r,"added":[],"pending_activation":["doc-y"]}
