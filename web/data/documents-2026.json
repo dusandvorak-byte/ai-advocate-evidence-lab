@@ -18057,6 +18057,63 @@
         "verification_status": "published",
         "approval_receipt": "Authenticated owner approval (2026-12-20), exact public PDF SHA-256 472a5ba8bf108bf1fd245e8b0e33b3b084389cf9127870b5d0d3e66573d89e41 and exact bilingual public metadata after successful preflight."
       }
+    },
+    {
+      "id": "doc-cz-2026-12-13-mk-doplneni-podnetu-67010-2026",
+      "document_type": "user_submission",
+      "user_title": "Doplnění podnětu podle § 42 správního řádu a žádost o informace – MK 67010/2026 POD",
+      "title_en": "Supplement to an administrative initiative under Section 42 and request for information – MK 67010/2026 POD",
+      "submission_side": "outgoing_from_user_or_alliance",
+      "submission_side_basis": "owner_authored_document",
+      "issue_date": "2026-12-13",
+      "institution_id": "CZ-MK",
+      "public": {
+        "pdf": "documents/2026-12-13/2026-12-13-mk-doplneni-podnetu-67010-2026.pdf",
+        "sha256": "d069e10370f62367dbd3cde73fb73fb6b4478cb9cf97204844b6144c88023844",
+        "source_public_page_count": 3,
+        "source_public_size_bytes": 215033,
+        "public_copy_note": "Statická veřejná kopie, text a vzhled stran zachovány. Odeslání není nezávisle doloženo.",
+        "verification_status": "published",
+        "approval_receipt": "Authenticated owner approval (2026-12-20), exact public PDF SHA-256 d069e10370f62367dbd3cde73fb73fb6b4478cb9cf97204844b6144c88023844 and exact bilingual public metadata after successful preflight; owner confirmed dispatch."
+      }
+    },
+    {
+      "id": "doc-cz-2026-11-29-mk-73952-2026-rozklad",
+      "document_type": "appeal",
+      "user_title": "Rozklad proti částečnému odmítnutí informací, MK 73952/2026 SOCNS",
+      "title_en": "Administrative appeal against partial refusal of access to information",
+      "submission_side": "outgoing_from_user_or_alliance",
+      "submission_side_basis": "owner_authored_document",
+      "issue_date": "2026-11-29",
+      "institution_id": "CZ-MK",
+      "public": {
+        "pdf": "documents/2026-11-29/mk-73952-2026-rozklad.pdf",
+        "sha256": "34ced864d6b7bb8a116de2c980654e04072af3a2f218e5dd7c0abf3e926f0272",
+        "source_public_page_count": 3,
+        "source_public_size_bytes": 185596,
+        "public_copy_note": "Statická veřejná kopie, text a vzhled stran zachovány. Odeslání není nezávisle doloženo.",
+        "verification_status": "published",
+        "approval_receipt": "Authenticated owner approval (2026-12-20), exact public PDF SHA-256 34ced864d6b7bb8a116de2c980654e04072af3a2f218e5dd7c0abf3e926f0272 and exact bilingual public metadata after successful preflight; owner confirmed dispatch."
+      }
+    },
+    {
+      "id": "doc-cz-2026-11-11-mk-65886-2026-rozklad",
+      "document_type": "appeal",
+      "user_title": "Rozklad proti odmítnutí žádosti o informace, MK 65886/2026 SOCNS",
+      "title_en": "Administrative appeal against refusal of an information request",
+      "submission_side": "outgoing_from_user_or_alliance",
+      "submission_side_basis": "owner_authored_document",
+      "issue_date": "2026-11-11",
+      "institution_id": "CZ-MK",
+      "public": {
+        "pdf": "documents/2026-11-11/mk-65886-2026-rozklad.pdf",
+        "sha256": "9336d36269aef305afede3768d161e6b61c3b856a16e692f9689b602f504ffe4",
+        "source_public_page_count": 4,
+        "source_public_size_bytes": 174884,
+        "public_copy_note": "Statická veřejná kopie, text a vzhled stran zachovány. Odeslání není nezávisle doloženo.",
+        "verification_status": "published",
+        "approval_receipt": "Authenticated owner approval (2026-12-20), exact public PDF SHA-256 9336d36269aef305afede3768d161e6b61c3b856a16e692f9689b602f504ffe4 and exact bilingual public metadata after successful preflight; owner confirmed dispatch."
+      }
     }
   ],
   "reconciliation": {
