@@ -769,7 +769,25 @@ def check_raw_pdf_actions(reader, max_objects):
     }
 
 
-def inspect(pdf, intake, *, policy_sha, policy_path=POLICY, qpdf_library=None):
+def crosscheck_qpdf_pypdf(path, reader, pages, text_pages):
+    """Development-only comparison; does not replace contextual review."""
+    require(run(['qpdf', '--show-npages', path]).strip() == str(pages).encode('ascii'),
+            'qpdf page count mismatch')
+    inventory = json.loads(run(['qpdf', '--json', '--json-key=attachments', path]))
+    require(inventory.get('version') == 2 and inventory.get('attachments') == {},
+            'qpdf attachment disagreement')
+    present = False
+    total_bytes = 0
+    for page in reader.pages:
+        extracted = page.extract_text()
+        total_bytes += len(extracted.encode("utf-8"))
+        require(total_bytes <= 16 * 1024 * 1024, 'secondary text budget exceeded')
+        present = present or bool(extracted.strip())
+    require(present == bool(text_pages), 'text extraction disagreement')
+
+
+def inspect(pdf, intake, *, policy_sha, policy_path=POLICY, qpdf_library=None,
+            development_without_poppler=False):
     # This boundary checks receipt shape and exact byte binding. Receipt
     # authenticity is the connector caller's responsibility, not this script's.
     require(intake.get('schema') == 'cannainsider-private-cloud-intake-v1' and intake.get('status') == 'intake_bytes_verified' and intake.get('materialized_bytes_verified') is True and intake.get('connector_snapshot_match') is True, 'missing verified intake')
@@ -778,13 +796,16 @@ def inspect(pdf, intake, *, policy_sha, policy_path=POLICY, qpdf_library=None):
         expected_size=candidate['size_bytes'],
         declared_pages=intake['declared_page_count'],
         policy_sha=policy_sha, policy_path=policy_path,
-        qpdf_library=qpdf_library)
+        qpdf_library=qpdf_library, development_without_poppler=development_without_poppler)
     return {**result, 'document_id':intake['document_id'],
             'source_revision_id':candidate['revision_id']}
 
 
 def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
-                      policy_sha, policy_path=POLICY, qpdf_library=None):
+                      policy_sha, policy_path=POLICY, qpdf_library=None,
+                      development_without_poppler=False):
+    require(not development_without_poppler or qpdf_library is None,
+            'development cross-check requires the pinned QPDF CLI')
     # Development structural analysis can run independently without
     # constructing an intake receipt or claiming authenticated approval.
     raw_policy = Path(policy_path).read_bytes()
@@ -873,13 +894,18 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
                 require(0 < page.rect.width <= 10000 and 0 < page.rect.height <= 10000 and page.rect.width * page.rect.height <= 20000000, 'page render budget exceeded')
                 page.get_pixmap(matrix=fitz.Matrix(1,1), alpha=False)
                 if page.get_text().strip(): text_pages += 1
-            info = run(['pdfinfo', path]).decode('utf-8', 'replace')
-            require(re.search(r'^Pages:\s*'+str(pages)+r'\s*$', info, re.M), 'poppler page count mismatch')
-            require(run(['pdfdetach','-list',path]).strip() == b'0 embedded files', 'poppler attachment disagreement')
-            text = run(['pdftotext','-layout',path,'-'])
-            require(bool(text.strip()) == bool(text_pages), 'text extraction disagreement')
+            if development_without_poppler:
+                crosscheck_qpdf_pypdf(path, reader, pages, text_pages)
+                crosscheck = 'qpdf_pypdf_text_and_structure_development'
+            else:
+                info = run(['pdfinfo', path]).decode('utf-8', 'replace')
+                require(re.search(r'^Pages:\s*'+str(pages)+r'\s*$', info, re.M), 'poppler page count mismatch')
+                require(run(['pdfdetach','-list',path]).strip() == b'0 embedded files', 'poppler attachment disagreement')
+                text = run(['pdftotext','-layout',path,'-'])
+                require(bool(text.strip()) == bool(text_pages), 'text extraction disagreement')
+                crosscheck = 'poppler_text_and_structure'
             require(sha(Path(path).read_bytes()) == expected_sha, 'sealed bytes differ')
-            return {'schema':'cannainsider-cloud-simple-pdf-preflight-v1','status':'development_preflight_completed','candidate_sha256':expected_sha,'candidate_size_bytes':len(raw),'qpdf_backend':qpdf_backend,'policy_sha256':policy_sha,'pages':pages,'decoded_streams':streams,'metadata_streams':metadata_streams,'decoded_bytes':total_decoded,'text_pages':text_pages,'revision_profile':revision_profile,'checks':['qpdf_check','pypdf_strict','pymupdf_no_repair','poppler_text_and_structure','sealed_exact_bytes'],'navigation':{
+            return {'schema':'cannainsider-cloud-simple-pdf-preflight-v1','status':'development_preflight_completed','candidate_sha256':expected_sha,'candidate_size_bytes':len(raw),'qpdf_backend':qpdf_backend,'policy_sha256':policy_sha,'pages':pages,'decoded_streams':streams,'metadata_streams':metadata_streams,'decoded_bytes':total_decoded,'text_pages':text_pages,'revision_profile':revision_profile,'checks':['qpdf_check','pypdf_strict','pymupdf_no_repair',crosscheck,'sealed_exact_bytes'],'navigation':{
                 **navigation,
                 **raw_action_info,
                 **signature_info,
@@ -897,8 +923,9 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--pdf',type=Path,required=True);p.add_argument('--intake',type=Path,required=True);p.add_argument('--policy-sha256',required=True);p.add_argument('--output',type=Path,required=True)
     p.add_argument('--policy',type=Path,default=POLICY);p.add_argument('--qpdf-library',type=Path)
+    p.add_argument('--development-without-poppler',action='store_true')
     a=p.parse_args()
-    try: result=inspect(a.pdf,json.loads(a.intake.read_bytes()),policy_sha=a.policy_sha256,policy_path=a.policy,qpdf_library=a.qpdf_library)
+    try: result=inspect(a.pdf,json.loads(a.intake.read_bytes()),policy_sha=a.policy_sha256,policy_path=a.policy,qpdf_library=a.qpdf_library,development_without_poppler=a.development_without_poppler)
     except Exception as exc:
         print(json.dumps({'status':'blocked_preflight','error_type':type(exc).__name__,'publication_authorized':False,'published':False}));return 2
     fd=os.open(a.output,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)

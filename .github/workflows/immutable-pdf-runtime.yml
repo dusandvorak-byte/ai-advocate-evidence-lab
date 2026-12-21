@@ -84,6 +84,45 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: Test Poppler-free candidate using the same reviewed CI base
+        if: github.event_name == 'pull_request'
+        env:
+          EXPECTED_ARCHIVE: ${{ needs.build.outputs.archive_sha }}
+          EXPECTED_IMAGE: ${{ needs.build.outputs.image_id }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_IMAGE" =~ ^sha256:[0-9a-f]{64}$ ]]
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          docker image tag "$EXPECTED_IMAGE" inspector-base:synthetic-ci
+          cat > "$work/Dockerfile" <<'EOF'
+          FROM inspector-base:synthetic-ci
+          RUN dpkg --purge poppler-utils libpoppler126 mupdf-tools \
+              && test ! -e /usr/bin/pdfinfo && test ! -e /usr/bin/pdfdetach \
+              && test ! -e /usr/bin/pdftotext && test ! -e /usr/bin/mutool
+          EOF
+          docker build --network none --pull=false --iidfile "$work/iid" "$work"
+          image_id=$(cat "$work/iid")
+          [[ "$image_id" =~ ^sha256:[0-9a-f]{64}$ ]]
+          docker run --rm --pull=never --init --read-only --network none \
+            --user 65534:65534 --cap-drop ALL --security-opt no-new-privileges \
+            --memory 768m --memory-swap 768m --cpus 1 --pids-limit 32 \
+            --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777 \
+            --mount "type=bind,source=$GITHUB_WORKSPACE,target=/repo,readonly" \
+            --entrypoint python "$image_id" -IB /repo/test/test_pdf_structure_backend.py
+          python3 ops/release-pipeline/rehearse_inspector_ci.py \
+            --image-id "$image_id" --archive-sha256 "$EXPECTED_ARCHIVE" \
+            --development-without-poppler --output "$RUNNER_TEMP/inspector-poppler-free-ci.json"
+      - name: Retain Poppler-free synthetic-only evidence
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: inspector-poppler-free-ci
+          path: ${{ runner.temp }}/inspector-poppler-free-ci.json
+          if-no-files-found: error
+          retention-days: 7
+
+
   publish_image:
     needs: [build, verify]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab'

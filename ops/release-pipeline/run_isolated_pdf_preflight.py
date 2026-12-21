@@ -116,11 +116,17 @@ def attest(details, stage, local_image_id):
 
 
 def run_isolated(image, module, pdf, intake, policy, module_sha, pdf_sha, policy_sha, timeout,
-                 *, development_local_image=False):
+                 *, development_local_image=False, development_without_poppler=False):
     if development_local_image:
         require(bool(re.fullmatch(r"sha256:[a-f0-9]{64}", image)), "CI requires an exact local image ID")
     else:
         require(bool(IMAGE.fullmatch(image)), "a locally available repository@sha256 image is required")
+    require(not development_without_poppler or development_local_image,
+            "Poppler-free mode requires a synthetic CI image")
+    body = INNER
+    if development_without_poppler:
+        body = body.replace(" --output /tmp/receipt.json",
+                            " --development-without-poppler --output /tmp/receipt.json")
     require(all(HEX.fullmatch(v) for v in (module_sha, pdf_sha, policy_sha)), "invalid pinned SHA-256")
     require(1 <= timeout <= 120, "deadline out of range")
     info = checked(["info", "--format", "{{.OSType}} {{.CgroupVersion}} {{.MemoryLimit}} {{.SwapLimit}} {{.CPUCfsQuota}} {{.PidsLimit}}"])
@@ -154,7 +160,7 @@ def run_isolated(image, module, pdf, intake, policy, module_sha, pdf_sha, policy
                      "--pids-limit", str(PIDS), "--log-driver", "none",
                      "--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777",
                      "--mount", f"type=bind,source={stage},target=/input,readonly",
-                     "--entrypoint", "/bin/sh", image, "-ec", INNER, "inspector", policy_sha, f"{timeout}s"])
+                     "--entrypoint", "/bin/sh", image, "-ec", body, "inspector", policy_sha, f"{timeout}s"])
             details = json.loads(checked(["container", "inspect", name]))[0]
             attest(details, stage, img["Id"])
             try:
@@ -177,6 +183,9 @@ def run_isolated(image, module, pdf, intake, policy, module_sha, pdf_sha, policy
                 and receipt.get("contextual_review_required") is True
                 and receipt.get("policy_authenticated") is False
                 and receipt.get("development_candidate") is True, "unexpected inspector receipt")
+        if development_without_poppler:
+            require("qpdf_pypdf_text_and_structure_development" in receipt.get("checks", []),
+                    "receipt lacks replacement cross-check")
         require(digest(read_regular(pdf, 64 * 1024**2)) == pdf_sha, "input changed during inspection")
         return raw
 

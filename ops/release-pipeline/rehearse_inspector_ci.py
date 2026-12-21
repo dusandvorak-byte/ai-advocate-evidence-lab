@@ -35,16 +35,21 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--image-id", required=True)
     parser.add_argument("--archive-sha256", required=True)
+    parser.add_argument("--development-without-poppler", action="store_true")
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     runtime.require(bool(runtime.HEX.fullmatch(args.archive_sha256)), "invalid archive SHA-256")
     runtime.require(bool(runtime.re.fullmatch(r"sha256:[a-f0-9]{64}", args.image_id)), "invalid image id")
+    inventory = ("test ! -e /usr/bin/pdfinfo && test ! -e /usr/bin/pdfdetach && "
+                 "test ! -e /usr/bin/pdftotext && test ! -e /usr/bin/mutool && "
+                 "test ! -e /usr/lib/x86_64-linux-gnu/libpoppler.so.126 && "
+                 if args.development_without_poppler else "dpkg-query -W poppler-utils mupdf-tools && ")
     deps = subprocess.check_output([
         "docker", "run", "--rm", "--pull=never", "--network", "none", "--read-only",
         "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--user", "65534:65534",
         "--memory", str(runtime.MEMORY), "--memory-swap", str(runtime.MEMORY), "--cpus", "1",
         "--pids-limit", str(runtime.PIDS), "--entrypoint", "/bin/sh", args.image_id, "-ec",
-        "dpkg-query -W poppler-utils mupdf-tools && "
+        inventory +
         "test ! -e /usr/bin/qpdf && qpdf --version | grep -Fx 'qpdf version 12.4.4' && "
         "python -I -c 'import fitz,pypdf; print(fitz.VersionBind,fitz.VersionFitz,pypdf.__version__)'"
     ], text=True, timeout=40)
@@ -72,7 +77,8 @@ def main():
             try:
                 raw = runtime.run_isolated(args.image_id, module, pdf, intake, policy,
                                            sha(module), before, sha(policy), budget,
-                                           development_local_image=True)
+                                           development_local_image=True,
+                                           development_without_poppler=args.development_without_poppler)
             except RuntimeError as err:
                 expected = {"wrong_page_count": "Docker command failed: container",
                             "deadline_cleanup": "Inspector container deadline exceeded"}.get(case)
@@ -92,11 +98,13 @@ def main():
             checks[case] = "pass"
         proof = {"schema": "cannainsider-inspector-synthetic-ci-v1", "commit": os.getenv("GITHUB_SHA"),
                  "run_id": os.getenv("GITHUB_RUN_ID"), "image_id": args.image_id,
-                 "image_archive_sha256": args.archive_sha256, "synthetic_pdf_sha256": before,
+                 ("base_image_archive_sha256" if args.development_without_poppler else "image_archive_sha256"): args.archive_sha256,
+                 "synthetic_pdf_sha256": before,
                  "module_sha256": sha(module), "policy_sha256": sha(policy), "checks": checks,
                  "inside_cgroup": {"memory_max": 805306368, "swap_max": 0,
                                    "cpu_max": "100000 100000", "pids_max": 32},
                  "native_and_python_versions": deps.splitlines(),
+                 "development_without_poppler": args.development_without_poppler,
                  "production_ready": False, "publication_authorized": False}
         args.output.write_text(json.dumps(proof, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         print(json.dumps(proof, sort_keys=True))
