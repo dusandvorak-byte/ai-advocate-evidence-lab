@@ -46,8 +46,12 @@ RUN --mount=type=bind,source=fetch_pinned_qpdf_source.py,target=/tmp/fetch_qpdf.
 
 # Targeted Bookworm Security remediation only; no moving apt index or package removal.
 RUN --mount=type=bind,source=fetch_pinned_qpdf_source.py,target=/tmp/fetch_qpdf.py mkdir -m 700 /tmp/debian-security-fixed \
-    && for name in bsdutils libblkid1 libexpat1 libmount1 libpam-modules libpam-modules-bin libpam-runtime libpam0g libsmartcols1 libtiff6 libuuid1 libzstd1 login mount passwd util-linux util-linux-extra; do python /tmp/fetch_qpdf.py "security-$name" "/tmp/debian-security-fixed/$name.deb"; done \
-    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-download --no-remove --no-install-recommends /tmp/debian-security-fixed/*.deb \
+    && for name in bsdutils libblkid1 libexpat1 libmount1 libpam-modules libpam-modules-bin libpam-runtime libpam0g libsmartcols1 libtiff6 libuuid1 libzstd1 login mount passwd util-linux util-linux-extra; do python /tmp/fetch_qpdf.py "security-$name" "/tmp/debian-security-fixed/$name.deb"; done
+# APT 2.6 imports local .debs into its cache even for absolute paths.
+# Block network at the build boundary, not the file: transport APT needs.
+RUN --network=none DEBIAN_FRONTEND=noninteractive apt-get \
+    -o Dir::Etc::sourcelist=/dev/null -o Dir::Etc::sourceparts=- \
+    install -y --no-remove --no-install-recommends /tmp/debian-security-fixed/*.deb \
     && test "$(dpkg-query -W -f='${Version}' bsdutils)" = 1:2.38.1-5+deb12u4 \
     && test "$(dpkg-query -W -f='${Version}' libblkid1)" = 2.38.1-5+deb12u4 \
     && test "$(dpkg-query -W -f='${Version}' libexpat1)" = 2.5.0-1+deb12u6 \
