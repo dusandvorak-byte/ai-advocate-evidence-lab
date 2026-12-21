@@ -30,16 +30,26 @@ RUN python -m pip download --only-binary=:all: --no-deps --require-hashes -r req
     && rm -rf wheels
 RUN dpkg-query -W -f='${binary:Package}\t${Version}\n' | sort > os-packages.tsv \
     && echo '51550f4895031bce9b2e27554a4e4c8624dfaf68e00f7fe593904caa75816344  os-packages.tsv' | sha256sum -c -
+# Apply only the reviewed, digest-pinned Debian security update after the
+# original manifest check. Build and runtime use the same zlib ABI and bytes.
+FROM pinned-runtime AS fixed-runtime
+RUN --mount=type=bind,source=fetch_pinned_qpdf_source.py,target=/tmp/fetch_qpdf.py \
+    python /tmp/fetch_qpdf.py zlib-runtime /tmp/zlib-runtime.deb \
+    && dpkg -i /tmp/zlib-runtime.deb \
+    && rm /tmp/zlib-runtime.deb
+
 # Compile in a separate stage using the same signed Debian snapshot and ABI.
 # The resulting runtime gets only QPDF artifacts, never the build toolchain.
-FROM pinned-runtime AS qpdf-build
+FROM fixed-runtime AS qpdf-build
 COPY fetch_pinned_qpdf_source.py /tmp/fetch_pinned_qpdf_source.py
 RUN apt-get -o Acquire::Retries=2 update \
     && apt-get install -y --no-install-recommends cmake g++ make pkg-config \
        "libssl-dev=$(dpkg-query -W -f='${Version}' libssl3)" \
        "libjpeg62-turbo-dev=$(dpkg-query -W -f='${Version}' libjpeg62-turbo)" \
-       "zlib1g-dev=$(dpkg-query -W -f='${Version}' zlib1g)" \
-    && python /tmp/fetch_pinned_qpdf_source.py /tmp/qpdf-source.tar.gz \
+       libc6-dev \
+    && python /tmp/fetch_pinned_qpdf_source.py zlib-dev /tmp/zlib-dev.deb \
+    && dpkg -i /tmp/zlib-dev.deb \
+    && python /tmp/fetch_pinned_qpdf_source.py qpdf-source /tmp/qpdf-source.tar.gz \
     && mkdir /tmp/qpdf-src /opt/cannainsider-qpdf \
     && tar -xzf /tmp/qpdf-source.tar.gz --strip-components=1 -C /tmp/qpdf-src
 RUN --network=none cmake -S /tmp/qpdf-src -B /tmp/qpdf-build \
@@ -54,7 +64,7 @@ RUN --network=none cmake -S /tmp/qpdf-src -B /tmp/qpdf-build \
     && cp -P /tmp/qpdf-build/libqpdf/libqpdf.so.30* /opt/cannainsider-qpdf/lib/ \
     && test -f /opt/cannainsider-qpdf/lib/libqpdf.so.30.4.4
 
-FROM pinned-runtime AS candidate
+FROM fixed-runtime AS candidate
 COPY --from=qpdf-build /opt/cannainsider-qpdf /opt/cannainsider-qpdf
 COPY verify_qpdf_linkage.py /runtime-candidate/verify_qpdf_linkage.py
 RUN dpkg --purge qpdf libqpdf29 \

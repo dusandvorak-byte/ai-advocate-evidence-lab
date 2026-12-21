@@ -46,6 +46,8 @@ def main():
                 f"Loaded library does not belong to the distribution package: {soname}")
         runtime_libs[soname] = {"package": pkg, "path": str(actual), "sha256": sha(actual),
                                 "package_version": cmd("dpkg-query", "-W", "-f=${Version}", pkg)}
+    require(runtime_libs["libz.so.1"]["package_version"] == "1:1.2.13.dfsg-1+deb12u1",
+            "The tested loader is not using the pinned Debian zlib security update")
     require({p.name for p in (ROOT / "lib").iterdir()} == {"libqpdf.so.30", LIB.name},
             "Unexpected bundled libraries in the QPDF subtree")
     print(json.dumps({"qpdf": "12.4.4", "binary_sha256": sha(BIN), "libqpdf_sha256": sha(LIB),
