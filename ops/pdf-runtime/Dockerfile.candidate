@@ -44,6 +44,29 @@ RUN --mount=type=bind,source=fetch_pinned_qpdf_source.py,target=/tmp/fetch_qpdf.
     && test "$(dpkg-query -W -f='${Version}' libc6)" = '2.36-9+deb12u15' \
     && test "$(dpkg-query -W -f='${Version}' libc-bin)" = '2.36-9+deb12u15'
 
+# Targeted Bookworm Security remediation only; no moving apt index or package removal.
+RUN --mount=type=bind,source=fetch_pinned_qpdf_source.py,target=/tmp/fetch_qpdf.py mkdir -m 700 /tmp/debian-security-fixed \
+    && for name in bsdutils libblkid1 libexpat1 libmount1 libpam-modules libpam-modules-bin libpam-runtime libpam0g libsmartcols1 libtiff6 libuuid1 libzstd1 login mount passwd util-linux util-linux-extra; do python /tmp/fetch_qpdf.py "security-$name" "/tmp/debian-security-fixed/$name.deb"; done \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-download --no-remove --no-install-recommends /tmp/debian-security-fixed/*.deb \
+    && test "$(dpkg-query -W -f='${Version}' bsdutils)" = 1:2.38.1-5+deb12u4 \
+    && test "$(dpkg-query -W -f='${Version}' libblkid1)" = 2.38.1-5+deb12u4 \
+    && test "$(dpkg-query -W -f='${Version}' libexpat1)" = 2.5.0-1+deb12u6 \
+    && test "$(dpkg-query -W -f='${Version}' libmount1)" = 2.38.1-5+deb12u4 \
+    && test "$(dpkg-query -W -f='${Version}' libpam-modules)" = 1.5.2-6+deb12u3 \
+    && test "$(dpkg-query -W -f='${Version}' libpam-modules-bin)" = 1.5.2-6+deb12u3 \
+    && test "$(dpkg-query -W -f='${Version}' libpam-runtime)" = 1.5.2-6+deb12u3 \
+    && test "$(dpkg-query -W -f='${Version}' libpam0g)" = 1.5.2-6+deb12u3 \
+    && test "$(dpkg-query -W -f='${Version}' libsmartcols1)" = 2.38.1-5+deb12u4 \
+    && test "$(dpkg-query -W -f='${Version}' libtiff6)" = 4.5.0-6+deb12u5 \
+    && test "$(dpkg-query -W -f='${Version}' libuuid1)" = 2.38.1-5+deb12u4 \
+    && test "$(dpkg-query -W -f='${Version}' libzstd1)" = 1.5.4+dfsg2-5+deb12u1 \
+    && test "$(dpkg-query -W -f='${Version}' login)" = 1:4.13.1+dfsg1-0+deb12u1 \
+    && test "$(dpkg-query -W -f='${Version}' mount)" = 2.38.1-5+deb12u4 \
+    && test "$(dpkg-query -W -f='${Version}' passwd)" = 1:4.13.1+dfsg1-0+deb12u1 \
+    && test "$(dpkg-query -W -f='${Version}' util-linux)" = 2.38.1-5+deb12u4 \
+    && test "$(dpkg-query -W -f='${Version}' util-linux-extra)" = 2.38.1-5+deb12u4 \
+    && rm -rf /tmp/debian-security-fixed
+
 # Compile in a separate stage using the same signed Debian snapshot and ABI.
 # The resulting runtime gets only QPDF artifacts, never the build toolchain.
 FROM fixed-runtime AS qpdf-build
