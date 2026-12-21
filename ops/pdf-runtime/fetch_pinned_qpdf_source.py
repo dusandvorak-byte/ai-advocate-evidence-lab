@@ -6,7 +6,27 @@ from urllib.request import urlopen
 
 
 DEBIAN_SECURITY = "https://security.debian.org/debian-security/pool/updates/main/z/zlib/"
+GLIBC_SECURITY = "https://security.debian.org/debian-security/pool/updates/main/g/glibc/"
 ASSETS = {
+    # DLA-4975-1: exact amd64 checksums from the authenticated Bookworm
+    # Security Packages index (InRelease SHA256:
+    # abcd3556ae4749b222a1d0c87410693dcf7151543911007858f536db2bbe18c3).
+    "libc6-runtime": (
+        GLIBC_SECURITY + "libc6_2.36-9+deb12u15_amd64.deb",
+        "292f3899f35d62b04d97a519d099ed474bcf8208b4c2a367a80ed577810c2064",
+    ),
+    "libc-bin-runtime": (
+        GLIBC_SECURITY + "libc-bin_2.36-9+deb12u15_amd64.deb",
+        "3459e7cff90df2252857d38839cd19260b770e92dacca5696a8be4833a726a5f",
+    ),
+    "libc6-dev": (
+        GLIBC_SECURITY + "libc6-dev_2.36-9+deb12u15_amd64.deb",
+        "0101ea7f485cbdb2e3ef5053052489746be5982212258113a0fbf5aff3732c61",
+    ),
+    "libc-dev-bin": (
+        GLIBC_SECURITY + "libc-dev-bin_2.36-9+deb12u15_amd64.deb",
+        "53ffb0ceb1c5fd3c3337c7226a416ae8e7ac27482e822df5e17a7f00834fe405",
+    ),
     # GitHub-maintainer release asset (not an automatically generated tag tarball).
     "qpdf-source": (
         "https://github.com/qpdf/qpdf/releases/download/v12.4.4/qpdf-12.4.4.tar.gz",
