@@ -44,7 +44,8 @@ def main():
         "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--user", "65534:65534",
         "--memory", str(runtime.MEMORY), "--memory-swap", str(runtime.MEMORY), "--cpus", "1",
         "--pids-limit", str(runtime.PIDS), "--entrypoint", "/bin/sh", args.image_id, "-ec",
-        "dpkg-query -W qpdf poppler-utils mupdf-tools; "
+        "dpkg-query -W poppler-utils mupdf-tools && "
+        "test ! -e /usr/bin/qpdf && qpdf --version | grep -Fx 'qpdf version 12.4.4' && "
         "python -I -c 'import fitz,pypdf; print(fitz.VersionBind,pypdf.__version__)'"
     ], text=True, timeout=40)
     module = Path(__file__).with_name("private_pdf_preflight.py")

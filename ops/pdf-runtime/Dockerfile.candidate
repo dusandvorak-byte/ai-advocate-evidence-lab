@@ -30,4 +30,13 @@ RUN python -m pip download --only-binary=:all: --no-deps --require-hashes -r req
     && rm -rf wheels
 RUN dpkg-query -W -f='${binary:Package}\t${Version}\n' | sort > os-packages.tsv \
     && echo '51550f4895031bce9b2e27554a4e4c8624dfaf68e00f7fe593904caa75816344  os-packages.tsv' | sha256sum -c -
+# Retain the audited Debian manifest check above; replace only its QPDF CLI
+# and library with the independently pinned upstream release for Linux CI.
+COPY install_pinned_qpdf.py /runtime-candidate/install_pinned_qpdf.py
+RUN dpkg --purge qpdf libqpdf29 \
+    && test ! -e /usr/bin/qpdf \
+    && test ! -e /usr/lib/x86_64-linux-gnu/libqpdf.so.29 \
+    && python /runtime-candidate/install_pinned_qpdf.py /opt/cannainsider-qpdf \
+    && ln -s /opt/cannainsider-qpdf/bin/qpdf /usr/local/bin/qpdf \
+    && qpdf --version | grep -Fx 'qpdf version 12.4.4'
 RUN python -c 'import fitz, pypdf; assert pypdf.__version__ == "7.4.2"; from PIL import Image; import reportlab; print("PDF Python tools import OK")' && qpdf --version && pdftotext -v && mutool -v
