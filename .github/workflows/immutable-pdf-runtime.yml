@@ -5,6 +5,17 @@ on:
   push:
     branches: [main]
     paths: ['ops/pdf-runtime/**', '.github/workflows/immutable-pdf-runtime.yml']
+  workflow_dispatch:
+    inputs:
+      expected_main_sha:
+        description: Exact reviewed main commit approved for a runtime package release
+        required: true
+        type: string
+      publish_runtime:
+        description: Push the tested PDF runtime package (not documents)
+        required: true
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -40,6 +51,9 @@ jobs:
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    outputs:
+      candidate_image_id: ${{ steps.export.outputs.image_id }}
+      candidate_archive_sha: ${{ steps.export.outputs.archive_sha }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -85,7 +99,6 @@ jobs:
           retention-days: 7
 
       - name: Test Poppler-free candidate using the same reviewed CI base
-        if: github.event_name == 'pull_request'
         id: reduced
         env:
           EXPECTED_ARCHIVE: ${{ needs.build.outputs.archive_sha }}
@@ -119,7 +132,6 @@ jobs:
             --development-without-poppler --output "$RUNNER_TEMP/inspector-poppler-free-ci.json"
           echo "image_id=$image_id" >> "$GITHUB_OUTPUT"
       - name: Compare verified public PDFs and inventory the reduced image
-        if: github.event_name == 'pull_request'
         env:
           EXPECTED_IMAGE: ${{ needs.build.outputs.image_id }}
           REDUCED_IMAGE: ${{ steps.reduced.outputs.image_id }}
@@ -129,7 +141,7 @@ jobs:
             --base-image "$EXPECTED_IMAGE" --candidate-image "$REDUCED_IMAGE" \
             --output "$RUNNER_TEMP/inspector-public-ab-inventory.json"
       - name: Retain Poppler-free and public A/B evidence
-        if: always() && github.event_name == 'pull_request' && steps.reduced.outcome == 'success'
+        if: always() && steps.reduced.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: inspector-poppler-free-ci
@@ -140,7 +152,7 @@ jobs:
           retention-days: 7
 
       - name: Export the exact tested candidate for isolated follow-up
-        if: github.event_name == 'pull_request'
+        id: export
         env:
           REDUCED_IMAGE: ${{ steps.reduced.outputs.image_id }}
         run: |
@@ -155,8 +167,11 @@ jobs:
             sha256sum runtime.tar.gz > runtime.tar.gz.sha256
             printf '%s\n' "$REDUCED_IMAGE" > image-id.txt
           )
+          archive_sha=$(cut -d' ' -f1 "$export_dir/runtime.tar.gz.sha256")
+          [[ "$archive_sha" =~ ^[0-9a-f]{64}$ ]]
+          echo "image_id=$REDUCED_IMAGE" >> "$GITHUB_OUTPUT"
+          echo "archive_sha=$archive_sha" >> "$GITHUB_OUTPUT"
       - name: Store the candidate archive without publishing an image
-        if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: isolated-inspector-candidate
@@ -166,8 +181,17 @@ jobs:
           retention-days: 7
 
   publish_image:
-    needs: [build, verify]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab'
+    needs: verify
+    # Merge/PR tests cannot write a runtime package. An owner-approved exact
+    # main SHA and an explicit manual dispatch must agree before the write job.
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' &&
+      github.actor == github.repository_owner &&
+      inputs.publish_runtime == true &&
+      inputs.expected_main_sha == github.sha &&
+      vars.CANNAINSIDER_RUNTIME_RELEASE_APPROVED_SHA == github.sha
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -176,20 +200,21 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: dependency-only-pdf-runtime
+          name: isolated-inspector-candidate
           path: ${{ runner.temp }}/runtime-export
-      - name: Publish exactly verified dependency image by digest
+      - name: Publish exactly verified parser image by digest
         env:
           GH_TOKEN: ${{ github.token }}
-          EXPECTED_ARCHIVE: ${{ needs.build.outputs.archive_sha }}
-          EXPECTED_IMAGE: ${{ needs.build.outputs.image_id }}
+          EXPECTED_ARCHIVE: ${{ needs.verify.outputs.candidate_archive_sha }}
+          EXPECTED_IMAGE: ${{ needs.verify.outputs.candidate_image_id }}
         run: |
           set -euo pipefail
           archive="$RUNNER_TEMP/runtime-export/runtime.tar.gz"
           [[ "$EXPECTED_ARCHIVE" =~ ^[0-9a-f]{64}$ && "$EXPECTED_IMAGE" =~ ^sha256:[0-9a-f]{64}$ ]]
           printf '%s  %s\n' "$EXPECTED_ARCHIVE" "$archive" | sha256sum -c
+          test "$(cat "$RUNNER_TEMP/runtime-export/image-id.txt")" = "$EXPECTED_IMAGE"
           docker load -i "$archive"
-          test "$(docker image inspect evidence-runtime:local --format '{{.Id}}')" = "$EXPECTED_IMAGE"
+          test "$(docker image inspect "$EXPECTED_IMAGE" --format '{{.Id}}')" = "$EXPECTED_IMAGE"
           name="ghcr.io/$GITHUB_REPOSITORY/pdf-runtime"
           tag="$name:$GITHUB_SHA"
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
@@ -200,4 +225,4 @@ jobs:
           [[ "$digest" == "$name"@sha256:* && "$digest" =~ @sha256:[0-9a-f]{64}$ ]]
           docker pull "$digest"
           test "$(docker image inspect "$digest" --format '{{.Id}}')" = "$EXPECTED_IMAGE"
-          printf 'Verified immutable dependency image: %s\n' "$digest" | tee -a "$GITHUB_STEP_SUMMARY"
+          printf 'Verified immutable parser image: %s\n' "$digest" | tee -a "$GITHUB_STEP_SUMMARY"
