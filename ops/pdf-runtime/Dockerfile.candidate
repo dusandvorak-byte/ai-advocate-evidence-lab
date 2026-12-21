@@ -36,17 +36,28 @@ FROM pinned-runtime AS fixed-runtime
 RUN --mount=type=bind,source=fetch_pinned_qpdf_source.py,target=/tmp/fetch_qpdf.py \
     python /tmp/fetch_qpdf.py zlib-runtime /tmp/zlib-runtime.deb \
     && dpkg -i /tmp/zlib-runtime.deb \
-    && rm /tmp/zlib-runtime.deb
+    && rm /tmp/zlib-runtime.deb \
+    && python /tmp/fetch_qpdf.py libc6-runtime /tmp/libc6-runtime.deb \
+    && python /tmp/fetch_qpdf.py libc-bin-runtime /tmp/libc-bin-runtime.deb \
+    && DEBIAN_FRONTEND=noninteractive dpkg -i /tmp/libc6-runtime.deb /tmp/libc-bin-runtime.deb \
+    && rm /tmp/libc6-runtime.deb /tmp/libc-bin-runtime.deb \
+    && test "$(dpkg-query -W -f='${Version}' libc6)" = '2.36-9+deb12u15' \
+    && test "$(dpkg-query -W -f='${Version}' libc-bin)" = '2.36-9+deb12u15'
 
 # Compile in a separate stage using the same signed Debian snapshot and ABI.
 # The resulting runtime gets only QPDF artifacts, never the build toolchain.
 FROM fixed-runtime AS qpdf-build
 COPY fetch_pinned_qpdf_source.py /tmp/fetch_pinned_qpdf_source.py
-RUN apt-get -o Acquire::Retries=2 update \
+RUN python /tmp/fetch_qpdf.py libc6-dev /tmp/libc6-dev.deb \
+    && python /tmp/fetch_qpdf.py libc-dev-bin /tmp/libc-dev-bin.deb \
+    && apt-get -o Acquire::Retries=2 update \
     && apt-get install -y --no-install-recommends cmake g++ make pkg-config \
        "libssl-dev=$(dpkg-query -W -f='${Version}' libssl3)" \
        "libjpeg62-turbo-dev=$(dpkg-query -W -f='${Version}' libjpeg62-turbo)" \
-       libc6-dev \
+       /tmp/libc6-dev.deb /tmp/libc-dev-bin.deb \
+    && test "$(dpkg-query -W -f='${Version}' libc6-dev)" = '2.36-9+deb12u15' \
+    && test "$(dpkg-query -W -f='${Version}' libc-dev-bin)" = '2.36-9+deb12u15' \
+    && rm /tmp/libc6-dev.deb /tmp/libc-dev-bin.deb \
     && python /tmp/fetch_pinned_qpdf_source.py zlib-dev /tmp/zlib-dev.deb \
     && dpkg -i /tmp/zlib-dev.deb \
     && python /tmp/fetch_pinned_qpdf_source.py qpdf-source /tmp/qpdf-source.tar.gz \
