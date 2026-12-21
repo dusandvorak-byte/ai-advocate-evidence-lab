@@ -139,6 +139,31 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: Export the exact tested candidate for isolated follow-up
+        if: github.event_name == 'pull_request'
+        env:
+          REDUCED_IMAGE: ${{ steps.reduced.outputs.image_id }}
+        run: |
+          set -euo pipefail
+          [[ "$REDUCED_IMAGE" =~ ^sha256:[0-9a-f]{64}$ ]]
+          test "$(docker image inspect "$REDUCED_IMAGE" --format '{{.Id}}')" = "$REDUCED_IMAGE"
+          export_dir="$RUNNER_TEMP/inspector-candidate-export"
+          mkdir "$export_dir"
+          docker save "$REDUCED_IMAGE" | gzip -1 > "$export_dir/runtime.tar.gz"
+          (
+            cd "$export_dir"
+            sha256sum runtime.tar.gz > runtime.tar.gz.sha256
+            printf '%s\n' "$REDUCED_IMAGE" > image-id.txt
+          )
+      - name: Store the candidate archive without publishing an image
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: isolated-inspector-candidate
+          path: ${{ runner.temp }}/inspector-candidate-export/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
 
   publish_image:
     needs: [build, verify]

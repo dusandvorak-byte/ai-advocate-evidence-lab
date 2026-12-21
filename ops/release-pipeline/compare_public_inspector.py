@@ -46,6 +46,11 @@ pylibs = [Path(d.locate_file(f)).resolve() for d in distributions for f in (d.fi
 qpdf = Path('/opt/cannainsider-qpdf')
 assert any('/pymupdf/' in str(p) for p in pylibs) and (qpdf/'bin/qpdf').is_file()
 libs = [p for p in (qpdf/'lib').iterdir() if p.is_file() and not p.is_symlink()]
+linkage = json.loads(subprocess.check_output(
+    ['/usr/local/bin/python', '-IB', '/runtime-candidate/verify_qpdf_linkage.py'],
+    text=True, timeout=22))
+assert linkage['gnutls_linked'] is False
+
 installer_absent = (all(importlib.util.find_spec(x) is None for x in ('pip', 'ensurepip'))
                     and all(shutil.which(x) is None for x in ('pip', 'pip3', 'pip3.12'))
                     and not any(x.lower() == 'pip' for x in python_packages))
@@ -54,6 +59,7 @@ print(json.dumps({'os_package_columns': ['binary','version','source','source_ver
       'python_packages': python_packages,
       'bundled_native_hashes': hashes([qpdf/'bin/qpdf',*libs,*pylibs]),
       'runtime_installer_absent': installer_absent,
+      'qpdf_linkage': linkage,
       'excluded_parsers_absent': all(not Path('/usr/bin/'+x).exists()
           for x in ('pdfinfo','pdftotext','pdfdetach','mutool'))}, sort_keys=True))
 """
