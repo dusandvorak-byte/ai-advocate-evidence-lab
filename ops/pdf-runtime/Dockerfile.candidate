@@ -5,7 +5,7 @@ WORKDIR /runtime-candidate
 COPY requirements.candidate.sha256.txt requirements.sha256.txt
 COPY os-archives.pinned.sha256.txt os-archives.pinned.sha256.txt
 RUN echo '4008c220bb908ea7f9d33607c7ed5130198b32a2f2f6006dac708b654ded5d77  os-archives.pinned.sha256.txt' | sha256sum -c -
-RUN echo '74019d0806d68b73e5abd80d5c7b6055e70c7dd6a49a8cd101de044b3d19fd0c  requirements.sha256.txt' | sha256sum -c -
+RUN echo '5786ae669abfc08e15ace1da317975c290949cf18b35d39b14f59f0d2d9535bc  requirements.sha256.txt' | sha256sum -c -
 # Reproduce the signed package indexes used by the original verified build
 # (job 139972764725, 2026-11-26 14:22:11 UTC), not a moving Debian mirror.
 # Historical Release metadata may expire; only these timestamped sources
@@ -39,4 +39,4 @@ RUN dpkg --purge qpdf libqpdf29 \
     && python /runtime-candidate/install_pinned_qpdf.py /opt/cannainsider-qpdf \
     && ln -s /opt/cannainsider-qpdf/bin/qpdf /usr/local/bin/qpdf \
     && qpdf --version | grep -Fx 'qpdf version 12.4.4'
-RUN python -c 'import fitz, pypdf; assert pypdf.__version__ == "7.4.2"; from PIL import Image; import reportlab; print("PDF Python tools import OK")' && qpdf --version && pdftotext -v && mutool -v
+RUN python -c 'import fitz, pypdf; assert pypdf.__version__ == "7.4.2"; assert fitz.VersionBind == "2.3" and fitz.VersionFitz == "1.28.7"; from PIL import Image; import reportlab; print("PDF Python tools import OK")' && qpdf --version && pdftotext -v && mutool -v
