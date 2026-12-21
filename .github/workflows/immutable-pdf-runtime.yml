@@ -86,6 +86,7 @@ jobs:
 
       - name: Test Poppler-free candidate using the same reviewed CI base
         if: github.event_name == 'pull_request'
+        id: reduced
         env:
           EXPECTED_ARCHIVE: ${{ needs.build.outputs.archive_sha }}
           EXPECTED_IMAGE: ${{ needs.build.outputs.image_id }}
@@ -113,12 +114,25 @@ jobs:
           python3 ops/release-pipeline/rehearse_inspector_ci.py \
             --image-id "$image_id" --archive-sha256 "$EXPECTED_ARCHIVE" \
             --development-without-poppler --output "$RUNNER_TEMP/inspector-poppler-free-ci.json"
-      - name: Retain Poppler-free synthetic-only evidence
+          echo "image_id=$image_id" >> "$GITHUB_OUTPUT"
+      - name: Compare verified public PDFs and inventory the reduced image
         if: github.event_name == 'pull_request'
+        env:
+          EXPECTED_IMAGE: ${{ needs.build.outputs.image_id }}
+          REDUCED_IMAGE: ${{ steps.reduced.outputs.image_id }}
+        run: |
+          set -euo pipefail
+          python3 ops/release-pipeline/compare_public_inspector.py \
+            --base-image "$EXPECTED_IMAGE" --candidate-image "$REDUCED_IMAGE" \
+            --output "$RUNNER_TEMP/inspector-public-ab-inventory.json"
+      - name: Retain Poppler-free and public A/B evidence
+        if: always() && github.event_name == 'pull_request' && steps.reduced.outcome == 'success'
         uses: actions/upload-artifact@v4
         with:
           name: inspector-poppler-free-ci
-          path: ${{ runner.temp }}/inspector-poppler-free-ci.json
+          path: |
+            ${{ runner.temp }}/inspector-poppler-free-ci.json
+            ${{ runner.temp }}/inspector-public-ab-inventory.json
           if-no-files-found: error
           retention-days: 7
 
