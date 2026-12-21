@@ -100,7 +100,10 @@ jobs:
           FROM inspector-base:synthetic-ci
           RUN dpkg --purge poppler-utils libpoppler126 mupdf-tools \
               && test ! -e /usr/bin/pdfinfo && test ! -e /usr/bin/pdfdetach \
-              && test ! -e /usr/bin/pdftotext && test ! -e /usr/bin/mutool
+              && test ! -e /usr/bin/pdftotext && test ! -e /usr/bin/mutool \
+              && python -m pip --disable-pip-version-check uninstall -y pip \
+              && python -c "import ensurepip, pathlib, shutil; shutil.rmtree(pathlib.Path(ensurepip.__file__).parent)" \
+              && python -IBc "import importlib.util, shutil; assert all(importlib.util.find_spec(x) is None for x in ('pip','ensurepip')); assert all(shutil.which(x) is None for x in ('pip','pip3','pip3.12'))"
           EOF
           docker build --network none --pull=false --iidfile "$work/iid" "$work"
           image_id=$(cat "$work/iid")
