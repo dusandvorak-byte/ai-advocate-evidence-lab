@@ -65,6 +65,24 @@ jobs:
           docker "${args[@]}" bash -ec 'python --version; qpdf --version; pdftotext -v; mutool -v; python -c "import fitz; import reportlab; import PIL"'
           docker "${args[@]}" bash -ec 'mkdir /tmp/synthetic-repo; cp -a /repo/scripts /repo/test /repo/project-memory /tmp/synthetic-repo/; mkdir -p /tmp/synthetic-repo/web/data; cp /repo/web/data/documents-2026.json /tmp/synthetic-repo/web/data/; cd /tmp/synthetic-repo; python test/publication_redaction.test.py'
           echo 'Identical runtime verified on a second runner; no publication authorization.'
+      - name: Rehearse full Inspector in a bounded container (synthetic only)
+        if: github.event_name == 'pull_request'
+        env:
+          EXPECTED_ARCHIVE: ${{ needs.build.outputs.archive_sha }}
+          EXPECTED_IMAGE: ${{ needs.build.outputs.image_id }}
+        run: |
+          set -euo pipefail
+          python3 ops/release-pipeline/rehearse_inspector_ci.py \
+            --image-id "$EXPECTED_IMAGE" --archive-sha256 "$EXPECTED_ARCHIVE" \
+            --output "$RUNNER_TEMP/inspector-synthetic-ci.json"
+      - name: Retain synthetic-only rehearsal evidence
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: inspector-synthetic-ci
+          path: ${{ runner.temp }}/inspector-synthetic-ci.json
+          if-no-files-found: error
+          retention-days: 7
 
   publish_image:
     needs: [build, verify]
