@@ -1,10 +1,21 @@
 name: Build one immutable PDF runtime
 on:
   pull_request:
-    paths: ['ops/pdf-runtime/**', '.github/workflows/immutable-pdf-runtime.yml']
+    paths: ['ops/pdf-runtime/**', 'ops/release-pipeline/*pdf_preflight.py', 'ops/release-pipeline/private-pdf-policy*.json', 'test/test_*runtime_binding.py', 'test/test_pdf_structure_backend.py', '.github/workflows/immutable-pdf-runtime.yml']
   push:
     branches: [main]
-    paths: ['ops/pdf-runtime/**', '.github/workflows/immutable-pdf-runtime.yml']
+    paths: ['ops/pdf-runtime/**', 'ops/release-pipeline/*pdf_preflight.py', 'ops/release-pipeline/private-pdf-policy*.json', 'test/test_*runtime_binding.py', 'test/test_pdf_structure_backend.py', '.github/workflows/immutable-pdf-runtime.yml']
+  workflow_dispatch:
+    inputs:
+      expected_main_sha:
+        description: Exact reviewed main commit approved for a runtime package release
+        required: true
+        type: string
+      publish_runtime:
+        description: Push the tested PDF runtime package (not documents)
+        required: true
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -40,6 +51,9 @@ jobs:
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    outputs:
+      candidate_image_id: ${{ steps.export.outputs.image_id }}
+      candidate_archive_sha: ${{ steps.export.outputs.archive_sha }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -48,6 +62,8 @@ jobs:
         with:
           name: dependency-only-pdf-runtime
           path: ${{ runner.temp }}/runtime-export
+      - name: Test fail-closed Publisher binding without private inputs
+        run: python3 test/test_publisher_runtime_binding.py
       - name: Load identical image without installing packages
         env:
           EXPECTED_ARCHIVE: ${{ needs.build.outputs.archive_sha }}
@@ -65,10 +81,119 @@ jobs:
           docker "${args[@]}" bash -ec 'python --version; qpdf --version; pdftotext -v; mutool -v; python -c "import fitz; import reportlab; import PIL"'
           docker "${args[@]}" bash -ec 'mkdir /tmp/synthetic-repo; cp -a /repo/scripts /repo/test /repo/project-memory /tmp/synthetic-repo/; mkdir -p /tmp/synthetic-repo/web/data; cp /repo/web/data/documents-2026.json /tmp/synthetic-repo/web/data/; cd /tmp/synthetic-repo; python test/publication_redaction.test.py'
           echo 'Identical runtime verified on a second runner; no publication authorization.'
+      - name: Rehearse full Inspector in a bounded container (synthetic only)
+        if: github.event_name == 'pull_request'
+        env:
+          EXPECTED_ARCHIVE: ${{ needs.build.outputs.archive_sha }}
+          EXPECTED_IMAGE: ${{ needs.build.outputs.image_id }}
+        run: |
+          set -euo pipefail
+          python3 ops/release-pipeline/rehearse_inspector_ci.py \
+            --image-id "$EXPECTED_IMAGE" --archive-sha256 "$EXPECTED_ARCHIVE" \
+            --output "$RUNNER_TEMP/inspector-synthetic-ci.json"
+      - name: Retain synthetic-only rehearsal evidence
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: inspector-synthetic-ci
+          path: ${{ runner.temp }}/inspector-synthetic-ci.json
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Test Poppler-free candidate using the same reviewed CI base
+        id: reduced
+        env:
+          EXPECTED_ARCHIVE: ${{ needs.build.outputs.archive_sha }}
+          EXPECTED_IMAGE: ${{ needs.build.outputs.image_id }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_IMAGE" =~ ^sha256:[0-9a-f]{64}$ ]]
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          docker image tag "$EXPECTED_IMAGE" inspector-base:synthetic-ci
+          cat > "$work/Dockerfile" <<'EOF'
+          FROM inspector-base:synthetic-ci
+          RUN dpkg --purge poppler-utils libpoppler126 mupdf-tools \
+              && test ! -e /usr/bin/pdfinfo && test ! -e /usr/bin/pdfdetach \
+              && test ! -e /usr/bin/pdftotext && test ! -e /usr/bin/mutool \
+              && python -m pip --disable-pip-version-check uninstall -y pip \
+              && python -c "import ensurepip, pathlib, shutil; shutil.rmtree(pathlib.Path(ensurepip.__file__).parent)" \
+              && python -IBc "import importlib.util, shutil; assert all(importlib.util.find_spec(x) is None for x in ('pip','ensurepip')); assert all(shutil.which(x) is None for x in ('pip','pip3','pip3.12'))"
+          EOF
+          docker build --network none --pull=false --iidfile "$work/iid" "$work"
+          image_id=$(cat "$work/iid")
+          [[ "$image_id" =~ ^sha256:[0-9a-f]{64}$ ]]
+          docker run --rm --pull=never --init --read-only --network none \
+            --user 65534:65534 --cap-drop ALL --security-opt no-new-privileges \
+            --memory 768m --memory-swap 768m --cpus 1 --pids-limit 32 \
+            --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777 \
+            --mount "type=bind,source=$GITHUB_WORKSPACE,target=/repo,readonly" \
+            --entrypoint python "$image_id" -IB /repo/test/test_pdf_structure_backend.py
+          python3 ops/release-pipeline/rehearse_inspector_ci.py \
+            --image-id "$image_id" --archive-sha256 "$EXPECTED_ARCHIVE" \
+            --development-without-poppler --output "$RUNNER_TEMP/inspector-poppler-free-ci.json"
+          echo "image_id=$image_id" >> "$GITHUB_OUTPUT"
+      - name: Compare verified public PDFs and inventory the reduced image
+        env:
+          EXPECTED_IMAGE: ${{ needs.build.outputs.image_id }}
+          REDUCED_IMAGE: ${{ steps.reduced.outputs.image_id }}
+        run: |
+          set -euo pipefail
+          python3 ops/release-pipeline/compare_public_inspector.py \
+            --base-image "$EXPECTED_IMAGE" --candidate-image "$REDUCED_IMAGE" \
+            --output "$RUNNER_TEMP/inspector-public-ab-inventory.json"
+      - name: Retain Poppler-free and public A/B evidence
+        if: always() && steps.reduced.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: inspector-poppler-free-ci
+          path: |
+            ${{ runner.temp }}/inspector-poppler-free-ci.json
+            ${{ runner.temp }}/inspector-public-ab-inventory.json
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Export the exact tested candidate for isolated follow-up
+        id: export
+        env:
+          REDUCED_IMAGE: ${{ steps.reduced.outputs.image_id }}
+        run: |
+          set -euo pipefail
+          [[ "$REDUCED_IMAGE" =~ ^sha256:[0-9a-f]{64}$ ]]
+          test "$(docker image inspect "$REDUCED_IMAGE" --format '{{.Id}}')" = "$REDUCED_IMAGE"
+          export_dir="$RUNNER_TEMP/inspector-candidate-export"
+          mkdir "$export_dir"
+          docker save "$REDUCED_IMAGE" | gzip -1 > "$export_dir/runtime.tar.gz"
+          (
+            cd "$export_dir"
+            sha256sum runtime.tar.gz > runtime.tar.gz.sha256
+            printf '%s\n' "$REDUCED_IMAGE" > image-id.txt
+          )
+          archive_sha=$(cut -d' ' -f1 "$export_dir/runtime.tar.gz.sha256")
+          [[ "$archive_sha" =~ ^[0-9a-f]{64}$ ]]
+          echo "image_id=$REDUCED_IMAGE" >> "$GITHUB_OUTPUT"
+          echo "archive_sha=$archive_sha" >> "$GITHUB_OUTPUT"
+      - name: Store the candidate archive without publishing an image
+        uses: actions/upload-artifact@v4
+        with:
+          name: isolated-inspector-candidate
+          path: ${{ runner.temp }}/inspector-candidate-export/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
 
   publish_image:
-    needs: [build, verify]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab'
+    needs: verify
+    # Merge/PR tests cannot write a runtime package. An owner-approved exact
+    # main SHA and an explicit manual dispatch must agree before the write job.
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' &&
+      github.actor == github.repository_owner &&
+      inputs.publish_runtime == true &&
+      inputs.expected_main_sha == github.sha &&
+      vars.CANNAINSIDER_RUNTIME_RELEASE_APPROVED_SHA == github.sha
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -77,20 +202,21 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: dependency-only-pdf-runtime
+          name: isolated-inspector-candidate
           path: ${{ runner.temp }}/runtime-export
-      - name: Publish exactly verified dependency image by digest
+      - name: Publish exactly verified parser image by digest
         env:
           GH_TOKEN: ${{ github.token }}
-          EXPECTED_ARCHIVE: ${{ needs.build.outputs.archive_sha }}
-          EXPECTED_IMAGE: ${{ needs.build.outputs.image_id }}
+          EXPECTED_ARCHIVE: ${{ needs.verify.outputs.candidate_archive_sha }}
+          EXPECTED_IMAGE: ${{ needs.verify.outputs.candidate_image_id }}
         run: |
           set -euo pipefail
           archive="$RUNNER_TEMP/runtime-export/runtime.tar.gz"
           [[ "$EXPECTED_ARCHIVE" =~ ^[0-9a-f]{64}$ && "$EXPECTED_IMAGE" =~ ^sha256:[0-9a-f]{64}$ ]]
           printf '%s  %s\n' "$EXPECTED_ARCHIVE" "$archive" | sha256sum -c
+          test "$(cat "$RUNNER_TEMP/runtime-export/image-id.txt")" = "$EXPECTED_IMAGE"
           docker load -i "$archive"
-          test "$(docker image inspect evidence-runtime:local --format '{{.Id}}')" = "$EXPECTED_IMAGE"
+          test "$(docker image inspect "$EXPECTED_IMAGE" --format '{{.Id}}')" = "$EXPECTED_IMAGE"
           name="ghcr.io/$GITHUB_REPOSITORY/pdf-runtime"
           tag="$name:$GITHUB_SHA"
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
@@ -101,4 +227,4 @@ jobs:
           [[ "$digest" == "$name"@sha256:* && "$digest" =~ @sha256:[0-9a-f]{64}$ ]]
           docker pull "$digest"
           test "$(docker image inspect "$digest" --format '{{.Id}}')" = "$EXPECTED_IMAGE"
-          printf 'Verified immutable dependency image: %s\n' "$digest" | tee -a "$GITHUB_STEP_SUMMARY"
+          printf 'Verified immutable parser image: %s\n' "$digest" | tee -a "$GITHUB_STEP_SUMMARY"
