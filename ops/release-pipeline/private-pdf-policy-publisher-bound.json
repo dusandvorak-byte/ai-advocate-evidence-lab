@@ -1,0 +1,40 @@
+{
+  "schema": "cannainsider-cloud-publication-policy-v1",
+  "scope": "new-documents-only",
+  "intent": "Simple owner-operated private preparation and publication through existing protected main capsule workflow; no VONS or legacy audit dependency.",
+  "rules": [
+    "Use the exact original received or sent final PDF whenever it is suitable; never rewrite or replace an archived original.",
+    "Preserve the owner's authorized own identity and necessary professional or official identification. Protect third-party private and sensitive data, remove actual underlying content if redaction is needed, and never publish credentials.",
+    "Verify source revision and SHA-256, actual PDF readability, strict independent parser agreement, single revision or strictly validated hybrid xref compatibility trailer, no encryption, prohibited active actions, embedded files, non-signature interactive forms, unsupported annotations or hidden private text. Only validated internal navigation, HTTPS links and signature-only fields are eligible for contextual review. Review every rendered page, extracted text and decoded metadata; hold only the affected copy if uncertain. QPDF structural verification is required; no claim of antivirus verification.",
+    "Owner consent for publication, actual contextual review, exact public PDF and approved bilingual metadata are required. No second human reviewer. No blanket permission to publish private data.",
+    "Use only the existing append-only capsule release workflow; no historical rebuild, direct public R2 writes, duplicate ID/hash/path or arbitrary source uploads. Success is public SHA-256 and live CZ/EN readback; retry is no-op.",
+    "Development candidate only. Restricted hybrid xref compatibility trailers may be examined without modifying original bytes. Independent consistency review and production adoption remain mandatory.",
+    "Do not automatically anonymize or rewrite original PDFs. Hold candidates containing protected third-party data until lawful publication scope is resolved.",
+    "Development navigation profile: internal destinations, HTTPS links and signature-only fields may be examined. External destinations and signature trust require separate contextual review. Active actions remain prohibited.",
+    "Inspect signature dictionaries independently of visible page widgets. Validate structural byte ranges and require separate cryptographic and certificate-trust review. Never rewrite signed originals.",
+    "Inspect raw PDF action dictionaries with an explicit GoTo and HTTPS URI allowlist. Reject automatic actions, chained actions, unsupported annotations and unexpected action parameters. Structural inspection is not publication authorization.",
+    "Publisher-bound Poppler-free policy candidate; binding approval, genuine private intake, contextual review of every page and the existing publication gates remain mandatory."
+  ],
+  "simple_pdf_profile": {
+    "max_bytes": 67108864,
+    "max_pages": 1000,
+    "max_objects": 20000,
+    "max_decoded_bytes": 134217728,
+    "requires": [
+      "pypdf_strict",
+      "pymupdf_no_repair",
+      "qpdf_pypdf_text_and_structure_bound",
+      "all_pages_context_review",
+      "decoded_metadata_review",
+      "qpdf_check",
+      "raw_pdf_action_allowlist"
+    ],
+    "unsupported": "hold affected candidate; never downgrade to a successful inspection",
+    "revision_profiles": [
+      "single_revision",
+      "hybrid_xref_candidate"
+    ]
+  },
+  "development_candidate": true,
+  "runtime_backend": "qpdf-pypdf-pymupdf-poppler-free-v1"
+}

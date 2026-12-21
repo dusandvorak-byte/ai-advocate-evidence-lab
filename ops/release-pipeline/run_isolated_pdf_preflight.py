@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Development-only adapter for running the entire private inspector in Docker."""
+"""Run the private structural inspector in Docker; no output authorizes publication."""
 import argparse
+from dataclasses import dataclass
 import hashlib
 import json
 import os
@@ -17,6 +18,10 @@ import uuid
 
 HEX = re.compile(r"[a-f0-9]{64}")
 IMAGE = re.compile(r"(?:[a-z0-9][a-z0-9._:/-]*/)[a-z0-9][a-z0-9._/-]*@sha256:[a-f0-9]{64}")
+PUBLISHER_IMAGE = re.compile(
+    r"ghcr\.io/dusandvorak-byte/ai-advocate-evidence-lab/pdf-runtime@sha256:[a-f0-9]{64}"
+)
+PUBLISHER_BACKEND = "qpdf-pypdf-pymupdf-poppler-free-v1"
 MEMORY = 768 * 1024**2
 CPUS = 1_000_000_000
 PIDS = 32
@@ -46,6 +51,41 @@ def read_regular(path, maximum):
         data = source.read(maximum + 1)
     require(len(data) <= maximum, "input size rejected")
     return data
+
+
+@dataclass(frozen=True)
+class PublisherRuntimeBinding:
+    image: str
+    module_sha256: str
+    policy_sha256: str
+    binding_sha256: str
+
+    def validate(self, image, module_sha, policy_sha, intake_sha):
+        require(bool(PUBLISHER_IMAGE.fullmatch(self.image)) and
+                all(isinstance(v, str) and HEX.fullmatch(v) for v in
+                    (self.binding_sha256, self.module_sha256, self.policy_sha256, intake_sha)),
+                "invalid exact Publisher runtime or intake pin")
+        require((image, module_sha, policy_sha) ==
+                (self.image, self.module_sha256, self.policy_sha256), "runtime binding mismatch")
+
+
+def read_publisher_binding(path, trusted_binding_sha):
+    """The authenticated Publisher supplies this pin, never a document or its caller."""
+    require(isinstance(trusted_binding_sha, str) and HEX.fullmatch(trusted_binding_sha),
+            "missing trusted Publisher binding pin")
+    raw = read_regular(path, 16384)
+    require(digest(raw) == trusted_binding_sha, "Publisher binding byte hash differs")
+    value = json.loads(raw)
+    require(isinstance(value, dict) and set(value) ==
+            {"schema", "backend", "image", "module_sha256", "policy_sha256"}
+            and value["schema"] == "cannainsider-publisher-runtime-binding-v1"
+            and value["backend"] == PUBLISHER_BACKEND
+            and all(isinstance(value[k], str) for k in ("image", "module_sha256", "policy_sha256"))
+            and PUBLISHER_IMAGE.fullmatch(value["image"])
+            and all(HEX.fullmatch(value[k]) for k in ("module_sha256", "policy_sha256")),
+            "invalid Publisher runtime binding")
+    return PublisherRuntimeBinding(value["image"], value["module_sha256"],
+                                   value["policy_sha256"], trusted_binding_sha)
 
 
 def docker(args, timeout=12, output_limit=OUTPUT):
@@ -116,14 +156,25 @@ def attest(details, stage, local_image_id):
 
 
 def run_isolated(image, module, pdf, intake, policy, module_sha, pdf_sha, policy_sha, timeout,
-                 *, development_local_image=False, development_without_poppler=False):
+                 *, development_local_image=False, development_without_poppler=False,
+                 publisher_binding=None, expected_intake_sha256=None):
     if development_local_image:
         require(bool(re.fullmatch(r"sha256:[a-f0-9]{64}", image)), "CI requires an exact local image ID")
     else:
         require(bool(IMAGE.fullmatch(image)), "a locally available repository@sha256 image is required")
     require(not development_without_poppler or development_local_image,
-            "Poppler-free mode requires a synthetic CI image")
+            "development Poppler-free mode requires a synthetic CI image")
+    require((publisher_binding is None) == (expected_intake_sha256 is None),
+            "Publisher binding and authenticated intake pin must be supplied together")
+    if publisher_binding is not None:
+        require(not development_local_image and not development_without_poppler
+                and isinstance(publisher_binding, PublisherRuntimeBinding),
+                "Publisher-bound mode cannot use development inputs")
+        publisher_binding.validate(image, module_sha, policy_sha, expected_intake_sha256)
     body = INNER
+    if publisher_binding is not None:
+        body = body.replace(" --output /tmp/receipt.json",
+                            " --publisher-poppler-free --output /tmp/receipt.json")
     if development_without_poppler:
         body = body.replace(" --output /tmp/receipt.json",
                             " --development-without-poppler --output /tmp/receipt.json")
@@ -144,6 +195,22 @@ def run_isolated(image, module, pdf, intake, policy, module_sha, pdf_sha, policy
     for name, expected in (("inspector.py", module_sha), ("document.pdf", pdf_sha),
                            ("policy.json", policy_sha)):
         require(digest(payloads[name]) == expected, "input pin mismatch: " + name)
+    if publisher_binding is not None:
+        require(digest(payloads["intake.json"]) == expected_intake_sha256,
+                "authenticated intake receipt pin differs")
+        bound_intake = json.loads(payloads["intake.json"])
+        require(isinstance(bound_intake, dict) and
+                bound_intake.get("schema") == "cannainsider-private-cloud-intake-v1" and
+                bound_intake.get("status") == "intake_bytes_verified" and
+                bound_intake.get("materialized_bytes_verified") is True and
+                bound_intake.get("connector_snapshot_match") is True and
+                isinstance(bound_intake.get("document_id"), str) and bool(bound_intake["document_id"]),
+                "missing verified private intake")
+        bound_candidate = bound_intake["candidate"]
+        require(bound_candidate["sha256"] == pdf_sha
+                and bound_candidate["size_bytes"] == len(payloads["document.pdf"])
+                and isinstance(bound_candidate.get("revision_id"), str)
+                and bool(bound_candidate["revision_id"]), "private intake identity differs")
     name = "cannainsider-preflight-" + uuid.uuid4().hex
     with tempfile.TemporaryDirectory(prefix="cannainsider-preflight-", dir="/tmp") as work:
         stage = Path(work) / "input"
@@ -187,6 +254,23 @@ def run_isolated(image, module, pdf, intake, policy, module_sha, pdf_sha, policy
             require("qpdf_pypdf_text_and_structure_development" in receipt.get("checks", []),
                     "receipt lacks replacement cross-check")
         require(digest(read_regular(pdf, 64 * 1024**2)) == pdf_sha, "input changed during inspection")
+        if publisher_binding is not None:
+            require("qpdf_pypdf_text_and_structure_bound" in receipt.get("checks", [])
+                    and receipt.get("document_id") == bound_intake["document_id"]
+                    and receipt.get("source_revision_id") == bound_candidate["revision_id"],
+                    "bound backend or receipt source does not match")
+            require(digest(read_regular(intake, 1024**2)) == expected_intake_sha256,
+                    "intake receipt changed during inspection")
+            # This attests host isolation and pins only. It does not upgrade the
+            # inspector receipt into approval or a publication authorization.
+            receipt["publisher_runtime_binding"] = {
+                "schema": "cannainsider-publisher-bound-structural-evidence-v1",
+                "binding_sha256": publisher_binding.binding_sha256,
+                "image": image, "local_image_id": img["Id"], "module_sha256": module_sha,
+                "intake_sha256": expected_intake_sha256, "backend": PUBLISHER_BACKEND,
+                "production_ready": False, "publication_authorized": False,
+            }
+            return (json.dumps(receipt, sort_keys=True, indent=2) + "\n").encode()
         return raw
 
 
@@ -196,6 +280,9 @@ def main():
         parser.add_argument("--" + name, type=Path, required=True)
     for name in ("image", "module-sha256", "pdf-sha256", "policy-sha256"):
         parser.add_argument("--" + name, required=True)
+    parser.add_argument("--publisher-binding", type=Path)
+    parser.add_argument("--trusted-binding-sha256")
+    parser.add_argument("--authenticated-intake-sha256")
     parser.add_argument("--timeout", type=int, default=60)
     values = parser.parse_args()
     require(bool(shutil.which("docker")), "Docker runtime is unavailable")
@@ -207,8 +294,13 @@ def main():
 
     signal.signal(signal.SIGTERM, cancelled)
     signal.signal(signal.SIGINT, cancelled)
+    pins = (values.publisher_binding, values.trusted_binding_sha256, values.authenticated_intake_sha256)
+    require(all(p is None for p in pins) or all(p is not None for p in pins),
+            "Publisher mode requires the binding file and both trusted pins")
+    binding = read_publisher_binding(values.publisher_binding, values.trusted_binding_sha256) if pins[0] is not None else None
     raw = run_isolated(values.image, SIBLING, values.pdf, values.intake, values.policy,
-                       values.module_sha256, values.pdf_sha256, values.policy_sha256, values.timeout)
+                       values.module_sha256, values.pdf_sha256, values.policy_sha256, values.timeout,
+                       publisher_binding=binding, expected_intake_sha256=values.authenticated_intake_sha256)
     fd = os.open(values.output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "wb") as target:
         target.write(raw)

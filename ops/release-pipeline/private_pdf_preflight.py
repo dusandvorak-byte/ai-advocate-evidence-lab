@@ -787,7 +787,7 @@ def crosscheck_qpdf_pypdf(path, reader, pages, text_pages):
 
 
 def inspect(pdf, intake, *, policy_sha, policy_path=POLICY, qpdf_library=None,
-            development_without_poppler=False):
+            development_without_poppler=False, publisher_poppler_free=False):
     # This boundary checks receipt shape and exact byte binding. Receipt
     # authenticity is the connector caller's responsibility, not this script's.
     require(intake.get('schema') == 'cannainsider-private-cloud-intake-v1' and intake.get('status') == 'intake_bytes_verified' and intake.get('materialized_bytes_verified') is True and intake.get('connector_snapshot_match') is True, 'missing verified intake')
@@ -796,22 +796,32 @@ def inspect(pdf, intake, *, policy_sha, policy_path=POLICY, qpdf_library=None,
         expected_size=candidate['size_bytes'],
         declared_pages=intake['declared_page_count'],
         policy_sha=policy_sha, policy_path=policy_path,
-        qpdf_library=qpdf_library, development_without_poppler=development_without_poppler)
+        qpdf_library=qpdf_library, development_without_poppler=development_without_poppler,
+        publisher_poppler_free=publisher_poppler_free)
     return {**result, 'document_id':intake['document_id'],
             'source_revision_id':candidate['revision_id']}
 
 
 def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
                       policy_sha, policy_path=POLICY, qpdf_library=None,
-                      development_without_poppler=False):
-    require(not development_without_poppler or qpdf_library is None,
-            'development cross-check requires the pinned QPDF CLI')
+                      development_without_poppler=False, publisher_poppler_free=False):
+    require(not (development_without_poppler and publisher_poppler_free),
+            'cross-check modes are mutually exclusive')
+    require(not (development_without_poppler or publisher_poppler_free) or qpdf_library is None,
+            'Poppler-free cross-check requires the pinned QPDF CLI')
     # Development structural analysis can run independently without
     # constructing an intake receipt or claiming authenticated approval.
     raw_policy = Path(policy_path).read_bytes()
     require(sha(raw_policy) == policy_sha, 'policy identity mismatch')
     policy = json.loads(raw_policy)
     profile = policy['simple_pdf_profile']
+    if publisher_poppler_free:
+        require(policy.get('runtime_backend') == 'qpdf-pypdf-pymupdf-poppler-free-v1'
+                and 'qpdf_pypdf_text_and_structure_bound' in profile['requires']
+                and 'poppler_text_and_structure' not in profile['requires'],
+                'policy does not authorize the bound Poppler-free backend')
+    else:
+        require(not policy.get('runtime_backend'), 'bound policy requires the Publisher backend')
     max_input_bytes = profile['max_bytes']
     require(type(max_input_bytes) is int and max_input_bytes > 0,
             'invalid input byte budget')
@@ -894,9 +904,10 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
                 require(0 < page.rect.width <= 10000 and 0 < page.rect.height <= 10000 and page.rect.width * page.rect.height <= 20000000, 'page render budget exceeded')
                 page.get_pixmap(matrix=fitz.Matrix(1,1), alpha=False)
                 if page.get_text().strip(): text_pages += 1
-            if development_without_poppler:
+            if development_without_poppler or publisher_poppler_free:
                 crosscheck_qpdf_pypdf(path, reader, pages, text_pages)
-                crosscheck = 'qpdf_pypdf_text_and_structure_development'
+                crosscheck = ('qpdf_pypdf_text_and_structure_bound' if publisher_poppler_free
+                              else 'qpdf_pypdf_text_and_structure_development')
             else:
                 info = run(['pdfinfo', path]).decode('utf-8', 'replace')
                 require(re.search(r'^Pages:\s*'+str(pages)+r'\s*$', info, re.M), 'poppler page count mismatch')
@@ -923,9 +934,11 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--pdf',type=Path,required=True);p.add_argument('--intake',type=Path,required=True);p.add_argument('--policy-sha256',required=True);p.add_argument('--output',type=Path,required=True)
     p.add_argument('--policy',type=Path,default=POLICY);p.add_argument('--qpdf-library',type=Path)
-    p.add_argument('--development-without-poppler',action='store_true')
+    modes = p.add_mutually_exclusive_group()
+    modes.add_argument('--development-without-poppler',action='store_true')
+    modes.add_argument('--publisher-poppler-free',action='store_true')
     a=p.parse_args()
-    try: result=inspect(a.pdf,json.loads(a.intake.read_bytes()),policy_sha=a.policy_sha256,policy_path=a.policy,qpdf_library=a.qpdf_library,development_without_poppler=a.development_without_poppler)
+    try: result=inspect(a.pdf,json.loads(a.intake.read_bytes()),policy_sha=a.policy_sha256,policy_path=a.policy,qpdf_library=a.qpdf_library,development_without_poppler=a.development_without_poppler,publisher_poppler_free=a.publisher_poppler_free)
     except Exception as exc:
         print(json.dumps({'status':'blocked_preflight','error_type':type(exc).__name__,'publication_authorized':False,'published':False}));return 2
     fd=os.open(a.output,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)

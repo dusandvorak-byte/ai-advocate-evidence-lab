@@ -1,10 +1,10 @@
 name: Build one immutable PDF runtime
 on:
   pull_request:
-    paths: ['ops/pdf-runtime/**', '.github/workflows/immutable-pdf-runtime.yml']
+    paths: ['ops/pdf-runtime/**', 'ops/release-pipeline/*pdf_preflight.py', 'ops/release-pipeline/private-pdf-policy*.json', 'test/test_*runtime_binding.py', 'test/test_pdf_structure_backend.py', '.github/workflows/immutable-pdf-runtime.yml']
   push:
     branches: [main]
-    paths: ['ops/pdf-runtime/**', '.github/workflows/immutable-pdf-runtime.yml']
+    paths: ['ops/pdf-runtime/**', 'ops/release-pipeline/*pdf_preflight.py', 'ops/release-pipeline/private-pdf-policy*.json', 'test/test_*runtime_binding.py', 'test/test_pdf_structure_backend.py', '.github/workflows/immutable-pdf-runtime.yml']
   workflow_dispatch:
     inputs:
       expected_main_sha:
@@ -62,6 +62,8 @@ jobs:
         with:
           name: dependency-only-pdf-runtime
           path: ${{ runner.temp }}/runtime-export
+      - name: Test fail-closed Publisher binding without private inputs
+        run: python3 test/test_publisher_runtime_binding.py
       - name: Load identical image without installing packages
         env:
           EXPECTED_ARCHIVE: ${{ needs.build.outputs.archive_sha }}

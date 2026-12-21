@@ -1,4 +1,5 @@
 """Cross-check parity on benign synthetic PDF fixtures only."""
+import hashlib
 import importlib.util
 from pathlib import Path
 import tempfile
@@ -38,6 +39,29 @@ class Crosscheck(unittest.TestCase):
                 before = p.read_bytes()
                 self.check(p, 2, int(text))
                 self.assertEqual(p.read_bytes(), before)
+
+    def test_publisher_backend_marker_on_real_synthetic_pdf(self):
+        p = self.make_pdf(with_text=True)
+        before = p.read_bytes()
+        policy = preflight.POLICY.with_name("private-pdf-policy-publisher-bound.json")
+        policy_sha = hashlib.sha256(policy.read_bytes()).hexdigest()
+        result = preflight.inspect_structure(
+            p, expected_sha=hashlib.sha256(before).hexdigest(),
+            expected_size=len(before), declared_pages=1,
+            policy_sha=policy_sha, policy_path=policy, publisher_poppler_free=True,
+        )
+        old_policy_sha = hashlib.sha256(preflight.POLICY.read_bytes()).hexdigest()
+        with self.assertRaisesRegex(ValueError, "policy does not authorize"):
+            preflight.inspect_structure(
+                p, expected_sha=hashlib.sha256(before).hexdigest(),
+                expected_size=len(before), declared_pages=1,
+                policy_sha=old_policy_sha, publisher_poppler_free=True,
+            )
+        self.assertIn("qpdf_pypdf_text_and_structure_bound", result["checks"])
+        self.assertNotIn("qpdf_pypdf_text_and_structure_development", result["checks"])
+        self.assertIs(result["policy_authenticated"], False)
+        self.assertIs(result["publication_authorized"], False)
+        self.assertEqual(p.read_bytes(), before)
 
     def test_wrong_page_count_fails(self):
         p = self.make_pdf()
