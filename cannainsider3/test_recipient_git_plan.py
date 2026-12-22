@@ -171,6 +171,64 @@ class RecipientGitPlanTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'no writes'):
                 sync.make_recipient_git_revision(AUTH,self.cap_bytes,345,create=True,publication_run=123)
 
+    def test_recipient_recovery_exact_old_authority_no_live_or_writes(self):
+        target,head='e'*40,'f'*40
+        old_public=encode({"documents":[self.doc]})
+        public_digest=sync.digest(old_public)
+        attempt={'id':123,'run_attempt':1,'path':sync.DIRECT_PUBLISH,'event':'workflow_dispatch','head_branch':'main',
+                 'head_sha':AUTH,'repository':{'full_name':sync.REPO},'head_repository':{'full_name':sync.REPO},
+                 'status':'completed'}
+        with patch.object(sync,'git_blob',side_effect=self.fake_blob):
+            entries,blobs=sync.recipient_git_entries(self.cap,self.tree,self.public)
+        target_tree=copy.deepcopy(self.tree)
+        for k,oid in entries.items():
+            target_tree[k].update(sha=oid,size=len(blobs[oid]))
+        def fake_api(path):
+            if path in ('actions/runs/123','actions/runs/123/attempts/1'):return attempt
+            if path=='compare/'+AUTH+'...'+head:return {'status':'ahead'}
+            if path=='git/commits/'+target:return {'parents':[{'sha':PRIOR}],'message':'CannaInsider exact public capsule '+AUTH}
+            return self.api(path)
+        def fake_blob(path,tree):
+            return blobs[tree[path]['sha']] if tree is target_tree else self.fake_blob(path,tree)
+        with ExitStack() as stack:
+            mocks={}
+            for name,kwargs in {
+                'branch':{'return_value':head}, 'api':{'side_effect':fake_api},
+                'raw':{'side_effect':self.raw}, 'receipt_for':{'return_value':self.receipt},
+                'release_tree':{'side_effect':lambda ref: self.tree if ref==PRIOR else target_tree},
+                'git_blob':{'side_effect':fake_blob}, 'read_host_raw':{},
+                'direct_revision':{'return_value':target}, 'write_api':{},
+            }.items():
+                mocks[name]=stack.enter_context(patch.object(sync,name,**kwargs))
+            def run(**kwargs):
+                args=dict(original_run=123,original_attempt=1,prior_public_canonical=old_public,
+                          prior_public_canonical_sha256=public_digest)
+                args.update(kwargs)
+                return sync.verify_recipient_git_recovery(AUTH,self.cap_bytes,345,target,head,**args)
+            cap,receipt,guard=run()
+            self.assertEqual((cap,receipt),(self.cap,self.receipt))
+            guard()
+            with self.assertRaisesRegex(ValueError,'canonical digest'):
+                run(prior_public_canonical=b'{}')
+            wrong=encode({"documents":[{**self.doc,"public":{"pdf":"documents/other.pdf","sha256":"0"*64}}]})
+            with self.assertRaisesRegex(ValueError,'exact live PDF identity'):
+                run(prior_public_canonical=wrong,prior_public_canonical_sha256=sync.digest(wrong))
+            attempt['run_attempt']=2
+            with self.assertRaisesRegex(ValueError,'exact workflow attempt'):run()
+            attempt['run_attempt']=1
+            attempt['status']='in_progress'
+            with self.assertRaisesRegex(ValueError,'producer not trusted'):run()
+            attempt['status']='completed'
+            with self.assertRaisesRegex(ValueError,'current-head recipient correction Git plan'):
+                sync.direct_authorization(AUTH,self.cap_bytes,recovery_head=head,recipient_git_plan=True)
+            mocks['direct_revision'].return_value=PRIOR
+            with self.assertRaisesRegex(ValueError,'immutable public release moved'):guard()
+            mocks['direct_revision'].return_value=target
+            target_tree["web/.source-commit"]["sha"]='0'*40
+            with self.assertRaisesRegex(ValueError,'unexpected tree'):guard()
+            mocks['read_host_raw'].assert_not_called()
+            mocks['write_api'].assert_not_called()
+
     def test_authorized_git_source_rejects_unrelated_or_changed_inventory(self):
         def mixed(path):
             q=self.api(path)
