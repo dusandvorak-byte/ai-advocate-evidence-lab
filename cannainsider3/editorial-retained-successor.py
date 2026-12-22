@@ -1,4 +1,4 @@
-"""One exact retained editorial successor policy; no publication side effects."""
+"""Protected retained editorial successor policies; no publication side effects."""
 import hashlib
 import json
 from pathlib import Path
@@ -14,6 +14,13 @@ HOMES=("index.html","en.html")
 EXPLORER=("explorer/app.mjs","explorer/index.html","explorer/thematic.mjs")
 PATHS=frozenset(HOMES+EXPLORER)
 CHARTA=frozenset(("zpravy/15122026-014.html","news/15122026-014.html"))
+# Exactly the existing retained payload inventory, no prefix exceptions.
+V2_PATHS=frozenset(HOMES+EXPLORER+("explorer/registry.mjs","explorer/spisovna.css",
+    "explorer/case-cards.mjs","explorer/curated-labels.mjs","explorer/document-evidence.mjs",
+    "live-dockets.js","news/index.html","zpravy/index.html"))|CHARTA
+V2_DYNAMIC=frozenset(HOMES+("news/index.html","zpravy/index.html"))|CHARTA
+V2_SCHEMA="retained-editorial-review-v2"
+MAX_V2_INTENT=64*1024
 CHARTA_STYLE=re.compile(rb'<style id="ci-charter-journal">\n([^<]{1,8192})\n</style>\n')
 SHA=re.compile(r"[0-9a-f]{64}")
 COMMIT=re.compile(r"[0-9a-f]{40}")
@@ -74,13 +81,50 @@ def verify_live_home_successor(raw,live,p):
             and all(b'id="'+mark+b'"' not in raw and b'id="'+mark+b'"' not in live for mark in ASIDE_NAMES),
             "live homepage successor controls differ "+p)
 
+def charter_support(p):
+    href,label=("/#podpora","Podpořte nás") if p=="zpravy/15122026-014.html" else ("/en.html#support","Support us")
+    return ('<a class="ci-charter-support" href="'+href+'">').encode()+HEART+label.encode()+b'</a>'
+
+def charter_article_equal(old,new,p):
+    article=re.compile(rb"<article>.*?</article>",re.S)
+    previous,current=article.findall(old),article.findall(new)
+    require(len(previous)==len(current)==1,"v2 Charter authored text differs "+p)
+    if previous==current:return True
+    anchor=b'<header class="article-header">'
+    control=charter_support(p)
+    return (previous[0].count(anchor)==1 and control not in previous[0]
+            and current[0]==previous[0].replace(anchor,anchor+control,1))
+
 def verify_live_charta_successor(raw,live,p):
     mark=b'<style id="ci-charter-journal">'
     if mark not in raw:return
     styles=CHARTA_STYLE.findall(raw)
     require(len(styles)==1 and raw.count(mark)==live.count(mark)==1 and CHARTA_STYLE.findall(live)==styles,
             "live Charter typography differs "+p)
+    for tag,ident in ((b"style",b'ci-charter-reading-polish'),(b"script",b"ci-charter-reading-enhancement")):
+        marker=b'id="'+ident+b'"'
+        if marker not in raw and marker not in live:continue
+        pattern=rb'<'+tag+rb' id="'+ident+rb'">.*?</'+tag+rb'>'
+        expected=re.findall(pattern,raw,re.S)
+        require(raw.count(marker)==live.count(marker)==len(expected)==1 and re.findall(pattern,live,re.S)==expected,
+                "live Charter reading controls differ "+p)
+    control=charter_support(p)
+    if b'class="ci-charter-support"' in raw or b'class="ci-charter-support"' in live:
+        exact=b'<header class="article-header">'+control
+        require(raw.count(exact)==live.count(exact)==1 and raw.count(b'class="ci-charter-support"')==live.count(b'class="ci-charter-support"')==1,
+                "live Charter support differs "+p)
 
+
+def verify_live_search(raw,live,p):
+    if p not in V2_DYNAMIC:return
+    style_mark=b'id="ci-global-search-style"'
+    form_mark=b'class="ci-global-search"'
+    if all(mark not in raw and mark not in live for mark in (style_mark,form_mark)):return
+    for mark,pattern in ((style_mark,rb'<style id="ci-global-search-style">.*?</style>'),
+                         (form_mark,rb'<form id="(?:search|vyhledat)" class="ci-global-search".*?</form>')):
+        expected=re.findall(pattern,raw,re.S)
+        require(raw.count(mark)==live.count(mark)==len(expected)==1 and re.findall(pattern,live,re.S)==expected,
+                "live search gateway differs "+p)
 
 def require(ok,why):
     if not ok:raise ValueError(why)
@@ -88,7 +132,7 @@ def digest(b):return hashlib.sha256(b).hexdigest()
 def exact(value,fields):return isinstance(value,dict) and set(value)==fields
 def matches(pattern,x):return isinstance(x,str) and pattern.fullmatch(x) is not None
 def check_intent(intent):
-    require(exact(intent,FIELDS) and intent["schema"]=="explorer-housekeeping-v1"
+    require(exact(intent,FIELDS) and intent["schema"] in ("explorer-housekeeping-v1",V2_SCHEMA)
             and matches(COMMIT,intent["base_sha"]) and matches(COMMIT,intent["prior_release_sha"])
             and matches(UUID,intent["prior_worker_version"]) and matches(SHA,intent["prior_receipt_sha256"])
             and type(intent["prior_receipt_run"]) is int and intent["prior_receipt_run"]>0,
@@ -98,13 +142,48 @@ def check_intent(intent):
             and all(matches(SHA,v) for v in test_change.values()) and test_change["before_sha256"]!=test_change["after_sha256"]),
             "invalid exact Explorer test change")
     changes=intent["changes"]
-    require(exact(changes,PATHS) or exact(changes,PATHS|CHARTA),"wrong successor change set")
+    v2=intent["schema"]==V2_SCHEMA
+    require((isinstance(changes,dict) and bool(changes) and set(changes)<=V2_PATHS) if v2 else
+            (exact(changes,PATHS) or exact(changes,PATHS|CHARTA)),"wrong successor change set")
     for p in changes:
         row=changes[p]
-        require(exact(row,{"prior_payload_sha256","next_payload_sha256","prior_source_sha256","next_source_sha256"})
-                and all(matches(SHA,v) for v in row.values()) and row["prior_payload_sha256"]!=row["next_payload_sha256"]
+        keys={"prior_payload_sha256","next_payload_sha256","prior_source_sha256","next_source_sha256"}
+        require(exact(row,keys|{"splices"} if v2 else keys)
+                and all(matches(SHA,row[k]) for k in keys) and row["prior_payload_sha256"]!=row["next_payload_sha256"]
                 and row["prior_source_sha256"]!=row["next_source_sha256"],"invalid successor file identities "+p)
+        if v2:
+            edits=row["splices"]
+            require(isinstance(edits,list) and len(edits)<=16 and (not edits or p in V2_DYNAMIC),
+                    "invalid successor splice set "+p)
+            for edit in edits:
+                require(exact(edit,{"old","new"}) and all(isinstance(v,str) for v in edit.values())
+                        and 0<len(edit["old"].encode())<=16384 and len(edit["new"].encode())<=16384
+                        and edit["old"]!=edit["new"] and "\x00" not in edit["old"]+edit["new"],
+                        "invalid successor splice "+p)
     return intent
+
+def v2_projection(p,record,before_source,before_payload,after_source):
+    """Apply identical unambiguous spans in both independently sealed bytes."""
+    require(digest(before_source)==record["prior_source_sha256"]
+            and digest(before_payload)==record["prior_payload_sha256"]
+            and digest(after_source)==record["next_source_sha256"],"v2 source identity mismatch "+p)
+    if not record["splices"]:
+        require(before_source==before_payload,"v2 diverging source requires reviewed splices "+p)
+        result=after_source
+    else:
+        source,pinned=before_source,before_payload
+        for edit in record["splices"]:
+            a,b=edit["old"].encode(),edit["new"].encode()
+            require(source.count(a)==pinned.count(a)==1,"v2 splice anchor not singular "+p)
+            source,pinned=source.replace(a,b,1),pinned.replace(a,b,1)
+        require(source==after_source,"v2 source changed outside reviewed splices "+p)
+        result=pinned
+    if p in CHARTA:
+        # This lane updates presentation/search only, not the author's article.
+        for old,new in ((before_source,after_source),(before_payload,result)):
+            require(charter_article_equal(old,new,p),"v2 Charter authored text differs "+p)
+    require(digest(result)==record["next_payload_sha256"],"v2 independently projected payload digest differs "+p)
+    return result
 def git(repo,*args):
     return subprocess.check_output(["git","-C",str(repo),*args],stderr=subprocess.DEVNULL,timeout=20)
 def read_blob(repo,ref,path,*,optional=False):
@@ -126,12 +205,13 @@ def verify_source_delta(repo,before,after):
     require(matches(COMMIT,before) and matches(COMMIT,after) and before!=after,
             "invalid exact successor source range")
     raw=read_blob(repo,after,INTENT)
-    require(0<len(raw)<=8192,"invalid successor intent size")
+    require(0<len(raw)<=MAX_V2_INTENT,"invalid successor intent size")
     def unique_pairs(pairs):
         d=dict(pairs)
         require(len(d)==len(pairs),"duplicate successor intent key")
         return d
     intent=check_intent(json.loads(raw,object_pairs_hook=unique_pairs))
+    require(intent["schema"]==V2_SCHEMA or len(raw)<=8192,"invalid v1 successor intent size")
     require(intent["base_sha"]==before,"successor base not exact")
     verify_first_parent(repo,before,after)
     changed=git(repo,"diff","--name-only","--no-renames","-z",before,after).split(b"\0")[:-1]
@@ -150,6 +230,10 @@ def verify_source_delta(repo,before,after):
             for ref,name in ((before,"prior"),(after,"next")):
                 require(digest(read_blob(repo,ref,prefix+p))==r[name+"_"+kind+"_sha256"],
                         "successor Git bytes differ from intent "+prefix+p)
+        if intent["schema"]==V2_SCHEMA:
+            require(v2_projection(p,r,read_blob(repo,before,"web/"+p),read_blob(repo,before,PIN+p),
+                                 read_blob(repo,after,"web/"+p))==read_blob(repo,after,PIN+p),
+                    "v2 proposed pin differs from source projection "+p)
     return intent
 def approved_push(repo,before,after):
     try:return bool(verify_source_delta(repo,before,after))
@@ -194,7 +278,13 @@ def projection(paths,intent,prior_receipt,receipt_bytes,read_prior,read_pinned,r
                 and digest(old)==record["sha256"] and len(old)==record["size"]
                 and old==immutable_reader(PIN+p,desc["payload_source_sha"],record["git_blob"]),
                 "successor current snapshot differs from prior sealed payload "+p)
-        if p in HOMES:
+        if intent["schema"]==V2_SCHEMA:
+            require(set(paths)==V2_PATHS,"v2 retained inventory differs")
+            if p in intent["changes"]:
+                require(callable(read_base_source),"missing exact v2 prior source")
+                next_bytes=v2_projection(p,intent["changes"][p],read_base_source(p),old,read_source(p))
+            else:next_bytes=old
+        elif p in HOMES:
             next_bytes=exact_home_variant(p,old)
             require(callable(read_base_source) and home_ux_variant(p,read_base_source(p))==read_source(p),
                     "homepage source bytes changed outside exact reviewed controls "+p)

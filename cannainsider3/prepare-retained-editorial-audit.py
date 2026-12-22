@@ -70,7 +70,9 @@ def main():
     receipt_bytes=None
     if intent_path.exists() or intent_path.is_symlink():
         if intent_path.is_symlink():raise ValueError("successor intent is not a regular Git blob")
-        preliminary=successor.check_intent(json.loads(intent_path.read_bytes()))
+        raw=intent_path.read_bytes()
+        if not 0<len(raw)<=successor.MAX_V2_INTENT:raise ValueError("invalid bounded successor intent size")
+        preliminary=successor.check_intent(json.loads(raw))
         intent=successor.verify_source_delta(repo,preliminary["base_sha"],scope)
         if args.prior_receipt_run!=intent["prior_receipt_run"]:
             raise ValueError("editorial successor prior receipt run differs from reviewed intent")

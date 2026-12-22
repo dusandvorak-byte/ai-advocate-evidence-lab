@@ -101,8 +101,8 @@ jobs:
               except (subprocess.SubprocessError,ValueError,IndexError):
                   return False
           # One exact protected bootstrap for non-PDF successor tooling only.
-          EDITORIAL_BOOTSTRAP_BASE = "1af696f47fa3a234ebc7dbfa8b266f890ce45b2a"
-          EDITORIAL_BOOTSTRAP_DELTA = "19e1d4eb05e742ddd407e6e437453cc4589d50b89542642f21c1853fca274a91"
+          EDITORIAL_BOOTSTRAP_BASE = "4ac99b23ca3e5da30d092742c501b04828efeb7b"
+          EDITORIAL_BOOTSTRAP_DELTA = "22962986f1733383f604d67d51182fccff4c7902725208c5a08a638dd7501a3d"
           editorial_bootstrap_pin = rb'(?m)^          EDITORIAL_BOOTSTRAP_DELTA = "[0-9a-f]{64}"$'
           editorial_bootstrap_zero = b'          EDITORIAL_BOOTSTRAP_DELTA = "' + b'0'*64 + b'"'
 
@@ -112,9 +112,9 @@ jobs:
               def git(*args):
                   return subprocess.check_output(["git",*args],stderr=subprocess.DEVNULL,timeout=10)
               try:
-                  git("merge-base","--is-ancestor",before,after)
+                  if git("rev-parse",after+"^1").strip()!=before.encode():return False
                   changed=git("diff","--name-only","--no-renames","-z",before,after).split(b"\0")[:-1]
-                  expected=('.github/workflows/trusted-pdf-shard-diagnostic.yml', 'cannainsider3/activate-public-mirror.py', 'cannainsider3/editorial-retained-successor.py', 'cannainsider3/prepare-retained-editorial-audit.py', 'cannainsider3/test_activate_public_mirror.py', 'cannainsider3/test_retained_editorial_successor.py', 'scripts/add-interpelace-380-links.mjs', 'scripts/add-original-pdf-links-2026-11-02.mjs', 'scripts/validate-interpelace-380.mjs')
+                  expected=('.github/workflows/trusted-pdf-shard-diagnostic.yml', 'cannainsider3/activate-public-mirror.py', 'cannainsider3/editorial-retained-successor.py', 'cannainsider3/prepare-retained-editorial-audit.py', 'cannainsider3/test_retained_editorial_successor.py')
                   if len(changed)!=len(expected) or set(changed)!={p.encode() for p in expected}:
                       return False
                   rows=[]

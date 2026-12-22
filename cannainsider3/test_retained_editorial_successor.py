@@ -163,4 +163,125 @@ class HomepageGeneratorTests(unittest.TestCase):
                 self.assertIn(b"Legacy homepage panel remains",e.exception.stderr)
 
 
+
+class ReusableV2Tests(unittest.TestCase):
+    def row(self,before_source,before_payload,after_source,after_payload,splices):
+        return {key+"_sha256":s.digest(value) for key,value in (
+            ("prior_source",before_source),("prior_payload",before_payload),
+            ("next_source",after_source),("next_payload",after_payload))}|{"splices":splices}
+    def intent(self,changes):
+        return {"schema":s.V2_SCHEMA,"base_sha":"a"*40,"prior_receipt_run":345,
+                "prior_receipt_sha256":s.digest(b"receipt"),"prior_worker_version":"657d7d32-6a0d-40ec-8bfc-9180aa113797",
+                "prior_release_sha":"b"*40,"changes":changes,"explorer_test_change":None}
+    def test_exact_v2_complete_inventory_and_repeated_successors(self):
+        self.assertEqual(s.V2_PATHS,set(p.PATHS))
+        old=b"<head></head><body>original</body>"
+        frozen=old.replace(b"original",b"retained live material")
+        for add in ("<style>one</style>","<style>two</style>"):
+            replace={"old":"</head>","new":add+"</head>"}
+            source=old.replace(b"</head>",replace["new"].encode())
+            payload=frozen.replace(b"</head>",replace["new"].encode())
+            row=self.row(old,frozen,source,payload,[replace]);intent=self.intent({"index.html":row})
+            self.assertEqual(s.check_intent(intent),intent)
+            self.assertEqual(s.v2_projection("index.html",row,old,frozen,source),payload)
+            old,frozen=source,payload
+        for bad in ("documents/secret.pdf","data/documents-2026.json","explorer/../../evil","unknown.js"):
+            with self.assertRaisesRegex(ValueError,"change set"):s.check_intent(self.intent({bad:row}))
+        with self.assertRaisesRegex(ValueError,"change set"):s.check_intent(self.intent({}))
+    def test_anchor_mismatch_ambiguous_or_different_pin_never_admitted(self):
+        a,b=b"head|anchor|source",b"head|anchor|payload"
+        src,pin=a.replace(b"anchor",b"new"),b.replace(b"anchor",b"new")
+        row=self.row(a,b,src,pin,[{"old":"anchor","new":"new"}])
+        self.assertEqual(s.v2_projection("index.html",row,a,b,src),pin)
+        for aa,bb,ss,pp,edits in (
+            (a,b,src,pin,[]),
+            (a,b,src,pin,[{"old":"missing","new":"new"}]),
+            (a+a,b,src,pin,[{"old":"anchor","new":"new"}]),
+            (a,b,src+b"rogue",pin,[{"old":"anchor","new":"new"}]),
+            (a,b,src,pin+b"rogue",[{"old":"anchor","new":"new"}])):
+            with self.assertRaises(ValueError):
+                s.v2_projection("index.html",self.row(aa,bb,ss,pp,edits),aa,bb,ss)
+        with self.assertRaises(ValueError):s.check_intent(self.intent({"explorer/app.mjs":row}))
+        old=b"<article>authored</article>"
+        new=old.replace(b"authored",b"altered")
+        with self.assertRaisesRegex(ValueError,"authored text"):
+            s.v2_projection("news/15122026-014.html",self.row(old,old,new,new,[]),old,old,new)
+    def test_charter_support_exact_once_only(self):
+        for path in s.CHARTA:
+            old=b'<head></head><article><header class="article-header">title</header><pre>authored</pre></article>'
+            anchor=b'<header class="article-header">'
+            support=s.charter_support(path)
+            new=old.replace(anchor,anchor+support)
+            row=self.row(old,old,new,new,[])
+            self.assertEqual(s.v2_projection(path,row,old,old,new),new)
+            for bad in (new.replace(b'authored',b'changed'),new.replace(support,support+support),
+                        new.replace(b' href="/',b' href="/evil/'),
+                        old.replace(b'<pre>',support+b'<pre>')):
+                with self.assertRaisesRegex(ValueError,"authored text"):
+                    s.v2_projection(path,self.row(old,old,bad,bad,[]),old,old,bad)
+    def test_charter_live_controls(self):
+        for path in s.CHARTA:
+            raw=(b'<style id="ci-charter-journal">\nbody{}\n</style>\n'
+                +b'<header class="article-header">'+s.charter_support(path)
+                +b'<script id="ci-charter-reading-enhancement">x</script>')
+            s.verify_live_charta_successor(raw,raw,path)
+            for bad in (raw.replace(b'>x</script>',b'>y</script>'),raw.replace(b'class="ci-charter-support"',b'class="wrong"'),raw+raw):
+                with self.assertRaises(ValueError):s.verify_live_charta_successor(raw,bad,path)
+
+    def test_v2_projection_seals_all_prior_and_preserves_four_unchanged_files(self):
+        old={x:("old "+x).encode() for x in p.PATHS}
+        nxt={**old,"explorer/app.mjs":b"new app"}
+        receipt={"status":"live_readback_verified","target_sha":"b"*40,
+                 "runtime_version":"657d7d32-6a0d-40ec-8bfc-9180aa113797",
+                 "editorial_overlay":{"payload_source_sha":"a"*40,"files":{
+                     x:{"size":len(data),"sha256":s.digest(data),"git_blob":"d"*40} for x,data in old.items()}}}
+        changed="explorer/app.mjs"
+        row=self.row(old[changed],old[changed],nxt[changed],nxt[changed],[])
+        intent=self.intent({changed:row})
+        def verify(prior=old,pinned=nxt,raw=b"receipt"):
+            return s.projection(p.PATHS,intent,receipt,raw,prior.__getitem__,pinned.__getitem__,
+                                nxt.__getitem__,lambda path,*_:old[path.removeprefix(s.PIN)],old.__getitem__)
+        self.assertEqual(verify(),nxt)
+        for prior,pinned,raw in ((old,nxt,b"foreign receipt"),({**old,"index.html":b"tamper"},nxt,b"receipt"),
+                                 (old,{**nxt,"index.html":b"tamper"},b"receipt")):
+            with self.assertRaises(ValueError):verify(prior,pinned,raw)
+    def test_actual_live_search_gateway_both_markers_are_exact(self):
+        raw=b'<head><style id="ci-global-search-style">a{color:red}</style></head><nav></nav><form id="search" class="ci-global-search" action="/explorer/"></form>'
+        for path in s.V2_DYNAMIC:
+            s.verify_live_search(raw,raw+b"hydrated content",path)
+            for x in (raw.replace(b"/explorer/",b"/evil/"),raw.replace(b"red",b"blue"),raw+raw,
+                      raw.replace(b'id="ci-global-search-style"',b'id="other"')):
+                with self.assertRaisesRegex(ValueError,"live search gateway differs"):s.verify_live_search(raw,x,path)
+
+    def test_v2_trusted_parent_router_exact_commit_deltas_only(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            def git(*args):return subprocess.check_output(["git","-C",d,*args],stderr=subprocess.DEVNULL)
+            def wr(rel,data):
+                f=root/rel;f.parent.mkdir(parents=True,exist_ok=True);f.write_bytes(data)
+            def commit():
+                git("add","-A");git("commit","-m","fixture");return git("rev-parse","HEAD").decode().strip()
+            git("init");git("config","user.name","Synthetic");git("config","user.email","synthetic@example.test")
+            path="index.html"
+            a,b=b"<head></head>source",b"<head></head>retained"
+            aa,bb=a.replace(b"</head>",b"search</head>"),b.replace(b"</head>",b"search</head>")
+            wr("web/"+path,a);wr(s.PIN+path,b);base=commit()
+            row=self.row(a,b,aa,bb,[{"old":"</head>","new":"search</head>"}])
+            intent=self.intent({path:row});intent["base_sha"]=base
+            wr("web/"+path,aa);wr(s.PIN+path,bb);wr(s.INTENT,json.dumps(intent).encode());head=commit()
+            self.assertTrue(s.approved_push(root,base,head))
+            def amend():
+                git("add","-A");git("commit","--amend","--no-edit");return git("rev-parse","HEAD").decode().strip()
+            # Even exact intentional digest tamper cannot replace independent projection.
+            wrong=bb+b"foreign";wr(s.PIN+path,wrong)
+            intent["changes"][path]["next_payload_sha256"]=s.digest(wrong)
+            wr(s.INTENT,json.dumps(intent).encode());self.assertFalse(s.approved_push(root,base,amend()))
+            wr(s.PIN+path,bb);row["next_payload_sha256"]=s.digest(bb);intent["changes"][path]=row;wr(s.INTENT,json.dumps(intent).encode())
+            wr("web/documents/2026-01-01/secret.pdf",b"never accepted")
+            self.assertFalse(s.approved_push(root,base,amend()))
+            (root/"web/documents/2026-01-01/secret.pdf").unlink()
+            # Restore correct row digest (row dictionary previously mutated through intent).
+            row["next_payload_sha256"]=s.digest(bb);wr(s.INTENT,json.dumps(intent).encode())
+            self.assertTrue(s.approved_push(root,base,amend()))
+
 if __name__=="__main__":unittest.main()
