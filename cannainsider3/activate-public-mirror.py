@@ -1959,11 +1959,17 @@ def verify_live_explorer_html(host,path,raw,live,headers):
                                    expected_bytes=raw if path=="/explorer/index.html" else None)
 
 
+def editorial_successor_live_validator():
+    spec=importlib.util.spec_from_file_location("editorial_successor",HERE/"editorial-retained-successor.py")
+    out=importlib.util.module_from_spec(spec);spec.loader.exec_module(out);return out
+
+
 def verify_web_readback(probes,version,*,web):
     """Check exact archived bytes and user-facing projections separately."""
     declared=set(web["paths"])
     editorial=bool(declared & EDITORIAL_DISTINCT_PATHS)
     if editorial:require(declared==EDITORIAL_ASSET_PATHS,"incomplete authorized editorial asset scope")
+    successor=editorial_successor_live_validator() if editorial else None
     require(set(probes)=={(host,"/snapshot/"+p) for host in sync.HOSTS for p in declared},
             "readback probes differ from authorized host and path scope")
     for (host,path),digest in probes.items():
@@ -1977,6 +1983,7 @@ def verify_web_readback(probes,version,*,web):
         if editorial and public in ("/index.html","/en.html"):
             require(verified_editorial_section(raw,public)==verified_editorial_section(live,public),
                     "live editorial content differs from audited snapshot "+public)
+            successor.verify_live_home_successor(raw,live,public[1:])
         if public.startswith("/explorer/"):
             mime=live_headers.get("Content-Type","").split(";",1)[0].strip().lower()
             expected=({"text/html"} if public.endswith(".html") else {"text/css"} if public.endswith(".css")
@@ -2004,6 +2011,7 @@ def verify_web_readback(probes,version,*,web):
             require(len(matches)==1 and re.findall(pattern,live,re.S)==matches,
                     "live Charter archive entry differs")
         elif public in ("/zpravy/15122026-014.html","/news/15122026-014.html"):
+            if editorial:successor.verify_live_charta_successor(raw,live,public[1:])
             for pattern in (rb'<article>.*?</article>',rb'<style>.*?</style>'):
                 matches=re.findall(pattern,raw,re.S)
                 require(len(matches)==1 and re.findall(pattern,live,re.S)==matches,

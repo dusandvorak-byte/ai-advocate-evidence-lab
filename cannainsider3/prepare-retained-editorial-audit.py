@@ -17,11 +17,11 @@ def module(name,filename):
     out=importlib.util.module_from_spec(spec);spec.loader.exec_module(out);return out
 payload=module("editorial_payload","editorial-retained-payload.py")
 activation=module("activation","activate-public-mirror.py")
+successor=module("editorial_successor","editorial-retained-successor.py")
 
-def build_verified_package(repo,scope,prior_read):
+def build_verified_package(repo,scope,prior_read,*,successor_payload=None):
     """Pure scoped adapter: checked proposed immutable blobs equal fresh projection."""
     reviewed={p:(repo/"web"/p).read_bytes() for p in payload.PATHS}
-    prior={p:prior_read(p) for p in payload.HTML_PATHS}
     pin_root=repo/payload.GIT_PREFIX
     files=list(pin_root.rglob("*"))
     if (pin_root.is_symlink() or any(p.is_symlink() for p in files) or
@@ -29,7 +29,10 @@ def build_verified_package(repo,scope,prior_read):
         raise ValueError("pinned editorial directory must contain exactly the 15 reviewed blobs")
     pinned={p:(pin_root/p).read_bytes() for p in payload.PATHS}
     hashes=lambda rows:{p:payload.digest(b) for p,b in rows.items()}
-    new=payload.design_only_projection(reviewed,hashes(reviewed),prior,hashes(prior))
+    if successor_payload is None:
+        prior={p:prior_read(p) for p in payload.HTML_PATHS}
+        new=payload.design_only_projection(reviewed,hashes(reviewed),prior,hashes(prior))
+    else:new=successor_payload
     if pinned!=new:
         raise ValueError("pinned editorial Git payload differs from the independent live projection")
     if (any(x not in new["explorer/index.html"] for x in (b'href="../brand.css"',b"language-menu.css",b"auto-translate.js"))
@@ -62,7 +65,19 @@ def main():
             and subprocess.check_output(["git","-C",str(repo),"rev-parse","HEAD"],text=True).strip()==scope
             and not subprocess.check_output(["git","-C",str(repo),"status","--porcelain"],text=True)):
         raise ValueError("editorial artifact requires exact clean protected workflow source")
-    receipt=sync.receipt_for(args.prior_receipt_run)
+    intent_path=repo/successor.INTENT
+    intent=None
+    receipt_bytes=None
+    if intent_path.exists() or intent_path.is_symlink():
+        if intent_path.is_symlink():raise ValueError("successor intent is not a regular Git blob")
+        preliminary=successor.check_intent(json.loads(intent_path.read_bytes()))
+        intent=successor.verify_source_delta(repo,preliminary["base_sha"],scope)
+        if args.prior_receipt_run!=intent["prior_receipt_run"]:
+            raise ValueError("editorial successor prior receipt run differs from reviewed intent")
+        evidence=sync.receipt_for(args.prior_receipt_run,evidence=True)
+        receipt_bytes=evidence.raw
+        receipt=json.loads(receipt_bytes)
+    else:receipt=sync.receipt_for(args.prior_receipt_run)
     anchor=receipt["runtime_version"]
     def identity():
         r=[json.loads(activation.read_public(h,"/api/release",anchor)[0]) for h in sync.HOSTS]
@@ -72,7 +87,21 @@ def main():
         r=[activation.read_public(h,"/snapshot/"+p,anchor)[0] for h in sync.HOSTS]
         if len(r)!=2 or r[0]!=r[1]:raise ValueError("snapshot bytes differ across both hosts")
         return r[0]
-    identity(); data=build_verified_package(repo,scope,prior); identity()
+    identity()
+    if intent is None:data=build_verified_package(repo,scope,prior)
+    else:
+        def read_endpoint(pair):return activation.read_public(pair[0],"/snapshot/"+pair[1],anchor)[0]
+        pairs=[(h,p) for h in sync.HOSTS for p in payload.PATHS]
+        seen=dict(zip(pairs,sync.parallel_reads(read_endpoint,pairs,workers=4)))
+        def checked(p):
+            x,y=(seen[h,p] for h in sync.HOSTS)
+            if x!=y:raise ValueError("successor snapshot bytes differ across both hosts "+p)
+            return x
+        projected=successor.projection(payload.PATHS,intent,receipt,receipt_bytes,checked,
+            lambda p:(repo/payload.GIT_PREFIX/p).read_bytes(),lambda p:(repo/"web"/p).read_bytes(),activation.git_file,
+            read_base_source=lambda p:successor.read_blob(repo,intent["base_sha"],"web/"+p))
+        data=build_verified_package(repo,scope,prior,successor_payload=projected)
+    identity()
     with args.output.open("xb") as f:f.write(data)
     proof={"source_sha":scope,"prior_worker_version":anchor,"prior_release_sha":receipt["target_sha"],
            "prior_receipt_run":args.prior_receipt_run,"payload_sha256":payload.digest(data)}

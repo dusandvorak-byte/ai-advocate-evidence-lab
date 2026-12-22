@@ -48,5 +48,6 @@ for (const spec of historicalOriginals) {
 }
 
 for(const page of ['web/listiny/2018-interpelace-380.html','web/listiny/2018-interpellation-380-en.html']){const text=await readFile(page,'utf8');if(!text.includes('documents/interpelace-380-2018/interpelace-zuzana-majerova-zahradnikova-2018.pdf')||!text.includes('documents/interpelace-380-2018/odpoved-andrej-babis-interpelace-380.pdf'))throw Error('PDF links missing '+page);}
-for(const page of ['web/index.html','web/en.html','web/kc/index.html','web/kc/en.html','web/zpravy/04082026-010.html','web/news/04082026-010.html']){if(!(await readFile(page,'utf8')).includes('id="historical-interpellation-380"'))throw Error('No historical index '+page);}
-console.log('Interpellation 380 archived originals and pinned public PDFs, two languages and all 6 index links validated');
+for(const page of ['web/index.html','web/en.html']){if((await readFile(page,'utf8')).includes('id="historical-interpellation-380"'))throw Error('Historical index must not appear on homepage '+page);}
+for(const page of ['web/kc/index.html','web/kc/en.html','web/zpravy/04082026-010.html','web/news/04082026-010.html']){if(!(await readFile(page,'utf8')).includes('id="historical-interpellation-380"'))throw Error('No historical index '+page);}
+console.log('Interpellation 380 archived originals and pinned public PDFs: two languages, four archival links, two clean homepages validated');
