@@ -743,12 +743,16 @@ class R2NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 @timed("r2.read")
-def r2_read(object_key, expected=None):
+def r2_read(object_key, expected=None, *, expected_identity=None):
     """Only an explicit provider object-not-found code permits a new upload."""
     account=os.environ.get("CLOUDFLARE_ACCOUNT_ID","")
     token=os.environ.get("CLOUDFLARE_API_TOKEN","")
     require(re.fullmatch(r"[0-9a-f]{32}",account) and token,"missing R2 provider credentials")
     require(re.fullmatch(r"legacy-public-mirror/[0-9a-f]{64}\.pdf",object_key),"invalid R2 object key")
+    if expected_identity is not None:
+        checksum,size=expected_identity
+        require(expected is None and object_key=="legacy-public-mirror/"+checksum+".pdf"
+                and type(size) is int and 0<size<=8*1024*1024,"invalid exact R2 object probe identity")
     url="https://api.cloudflare.com/client/v4/accounts/"+account+"/r2/buckets/"+BUCKET+"/objects/"+urllib.parse.quote(object_key,safe="")
     req=urllib.request.Request(url,headers={"Authorization":"Bearer "+token,"cf-r2-jurisdiction":"eu"},method="GET")
     try:
@@ -756,6 +760,9 @@ def r2_read(object_key, expected=None):
             require(response.status==200,"unexpected R2 object response")
             if expected is not None:
                 require(response.read(len(expected)+1)==expected,"R2 exact readback mismatch; do not overwrite")
+            if expected_identity is not None:
+                exact=response.read(size+1)
+                require(len(exact)==size and digest(exact)==checksum,"R2 exact digest or size mismatch; do not overwrite")
             return False
     except urllib.error.HTTPError as exc:
         # Never log response bodies, headers or credentials.

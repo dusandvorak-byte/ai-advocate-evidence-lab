@@ -147,6 +147,22 @@ def verify_assets(assets,manifest):
     for rel,p in actual.items():
         f=expected[rel]
         require(not p.is_symlink() and p.stat().st_size==f["size"] and sha(p.read_bytes())==f["sha256"],"frozen asset differs: "+rel)
+def public_readback_mismatch(path,url,expected,response):
+    # For every failed predicate, retain only bounded diagnostic fields. A
+    # redirect destination or arbitrary response header may contain secrets:
+    # never log URL/query/fragment, header dumps or response bytes here.
+    reported=response.headers.get("X-CannaInsider-Version")
+    actual=(reported if UUID.fullmatch(reported or "") else "missing" if reported is None else "invalid")
+    ray=response.headers.get("CF-Ray","")
+    cache=response.headers.get("CF-Cache-Status","")
+    age=response.headers.get("Age","")
+    return {"path":path,"status":response.status,"final_url_exact":response.geturl()==url,
+            "expected_version":expected,"actual_version":actual,
+            "cf_ray":ray if re.fullmatch(r"[a-fA-F0-9]{12,24}-[A-Z]{3}",ray) else None,
+            "cf_cache_status":cache if cache in {"HIT","MISS","EXPIRED","STALE","BYPASS","REVALIDATED","UPDATING","DYNAMIC","NONE","UNKNOWN"} else None,
+            "age_seconds":int(age) if re.fullmatch(r"[0-9]{1,9}",age) else None}
+
+
 @sync.timed("http.public_endpoint")
 def read_public(host,path,version):
     url=host+path
@@ -155,7 +171,11 @@ def read_public(host,path,version):
     if path.startswith("/snapshot/"):
         req.add_header("Accept","application/octet-stream")
     with sync.open_public_get(req,timeout=30) as r:
-        require(r.status==200 and r.geturl()==url and r.headers.get("X-CannaInsider-Version")==version,"runtime/status mismatch "+host+path)
+        if not (r.status==200 and r.geturl()==url and r.headers.get("X-CannaInsider-Version")==version):
+            diagnostic=public_readback_mismatch(path,url,version,r)
+            diagnostic["host"]=host
+            print("PUBLIC_READBACK_MISMATCH "+json.dumps(diagnostic,sort_keys=True),file=sys.stderr,flush=True)
+            raise ValueError("runtime/status mismatch "+host+path)
         b=r.read(64*1024*1024+1)
         require(len(b)<=64*1024*1024,"response too large")
         return b,r.headers
@@ -1400,6 +1420,91 @@ export default {fetch(request,env,ctx){
     for path,b in paths.items():
         with (work/path).open("xb") as f:f.write(b)
     return "versioned-editorial-worker.mjs"
+
+
+# Fixed forensic scope for the exact failed source-only release. No arbitrary
+# provider target, caller-supplied path, coordinates, or write operations.
+FAILED_319_OLD="b3bda7ea-9f39-46fd-877a-2e9fa4d5ff59"
+FAILED_319_VERSION="e8c22e5c-a79f-4b8a-bd10-69aee49e06b5"
+FAILED_319_MODULE="3f61322e1e1d99582d51496f0a299c39f00056257a3b13aeb24d9ef8c7ada0cc"
+FAILED_319_SNAPSHOT="72a23cd8ecb99079192173c1e4d611466c800eb404b2f803d3a9449b5c7c9d68"
+FAILED_319_COMPARATOR="6a3ed6b1fd3ce14dc5ddfb76cd969f2e04a5c332825e4419c28cafdd2a18e83c"
+
+def failed_319_preview_origin(worker,version):
+    settings=worker.get("subdomain") or {}
+    if settings.get("previews_enabled") is not True:return None
+    suffix=settings.get("preview_url_suffix") or ""
+    if not re.fullmatch(re.escape(WORKER)+r"\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.workers\.dev",suffix):
+        return None
+    expected="https://"+FAILED_319_VERSION[:8]+"-"+suffix
+    return expected if any(x in (expected,expected+"/") for x in (version.get("urls") or [])) else None
+
+def failed_319_preview_probe(origin):
+    opener=urllib.request.build_opener(sync.R2NoRedirect())
+    def read(path):
+        url=origin+path
+        req=urllib.request.Request(url,method="GET",headers={"Cache-Control":"no-cache",
+            "User-Agent":"CannaInsider-public-sync-readback/1.0"})
+        if path.startswith("/snapshot/"):req.add_header("Accept","application/octet-stream")
+        try:
+            response=opener.open(req,timeout=15)
+        except urllib.error.HTTPError as error:
+            response=error
+        except (urllib.error.URLError,TimeoutError):
+            return {"transport_error":True},None
+        with response:
+            d=public_readback_mismatch(path,url,FAILED_319_VERSION,response)
+            d["redirect_offered"]=300<=response.status<400 and bool(response.headers.get("Location"))
+            exact=(d["status"]==200 and d["final_url_exact"] and d["actual_version"]==FAILED_319_VERSION)
+            body=response.read(2*1024*1024+1) if exact else b""
+            return d,body if 0<len(body)<=2*1024*1024 else None
+    live,l=read("/en.html")
+    raw,h=read("/snapshot/en.html")
+    exact=h is not None and len(h)==834433 and sha(h)==FAILED_319_SNAPSHOT
+    same=False
+    if exact and l is not None:
+        try:same=verified_editorial_section(h,"/en.html")==verified_editorial_section(l,"/en.html")
+        except ValueError:pass
+    return {"live_en":live,"snapshot_en":raw,"snapshot_verified":exact,"live_editorial_section_verified":same}
+
+def capture_failed_editorial_319():
+    require(os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_EVENT_NAME")=="workflow_dispatch"
+            and os.environ.get("GITHUB_REF")=="refs/heads/main" and os.environ.get("GITHUB_REPOSITORY")==REPO,
+            "exact editorial 319 probe requires protected manual invocation")
+    account=os.environ.get("CLOUDFLARE_ACCOUNT_ID");token=os.environ.get("CLOUDFLARE_API_TOKEN")
+    worker_id=os.environ.get("CANNAINSIDER_WORKER_ID")
+    require(re.fullmatch(r"[a-f0-9]{32}",worker_id or ""),"missing exact worker configuration")
+    prefix="/accounts/"+(account or "")+"/workers/"
+    endpoint=prefix+"workers/"+worker_id
+    def guard():
+        active=cf_read(account,token,prefix+"scripts/"+WORKER+"/deployments").get("deployments",[])
+        latest=cf_version_api(account,token,"GET","?per_page=1").get("items",[])
+        require(active and parse_active(active[0])==FAILED_319_OLD
+                and len(latest)==1 and latest[0].get("id")==FAILED_319_VERSION,"exact #319 probe anchor changed")
+    guard()
+    worker=cf_read(account,token,endpoint)
+    require(worker.get("name")==WORKER,"exact #319 probe Worker differs")
+    version=cf_read(account,token,endpoint+"/versions/"+FAILED_319_VERSION+"?include=modules")
+    verify_provider_worker_module(version,FAILED_319_VERSION,FAILED_319_MODULE)
+    settings=worker.get("subdomain") or {}
+    origin=failed_319_preview_origin(worker,version)
+    report={"rollback_active_verified":True,"latest_inactive_verified":True,"candidate_module_sha256":FAILED_319_MODULE,
+             "preview_explicitly_enabled":settings.get("previews_enabled") is True,
+             "preview_suffix_present":bool(settings.get("preview_url_suffix")),
+             "exact_version_url_available":origin is not None,
+             "observability_enabled":(worker.get("observability") or {}).get("enabled") is True}
+    if origin:report["preview"]=failed_319_preview_probe(origin)
+    try:
+        absent=sync.r2_read("legacy-public-mirror/"+FAILED_319_COMPARATOR+".pdf",
+                            expected_identity=(FAILED_319_COMPARATOR,1423438))
+        r2_status="absent" if absent else "verified"
+    except (ValueError,urllib.error.URLError,TimeoutError):
+        # Record this independent GET observation without emitting error data.
+        # Neither absence nor an unverified response grants write permission.
+        r2_status="unverified_blocked"
+    report["r2_comparator_status"]=r2_status
+    guard()
+    print("FAILED_319_GET_ONLY "+json.dumps(report,sort_keys=True),flush=True)
 
 
 def retained_editorial_scope(capsule):

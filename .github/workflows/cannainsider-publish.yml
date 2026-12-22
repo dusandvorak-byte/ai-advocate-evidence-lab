@@ -24,6 +24,10 @@ on:
       orphan_proof_run:
         description: Successful independent read-only orphan proof run (adoption only)
         required: false
+      diagnose_failed_319:
+        description: Fixed GET-only failed editorial attempt and R2 comparator diagnostics (capture_config only)
+        type: boolean
+        default: false
       preflight_resume_run:
         description: Previous failed read-only public endpoint checkpoint run (optional)
         required: false
@@ -119,7 +123,21 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - name: "Diagnose only exact failed #319 candidate and comparator (GET only)"
+        if: inputs.diagnose_failed_319 == true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CANNAINSIDER_WORKER_ID: ${{ vars.CANNAINSIDER_WORKER_ID || '24a684438a51443b9b6dac70f4d473f1' }}
+        run: |
+          python3 - <<'PYTHON'
+          import importlib.util
+          spec=importlib.util.spec_from_file_location("activation","cannainsider3/activate-public-mirror.py")
+          activation=importlib.util.module_from_spec(spec);spec.loader.exec_module(activation)
+          activation.capture_failed_editorial_319()
+          PYTHON
       - name: Capture production config and separate audit inventory (GET only)
+        if: inputs.diagnose_failed_319 != true
         env:
           CLOUDFLARE_AUDIT_API_TOKEN: ${{ secrets.CLOUDFLARE_AUDIT_API_TOKEN }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -133,6 +151,7 @@ jobs:
           test -n "$CLOUDFLARE_AUDIT_API_TOKEN"
           python3 cannainsider3/activate-public-mirror.py --capture-production-config --output "$RUNNER_TEMP/production-config"
       - name: Probe EU R2 object absence (GET only)
+        if: inputs.diagnose_failed_319 != true
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -155,6 +174,7 @@ jobs:
           print("Explicit R2 object absence verified; no write performed")
           PY
       - name: Retain only sanitized production configuration
+        if: inputs.diagnose_failed_319 != true
         uses: actions/upload-artifact@v4
         with:
           name: cannainsider-sanitized-production-config
