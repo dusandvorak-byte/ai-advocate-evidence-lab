@@ -183,11 +183,12 @@ def read_public(host,path,version,*,recipient_peer=None):
         require(len(b)<=64*1024*1024,"response too large")
         return b,r.headers
 @sync.timed("activation.live_verification")
-def verify_live(previous_c,previous_u,delta,version,expected_revision=None,*,verify_pdf_bytes=True):
+def verify_live(previous_c,previous_u,delta,version,expected_revision=None,*,verify_pdf_bytes=True,read=None):
+    read=read_public if read is None else read
     c0,u0=map(sync.by_id,(previous_c,previous_u))
     additions={m["canonical"]["id"]:m for m in delta}
     paths=(["/api/release"] if expected_revision else [])+["/data/documents-2026.json","/api/registry"]
-    rows=sync.parallel_reads(lambda pair:read_public(*pair,version),[(host,path) for host in sync.HOSTS for path in paths])
+    rows=sync.parallel_reads(lambda pair:read(*pair,version),[(host,path) for host in sync.HOSTS for path in paths])
     reads={(host,path):row for (host,path),row in zip(((host,path) for host in sync.HOSTS for path in paths),rows)}
     for host in sync.HOSTS:
         if expected_revision:
@@ -2065,8 +2066,9 @@ def upload_audited_web_assets(args,cfg,web,artifact,tag,guard,candidate,code_com
 def recovery_context_name(run_id,attempt_number):
     require(type(run_id) is int and run_id>0 and type(attempt_number) is int and attempt_number>0,"invalid recovery artifact identity")
     return "cannainsider-activation-context-"+str(run_id)+"-"+str(attempt_number)
-def capture_live_slalom(version):
-    states=[json.loads(read_public(h,"/data/justice-slalom.json",version)[0]) for h in sync.HOSTS]
+def capture_live_slalom(version,*,read=None):
+    read=read_public if read is None else read
+    states=[json.loads(read(h,"/data/justice-slalom.json",version)[0]) for h in sync.HOSTS]
     require(len(states)==2 and states[0]==states[1],"Slalom snapshots disagree across hosts")
     require(isinstance(states[0].get("rows"),list),"invalid live Slalom snapshot")
     return states[0]
@@ -2850,6 +2852,47 @@ def recipient_verify_propagation_sample(host,wanted,versions,release,anchors):
         raise RecipientPropagationPending(host+"/api/release")
 
 
+def require_exact_web_only_baseline(capsule,delta,receipt,target,prior,candidate,prior_bytes):
+    """Propagation tolerance applies only to exact immutable document state."""
+    contract=sync.capsule_contract
+    require(capsule.get("web_assets") and capsule.get("documents")==[] and not delta
+            and receipt.get("status")=="no_append_delta"
+            and all(receipt.get(k)==[] for k in ("added","pending_activation","deferred","r2_readback"))
+            and target==prior==capsule["prior_release_sha"]
+            and json.loads(candidate,object_pairs_hook=contract.unique)==json.loads(prior_bytes,object_pairs_hook=contract.unique),
+            "web-only activation changed document, mirror or R2 state")
+
+
+WEB_ACTIVATION_POINTER_SQL=("SELECT p.revision,r.snapshot_sha256 FROM runtime_pointer p "
+                            "JOIN runtime_release r ON p.revision=r.revision WHERE p.singleton=1")
+
+
+def verified_web_activation_pointer(rows,target,snapshot=None):
+    require(isinstance(rows,list) and len(rows)==1 and set(rows[0])=={"revision","snapshot_sha256"}
+            and rows[0]["revision"]==target and sync.SHA.fullmatch(rows[0]["snapshot_sha256"] or "")
+            and (snapshot is None or rows[0]["snapshot_sha256"]==snapshot),
+            "web-only D1 revision/snapshot mismatch")
+    return rows[0]["snapshot_sha256"]
+
+
+def read_web_activation_pair(host,path,version,old,new,target,snapshot):
+    require(version in (old,new) and old!=new,"unknown web-only readback Worker")
+    other=old if version==new else new
+    # Release is special: prove the immutable D1 identity even on a known
+    # stale Worker before considering a retry. All ordinary HTTP/URL errors
+    # and all foreign/missing Worker headers fail without retrying.
+    if path=="/api/release":
+        body,observed=read_recipient_public(host,path)
+        release=json.loads(body,object_pairs_hook=sync.capsule_contract.unique)
+        require(observed in (old,new) and release.get("version")==observed
+                and release.get("scope")=="d1-authoritative" and release.get("runtime_revision")==target
+                and release.get("runtime_snapshot_sha256")==snapshot,
+                "foreign web-only release identity: "+host)
+        if observed!=version:raise RecipientPropagationPending(host+path)
+        return body,{"X-CannaInsider-Version":observed}
+    return read_public(host,path,version,recipient_peer=other)
+
+
 def recipient_wait_for_propagation(readback,guard,*,tries=12,seconds=75,clock=time.monotonic,sleep=time.sleep):
     """Retry reads only on known stale old/new identity, not HTTP/hash/schema errors."""
     deadline=clock()+seconds
@@ -3355,13 +3398,15 @@ def cloud_ci_plan(args):
                 probes=recovered_probes
                 target_probes=recovered_target_probes
                 if not recovering:require(all(sha(read_public(h,p,anchor)[0])==value for (h,p),value in probes.items()),"static assets changed before switch")
+                web_scoped_read=None
                 def check_assets(version,new_side=False):
+                    read=web_scoped_read or read_public
                     if new_side and next_editorial:
-                        editorial_readback(target_probes,version,next_editorial)
+                        editorial_readback(target_probes,version,next_editorial,read=web_scoped_read)
                     elif new_side and capsule.get("web_assets"):
-                        verify_web_readback(target_probes,version,web=capsule["web_assets"])
+                        verify_web_readback(target_probes,version,web=capsule["web_assets"],read=web_scoped_read)
                     else:
-                        require(all(sha(read_public(host,p,version)[0])==value
+                        require(all(sha(read(host,p,version)[0])==value
                                     for (host,p),value in probes.items()),"static asset readback mismatch")
                 def source_guard():
                     release_guard()
@@ -3376,9 +3421,9 @@ def cloud_ci_plan(args):
                     # every new PDF on both hosts and aliases and checks hash,
                     # size and MIME. Keep every historical row and runtime
                     # check here, without downloading the identical bytes twice.
-                    verify_live(c,u,delta,v,target,verify_pdf_bytes=False);check_assets(v,True)
+                    verify_live(c,u,delta,v,target,verify_pdf_bytes=False,read=web_scoped_read);check_assets(v,True)
                     if "slalom" in context:
-                        verify_slalom_history(context["slalom"],capture_live_slalom(v),delta)
+                        verify_slalom_history(context["slalom"],capture_live_slalom(v,read=web_scoped_read),delta)
                     output=tmp/("final-"+uuid.uuid4().hex+".json")
                     cli(["node",args.checkout.resolve()/"scripts/verify-cannainsider-production.mjs",
                          oldfile,newfile,prior_receipt["target_sha"],target,output,
@@ -3393,9 +3438,9 @@ def cloud_ci_plan(args):
                     return {**result,"manifest_sha256":sha(candidate),"authorization_sha":args.authorization_ref,
                             "capsule_sha256":sha(args.capsule.read_bytes()),"source_sha":capsule["source_sha"],"code_commit":code_commit}
                 def rollback_readback(v):
-                    verify_live(c,u,[],v);check_assets(v)
+                    verify_live(c,u,[],v,target if web_scoped_read else None,read=web_scoped_read);check_assets(v)
                     if "slalom" in context:
-                        verify_slalom_history(context["slalom"],capture_live_slalom(v),[])
+                        verify_slalom_history(context["slalom"],capture_live_slalom(v,read=web_scoped_read),[])
                     return True
                 if reconcile_active and not reconcile_web:
                     require(not web_only and mode=="append" and not capsule.get("web_assets"),"reconcile supports exact document append only")
@@ -3426,23 +3471,23 @@ def cloud_ci_plan(args):
                     return
                 # Preserve document authority during web-only activation.
                 if web_only and (not recovering or args.resume):
-                    require(target==prior_receipt["target_sha"],
-                            "web activation changed document revision")
+                    require_exact_web_only_baseline(capsule,delta,receipt,target,prior_receipt["target_sha"],candidate,prior_bytes)
 
                     web_d1_token=os.environ.get("CLOUDFLARE_D1_API_TOKEN")
                     require(web_d1_token,"dedicated D1 token required")
 
                     web_dbid=cfg["d1_databases"][0]["database_id"]
 
+                    def current_web_pointer():
+                        return cf_d1_query(account,web_d1_token,web_dbid,WEB_ACTIVATION_POINTER_SQL)
+                    web_pointer=verified_web_activation_pointer(current_web_pointer(),target,
+                                                               prior_receipt.get("runtime_snapshot_sha256"))
                     def verify_web_activation_pointer():
-                        rows=cf_d1_query(
-                            account,web_d1_token,web_dbid,
-                            "SELECT revision FROM runtime_pointer WHERE singleton=1"
-                        )
-                        require(rows==[{"revision":target}],
-                                "web activation D1 pointer mismatch")
+                        require(verified_web_activation_pointer(current_web_pointer(),target,web_pointer)==web_pointer,
+                                "web-only D1 identity changed")
 
-                    verify_web_activation_pointer()
+                    def web_scoped_read(host,path,version):
+                        return read_web_activation_pair(host,path,version,anchor,new,target,web_pointer)
 
                     web_original_deploy=deploy
                     web_original_readback=readback
@@ -3450,19 +3495,31 @@ def cloud_ci_plan(args):
 
                     def deploy(v):
                         verify_web_activation_pointer()
+                        require(latest_version()==new,"web-only prepared candidate is not the exact latest version")
                         return web_original_deploy(v)
 
-                    def readback(v):
+                    def web_guard_readback(v):
+                        source_guard()
                         verify_web_activation_pointer()
-                        result=web_original_readback(v)
-                        verify_web_activation_pointer()
+                        require(active_version()==v and latest_version()==new,
+                                "web-only provider changed during propagation readback")
+
+                    def web_wait(v, verifier):
+                        web_guard_readback(v)
+                        result=recipient_wait_for_propagation(lambda:verifier(v),lambda:web_guard_readback(v))
+                        web_guard_readback(v)
                         return result
 
+                    def readback(v):
+                        return web_wait(v,web_original_readback)
+
                     def rollback_readback(v):
-                        verify_web_activation_pointer()
-                        result=web_original_rollback(v)
-                        verify_web_activation_pointer()
-                        return result
+                        return web_wait(v,web_original_rollback)
+
+                    if not recovering:
+                        # Establish this exact prior D1 revision, snapshot and
+                        # both-host baseline before the initial Worker switch.
+                        rollback_readback(anchor)
 
                 if reconcile_web:
                     web_resume_record(capsule,expected,receipt,mode,delta,target_probes)
@@ -3482,14 +3539,13 @@ def cloud_ci_plan(args):
                     (args.sync_dir/"legacy-public-mirror.json").write_bytes(candidate)
                 elif args.resume and web_only:
                     record=web_resume_record(capsule,expected,receipt,mode,delta,target_probes)
+                    record["runtime_revision"]=target
+                    record["runtime_snapshot_sha256"]=web_pointer
                     def web_guard():
                         source_guard()
                         require(active_version()==anchor and latest_version()==new,"web resume version drift")
                     web_guard()
                     rollback_readback(anchor)
-                    if "slalom" in context:
-                        verify_slalom_history(context["slalom"],capture_live_slalom(anchor),[])
-                    verify_live(c,u,[],anchor,target,verify_pdf_bytes=False)
                     if args.resume_check:
                         with args.resume_anchor.open("x",encoding="utf-8") as stream:json.dump(record,stream,sort_keys=True)
                         print(json.dumps({"status":"resume_preflight_verified","prior_version":anchor,"new_version":new}))
