@@ -879,7 +879,7 @@ def git_object_sha(data):
     return hashlib.sha1(b"blob "+str(len(data)).encode()+b"\x00"+data).hexdigest()
 
 @timed("github.authorization")
-def direct_authorization(auth,raw_capsule,*,recovery_head=None,recipient_git_plan=False):
+def direct_authorization(auth,raw_capsule,*,recovery_head=None,recipient_git_plan=False,recipient_git_recovery=False):
     require(COMMIT.fullmatch(auth) and branch("main")== (recovery_head or auth),"authorization is not current protected main")
     if recovery_head:
         require(COMMIT.fullmatch(recovery_head) and api("compare/"+auth+"..."+recovery_head)["status"] in ("identical","ahead"),"original authorization not retained on protected main")
@@ -887,10 +887,12 @@ def direct_authorization(auth,raw_capsule,*,recovery_head=None,recipient_git_pla
     require(raw(CAPSULE_PATH,auth)==raw_capsule,"capsule differs from exact main authorization")
     cap=capsule_contract.verify_capsule(raw_capsule,auth_bytes)
     recipient_mode="recipient_corrections" in cap
-    require(not recipient_mode or recipient_git_plan,
+    require(not recipient_mode or recipient_git_plan or recipient_git_recovery,
             "recipient metadata transaction not wired; no writes permitted")
     require(not recipient_git_plan or (recipient_mode and recovery_head is None),
             "not a current-head recipient correction Git plan")
+    require(not recipient_git_recovery or (recipient_mode and not recipient_git_plan and recovery_head is not None),
+            "not an exact read-only recipient correction recovery")
     source=cap["source_sha"]
     auth_commit=api("git/commits/"+auth)
     parents=[p["sha"] for p in auth_commit["parents"]]
@@ -1251,6 +1253,61 @@ def make_recipient_git_revision(auth,capsule_bytes,receipt_run,*,create=False,pu
                 "recipient Git alias byte readback differs")
     target=write_exact_public_revision(auth,prior,base,entries,blobs,guard,verify)
     return {**report,"status":"revision_ready","release_mode":"recipient_metadata_only","target_sha":target}
+
+
+def verify_recipient_git_recovery(auth,capsule_bytes,receipt_run,target,recovery_head,*,
+                                  original_run,original_attempt,prior_public_canonical,
+                                  prior_public_canonical_sha256):
+    """Prove an already-created release without live-prior assumptions or provider/Git writes.
+
+    The caller must pass the canonical bytes and digest authenticated by the
+    original durable attempt. Provider D1 rows and Worker state are separate gates.
+    """
+    require(type(receipt_run) is int and receipt_run>0 and COMMIT.fullmatch(target or "")
+            and COMMIT.fullmatch(recovery_head or "") and type(prior_public_canonical) is bytes
+            and SHA.fullmatch(prior_public_canonical_sha256 or "")
+            and digest(prior_public_canonical)==prior_public_canonical_sha256,
+            "exact recipient recovery Git identity or prior public canonical digest differs")
+    run=trusted_recovery_producer(original_run,original_attempt,auth,recovery_head)
+    require(run.get("event")=="workflow_dispatch" and run.get("head_sha")==auth,
+            "recipient recovery requires original exact-head manual apply producer")
+    attempt=api(f"actions/runs/{original_run}/attempts/{original_attempt}")
+    require(attempt.get("id")==original_run and attempt.get("run_attempt")==original_attempt
+            and attempt.get("path")==DIRECT_PUBLISH and attempt.get("head_branch")=="main"
+            and attempt.get("repository",{}).get("full_name")==REPO
+            and attempt.get("head_repository",{}).get("full_name")==REPO
+            and attempt.get("event")=="workflow_dispatch" and attempt.get("head_sha")==auth
+            and attempt.get("status")=="completed",
+            "recipient recovery exact workflow attempt differs")
+    cap,_=direct_authorization(auth,capsule_bytes,recovery_head=recovery_head,recipient_git_recovery=True)
+    prior=receipt_for(receipt_run)
+    prior_revision=cap["prior_release_sha"]
+    canonical=capsule_contract.by_id(json.loads(prior_public_canonical,object_pairs_hook=capsule_contract.unique))
+    require(prior.get("target_sha")==prior_revision!=target
+            and prior.get("status")=="live_readback_verified"
+            and prior.get("runtime_version")==cap["prior_worker_version"]
+            and SHA.fullmatch(prior.get("runtime_module_sha256") or "")
+            and [r.get("host") for r in prior.get("hosts",[])]==list(HOSTS)
+            and all(r.get("registry_count")==len(canonical) for r in prior["hosts"]),
+            "recipient recovery original prior receipt or canonical count differs")
+    # Normalize only the identity fields needed by the already shared Git
+    # planner. Public canonical carries the same fields nested under public.
+    docs=[]
+    for key,row in canonical.items():
+        public=row.get("public") or {}
+        path=public.get("pdf")
+        docs.append({"id":key,"issue_date":row.get("issue_date"),
+                     "pdf":"/"+path.lstrip("/") if isinstance(path,str) else None,"sha256":public.get("sha256")})
+    base=release_tree(prior_revision)
+    entries,blobs=recipient_git_entries(cap,base,{"documents":docs})
+    def guard():
+        verify_direct_revision(auth,target,prior_revision,base,entries,recovery_head=recovery_head)
+        tree=release_tree(target)
+        require(all(git_blob(path,tree)==blobs[oid] for path,oid in entries.items()),
+                "recipient recovery exact Git canonical aliases differ")
+        direct_guard(auth,target,recovery_head=recovery_head)
+    guard()
+    return cap,prior,guard
 
 
 def prior_manifest_bytes(rr,receipt,ref):

@@ -90,9 +90,94 @@ class WorkflowProof(unittest.TestCase):
     def test_proof_gate_before_upload_and_isolated_git(self):
         self.assertIn('test "$context_sha" = "$PROVEN_RECIPIENT_CONTEXT"\n          python3',W)
         self.assertIn('if [[ "$RECIPIENT_DRY_RUN" == true && "$RECIPIENT_APPLY" != true ]]; then\n              CANNAINSIDER_RECIPIENT_GIT_WRITE=',W)
-        self.assertIn('(false && github.event_name',W)
+        git_gate=W.split("  create-public-revision:",1)[1].split("\n    runs-on:",1)[0]
+        apply_gate=W.split("  production:",1)[1].split("\n    runs-on:",1)[0]
+        for gate in (git_gate,apply_gate):
+            self.assertIn("inputs.recipient_apply",gate)
+            self.assertIn("needs.verify-release.outputs.proven_context_sha256 != ''",gate)
+            self.assertIn("needs.verify-release.outputs.proven_revision != ''",gate)
+        self.assertIn("needs.verify-release.outputs.proven_revision == needs.create-public-revision.outputs.public_revision",apply_gate)
         self.assertIn('/recipient-read-only/proof.json',W)
         self.assertNotIn('/recipient-read-only/context.json',W)
         self.assertIn('if: github.event_name == \'pull_request\' || inputs.operation == \'recipient_metadata_only\'',W)
+
+
+class RecipientRecovery(unittest.TestCase):
+    def execute(self, *, change=None, op="recover", original=None, dry_run=None, proof_change=None):
+        auth='a'*40; source='b'*40; old='c'*40; target='d'*40; ref='e'*40
+        worker='12345678-4321-4321-4321-123456789012'
+        capsule=json.dumps(dict(recipient_corrections=[{}],source_sha=source,prior_release_sha=old,prior_worker_version=worker)).encode()
+        attempt=json.dumps(dict(target_sha=target,authorization_sha=auth,source_sha=source,prior_release_sha=old,
+                            prior_version=worker,capsule_sha256=sha(capsule),manifest_sha256='1'*64)).encode()
+        context=dict(mode='recipient_metadata_only',status='recipient_inactive_prepared',run_id=123,run_attempt=2,
+                     prior_manifest_ref=ref,attempt_sha256=sha(attempt),recipient_context_sha256='2'*64,
+                     prior_snapshot_sha256='3'*64,prior_receipt_run=345)
+        if change:context.update(change)
+        inner=dict(status='recipient_dry_run_verified',authorization_sha=auth,source_sha=source,target_revision=target,
+                   capsule_sha256=sha(capsule),context_sha256='2'*64,prior_receipt_run=345,prior_snapshot_sha256='3'*64,
+                   prior_worker_version=worker,prior_revision=old,run_id=456,run_attempt=1,manifest_sha256='1'*64,
+                   registry_sha256='4'*64,prior_runtime_module_sha256='5'*64)
+        if dry_run:inner.update(dry_run)
+        inner=json.dumps(inner).encode()
+        b=io.BytesIO()
+        with zipfile.ZipFile(b,'w') as archive:archive.writestr('proof.json',inner)
+        b=b.getvalue()
+        binding=dict(authorization_sha=auth,target_revision=target,capsule_sha256=sha(capsule),context_sha256='2'*64,
+                     run_id=123,run_attempt=2,dry_run_id=456,dry_run_attempt=1,dry_run_artifact_id=789,
+                     dry_run_zip_sha256=sha(b),dry_run_inner_sha256=sha(inner))
+        if proof_change:binding.update(proof_change)
+        old_run=dict(status='completed',event='workflow_dispatch',id=123,run_attempt=2)
+        if original:old_run.update(original)
+        proof_run=dict(status='completed',event='workflow_dispatch',id=456,run_attempt=1,conclusion='success',
+                       head_sha=auth,head_branch='main',path='.github/workflows/cannainsider-publish.yml',
+                       repository={'full_name':REPO},head_repository={'full_name':REPO})
+        item=dict(id=789,name='cannainsider-recipient-dry-run-456-1',expired=False,size_in_bytes=len(b),digest='sha256:'+sha(b))
+        def api(path,raw=False):
+            return {'actions/runs/123/attempts/2':old_run,'actions/runs/456/attempts/1':proof_run,
+                    'actions/runs/456/artifacts?per_page=100':{'artifacts':[item],'total_count':1},
+                    'actions/artifacts/789/zip':b}[path]
+        def artifact(run,name,filename,limit):
+            self.assertEqual(run,123)
+            records={('cannainsider-activation-context-123-2','activation-context.json'):context,
+                     ('cannainsider-recipient-apply-proof-123-2','recipient-apply-proof.json'):binding}
+            return json.dumps(records[name,filename]).encode()
+        def require(ok,message):
+            if not ok:raise ValueError(message)
+        fake=SimpleNamespace(sync=SimpleNamespace(api=api,REPO=REPO,SHA=re.compile('[a-f0-9]{64}'),COMMIT=COMMIT,
+                              trusted_artifact=artifact,capsule_contract=SimpleNamespace(unique=dict,validate_attempt=lambda x:x)),
+                             recovery_context_name=lambda r,a:f'cannainsider-activation-context-{r}-{a}',
+                             trusted_attempt=lambda r,a,h:attempt,
+                             load=lambda path:json.loads(Path(path).read_bytes()),require=require)
+        spec=SimpleNamespace(loader=SimpleNamespace(exec_module=lambda m:None))
+        marker=W.index("original recipient apply attempt is not complete and exact")
+        delimiter="python3 - <<'PY'\n"
+        start=W.rfind(delimiter,0,marker)+len(delimiter)
+        end=W.index('\n          PY\n',marker)
+        body=compile('\n'.join(line[10:] for line in W[start:end].splitlines()),'<recipient recovery>','exec')
+        with tempfile.TemporaryDirectory() as td:
+            out=Path(td)/'out'
+            (Path(td)/'capsule.json').write_bytes(capsule)
+            env=dict(RECOVERY_OPERATION=op,ORIGINAL_RUN='123',ORIGINAL_ATTEMPT='2',AUTH_SHA=auth,RUNNER_TEMP=td,
+                     GITHUB_OUTPUT=str(out))
+            with patch.dict(os.environ,env,clear=True),patch('importlib.util.spec_from_file_location',return_value=spec),patch('importlib.util.module_from_spec',return_value=fake):
+                with self.assertRaises(SystemExit) as exc:
+                    exec(body,{})
+                self.assertEqual(exc.exception.code,0)
+            return out.read_text()
+
+    def test_exact_same_attempt_and_proof_bind_target(self):
+        self.assertIn('target='+'d'*40,self.execute())
+
+    def test_rejects_alternate_or_tampered_recovery(self):
+        for case in [dict(op='resume'),dict(op='reconcile_active'),dict(original={'status':'in_progress'}),
+                     dict(change={'run_attempt':1}),dict(change={'recipient_context_sha256':'0'*64}),
+                     dict(change={'attempt_sha256':'0'*64}),dict(dry_run={'prior_snapshot_sha256':'0'*64}),
+                     dict(proof_change={'dry_run_inner_sha256':'0'*64}),dict(proof_change={'dry_run_zip_sha256':'0'*64})]:
+            with self.subTest(case=case),self.assertRaises(ValueError):self.execute(**case)
+
+    def test_recovery_binds_apply_proof_before_first_write(self):
+        self.assertLess(W.index('Retain sealed apply binding before any provider write'),W.index('Prepare exact metadata-only Worker'))
+        self.assertIn('--recover "${resume_args[@]}"',W)
+        self.assertNotIn('--stage-r2',W.split('  recover-production:',1)[1])
 
 if __name__=='__main__':unittest.main()

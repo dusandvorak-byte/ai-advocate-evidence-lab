@@ -439,8 +439,8 @@ jobs:
       github.ref == 'refs/heads/main' && vars.CANNAINSIDER_CLOUD_PUBLISH_ENABLED == 'true' &&
       ((needs.verify-release.outputs.status == 'prepared' || needs.verify-release.outputs.status == 'web_only') ||
        (github.event_name == 'workflow_dispatch' && inputs.operation == 'recipient_metadata_only' && inputs.recipient_dry_run && !inputs.recipient_apply && needs.verify-release.outputs.status == 'recipient_metadata_only') ||
-       (false && github.event_name == 'workflow_dispatch' && inputs.operation == 'recipient_metadata_only' && inputs.recipient_apply && needs.verify-release.outputs.proven_revision != ''))
-    # Dry-run may create the immutable Git revision only. Provider apply remains fenced.
+       (github.event_name == 'workflow_dispatch' && inputs.operation == 'recipient_metadata_only' && inputs.recipient_apply && !inputs.recipient_dry_run && needs.verify-release.outputs.status == 'recipient_metadata_only' && needs.verify-release.outputs.proven_revision != '' && needs.verify-release.outputs.proven_context_sha256 != ''))
+    # Dry-run alone can create the immutable Git revision. Apply reuses the proof-bound revision.
     needs: verify-release
     runs-on: ubuntu-24.04
     timeout-minutes: 8
@@ -525,7 +525,7 @@ jobs:
   production:
     if: >-
       always() && !cancelled() && github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && vars.CANNAINSIDER_CLOUD_PUBLISH_ENABLED == 'true' && needs.verify-release.result == 'success' &&
-      ((!inputs.recipient_dry_run && needs.create-public-revision.result == 'success' && (needs.verify-release.outputs.status == 'prepared' || needs.verify-release.outputs.status == 'web_only' || (false && github.event_name == 'workflow_dispatch' && inputs.operation == 'recipient_metadata_only' && inputs.recipient_apply && needs.verify-release.outputs.proven_revision == needs.create-public-revision.outputs.public_revision && needs.verify-release.outputs.status == 'recipient_metadata_only'))) ||
+      ((!inputs.recipient_dry_run && needs.create-public-revision.result == 'success' && (needs.verify-release.outputs.status == 'prepared' || needs.verify-release.outputs.status == 'web_only' || (github.event_name == 'workflow_dispatch' && inputs.operation == 'recipient_metadata_only' && inputs.recipient_apply && needs.verify-release.outputs.proven_revision != '' && needs.verify-release.outputs.proven_context_sha256 != '' && needs.verify-release.outputs.proven_revision == needs.create-public-revision.outputs.public_revision && needs.verify-release.outputs.status == 'recipient_metadata_only'))) ||
        (github.event_name == 'workflow_dispatch' && inputs.operation == 'recipient_metadata_only' && inputs.recipient_dry_run && !inputs.recipient_apply && needs.create-public-revision.result == 'success' && needs.verify-release.outputs.status == 'recipient_metadata_only'))
     needs: [verify-release, create-public-revision]
     runs-on: ubuntu-24.04
@@ -540,6 +540,11 @@ jobs:
       PUBLIC_SHA: ${{ needs.create-public-revision.outputs.public_revision }}
       PROVEN_RECIPIENT_CONTEXT: ${{ needs.verify-release.outputs.proven_context_sha256 }}
       PROVEN_RECIPIENT_REVISION: ${{ needs.verify-release.outputs.proven_revision }}
+      PROOF_RUN: ${{ inputs.recipient_proof_run }}
+      PROOF_ATTEMPT: ${{ inputs.recipient_proof_attempt }}
+      PROOF_ARTIFACT: ${{ inputs.recipient_proof_artifact }}
+      PROOF_ZIP_SHA: ${{ inputs.recipient_proof_zip_sha256 }}
+      PROOF_INNER_SHA: ${{ inputs.recipient_proof_inner_sha256 }}
       RECIPIENT_APPLY: ${{ inputs.recipient_apply || false }}
       RECIPIENT_DRY_RUN: ${{ inputs.recipient_dry_run || false }}
       PRIOR_RECEIPT_RUN: ${{ needs.verify-release.outputs.prior_receipt_run }}
@@ -669,6 +674,26 @@ jobs:
         with:
           name: cannainsider-recipient-dry-run-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/recipient-read-only/proof.json
+          if-no-files-found: error
+          retention-days: 90
+      - name: Seal original recipient apply proof before any provider write
+        if: env.RELEASE_STATUS == 'recipient_metadata_only' && env.RECIPIENT_APPLY == 'true' && env.RECIPIENT_DRY_RUN != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$PUBLIC_SHA" = "$PROVEN_RECIPIENT_REVISION"
+          [[ "$PROVEN_RECIPIENT_CONTEXT" =~ ^[a-f0-9]{64}$ ]]
+          [[ "$PROOF_RUN" =~ ^[1-9][0-9]*$ && "$PROOF_ATTEMPT" =~ ^[1-9][0-9]*$ && "$PROOF_ARTIFACT" =~ ^[1-9][0-9]*$ ]]
+          [[ "$PROOF_ZIP_SHA" =~ ^[a-f0-9]{64}$ && "$PROOF_INNER_SHA" =~ ^[a-f0-9]{64}$ ]]
+          capsule_sha="$(sha256sum "$RUNNER_TEMP/capsule.json" | awk '{print $1}')"
+          jq -n --arg auth "$AUTH_SHA" --arg revision "$PUBLIC_SHA" --arg cap "$capsule_sha" --arg ctx "$PROVEN_RECIPIENT_CONTEXT" --argjson run "$GITHUB_RUN_ID" --argjson attempt "$GITHUB_RUN_ATTEMPT" --argjson proof "$PROOF_RUN" --argjson proof_attempt "$PROOF_ATTEMPT" --argjson artifact "$PROOF_ARTIFACT" --arg zip "$PROOF_ZIP_SHA" --arg inner "$PROOF_INNER_SHA" '{authorization_sha:$auth,target_revision:$revision,capsule_sha256:$cap,context_sha256:$ctx,run_id:$run,run_attempt:$attempt,dry_run_id:$proof,dry_run_attempt:$proof_attempt,dry_run_artifact_id:$artifact,dry_run_zip_sha256:$zip,dry_run_inner_sha256:$inner}' > "$RUNNER_TEMP/recipient-apply-proof.json"
+      - name: Retain sealed apply binding before any provider write
+        if: env.RELEASE_STATUS == 'recipient_metadata_only' && env.RECIPIENT_APPLY == 'true' && env.RECIPIENT_DRY_RUN != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cannainsider-recipient-apply-proof-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/recipient-apply-proof.json
           if-no-files-found: error
           retention-days: 90
       - name: Prepare exact metadata-only Worker and D1 context (no R2)
@@ -988,8 +1013,79 @@ jobs:
           import importlib.util, os
           spec=importlib.util.spec_from_file_location("activation","cannainsider3/activate-public-mirror.py")
           a=importlib.util.module_from_spec(spec);spec.loader.exec_module(a)
-          a.require("recipient_corrections" not in a.load(os.environ["RUNNER_TEMP"]+"/capsule.json"),
-                    "recipient recovery requires its authenticated D1 snapshot and attempt adapter")
+          if "recipient_corrections" in a.load(os.environ["RUNNER_TEMP"]+"/capsule.json"):
+              import hashlib,io,json,pathlib,zipfile
+              env=os.environ
+              a.require(env["RECOVERY_OPERATION"]=="recover","recipient recovery only supports exact recover")
+              s=a.sync; contract=s.capsule_contract
+              h=lambda raw:hashlib.sha256(raw).hexdigest()
+              auth=env["AUTH_SHA"]; run=int(env["ORIGINAL_RUN"]); attempt_no=int(env["ORIGINAL_ATTEMPT"])
+              original=s.api(f"actions/runs/{run}/attempts/{attempt_no}")
+              a.require(original.get("status")=="completed" and original.get("event")=="workflow_dispatch"
+                        and original.get("id")==run and original.get("run_attempt")==attempt_no,
+                        "original recipient apply attempt is not complete and exact")
+              attempt_raw=a.trusted_attempt(run,attempt_no,auth)
+              attempt=contract.validate_attempt(json.loads(attempt_raw,object_pairs_hook=contract.unique))
+              context_raw=s.trusted_artifact(run,a.recovery_context_name(run,attempt_no),"activation-context.json",16*1024*1024)
+              context=json.loads(context_raw,object_pairs_hook=contract.unique)
+              proof_raw=s.trusted_artifact(run,f"cannainsider-recipient-apply-proof-{run}-{attempt_no}","recipient-apply-proof.json",16384)
+              proof=json.loads(proof_raw,object_pairs_hook=contract.unique)
+              capsule_raw=(pathlib.Path(env["RUNNER_TEMP"])/"capsule.json").read_bytes()
+              cap=json.loads(capsule_raw,object_pairs_hook=contract.unique)
+              target=attempt["target_sha"]
+              prior=context["prior_manifest_ref"]
+              a.require(s.COMMIT.fullmatch(prior) and context["status"]=="recipient_inactive_prepared"
+                        and context["mode"]=="recipient_metadata_only" and context["run_id"]==run
+                        and context["run_attempt"]==attempt_no and context["attempt_sha256"]==h(attempt_raw)
+                        and attempt["authorization_sha"]==auth and attempt["source_sha"]==cap["source_sha"]
+                        and attempt["prior_release_sha"]==cap["prior_release_sha"]
+                        and attempt["prior_version"]==cap["prior_worker_version"]
+                        and h(capsule_raw)==attempt["capsule_sha256"],
+                        "recipient recovery durable state differs")
+              expected={"authorization_sha":auth,"target_revision":target,"capsule_sha256":h(capsule_raw),
+                        "context_sha256":context["recipient_context_sha256"],"run_id":run,"run_attempt":attempt_no}
+              dry_fields={"dry_run_id","dry_run_attempt","dry_run_artifact_id","dry_run_zip_sha256","dry_run_inner_sha256"}
+              a.require(set(proof)==set(expected)|dry_fields and all(proof[k]==v for k,v in expected.items()),
+                        "recipient apply proof differs from same-attempt state")
+              for k in ("dry_run_id","dry_run_attempt","dry_run_artifact_id"):
+                  a.require(type(proof[k]) is int and proof[k]>0,"recipient dry-run producer identifier differs")
+              for k in ("dry_run_zip_sha256","dry_run_inner_sha256"):
+                  a.require(isinstance(proof[k],str) and s.SHA.fullmatch(proof[k]),"recipient dry-run proof hash invalid")
+              dr,da,di=(proof[k] for k in ("dry_run_id","dry_run_attempt","dry_run_artifact_id"))
+              producer=s.api(f"actions/runs/{dr}/attempts/{da}")
+              a.require(producer.get("id")==dr and producer.get("run_attempt")==da and
+                        producer.get("head_sha")==auth and producer.get("head_branch")=="main" and
+                        producer.get("path")==".github/workflows/cannainsider-publish.yml" and
+                        producer.get("status")=="completed" and producer.get("conclusion")=="success" and
+                        producer.get("event")=="workflow_dispatch" and producer.get("repository",{}).get("full_name")==s.REPO and
+                        producer.get("head_repository",{}).get("full_name")==s.REPO,
+                        "recipient recovery original dry-run producer differs")
+              artifacts=s.api(f"actions/runs/{dr}/artifacts?per_page=100")
+              candidates=[item for item in artifacts["artifacts"] if item.get("id")==di]
+              a.require(artifacts["total_count"]<=100 and len(candidates)==1,"recipient recovery dry-run artifact is missing")
+              item=candidates[0]
+              a.require(item["name"]==f"cannainsider-recipient-dry-run-{dr}-{da}" and not item["expired"] and
+                        0<item["size_in_bytes"]<=16384 and item["digest"]=="sha256:"+proof["dry_run_zip_sha256"],
+                        "recipient recovery dry-run ZIP metadata differs")
+              zip_raw=s.api(f"actions/artifacts/{di}/zip",raw=True)
+              a.require(len(zip_raw)==item["size_in_bytes"] and h(zip_raw)==proof["dry_run_zip_sha256"],
+                        "recipient recovery dry-run ZIP bytes differ")
+              with zipfile.ZipFile(io.BytesIO(zip_raw)) as z:
+                  a.require(z.namelist()==["proof.json"] and 0<z.getinfo("proof.json").file_size<=8192,
+                            "recipient recovery dry-run ZIP shape differs")
+                  inner=z.read("proof.json")
+              a.require(h(inner)==proof["dry_run_inner_sha256"],"recipient recovery dry-run proof bytes differ")
+              dry=json.loads(inner,object_pairs_hook=contract.unique)
+              dry_expected=dict(status="recipient_dry_run_verified",authorization_sha=auth,source_sha=cap["source_sha"],
+                    target_revision=target,capsule_sha256=h(capsule_raw),context_sha256=context["recipient_context_sha256"],
+                    prior_receipt_run=context["prior_receipt_run"],prior_snapshot_sha256=context["prior_snapshot_sha256"],
+                    prior_worker_version=cap["prior_worker_version"],prior_revision=cap["prior_release_sha"],
+                    run_id=dr,run_attempt=da)
+              a.require(set(dry)==set(dry_expected)|{"manifest_sha256","registry_sha256","prior_runtime_module_sha256"}
+                        and all(dry[k]==v for k,v in dry_expected.items()) and dry["manifest_sha256"]==attempt["manifest_sha256"],
+                        "recipient recovery original dry-run proof differs")
+              with open(env["GITHUB_OUTPUT"],"a") as out:out.write("target="+target+"\nprior="+prior+"\n")
+              raise SystemExit(0)
           producer,(attempt,context,_,_,_)=a.read_authorized_recovery_context(int(os.environ["ORIGINAL_RUN"]),int(os.environ["ORIGINAL_ATTEMPT"]),os.environ["AUTH_SHA"],os.environ["GITHUB_SHA"])
           a.sync.direct_guard(os.environ["AUTH_SHA"],attempt["target_sha"],recovery_head=os.environ["GITHUB_SHA"])
           prior=context["sync_receipt"]["prior_manifest_ref"]

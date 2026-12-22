@@ -139,7 +139,9 @@ class RecipientActivationTests(unittest.TestCase):
         state={"status":"recipient_inactive_prepared","mode":"recipient_metadata_only","run_id":301,"run_attempt":2,
                "recipient_context_sha256":tx.sha(ctx),"attempt_sha256":tx.sha(attempt_raw),"prior_receipt_run":345,
                "prior_snapshot_sha256":"a"*64,"target_snapshot_sha256":"b"*64,"runtime_module_sha256":"6"*64,
-               "code_commit":"fixture","editorial_overlay":{},"prior_slalom":{},"prior_d1_identity":{}}
+               "code_commit":"fixture","editorial_overlay":{},"prior_slalom":{},"prior_d1_identity":{},
+               "prior_manifest_ref":"fixture","prior_public_canonical_json":"{}", "prior_public_canonical_sha256":tx.sha(b"{}"),
+               "prior_registry_sha256":"a"*64,"institution_ids":[]}
         args=SimpleNamespace(attempt_run=301,attempt_number=2,authorization_ref=fmod.AUTH,
                attempt_output=SimpleNamespace(read_bytes=lambda:attempt_raw),recipient_context_sha256=tx.sha(ctx),
                prior_receipt_run=345)
@@ -150,6 +152,56 @@ class RecipientActivationTests(unittest.TestCase):
             args.attempt_number=1
             with self.assertRaises(Exception):
                 activation.recipient_durable_state(args,ctx,attempt)
+
+    def test_recovery_rehydrates_exact_original_context_from_raw_d1(self):
+        a=self.fx
+        ctx=a.context()
+        raw=a.f.cap.read_bytes()
+        manifest=b"exact-candidate"
+        ctx["manifest_sha256"]=tx.sha(manifest)
+        attempt=activation.sync.capsule_contract.make_attempt(a.cap,fmod.TARGET,fmod.AUTH,raw,manifest,b"config",
+            "11234567-0123-0123-0123-0123456789ab")
+        state={"prior_public_canonical_json":ctx["prior_public_canonical_json"],"prior_public_canonical_sha256":tx.sha(ctx["prior_public_canonical_json"].encode()),
+            "prior_registry_sha256":ctx["registry_sha256"],"institution_ids":ctx["institution_ids"],
+            "prior_snapshot_sha256":ctx["prior_snapshot_sha256"],"recipient_context_sha256":tx.sha(tx.encode(ctx)+b"\n"),
+            "prior_d1_identity":{"authorization_sha":"b"*40,"manifest_sha256":"a"*64}}
+        row={**a.ops["d1_row"],**state["prior_d1_identity"]}
+        kw=dict(state=state,attempt=attempt,receipt=a.prior_receipt,prior_row=row,raw=raw)
+        self.assertEqual(activation.recipient_rederive_recovery_context(**kw),tx.encode(ctx)+b"\n")
+        with self.assertRaises(Exception):
+            activation.recipient_rederive_recovery_context(**{**kw,"prior_row":{**row,"slalom_json":"{}"}})
+        with self.assertRaises(Exception):
+            activation.recipient_rederive_recovery_context(**{**kw,"state":{**state,"prior_registry_sha256":"1"*64}})
+
+    def test_recovery_exact_states_and_failed_successor_rollback(self):
+        old={"revision":fmod.OLD,"authorization_sha":"b"*40,"manifest_sha256":"a"*64,
+             "snapshot_sha256":"9"*64,"document_count":1}
+        new={**old,"revision":fmod.TARGET,"snapshot_sha256":"1"*64}
+        for worker,latest,prev,fail,expected,calls in (
+                ("old","old",old,False,None,["rollback-read"]),
+                ("old","new",old,False,None,["rollback-read"]),
+                ("old","new",new,False,"receipt",["new","read"]),
+                ("new","new",new,False,"receipt",["read"]),
+                ("new","new",old,False,None,["old","rollback-read"]),
+                ("new","new",new,True,None,["read","cas","old","rollback-read"]),
+                ("foreign","new",old,False,"error",[])):
+            with self.subTest(worker=worker,latest=latest,pointer=prev,fail=fail):
+                log=[]; traffic=[worker]; pointer=[prev]
+                def query(_):
+                    log.append("cas");pointer[0]=old
+                def deploy(v):
+                    log.append(v);traffic[0]=v
+                def readback():
+                    log.append("read")
+                    if fail:raise ValueError("foreign readback")
+                    return "receipt"
+                options=dict(prior_worker="old",target_worker="new",prior=old,target=new,active=lambda:traffic[0],
+                    latest=lambda:latest,pointer=lambda:pointer[0],query=query,deploy=deploy,guard=lambda:None,
+                    readback=readback,rollback_readback=lambda:log.append("rollback-read"))
+                if expected=="error":
+                    with self.assertRaises(Exception):activation.recover_recipient_prepared(**options)
+                else:self.assertEqual(activation.recover_recipient_prepared(**options),expected)
+                self.assertEqual(log,calls)
 
     def test_exact_pointer_cas_and_rollback(self):
         a=self.fx
