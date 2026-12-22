@@ -18493,6 +18493,36 @@
       "submission_side_basis": "official_attachment_list_and_original_document",
       "title_en": "Ministry of Culture – overview of submissions seeking cancellation of registration of churches and religious societies (attachment)",
       "user_title": "Ministerstvo kultury – přehled podnětů ke zrušení registrace církví a náboženských společností (příloha)"
+    },
+    {
+      "case_ids": [
+        "MK-S 6893/2026 SOCNS"
+      ],
+      "direction": "internal",
+      "document_type": "author_analysis",
+      "id": "doc-cz-2026-11-08-mk-6893-2026-socns-prehled-45-cirkvi",
+      "institution_id": "CZ-DD",
+      "issue_date": "2026-11-08",
+      "public": {
+        "pdf": "documents/2026-11-08/2026-11-08-mk-6893-2026-socns-prehled-45-cirkvi.pdf",
+        "sha256": "a3bdc8162e4a4b69dd9ea363c931bf6bb0e96b42b24d65e1485707602c3fc12c",
+        "source_public_page_count": 7,
+        "source_public_size_bytes": 375087,
+        "verification_status": "published",
+        "approval_receipt": "Authenticated owner approval (2026-12-22), exact original PDF SHA-256 a3bdc8162e4a4b69dd9ea363c931bf6bb0e96b42b24d65e1485707602c3fc12c and approved metadata after successful bound private preflight and individual contextual review, as author analysis."
+      },
+      "reference": "MK-S 6893/2026 SOCNS",
+      "relations": [],
+      "source_origin": "internal_upload",
+      "submission_side": "unclassified",
+      "title_en": "Author’s analysis: overview of 45 churches and religious societies (8 November 2026)",
+      "topics": [
+        "registrace náboženské společnosti",
+        "náboženský pluralismus",
+        "Universal Church of Cannabis",
+        "autorská analýza"
+      ],
+      "user_title": "Autorská analýza: přehled 45 církví a náboženských společností (8. 11. 2026)"
     }
   ],
   "reconciliation": {
