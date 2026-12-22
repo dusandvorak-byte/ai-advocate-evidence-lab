@@ -1,9 +1,17 @@
 import {acquire} from './registry.mjs';
-import {acquireThematic,renderThematic,renderCanonicalArchive,renderCanonicalCases,searchOverview,normalizeSearch,acquireArticleIndex,searchArticles} from './thematic.mjs';
+import {acquireThematic,renderThematic,renderCanonicalArchive,renderCanonicalCases,renderCaseChronology,projectCaseChronology,searchOverview,normalizeSearch,acquireArticleIndex,searchArticles} from './thematic.mjs';
 import {cards, articles, projectCard} from './case-cards.mjs';
 import {evidenceType, evidenceDirection, evidenceRelations, publicationEvidence, graphProjection, renderGraphEdge} from './document-evidence.mjs';
 const SEARCH_LANG=new URL(location.href).searchParams.get('lang')==='en'?'en':'cs';
 const searchText=(cs,en)=>SEARCH_LANG==='en'?en:cs;
+// Localize the two existing header routes and the guide source before any
+// network read. Their literal Czech HTML hrefs remain the no-JS fallback.
+const backLink=document.querySelector('a[href="/"][aria-label="Zpět na hlavní stránku CannaInsider.eu"]');
+if(backLink&&SEARCH_LANG==='en'){backLink.href='/en.html';backLink.textContent='← Back to CannaInsider.eu';backLink.setAttribute('aria-label','Back to the CannaInsider.eu homepage');}
+for(const link of document.querySelectorAll('a[href="https://cannainsider.eu/chronology/?lang=cs"]')){
+ link.href='/chronology/?lang='+SEARCH_LANG;
+ if(SEARCH_LANG==='en')link.textContent=link.closest('#guide')?'CannaInsider public chronology':'Public chronology';
+}
 let DOCS=[],SNAPSHOT_AT=null;
 try{
   DOCS=await acquire();
@@ -15,7 +23,7 @@ try{
   document.getElementById('liveStatus').textContent=searchText('Registr se nepodařilo ověřit. Nezobrazujeme stará data. Zkus načíst znovu nebo otevři veřejnou chronologii.','The public register could not be verified. No cached data is shown. Reload or open the public chronology.');
 }
 const CASES=[{"id": "LEG", "name": "Legislativní podklady", "desc": "Tematická skupina materiálů k návrhům předpisů a souvisejících odpovědí.", "question": "Které záznamy mají doložené datum již v chronologii?"}, {"id": "MET", "name": "Metodiky a institucionální odpovědi", "desc": "Tematická skupina metodických příloh a institucionální korespondence.", "question": "Které záznamy jsou přílohy a které jsou odpovědi?"}, {"id": "INF", "name": "Informace a postupy institucí", "desc": "Průřez informačními sděleními. Nejde o jeden společný spis.", "question": "Jaké instituce zdroj uvádí?"}];
-const kinds={state_record:"Záznam instituce",user_submission:"Podání",state_record_attachment:"Příloha instituce",appeal:"Opravný prostředek",official_response:"Úřední odpověď",user_submission_attachment:"Příloha k podání",court_order:"Soudní rozhodnutí",alliance_submission:"Podání organizace",private_institution_reply:"Odpověď soukromé instituce",other:"Další typ"};
+const kinds={state_record:"Záznam instituce",user_submission:"Podání",state_record_attachment:"Příloha instituce",appeal:"Opravný prostředek",official_response:"Úřední odpověď",user_submission_attachment:"Příloha k podání",court_order:"Soudní rozhodnutí",alliance_submission:"Podání organizace",private_institution_reply:"Odpověď soukromé instituce",author_analysis:SEARCH_LANG==='en'?'Author analysis':'Autorská analýza',other:"Další typ"};
 function normalize(s){return normalizeSearch(s)}
 function filterDocs({query='',caseId='',agency='',kind='',delivery='',availability='',sort='desc'}={}){const tokens=normalize(query).split(/\s+/).filter(Boolean);return DOCS.filter(d=>(!caseId||(caseId.startsWith('canonical:')?d.caseIds.includes(caseId.slice(10)):d.caseId===caseId))&&(!agency||d.agency===agency)&&(!kind||d.kind===kind)&&(!delivery||Boolean(d.receivedDate)===(delivery==='present'))&&(!availability||Boolean(d.url)===(availability==='pdf'))&&tokens.every(t=>normalize([d.id,d.pilotId,d.reference,d.searchAlias,d.title,d.titleCs,d.titleEn,d.agency,d.institutionId,...(d.institutionNames??[]),...(d.topics??[]),d.summary,d.caseId,...d.caseIds,kinds[d.kind],CASES.find(c=>c.id===d.caseId)?.name].join(' ')).includes(t))).sort((a,b)=>sort==='asc'?(a.date??'9999').localeCompare(b.date??'9999')||a.id.localeCompare(b.id):(b.date??'0000').localeCompare(a.date??'0000')||b.id.localeCompare(a.id))}
 
@@ -147,7 +155,27 @@ function render(){const docs=current(), pages=Math.max(1,Math.ceil(docs.length/P
 }
 $('previousPage').addEventListener('click',()=>{resultPage--;render()});
 $('nextPage').addEventListener('click',()=>{resultPage++;render()});
-function resetPage(){resultPage=0;render()}
+const documentFilterIds=['query','caseFilter','agencyFilter','typeFilter','dateFilter','pdfFilter','sortFilter'];
+function documentFilterState(){return Object.fromEntries(documentFilterIds.map(id=>[id,$(id).value]));}
+function documentHistoryState(){return {...(history.state??{}),ciExplorerDocumentFilters:documentFilterState()};}
+function persistDocumentFilters(){
+ if(page!=='documents')return;
+ const url=new URL(location.href),query=$('query').value.trim().slice(0,200);
+ if(query)url.searchParams.set('q',query);else url.searchParams.delete('q');
+ history.replaceState(documentHistoryState(),'',url);
+}
+function restoreDocumentFilters(params){
+ const state=history.state?.ciExplorerDocumentFilters;
+ // The current URL query remains authoritative. Select filters are scoped
+ // to this Explorer history entry and accepted only if the option exists.
+ $('query').value=(params.get('q')??'').slice(0,200);
+ for(const id of documentFilterIds.slice(1)){
+  const input=$(id),value=state?.[id];
+  input.value=typeof value==='string'&&[...input.options].some(o=>o.value===value)?value:id==='sortFilter'?'desc':'';
+ }
+ resultPage=0;render();
+}
+function resetPage(){resultPage=0;render();persistDocumentFilters()}
 function documentLink(d){const links=[d.url&&['Otevřít veřejné PDF u zdroje',d.url],d.html&&['Otevřít veřejnou HTML listinu',d.html]].filter(Boolean);return links.length?links.map(([label,href])=>'<a class="btn" href="'+esc(new URL(href,'https://cannainsider.eu').href)+'" target="_blank" rel="noopener noreferrer">'+label+'</a>').join(' '):'<p class="muted" role="note">Veřejný registr u tohoto záznamu neuvádí PDF ani HTML.</p>'}
 
 function renderCases(){if(caseOpen){const c=CASES.find(c=>c.id===caseOpen),d=filterDocs({caseId:c.id,sort:'asc'});$('caseList').hidden=true;$('caseDetail').hidden=false;$('caseDetail').innerHTML='<div class="read-card"><button class="btn" data-backcases>Všechna témata</button><h2>'+esc(c.name)+'</h2><p>'+esc(c.desc)+'</p><p><strong>Otevřená otázka:</strong> '+esc(c.question)+'</p><button class="btn" data-filtercase="'+esc(c.id)+'">Zobrazit všech '+d.length+' souvisejících listin</button></div><div class="read-card"><h3>Přehled podle data — '+d.length+' událostí</h3><div class="timeline">'+d.map(x=>'<div class="event"><time>'+esc(displayDate(x))+'</time><button class="doc-title" data-doc="'+esc(x.id)+'">'+esc(x.title)+'</button> '+badge(x)+'<p>'+esc(x.summary)+'</p></div>').join('')+'</div></div>';}else{$('caseList').hidden=false;$('caseDetail').hidden=true;$('caseList').innerHTML=CASES.map(c=>'<div class="case-card"><span class="pill">'+esc(c.id)+' · Model</span><h3>'+esc(c.name)+'</h3><p>'+esc(c.desc)+'</p><p><b>'+filterDocs({caseId:c.id}).length+' listin</b> v časové ose.</p><button class="btn primary" data-case="'+esc(c.id)+'">Otevřít kauzu</button></div>').join('')}}
@@ -155,7 +183,7 @@ function renderSelected(){const docs=DOCS.filter(d=>sel.has(d.id));$('selectedLi
 let activeReview=null;
 const cardLink=(id,label,style='btn')=>'<button type="button" class="'+style+'" data-doc="'+esc(id)+'">'+esc(label)+'</button>';
 const caseDate=doc=>doc.dateContext?'<span>'+esc(displayDate(doc))+'</span>':doc.date?'<time datetime="'+esc(doc.date)+'">'+fmt(doc.date)+'</time>':'<span>Datum v registru chybí</span>';
-const searchKindsEn={state_record:'Institution record',user_submission:'Submission',state_record_attachment:'Institution attachment',appeal:'Appeal',official_response:'Official response',user_submission_attachment:'Submission attachment',court_order:'Court record',alliance_submission:'Organisation submission',private_institution_reply:'Private institution reply',other:'Other record'};
+const searchKindsEn={state_record:'Institution record',user_submission:'Submission',state_record_attachment:'Institution attachment',appeal:'Appeal',official_response:'Official response',user_submission_attachment:'Submission attachment',court_order:'Court record',alliance_submission:'Organisation submission',private_institution_reply:'Private institution reply',author_analysis:'Author analysis',other:'Other record'};
 const searchDocTitle=d=>SEARCH_LANG==='en'?(d.titleEn||d.title):d.title;
 const searchDocKind=d=>SEARCH_LANG==='en'?(searchKindsEn[d.kind]||searchKindsEn.other):kinds[d.kind];
 let articleIndexPromise=null,articleSearchTicket=0;
@@ -207,6 +235,15 @@ function renderCasefiles(){
   return;
  }
  const cv=projectCard(card,DOCS);
+ if(['case-cz-ms-praha-18a17-2026','case-cz-ms-praha-18a23-2026'].includes(card.exactCaseId)){
+  detail.innerHTML='<header class="read-card overview-header"><span class="pill">'+esc(card.type+' · '+card.reference)+'</span><h2 id="caseReviewTitle" tabindex="-1">'+esc(card.title)+'</h2><p>'+esc(card.about)+'</p><p>'+esc(card.authority)+'</p><div class="case-actions"><button type="button" class="btn" data-review-back>Všechny přehledy</button>'+(cv.graphId?'<button type="button" class="btn" data-open-graph="'+esc(cv.graphId)+'">Zobrazit vazby v pavouku</button>':'')+'</div></header>'+renderCaseChronology(card.exactCaseId,DOCS,SEARCH_LANG);
+  return;
+ }
+ if(card.key==='54-2021'){
+  const source=projectCaseChronology('case-cz-pcr-ku-interni-prezkum',DOCS).documentary;
+  detail.innerHTML='<header class="read-card overview-header"><span class="pill">Dokumentové téma · 54/2021</span><h2 id="caseReviewTitle" tabindex="-1">'+esc(card.title)+'</h2><p>'+esc(card.about)+'</p><p>'+esc(card.authority)+'</p><p><strong>Předloha rozkazu:</strong> '+(source?'11. listopadu 2021 · ověřený veřejný textový přepis, nikoli originál. '+cardLink(source.id,'Detail rozkazu','doc-title case-source'):'Datum a totožnost předlohy se nepodařilo ověřit.')+'</p><p>Evidence policejní odpovědi a dávky příloh není následným procesním krokem rozkazu. Datum vydání metodických příloh zatím nedoloženo; toto není chronologie soudního řízení.</p><div class="case-actions"><button type="button" class="btn" data-review-back>Všechny přehledy</button>'+(cv.graphId?'<button type="button" class="btn" data-open-graph="'+esc(cv.graphId)+'">Zobrazit vazby v pavouku</button>':'')+'</div></header>'+cv.groups.map(g=>'<section class="read-card"><h3>'+esc(g.title)+'</h3><ul class="evidence-steps">'+g.steps.map(x=>'<li>'+caseDate(x.doc)+' · '+esc(x.kind)+'<p>'+esc(x.note)+'</p>'+cardLink(x.doc.id,'Listina: '+x.doc.title,'doc-title case-source')+'</li>').join('')+'</ul></section>').join('');
+  return;
+ }
  const undated=cv.groups.some(g=>g.steps.some(x=>!x.doc.date));
  const latest=cv.latest.length?cv.latest.map(x=>caseDate(x.doc)+' · <strong>'+esc(stepKindLabel(x))+'</strong><br>'+esc(x.note)+'<br>'+cardLink(x.doc.id,'Doloženo listinou: '+x.doc.title,'doc-title case-source')).join('<br><br>')+(undated?'<br><small>Některé podklady nemají datum; z nich nelze určit, zda jsou novější.</small>':''):'Poslední krok nelze z dostupných datovaných podkladů určit.';
  const sections=cv.groups.map(g=>'<section class="read-card"><h3>'+esc(g.title)+'</h3><ol class="evidence-steps">'+g.steps.map(x=>'<li><div class="evidence-step-meta">'+caseDate(x.doc)+' <span class="pill">'+esc(stepKindLabel(x))+'</span></div><p>'+esc(x.note)+'</p>'+cardLink(x.doc.id,'Listina: '+x.doc.title,'doc-title case-source')+'</li>').join('')+'</ol></section>').join('');
@@ -222,7 +259,17 @@ function renderArticles(){
 function caseHash(){return page==='casefiles'&&activeReview?'#kauza-'+activeReview:page==='articles'?'#souvislosti':page==='casefiles'?'#kauzy':'';}
 const viewByPage={documents:'all',casefiles:'casefiles',cases:'cases',articles:'articles',graph:'graph',selected:'selected',guide:'guide',courts:'courts',godot:'godot',slalom:'slalom'};
 const pageByView=Object.fromEntries(Object.entries(viewByPage).map(([k,v])=>[v,k]));
-function putLocation(hash,replace=false){const url=new URL(location.href);url.searchParams.set('view',viewByPage[page]);url.hash=hash;if(url.href!==location.href)history[replace?'replaceState':'pushState'](null,'',url);}
+function putLocation(hash,replace=false){
+ const url=new URL(location.href);url.searchParams.set('view',viewByPage[page]);url.hash=hash;
+ let state=null;
+ if(page==='documents'){
+  const query=$('query').value.trim().slice(0,200);
+  if(query)url.searchParams.set('q',query);else url.searchParams.delete('q');
+  state={ciExplorerDocumentFilters:documentFilterState()};
+ }
+ if(url.href!==location.href)history[replace?'replaceState':'pushState'](state,'',url);
+ else if(state)history.replaceState(state,'',url);
+}
 function replaceHash(hash){putLocation(hash,true);}
 /* V4 workbench: reorganize the exact already-rendered, audited archive DOM.
    No new data source, endpoints, trust checks, or inferred relationships. */
@@ -372,7 +419,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('drawer').classList.contains('open'))closeDoc();if(e.key==='Tab'&&$('drawer').classList.contains('open')){const b=[...$('drawer').querySelectorAll('a[href],button:not(:disabled)')];if(e.shiftKey&&document.activeElement===b[0]){e.preventDefault();b.at(-1).focus()}else if(!e.shiftKey&&document.activeElement===b.at(-1)){e.preventDefault();b[0].focus()}}});
 function applyLocation(){
  const f=location.hash.slice(1),params=new URL(location.href).searchParams,v=params.get('view');
- $('homeQuery').value=(params.get('q')??'').slice(0,200);if(v==='all'&&params.has('q')){$('query').value=$('homeQuery').value;resetPage();}
+ $('homeQuery').value=(params.get('q')??'').slice(0,200);if(v==='all')restoreDocumentFilters(params);
  closeDoc(false);activeReview=null;
  if(f.startsWith('kauza-')&&cards.some(x=>x.key===f.slice(6))){activeReview=f.slice(6);nav('casefiles',false);return;}
  if(f==='souvislosti'){nav('articles',false);return;}
