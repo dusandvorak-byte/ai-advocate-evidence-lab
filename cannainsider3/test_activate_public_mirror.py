@@ -171,6 +171,49 @@ class Failed319ProbeTests(unittest.TestCase):
                 reads_r2.assert_called_once_with("legacy-public-mirror/"+a.FAILED_319_COMPARATOR+".pdf",
                                                   expected_identity=(a.FAILED_319_COMPARATOR,1423438))
 
+class ShallowOriginalProducerTests(unittest.TestCase):
+    ref="389855fe122d914b9802391c51b8fbc3c4c155de"
+    repo="/synthetic/checkout"
+    def put(self,present,outputs):
+        from types import SimpleNamespace
+        with patch.object(a.subprocess,"run",return_value=SimpleNamespace(returncode=0 if present else 1)) as probe, patch.object(a,"cli",side_effect=outputs) as git:
+            a.ensure_original_worker_commit(self.repo,self.ref)
+            self.assertEqual(probe.call_args.args[0][-2:],["-e",self.ref+"^{commit}"])
+        return [c.args[0][3:] for c in git.call_args_list]
+    def test_present_producer_has_no_remote_lookup_or_fetch(self):
+        self.assertEqual(self.put(True,[self.ref.encode()]),[["rev-parse","--verify",self.ref+"^{commit}"]])
+    def test_missing_producer_shallow_fetch_only_exact_sha_then_verify_identity(self):
+        self.assertEqual(self.put(False,[("https://github.com/"+a.REPO+".git").encode(),b"",self.ref.encode()]),
+                         [["remote","get-url","origin"],
+                          ["fetch","--no-tags","--no-recurse-submodules","--depth=1","origin",self.ref],
+                          ["rev-parse","--verify",self.ref+"^{commit}"]])
+    def test_wrong_resolved_git_object_fails_closed(self):
+        for state,outputs in ((True,[b"f"*40]),(False,[("https://github.com/"+a.REPO).encode(),b"",b"f"*40])):
+            with self.subTest(present=state),self.assertRaisesRegex(ValueError,"producer commit differs"):
+                self.put(state,outputs)
+    def test_original_and_allowlisted_runtime_pin_before_either_worktree(self):
+        for runtime in (a.BOOT_CODE,a.sync.SLALOM_CODE):
+            with patch.object(a,"ensure_original_worker_commit") as ensure, patch.object(a.tempfile,"TemporaryDirectory",side_effect=RuntimeError("stop before worktree")):
+                with self.assertRaisesRegex(RuntimeError,"stop before worktree"):
+                    a.build_original_worker(self.repo,None,None,None,runtime,self.ref)
+                self.assertEqual([x.args for x in ensure.call_args_list],[(self.repo,self.ref),(self.repo,runtime)])
+        with patch.object(a,"ensure_original_worker_commit") as ensure:
+            with self.assertRaisesRegex(ValueError,"unapproved runtime source"):
+                a.build_original_worker(self.repo,None,None,None,"f"*40,self.ref)
+            ensure.assert_not_called()
+    def test_unpinned_origin_or_invalid_commit_cannot_fetch(self):
+        from types import SimpleNamespace
+        with patch.object(a.subprocess,"run") as probe,patch.object(a,"cli") as git:
+            with self.assertRaisesRegex(ValueError,"invalid original"):
+                a.ensure_original_worker_commit(self.repo,"refs/heads/main")
+            probe.assert_not_called();git.assert_not_called()
+            probe.return_value=SimpleNamespace(returncode=1)
+            git.return_value=b"https://untrusted.invalid/repo"
+            with self.assertRaisesRegex(ValueError,"unexpected original Worker repository origin"):
+                a.ensure_original_worker_commit(self.repo,self.ref)
+            self.assertEqual(git.call_count,1)
+
+
 class VerifiedSnapshotReuseTests(unittest.TestCase):
     def test_provider_capture_reuses_snapshot_but_reads_fresh_exact_state(self):
         same=(OLD,reg(doc("x")),uni(doc("x")))

@@ -1020,8 +1020,28 @@ def prove_orphan(args):
     print(proof["status"],proof["new_version"],proof["module_sha256"])
 
 
+def ensure_original_worker_commit(repo,commit):
+    """Materialize only the upstream commit already authenticated by the caller."""
+    require(isinstance(commit,str) and sync.COMMIT.fullmatch(commit),"invalid original Worker producer commit")
+    cmd=["git","-C",str(repo)]
+    ref=commit+"^{commit}"
+    found=subprocess.run([*cmd,"cat-file","-e",ref],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    if found.returncode!=0:
+        origin=cli([*cmd,"remote","get-url","origin"]).decode().strip()
+        require(origin in ("https://github.com/"+REPO,"https://github.com/"+REPO+".git","git@github.com:"+REPO+".git"),
+                "unexpected original Worker repository origin")
+        cli([*cmd,"fetch","--no-tags","--no-recurse-submodules","--depth=1","origin",commit])
+    require(cli([*cmd,"rev-parse","--verify",ref]).decode().strip()==commit,"original Worker producer commit differs")
+
+
 def build_original_worker(repo,wrangler,cfg,candidate,code_commit,original_head,*,editorial_module=None):
     """The old protected implementation owns overlays; never reconstruct from new main."""
+    require(code_commit in (BOOT_CODE,sync.SLALOM_CODE),"unapproved runtime source")
+    ensure_original_worker_commit(repo,original_head)
+    if code_commit!=original_head:
+        # The authenticated producer opens another worktree on this already
+        # allowlisted runtime commit. Its object is also not in a shallow clone.
+        ensure_original_worker_commit(repo,code_commit)
     with tempfile.TemporaryDirectory(prefix="canna-original-orphan-") as directory:
         work=Path(directory)/"original"
         cli(["git","-C",repo,"worktree","add","--detach",work,original_head])
