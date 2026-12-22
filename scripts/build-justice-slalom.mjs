@@ -191,7 +191,10 @@ for (const file of await walk('web')) {
     const stateLoveHome = stateLoveClonePages.has(file)
       ? `<!-- STATE-LOVE-HOME:BEGIN -->${stateLovePanels.get(lang)}<!-- STATE-LOVE-HOME:END -->\n`
       : '';
-    html = html.replace('</nav>', `</nav>\n${stateLoveHome}<!-- JUSTICE-SLALOM:BEGIN -->${renderPanel(lang)}<!-- JUSTICE-SLALOM:END -->`);
+    // In the CannaInsider review layout the old panels remain functional fallbacks, after the editorial entry.
+    const anchor = (file === 'web/index.html' || file === 'web/en.html') && html.includes('<!-- CI-EDITORIAL-END -->')
+      ? '<!-- CI-EDITORIAL-END -->' : '</nav>';
+    html = html.replace(anchor, `${anchor}\n${stateLoveHome}<!-- JUSTICE-SLALOM:BEGIN -->${renderPanel(lang)}<!-- JUSTICE-SLALOM:END -->`);
     if (!html.includes('justice-slalom.css')) html = html.replace('</head>', `<link rel="stylesheet" href="${root}justice-slalom.css">\n</head>`);
     if (!html.includes('justice-slalom-anchor.js')) html = html.replace('</head>', `<script src="${root}justice-slalom-anchor.js" defer></script>\n</head>`);
     html = html.replace(/\s*<script\s+src="process-timers\.js"\s+defer><\/script>/g,'');

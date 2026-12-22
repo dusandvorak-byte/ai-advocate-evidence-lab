@@ -13,7 +13,7 @@ COMMIT = re.compile(r"[0-9a-f]{40}")
 VERSION = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 ID = re.compile(r"doc-[a-z0-9-]+")
 PATH = re.compile(r"documents/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_.-]+[.]pdf")
-WEB_PATH = re.compile(r"(?:index[.]html|en[.]html|news-feed[.]js|kc/index[.]html|(?:zpravy|news)/[A-Za-z0-9_.-]+[.]html)")
+WEB_PATH = re.compile(r"(?:(?:live\-dockets\.js|explorer/app\.mjs|explorer/case\-cards\.mjs|explorer/curated\-labels\.mjs|explorer/document\-evidence\.mjs|explorer/index\.html|explorer/registry\.mjs|explorer/spisovna\.css|explorer/thematic\.mjs)|index[.]html|en[.]html|news-feed[.]js|kc/index[.]html|(?:zpravy|news)/[A-Za-z0-9_.-]+[.]html)")
 ARTIFACT_SHA = re.compile(r"[0-9a-f]{64}")
 SCOPE = "publish-cannainsider-capsule"
 
