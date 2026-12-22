@@ -27,7 +27,7 @@ FIELDS = ("schema", "status", "candidate_sha256", "candidate_size_bytes", "pages
           "revision_profile", "navigation", "document_id", "source_revision_id", "policy_authenticated",
           "publication_authorized", "published", "contextual_review_required")
 INVENTORY = r"""
-import hashlib, importlib.metadata as md, importlib.util, json, re, shutil, subprocess
+import hashlib, importlib.metadata as md, importlib.util, json, re, shutil, subprocess, sysconfig
 from pathlib import Path
 def hashes(files):
     out = {}
@@ -54,11 +54,17 @@ assert linkage['gnutls_linked'] is False
 installer_absent = (all(importlib.util.find_spec(x) is None for x in ('pip', 'ensurepip'))
                     and all(shutil.which(x) is None for x in ('pip', 'pip3', 'pip3.12'))
                     and not any(x.lower() == 'pip' for x in python_packages))
+fixture_package_files_absent = (
+    all(importlib.util.find_spec(x) is None for x in ('PIL', 'reportlab'))
+    and not {'pillow', 'reportlab'} & {x.lower() for x in python_packages}
+    and all(not (Path(sysconfig.get_path('platlib')) / x).exists()
+            for x in ('PIL', 'pillow.libs', 'reportlab')))
 print(json.dumps({'os_package_columns': ['binary','version','source','source_version'],
       'os_packages': installed,
       'python_packages': python_packages,
       'bundled_native_hashes': hashes([qpdf/'bin/qpdf',*libs,*pylibs]),
       'runtime_installer_absent': installer_absent,
+      'fixture_package_files_absent': fixture_package_files_absent,
       'qpdf_linkage': linkage,
       'excluded_parsers_absent': all(not Path('/usr/bin/'+x).exists()
           for x in ('pdfinfo','pdftotext','pdfdetach','mutool'))}, sort_keys=True))
@@ -107,6 +113,7 @@ def main():
         args.candidate_image, "-IBc", INVENTORY], timeout=30))
     runtime.require(inventory["excluded_parsers_absent"] is True, "excluded parser still installed")
     runtime.require(inventory["runtime_installer_absent"] is True, "package installer still executable")
+    runtime.require(inventory["fixture_package_files_absent"] is True, "fixture-only Python packages still installed")
     root = Path(__file__).parent
     inspector = root / "private_pdf_preflight.py"
     policy = root / "private-pdf-policy.json"
