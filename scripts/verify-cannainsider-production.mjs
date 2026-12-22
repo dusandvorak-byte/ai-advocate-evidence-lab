@@ -101,7 +101,12 @@ export function verifyChronologyContext(html,reg,canon,lang){
   assert.ok(links[0][3].endsWith(' ('+count+')'),'Chronology filter count differs '+side);
  }
  assert.equal((nav[0].match(/<a /g)||[]).length,Object.keys(counts).length,'Chronology unexpected direction filter');
- assert.ok(html.includes((lang==='en'?'Showing ':'Zobrazeno ')+counts.all+(lang==='en'?' of ':' z ')+counts.all),'Chronology visible count differs');
+ const summary=[...html.matchAll(/<main><h1>[^<]+<\/h1><p>([^<]+)<\/p>/g)];
+ const n=counts.all,expectedSummary=lang==='en'
+  ? `Showing ${n} records of ${n} total. Sorted by the documented chronology date (issue date when it is the chronology date). `
+  : `Zobrazeno ${n} položek z ${n} listin. Řazení podle doloženého data chronologie (datum vydání, pokud je datem chronologie). `;
+ assert.equal(summary.length,1,'Chronology visible count paragraph missing or duplicated');
+ assert.equal(summary[0][1],expectedSummary,'Chronology visible count differs');
  return counts;
 }
 export async function verifyProduction(previous,target,{fetchImpl=fetch,stamp=String(Date.now()),timeoutMs=30000,webOnly=false,expectedRevision=null,chronologyContext=false}={}){
