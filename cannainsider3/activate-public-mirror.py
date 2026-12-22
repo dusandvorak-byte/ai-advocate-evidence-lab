@@ -1391,6 +1391,62 @@ def install_cover_chronology(work,code_commit,editorial_module):
     worker.write_text(src.replace(old,new,1))
 
 
+CONTEXT_CHRONOLOGY_MARKER=b'<meta name="ci-chronology-generation" content="context-v1">'
+CONTEXT_CHRONOLOGY_HOMES={"index.html","en.html"}
+
+
+def context_chronology_enabled(editorial_module):
+    """The serialized opt-in is present once in exactly both sealed homes."""
+    if not editorial_module or CONTEXT_CHRONOLOGY_MARKER.replace(b'"',b'\\"') not in editorial_module:
+        return False
+    require(editorial_module.endswith(editorial_payload.COVER_MODULE_MARKER),"chronology opt-in requires current retained generation")
+    prefix=b"export const editorialFiles="
+    lines=[line for line in editorial_module.splitlines() if line.startswith(prefix)]
+    require(len(lines)==1 and lines[0].endswith(b";"),"invalid exact chronology editorial generation")
+    files=json.loads(lines[0][len(prefix):-1])
+    require(isinstance(files,dict) and set(files)==set(editorial_payload.COVER_PATHS),"chronology generation inventory differs")
+    counts={p:raw.count(CONTEXT_CHRONOLOGY_MARKER.decode('ascii')) for p,raw in files.items()}
+    require({p for p,n in counts.items() if n}==CONTEXT_CHRONOLOGY_HOMES and all(counts[p]==1 for p in CONTEXT_CHRONOLOGY_HOMES),
+            "chronology opt-in must occur exactly once in both sealed home files")
+    return True
+
+
+def context_chronology_expected(checkout,descriptor):
+    """Bind readback opt-in to exact durable retained home blobs, without GETs."""
+    if not descriptor or editorial_payload.COVER_PATH not in descriptor["files"]:
+        return False
+    counts=[]
+    for name in sorted(CONTEXT_CHRONOLOGY_HOMES):
+        path=checkout/editorial_payload.GIT_PREFIX/name
+        require(path.is_file() and not path.is_symlink(),"missing exact retained chronology home pin")
+        raw=path.read_bytes();row=descriptor["files"][name]
+        require(len(raw)==row["size"] and sha(raw)==row["sha256"],"retained chronology home pin differs from durable descriptor")
+        counts.append(raw.count(CONTEXT_CHRONOLOGY_MARKER))
+    require(counts in ([0,0],[1,1]),"partial or duplicate retained chronology opt-in")
+    return counts==[1,1]
+
+
+def install_context_chronology(work,editorial_module):
+    """Apply only to a newly sealed, explicitly opted-in editorial generation."""
+    if not context_chronology_enabled(editorial_module):return
+    worker=work/"cannainsider3/unified-preview-worker.mjs"
+    src=worker.read_text()
+    pairs=(
+        ('function entry(d,lang){\n const title=label(d,lang),path=d.pdf||d.html;\n const link=path?\'<a href="\'+esc(path)+\'">\'+title+\'</a>\':title;\n const warning=d.integrity===\'registry_hash_missing\'?(lang===\'en\'?\' — historical registry hash not recorded\':\' — historický hash v registru chybí\'):d.integrity===\'no_pdf\'?(lang===\'en\'?\' — no PDF in archive\':\' — bez PDF v archivu\'):\'\';\n const context=d.covering_date?(lang===\'en\'?\'Covering record dated: \':\'Datum průvodní listiny: \')+\'<time datetime="\'+esc(d.covering_date)+\'">\'+esc(d.covering_date)+\'</time> · \'+(d.issue_date?(lang===\'en\'?\'Issue date: \':\'Datum vydání: \')+esc(d.issue_date):(lang===\'en\'?\'Issue date unknown\':\'Datum vydání nedoloženo\')):null;\n return \'<li>\'+(context??(d.date?\'<time datetime="\'+esc(d.date)+\'">\'+esc(d.date)+\'</time>\':(lang===\'en\'?\'Issue date unknown\':\'Datum listiny neznámé\')))+\' — \'+link+esc(warning)+\'</li>\';\n}\n', 'function entry(d,lang){\n const en=lang===\'en\', t=(cs,e)=>en?e:cs;\n const title=label(d,lang),path=d.pdf||d.html;\n const link=path?\'<a href="\'+esc(path)+\'">\'+title+\'</a>\':title;\n const date=(label,value)=>value?label+\' <time datetime="\'+esc(value)+\'">\'+esc(value)+\'</time>\':label;\n const dates=[date(d.issue_date?t(\'Vydáno:\',\'Issued:\'):t(\'Datum vydání nedoloženo\',\'Issue date unknown\'),d.issue_date)];\n if(d.covering_date)dates.push(date(t(\'Průvodní listina:\',\'Covering record:\'),d.covering_date));\n else if(d.date&&d.date!==d.issue_date&&d.date!==d.received_date)dates.push(date(t(\'Datum evidence:\',\'Evidence date:\'),d.date));\n if(d.received_date)dates.push(date(t(\'Doručeno:\',\'Received:\'),d.received_date));\n if(d.publication_date)dates.push(date(t(\'Publikováno:\',\'Published:\'),d.publication_date));\n if(d.verified_date)dates.push(date(t(\'Zveřejnění ověřeno (ne první zveřejnění):\',\'Publication verified (not first publication):\'),d.verified_date));\n const dir=d.direction===\'state\'?t(\'Příchozí od orgánu veřejné moci nebo veřejné instituce\',\'Incoming from a public authority or institution\'):\n  d.direction===\'out\'?t(\'Listiny Dušana a aliance\',\'Outgoing submissions and records\'):\n  d.direction===\'private\'?t(\'Příchozí od soukromé instituce\',\'Incoming from a private institution\'):t(\'Ostatní / neurčený směr\',\'Direction not established\');\n const types={state_record:t(\'Listina veřejného orgánu\',\'Public-authority record\'),state_record_attachment:t(\'Příloha listiny veřejného orgánu\',\'Public-authority record attachment\'),\n  user_submission_attachment:t(\'Příloha podání\',\'Submission attachment\'),user_submission:t(\'Podání\',\'Submission\'),alliance_submission:t(\'Podání aliance\',\'Alliance submission\'),\n  appeal:t(\'Opravný prostředek\',\'Appeal\'),court_order:t(\'Soudní rozhodnutí\',\'Court order\'),official_response:t(\'Úřední odpověď\',\'Official response\'),\n  author_analysis:t(\'Autorská analýza\',\'Author analysis\'),private_institution_reply:t(\'Odpověď soukromé instituce\',\'Private institution reply\')};\n const info=[dir,types[d.canonical_type],d.institution_name,d.reference].filter(Boolean).join(\' · \');\n const access=d.pdf?t(\'PDF\',\'PDF\'):d.html?t(\'Pouze HTML\',\'HTML only\'):t(\'Veřejný soubor nedostupný\',\'Public file unavailable\');\n const warning=d.integrity===\'registry_hash_missing\'?\' · \'+t(\'historický hash v registru chybí\',\'historical registry hash not recorded\'):\'\';\n return \'<li id="\'+esc(d.id)+\'" data-document-id="\'+esc(d.id)+\'" data-direction="\'+esc(d.direction)+\'">\'+link+\n  \'<br><small>\'+esc(info)+\' · \'+esc(access+warning)+\'</small><br><small>\'+dates.join(\' · \')+\'</small></li>\';\n}\n'),
+        ("function timeline(reg,canonical,lang){\n const dates=new Map(canonical.documents.map(d=>[d.id,{date:recordDisplayDate(d),issue_date:recordIssueDate(d),covering_date:hasAttachmentContext(d)?d.timeline_date:null}]));\n const records=reg.documents.map(d=>({...d,...dates.get(d.id)})).sort((a,b)=>(b.date??'').localeCompare(a.date??'')||a.id.localeCompare(b.id));\n", "function timeline(reg,canonical,lang,filter,institutions=[]){\n const byInstitution=new Map(institutions.map(i=>[i.id,i]));\n const authority=d=>{const i=byInstitution.get(d.institution_id);return i?(lang==='en'?i.name_en||i.name_cs||i.name:i.name_cs||i.name||i.name_en):null;};\n const dates=new Map(canonical.documents.map(d=>[d.id,{\n  date:recordDisplayDate(d),issue_date:recordIssueDate(d),covering_date:hasAttachmentContext(d)?d.timeline_date:null,\n  canonical_type:d.document_type,reference:d.reference,institution_name:authority(d),\n  received_date:d.received_date,publication_date:d.publication_date,\n  verified_date:d.publication_verification?.basis==='successful_protected_production_append_readback_both_hosts'&&\n   d.publication_verification.pdf_sha256===d.public?.sha256?d.publication_verified_date:null,\n  direction:d.submission_side==='incoming_from_state_or_public_institution'?'state':\n   d.submission_side==='outgoing_from_user_or_alliance'?'out':\n   d.submission_side==='incoming_from_private_institution'?'private':'unknown'\n }]));\n const records=reg.documents.map(d=>({...d,...dates.get(d.id)})).sort((a,b)=>(b.date??'').localeCompare(a.date??'')||a.id.localeCompare(b.id));\n"),
+        (" const home=en?'/en.html':'/',latest=en?", ' const labels=en?{all:\'All records\',state:\'Incoming from public authorities and institutions\',out:\'Outgoing submissions and records\',private:\'Incoming from private institutions\',unknown:\'Direction not established\'}:\n  {all:\'Všechny listiny\',state:\'Listiny veřejných orgánů a institucí\',out:\'Listiny Dušana a aliance\',private:\'Listiny soukromých institucí\',unknown:\'Ostatní / neurčený směr\'};\n const keys=[\'all\',\'state\',\'out\',\'private\',\'unknown\'];\n const side=keys.includes(filter)?filter:\'all\';\n const shown=side===\'all\'?records:records.filter(d=>d.direction===side);\n const sideNav=\'<nav aria-label="\'+(en?\'Record direction\':\'Směr listin\')+\'" class="ci-chron-nav">\'+keys.map(key=>{\n  const count=key===\'all\'?records.length:records.filter(d=>d.direction===key).length;\n  return \'<a \'+(side===key?\'aria-current="page" \':\'\')+\'href="/chronology/?lang=\'+lang+\'&amp;side=\'+key+\'">\'+esc(labels[key])+\' (\'+count+\')</a>\';\n }).join(\'\')+\'</nav>\';\n const home=en?\'/en.html\':\'/\',latest=en?'),
+        ("${records.map(d=>entry(d,lang)).join('')}", "${shown.map(d=>entry(d,lang)).join('')}"),
+        ("<p>${reg.counts.total}${en?' records; newest first.':' položek; nejnovější nahoře.'}</p><ol>", "<p>${en?'Showing':'Zobrazeno'} ${shown.length} ${en?'of':'z'} ${records.length} ${en?'records. Sorted by the documented chronology date (issue date when it is the chronology date).':'listin. Řazení podle doloženého data chronologie (datum vydání, pokud je datem chronologie).'} </p>${sideNav}<ol>"),
+        ('/chronology/?lang=${en?\'cs\':\'en\'}">${en?\'Česky\':\'English\'}', '/chronology/?lang=${en?\'cs\':\'en\'}&amp;side=${side}">${en?\'Česky\':\'English\'}'),
+        ("if(path==='/chronology'||path==='/chronology/'){\n   const reg=await load(env);const {canonical}=await loadRepairedCanonical(env,url,reg);", "if(path==='/chronology'||path==='/chronology/'){\n   const reg=await load(env);const {canonical,institutions}=await loadRepairedCanonical(env,url,reg);"),
+        ("timeline(reg,canonical,url.searchParams.get('lang')==='en'?'en':'cs')", "timeline(reg,canonical,url.searchParams.get('lang')==='en'?'en':'cs',url.searchParams.get('side'),institutions)"),
+    )
+    for old,new in pairs:
+        require(src.count(old)==1,"chronology context replacement boundary differs")
+        src=src.replace(old,new,1)
+    worker.write_text(src)
+
+
 def date_runtime_enabled(manifest_raw):
     manifest=json.loads(manifest_raw,object_pairs_hook=sync.capsule_contract.unique)
     fields={"publication_verified_at","publication_verified_date","publication_verification"}
@@ -1426,6 +1482,7 @@ def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_
             require(not date_runtime or code_commit==sync.SLALOM_CODE,"date runtime requires the existing typed Slalom code anchor")
             thematic_files=install_live_thematic_views(work,code_commit,date_runtime=date_runtime)
             install_cover_chronology(work,code_commit,editorial_module)
+            install_context_chronology(work,editorial_module)
             date_tracked=set()
             if date_runtime:
                 active_renderers={"scripts/render-latest-records.mjs":"7b4d1ee15cd16224edd26e172b7a8f9c63574214",
@@ -3569,7 +3626,8 @@ def cloud_ci_plan(args):
                     output=tmp/("final-"+uuid.uuid4().hex+".json")
                     cli(["node",args.checkout.resolve()/"scripts/verify-cannainsider-production.mjs",
                          oldfile,newfile,prior_receipt["target_sha"],target,output,
-                         *(["--web-only"] if web_only else [])],cwd=args.checkout.resolve())
+                         *(["--web-only"] if web_only else []),
+                         *(["--chronology-context"] if context_chronology_expected(args.checkout.resolve(),next_editorial) else [])],cwd=args.checkout.resolve())
                     result=load(output)
                     require(result.get("status")=="live_readback_verified" and result.get("runtime_version")==v
                             and result.get("target_sha")==target and result.get("changed_documents")==len(delta)

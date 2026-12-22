@@ -69,7 +69,42 @@ function exactRow(rows,id,label){
 }
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function date(d){return d.document_type==='state_record_attachment'&&d.timeline_date_basis&&d.timeline_date?d.timeline_date:d.issue_date??null;}
-export async function verifyProduction(previous,target,{fetchImpl=fetch,stamp=String(Date.now()),timeoutMs=30000,webOnly=false,expectedRevision=null}={}){
+// The context generation has an exact semantic readback, using the existing
+// two chronology responses only. Older retained generations are unaffected.
+export function verifyChronologyContext(html,reg,canon,lang){
+ const direction=d=>d.submission_side==='incoming_from_state_or_public_institution'?'state':
+  d.submission_side==='outgoing_from_user_or_alliance'?'out':
+  d.submission_side==='incoming_from_private_institution'?'private':'unknown';
+ const canonicalRows=registryMap(canon),unifiedRows=new Map(reg.documents.map(d=>[d.id,d]));
+ assert.equal(unifiedRows.size,reg.documents.length,'Chronology unified duplicate ID');
+ assert.deepEqual([...canonicalRows.keys()].sort(),[...unifiedRows.keys()].sort(),'Chronology registry membership differs');
+ const counts={all:canonicalRows.size,state:0,out:0,private:0,unknown:0};
+ const rows=[...html.matchAll(/<li id="(doc-[a-z0-9-]+)" data-document-id="(doc-[a-z0-9-]+)" data-direction="(state|out|private|unknown)">([\s\S]*?)<\/li>/g)];
+ assert.equal(rows.length,canonicalRows.size,'Chronology row count');
+ assert.equal((html.match(/data-document-id=/g)||[]).length,rows.length,'Chronology extra context rows');
+ const seen=new Set();
+ for(const [,id,declared,side,body] of rows){
+  assert.equal(id,declared,'Chronology unstable row ID');
+  assert.ok(canonicalRows.has(id)&&!seen.has(id),'Chronology unknown/duplicate ID '+id);seen.add(id);
+  assert.equal(side,direction(canonicalRows.get(id)),'Chronology direction differs '+id);counts[side]++;
+  const d=unifiedRows.get(id),path=d.pdf||d.html;
+  if(path)assert.ok(body.includes('<a href="'+esc(path)+'">'),'Chronology original record link differs '+id);
+  else assert.ok(!body.includes('<a href="'),'Chronology invents document link '+id);
+ }
+ const nav=(html.match(/<nav aria-label="(?:Record direction|Směr listin)" class="ci-chron-nav">[\s\S]*?<\/nav>/g)||[]);
+ assert.equal(nav.length,1,'Chronology direction navigation missing');
+ for(const [side,count] of Object.entries(counts)){
+  const href='/chronology/?lang='+lang+'&amp;side='+side;
+  const links=[...nav[0].matchAll(/<a (aria-current="page" )?href="([^"]+)">([^<]+)<\/a>/g)].filter(row=>row[2]===href);
+  assert.equal(links.length,1,'Chronology missing/duplicate filter '+side);
+  assert.equal(Boolean(links[0][1]),side==='all','Chronology incorrect default selection '+side);
+  assert.ok(links[0][3].endsWith(' ('+count+')'),'Chronology filter count differs '+side);
+ }
+ assert.equal((nav[0].match(/<a /g)||[]).length,Object.keys(counts).length,'Chronology unexpected direction filter');
+ assert.ok(html.includes((lang==='en'?'Showing ':'Zobrazeno ')+counts.all+(lang==='en'?' of ':' z ')+counts.all),'Chronology visible count differs');
+ return counts;
+}
+export async function verifyProduction(previous,target,{fetchImpl=fetch,stamp=String(Date.now()),timeoutMs=30000,webOnly=false,expectedRevision=null,chronologyContext=false}={}){
  const selected=selectDelta(previous,target);
  if(webOnly){assert.equal(selected.length,0,'Web-only cannot change a document');assert.ok(same(previous,target),'Web-only registry changed');assert.match(expectedRevision??'',commit);}
  if(!selected.length&&!webOnly)return {status:'no_document_delta',changed_documents:0,downloaded_pdfs:0,hosts:[]};
@@ -102,6 +137,7 @@ export async function verifyProduction(previous,target,{fetchImpl=fetch,stamp=St
   await timed('final.chronology_pair',()=>boundedReads(['cs','en'],async lang=>{
    pages[lang]=await(await get('/chronology/?lang='+lang)).text();
    assert.ok(pages[lang].includes('lang="'+lang+'"'),host+' chronology language '+lang);
+   if(chronologyContext)verifyChronologyContext(pages[lang],reg,canon,lang);
   },2));
   for(const {d,bytes} of selected){
    const p=d.public,u=exactRow(reg.documents,d.id,host+' unified registry'),c=exactRow(canon.documents,d.id,host+' canonical registry');
@@ -133,13 +169,14 @@ export async function verifyProduction(previous,target,{fetchImpl=fetch,stamp=St
  return {status:'live_readback_verified',runtime_version:version,changed_documents:selected.length,downloaded_pdfs:selected.filter(x=>x.bytes).length,hosts};
 }
 async function main(){
- const [oldPath,targetPath,baselineSha,targetSha,output,mode]=process.argv.slice(2);
- assert.ok(mode===undefined||mode==='--web-only','Unknown readback mode');
- if(mode==='--web-only')assert.equal(baselineSha,targetSha,'Web-only document revision changed');
+ const [oldPath,targetPath,baselineSha,targetSha,output,...modes]=process.argv.slice(2);
+ assert.ok(modes.length===new Set(modes).size&&modes.every(mode=>mode==='--web-only'||mode==='--chronology-context'),'Unknown readback mode');
+ const webOnly=modes.includes('--web-only'),chronologyContext=modes.includes('--chronology-context');
+ if(webOnly)assert.equal(baselineSha,targetSha,'Web-only document revision changed');
  assert.ok(oldPath&&targetPath&&output,'Usage: node script previous.json target.json baselineCommit targetCommit receipt.json');
  assert.match(baselineSha??'',commit);assert.match(targetSha??'',commit);
  const [previous,target]=await Promise.all([oldPath,targetPath].map(async p=>JSON.parse(await readFile(p,'utf8'))));
- const result={...(await verifyProduction(previous,target,{webOnly:mode==='--web-only',expectedRevision:targetSha})),baseline_sha:baselineSha,target_sha:targetSha,verified_at:new Date().toISOString()};
+ const result={...(await verifyProduction(previous,target,{webOnly,expectedRevision:targetSha,chronologyContext})),baseline_sha:baselineSha,target_sha:targetSha,verified_at:new Date().toISOString()};
  console.log(JSON.stringify(result));
  if(result.status==='live_readback_verified')await writeFile(output,JSON.stringify(result,null,2)+'\n',{flag:'wx'});
 }

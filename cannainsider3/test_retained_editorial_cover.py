@@ -4,6 +4,7 @@ import importlib.util
 import io
 from pathlib import Path
 import tempfile
+import subprocess
 import unittest
 from unittest.mock import patch
 import zipfile
@@ -73,4 +74,87 @@ class EditorialCoverTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     payload.verify_artifact(invalid,"a"*40,payload.digest(invalid),payload.COVER_PATHS)
 
+    def test_context_chronology_exact_sealed_home_pair(self):
+        marker=activation.CONTEXT_CHRONOLOGY_MARKER
+        cover=b"RIFF"+(8).to_bytes(4,"little")+b"WEBPtest"
+        base={**self.old,payload.COVER_PATH:cover}
+        def module(files):
+            b=bundle(files)
+            manifest,text=payload.verify_artifact(b,"a"*40,payload.digest(b),payload.COVER_PATHS)
+            return payload.payload_module("a"*40,manifest,text)
+        def seal_pins(root,files):
+            manifest={"files":{}}
+            for name in ("index.html","en.html"):
+                raw=files[name];p=root/payload.GIT_PREFIX/name
+                p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(raw)
+                manifest["files"][name]={"size":len(raw),"sha256":hashlib.sha256(raw).hexdigest()}
+            manifest["files"][payload.COVER_PATH]={}
+            return manifest
+        with patch.object(payload,"COVER_SIZE",len(cover)),patch.object(payload,"COVER_SHA256",hashlib.sha256(cover).hexdigest()):
+            old=module(base)
+            self.assertFalse(activation.context_chronology_enabled(old))
+            with tempfile.TemporaryDirectory() as d:
+                root=Path(d);worker=root/"cannainsider3/unified-preview-worker.mjs";worker.parent.mkdir()
+                worker.write_bytes(b"unchanged prior chronology")
+                activation.install_context_chronology(root,old)
+                self.assertEqual(worker.read_bytes(),b"unchanged prior chronology")
+                self.assertFalse(activation.context_chronology_expected(root,seal_pins(root,base)))
+                pair={**base,"index.html":marker,"en.html":marker}
+                body=module(pair)
+                self.assertTrue(activation.context_chronology_enabled(body))
+                desc=seal_pins(root,pair)
+                self.assertTrue(activation.context_chronology_expected(root,desc))
+                (root/payload.GIT_PREFIX/"en.html").write_bytes(b"wrong")
+                with self.assertRaises(ValueError):
+                    activation.context_chronology_expected(root,desc)
+                for bad in ({**pair,"en.html":base["en.html"]},{**pair,"en.html":marker*2}):
+                    with self.assertRaises(ValueError):activation.context_chronology_enabled(module(bad))
+                    with self.assertRaises(ValueError):activation.context_chronology_expected(root,seal_pins(root,bad))
+                with self.assertRaises(ValueError):
+                    activation.context_chronology_enabled(module({**pair,"news/index.html":marker}))
+
+    def test_context_chronology_readback_rejects_wrong_direction_and_count(self):
+        # Synthetic registry and transport; exercise existing real JS readback, not a second verifier.
+        script=r"""
+import assert from 'node:assert/strict';
+import {verifyProduction} from './scripts/verify-cannainsider-production.mjs';
+const canon={documents:[
+ {id:'doc-state',submission_side:'incoming_from_state_or_public_institution'},
+ {id:'doc-out',submission_side:'outgoing_from_user_or_alliance'},
+ {id:'doc-private',submission_side:'incoming_from_private_institution'},
+ {id:'doc-unknown',submission_side:null}
+]};
+const reg={counts:{total:4},documents:canon.documents.map(d=>({id:d.id}))};
+const version='12345678-1234-1234-1234-123456789abc',revision='a'.repeat(40);
+const release={version,runtime_revision:revision,runtime_snapshot_sha256:'b'.repeat(64)};
+const html=lang=>'<html lang="'+lang+'"><nav aria-label="'+
+ (lang==='en'?'Record direction':'Směr listin')+'" class="ci-chron-nav">'+
+ ['all','state','out','private','unknown'].map((side,i)=>'<a '+(i===0?'aria-current="page" ':'')+
+ 'href="/chronology/?lang='+lang+'&amp;side='+side+'">'+side+' ('+(i===0?4:1)+')</a>').join('')+
+ '</nav><p>'+(lang==='en'?'Showing 4 of 4':'Zobrazeno 4 z 4')+'</p><ol>'+
+ ['state','out','private','unknown'].map(x=>'<li id="doc-'+x+'" data-document-id="doc-'+x+'" data-direction="'+x+'">'+x+'</li>').join('')+
+ '</ol></html>';
+const verify=async (change,context=true)=>{
+ let reads=0;
+ const receipt=await verifyProduction(canon,canon,{webOnly:true,expectedRevision:revision,chronologyContext:context,
+  fetchImpl:async url=>{
+   reads++;const u=new URL(url);let body;
+   if(u.pathname==='/api/registry')body=JSON.stringify(reg);
+   else if(u.pathname==='/data/documents-2026.json')body=JSON.stringify(canon);
+   else if(u.pathname==='/api/release')body=JSON.stringify(release);
+   else if(u.pathname==='/chronology/')body=change(html(u.searchParams.get('lang')),u.searchParams.get('lang'));
+   else assert.fail('Unexpected GET '+u.pathname);
+   return new Response(body,{status:200,headers:{'x-cannainsider-version':version}});
+ }});
+ assert.equal(receipt.status,'live_readback_verified');assert.equal(reads,10);
+};
+await verify(x=>x);
+await verify((_,lang)=>'<html lang="'+lang+'">legacy</html>',false);
+await assert.rejects(verify(x=>x.replace('data-direction="state"','data-direction="out"')), /Chronology direction differs/);
+await assert.rejects(verify(x=>x.replace('state (1)','state (2)')), /Chronology filter count differs/);
+await assert.rejects(verify((_,lang)=>'<html lang="'+lang+'">legacy</html>'), /Chronology row count/);
+"""
+        subprocess.run(["node","--input-type=module","-e",script],cwd=HERE.parent,check=True)
+
 if __name__=="__main__":unittest.main()
+
