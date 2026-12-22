@@ -1244,4 +1244,56 @@ class OrphanRecoveryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"no upload"):a.sync.verify_existing_objects([m],payload)
             stage.assert_not_called()
 
+class IndependentOrphanProofTests(unittest.TestCase):
+    def test_digest_bound_d1_snapshot_only_and_no_pdf_read(self):
+        c=reg(doc("foo"));slalom={"rows":[]};cb=json.dumps(c,ensure_ascii=False);sb=json.dumps(slalom)
+        d={"revision":"1"*40,"authorization_sha":"2"*40,"manifest_sha256":"a"*64,
+           "snapshot_sha256":a.sha(cb.encode()+b"\x00"+sb.encode()),"canonical_json":cb,"slalom_json":sb,"document_count":1}
+        receipt={"target_sha":d["revision"],"authorization_sha":d["authorization_sha"],"manifest_sha256":d["manifest_sha256"],
+                 "hosts":[{"registry_count":1},{"registry_count":1}]}
+        calls=[]
+        def query(sql):calls.append(sql);return [d]
+        with patch.object(a.sync,"live_registry") as public, patch.object(a.sync,"r2_read") as storage:
+            digest,canonical,identities=a.orphan_snapshot_for_manifest(query,receipt)
+            self.assertEqual(digest,d["snapshot_sha256"]);self.assertEqual(canonical,c)
+            self.assertEqual(identities["documents"],[{"id":"doc-foo","pdf":"/documents/foo.pdf","sha256":c["documents"][0]["public"]["sha256"]}])
+            public.assert_not_called();storage.assert_not_called()
+        self.assertEqual(len(calls),1);self.assertTrue(calls[0].startswith("SELECT "))
+        d["canonical_json"]=cb+" "
+        with self.assertRaisesRegex(ValueError,"content digest mismatch"):a.orphan_snapshot_for_manifest(query,receipt)
+        d["canonical_json"]=cb;d["revision"]="3"*40
+        with self.assertRaisesRegex(ValueError,"snapshot receipt mismatch"):a.orphan_snapshot_for_manifest(query,receipt)
+    def test_orphan_proof_artifact_required_and_wrong_run_rejected(self):
+        h="a"*40;old="b"*40
+        run={"event":"workflow_dispatch","head_sha":h}
+        proof={"status":"orphan_verified_inactive_read_only","original_run":2,"original_attempt":1,"original_head":old,
+               "authorization_sha":old,"target_sha":"c"*40,"prior_worker_version":OLD,"new_version":NEW,"prior_release_sha":"d"*40,
+               "snapshot_sha256":"1"*64,"manifest_sha256":"2"*64,"module_sha256":"3"*64,"capsule_sha256":"4"*64,
+               "config_sha256":"5"*64,"prior_receipt_run":1,"r2_readback":[{"id":"doc-foo"}]}
+        def api(path):
+            if path.startswith("compare/"):return {"status":"identical"}
+            return {"total_count":1,"jobs":[{"name":"prove-orphan","conclusion":"success"}]}
+        with patch.object(a.sync,"run_checked",return_value=run),patch.object(a.sync,"api",side_effect=api),patch.object(a.sync,"trusted_artifact",return_value=json.dumps(proof).encode()):
+            self.assertEqual(a.read_orphan_proof(3,old,2,1,h),proof)
+            with self.assertRaisesRegex(ValueError,"proof artifact identity"):a.read_orphan_proof(3,old,99,1,h)
+            with self.assertRaisesRegex(ValueError,"proof run required"):a.read_orphan_proof(None,old,2,1,h)
+    def test_lightweight_anchor_rejects_split_version_or_snapshot(self):
+        proof={"prior_worker_version":OLD,"prior_release_sha":"a"*40,"snapshot_sha256":"b"*64}
+        row={"version":OLD,"runtime_revision":"a"*40,"runtime_snapshot_sha256":"b"*64,"scope":"d1-authoritative"}
+        with patch.object(a,"read_public",return_value=(json.dumps(row).encode(),{})) as read:
+            self.assertEqual(a.verify_orphan_public_anchor(OLD,proof),OLD)
+            self.assertEqual(read.call_count,2);self.assertEqual({call.args[1] for call in read.call_args_list},{"/api/release"})
+        with patch.object(a,"read_public",side_effect=[(json.dumps(row).encode(),{}),(json.dumps({**row,"runtime_snapshot_sha256":"c"*64}).encode(),{})]):
+            with self.assertRaisesRegex(ValueError,"anchor changed"):a.verify_orphan_public_anchor(OLD,proof)
+
+    def test_orphan_public_read_mode_is_sequential_without_reducing_coverage(self):
+        canonical=reg(doc("foo"));unified=uni(doc("foo"));version=OLD;calls=[]
+        def read(host,path):
+            calls.append((host,path))
+            return ({"version":version} if path=="/api/release" else canonical if path=="/data/documents-2026.json" else unified,version)
+        with patch.dict(a.os.environ,{"CANNAINSIDER_ORPHAN_PUBLIC_READ":"true"}),patch.object(a.sync,"read_host",side_effect=read),patch.object(a.sync,"parallel_reads") as parallel:
+            self.assertEqual(a.sync.live_registry(),(version,canonical,unified))
+            parallel.assert_not_called()
+        self.assertEqual(calls,[(host,path) for host in a.sync.HOSTS for path in ("/api/release","/data/documents-2026.json","/api/registry")])
+
 if __name__=="__main__":unittest.main()

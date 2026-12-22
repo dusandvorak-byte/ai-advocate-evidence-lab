@@ -200,7 +200,7 @@ def receipt_for(run_id):
         if r["authorization_sha"]!=run.get("head_sha") and "orphan_proof" in r:
             proof=r["orphan_proof"];adoption_attempt=r.get("orphan_adoption_attempt")
             require(run.get("event")=="workflow_dispatch" and r.get("recovery_head")==run.get("head_sha")
-                    and isinstance(proof,dict) and set(proof)=={"run","attempt","head","module_sha256"}
+                    and isinstance(proof,dict) and set(proof) in ({"run","attempt","head","module_sha256"},{"run","attempt","head","module_sha256","proof_run"})
                     and type(proof["run"]) is int and type(proof["attempt"]) is int
                     and COMMIT.fullmatch(proof["head"]) and SHA.fullmatch(proof["module_sha256"])
                     and type(adoption_attempt) is int and adoption_attempt==run.get("run_attempt"),
@@ -213,6 +213,14 @@ def receipt_for(run_id):
                     and raw(AUTH_PATH,proof["head"])==raw(AUTH_PATH,r["authorization_sha"])
                     and raw(CAPSULE_PATH,proof["head"])==raw(CAPSULE_PATH,r["authorization_sha"]),
                     "orphan receipt original run identity")
+            if "proof_run" in proof:
+                protected=run_checked(proof["proof_run"],DIRECT_PUBLISH)
+                require(protected.get("event")=="workflow_dispatch","orphan independent proof run not protected")
+                independent=json.loads(trusted_artifact(proof["proof_run"],"cannainsider-orphan-proof","orphan-proof.json"))
+                require(independent.get("status")=="orphan_verified_inactive_read_only"
+                    and independent.get("module_sha256")==proof["module_sha256"] and independent.get("new_version")==r["runtime_version"]
+                    and independent.get("authorization_sha")==r["authorization_sha"] and independent.get("target_sha")==r["target_sha"]
+                    and independent.get("manifest_sha256")==r["manifest_sha256"],"orphan independent proof receipt mismatch")
             suffix=str(run_id)+"-"+str(adoption_attempt)
             b=trusted_artifact(run_id,"cannainsider-activation-attempt-"+suffix,"activation-attempt.json")
             attempt=capsule_contract.validate_attempt(json.loads(b))
@@ -310,7 +318,11 @@ def read_host(host,path):
 def live_registry():
     snapshots=[]
     paths=("/api/release","/data/documents-2026.json","/api/registry")
-    reads=parallel_reads(lambda pair:read_host(*pair),[(host,path) for host in HOSTS for path in paths])
+    pairs=[(host,path) for host in HOSTS for path in paths]
+    # The current pre-fix Worker reads every historical mirror PDF per registry
+    # request. During exact orphan adoption only, avoid parallel amplification.
+    # All six response and cross-host integrity gates remain mandatory.
+    reads=[read_host(*pair) for pair in pairs] if os.environ.get("CANNAINSIDER_ORPHAN_PUBLIC_READ")=="true" else parallel_reads(lambda pair:read_host(*pair),pairs)
     for i,host in enumerate(HOSTS):
         (version,v),(canonical,cv),(unified,uv)=reads[i*3:i*3+3]
         require(version.get("version") and v==cv==uv==version["version"],"runtime version changed")
