@@ -116,6 +116,9 @@ jobs:
           RUN dpkg --purge poppler-utils libpoppler126 mupdf-tools \
               && test ! -e /usr/bin/pdfinfo && test ! -e /usr/bin/pdfdetach \
               && test ! -e /usr/bin/pdftotext && test ! -e /usr/bin/mutool \
+              && python -m pip --disable-pip-version-check uninstall -y pillow reportlab \
+              && python -m pip --disable-pip-version-check check \
+              && python -IBc "from pathlib import Path; import importlib.util, sysconfig; root=Path(sysconfig.get_path('platlib')); assert all(importlib.util.find_spec(x) is None for x in ('PIL','reportlab')); assert all(not (root / x).exists() for x in ('PIL','pillow.libs','reportlab'))" \
               && python -m pip --disable-pip-version-check uninstall -y pip \
               && python -c "import ensurepip, pathlib, shutil; shutil.rmtree(pathlib.Path(ensurepip.__file__).parent)" \
               && python -IBc "import importlib.util, shutil; assert all(importlib.util.find_spec(x) is None for x in ('pip','ensurepip')); assert all(shutil.which(x) is None for x in ('pip','pip3','pip3.12'))"
