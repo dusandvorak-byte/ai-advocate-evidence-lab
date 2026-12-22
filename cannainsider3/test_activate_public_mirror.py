@@ -1499,4 +1499,69 @@ class PublicEndpointCheckpointTests(unittest.TestCase):
                 jobs[2]["conclusion"]="success"
                 with self.assertRaisesRegex(ValueError,"write boundary"):a.sync.trusted_preflight_checkpoint(12,identity,"c"*40)
 
+class OptimizedHistoricalResumeTests(unittest.TestCase):
+    def setUp(self):
+        self.auth="a"*40;self.producer="b"*40;self.head="c"*40;self.target="d"*40
+        self.attempt=a.sync.capsule_contract.make_attempt({"source_sha":"e"*40,"prior_release_sha":"f"*40,"prior_worker_version":OLD},self.target,self.auth,b"capsule",b"manifest",b"config",NEW)
+        self.original={"path":a.ATTEMPT_WORKFLOW,"head_branch":"main","repository":{"full_name":a.REPO},
+            "head_repository":{"full_name":a.REPO},"head_sha":self.producer,"run_attempt":1,"status":"completed","event":"workflow_dispatch","conclusion":"failure"}
+        self.proof={"run":7,"attempt":1,"head":self.auth,"module_sha256":"1"*64,"proof_run":8,"superseded_version":FOREIGN,
+                    "superseded_module_sha256":"2"*64}
+        self.independent={"status":"orphan_verified_inactive_read_only","original_run":7,"original_attempt":1,"original_head":self.auth,
+            "authorization_sha":self.auth,"target_sha":self.target,"manifest_sha256":self.attempt["manifest_sha256"],
+            "capsule_sha256":self.attempt["capsule_sha256"],"config_sha256":self.attempt["config_sha256"],
+            "prior_worker_version":OLD,"new_version":FOREIGN,"module_sha256":"2"*64,"snapshot_sha256":"3"*64,
+            "r2_readback":[]}
+        self.intent={"status":"optimized_worker_upload_intent","run_id":9,"attempt":1,"head":self.producer,"proof_run":8,
+             "authorization_sha":self.auth,"target_sha":self.target,"prior_worker_version":OLD,"superseded_version":FOREIGN,
+             "superseded_module_sha256":"2"*64,"module_sha256":"1"*64,"manifest_sha256":self.attempt["manifest_sha256"],
+             "capsule_sha256":self.attempt["capsule_sha256"],"config_sha256":self.attempt["config_sha256"],
+             "snapshot_sha256":"3"*64,"probes":[],"slalom":{"rows":[]}}
+        self.intent_raw=json.dumps(self.intent).encode();self.proof["intent_sha256"]=a.sha(self.intent_raw)
+        self.ack={"status":"provider_upload_acknowledged_unverified","run_id":9,"attempt":1,"head":self.producer,
+            "authorization_sha":self.auth,"target_sha":self.target,"prior_worker_version":OLD,"superseded_version":FOREIGN,
+            "new_version":NEW,"intent_sha256":self.proof["intent_sha256"],"expected_module_sha256":"1"*64,"manifest_sha256":self.attempt["manifest_sha256"]}
+        self.context={"attempt":self.attempt,"orphan_proof":self.proof,"slalom":{"rows":[]},"assets":[],"sync_receipt":{"r2_readback":[]}}
+    def test_actual_producer_not_older_authorization_and_foreign_rejected(self):
+        def api(path):return {"status":"ahead"} if path.startswith("compare/") else self.original
+        def raw(path,ref):return b"capsule" if path==a.sync.CAPSULE_PATH else b"approved"
+        recovery=(self.attempt,self.context,b"",{}, {})
+        with patch.object(a.sync,"api",side_effect=api),patch.object(a.sync,"raw",side_effect=raw),patch.object(a,"read_recovery_context",return_value=recovery) as read:
+            self.assertEqual(a.read_authorized_recovery_context(9,1,self.auth,self.head),(self.producer,recovery))
+            read.assert_called_once_with(9,1,self.producer)
+            self.original["head_branch"]="foreign"
+            with self.assertRaisesRegex(ValueError,"not trusted protected main"):a.read_authorized_recovery_context(9,1,self.auth,self.head)
+            self.original["head_branch"]="main"
+            with patch.object(a.sync,"raw",side_effect=lambda path,ref:b"changed" if ref==self.producer else b"capsule"):
+                with self.assertRaisesRegex(ValueError,"authorization or capsule differs"):a.read_authorized_recovery_context(9,1,self.auth,self.head)
+    def artifact(self,r,n,f,*x):
+        if n=="cannainsider-orphan-proof":self.assertEqual(r,8);return json.dumps(self.independent).encode()
+        if n=="cannainsider-optimized-intent-1":self.assertEqual(r,9);return self.intent_raw
+        if n=="cannainsider-optimized-upload-ack-1":self.assertEqual(r,9);return json.dumps(self.ack).encode()
+        raise AssertionError(n)
+    def test_exact_intent_ack_and_independent_proof_new_version_mismatch_rejected(self):
+        with patch.object(a.sync,"run_checked",return_value={"event":"workflow_dispatch"}),patch.object(a.sync,"trusted_artifact",side_effect=self.artifact):
+            self.assertEqual(a.sync.verified_optimized_history(9,1,self.producer,self.attempt,self.proof),(self.independent,self.intent))
+            self.ack["new_version"]=FOREIGN
+            with self.assertRaisesRegex(ValueError,"acknowledgement mismatch"):
+                a.sync.verified_optimized_history(9,1,self.producer,self.attempt,self.proof)
+    def test_historical_resume_receipt_resolves_original_optimized_producer(self):
+        receipt={**self.attempt,"status":"live_readback_verified","runtime_version":NEW,"code_commit":a.sync.SLALOM_CODE,
+                 "hosts":[{"host":h} for h in a.sync.HOSTS],"orphan_proof":self.proof,"orphan_adoption_attempt":1,
+                 "recovery_head":self.head,"recovered_head":self.producer,"recovered_run":9,"recovered_attempt":1}
+        final={**self.original,"head_sha":self.head,"conclusion":"success"}
+        old={**self.original,"head_sha":self.auth}
+        def api(path):
+            if path.startswith("compare/"):return {"status":"ahead"}
+            return {"actions/runs/10":final,"actions/runs/9":self.original,"actions/runs/7":old}[path]
+        def artifact(r,n,f,*args):
+            if n=="cannainsider-production-receipt":self.assertEqual(r,10);return json.dumps(receipt).encode()
+            if n=="cannainsider-activation-attempt-9-1":self.assertEqual(r,9);return a.sync.capsule_contract.attempt_bytes(self.attempt)
+            if n=="cannainsider-activation-context-9-1":self.assertEqual(r,9);return json.dumps(self.context).encode()
+            return self.artifact(r,n,f,*args)
+        with patch.object(a.sync,"api",side_effect=api),patch.object(a.sync,"run_checked",return_value={"event":"workflow_dispatch"}),patch.object(a.sync,"trusted_artifact",side_effect=artifact),patch.object(a.sync,"raw",return_value=b"same"),patch.object(a.sync,"direct_revision",return_value=self.target):
+            self.assertEqual(a.sync.receipt_for(10),receipt)
+            receipt["recovered_head"]=self.auth
+            with self.assertRaisesRegex(ValueError,"producer mismatch"):a.sync.receipt_for(10)
+
 if __name__=="__main__":unittest.main()

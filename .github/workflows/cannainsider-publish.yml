@@ -682,7 +682,7 @@ jobs:
           import importlib.util, os
           spec=importlib.util.spec_from_file_location("activation","cannainsider3/activate-public-mirror.py")
           a=importlib.util.module_from_spec(spec);spec.loader.exec_module(a)
-          attempt,context,_,_,_=a.read_recovery_context(int(os.environ["ORIGINAL_RUN"]),int(os.environ["ORIGINAL_ATTEMPT"]),os.environ["AUTH_SHA"])
+          producer,(attempt,context,_,_,_)=a.read_authorized_recovery_context(int(os.environ["ORIGINAL_RUN"]),int(os.environ["ORIGINAL_ATTEMPT"]),os.environ["AUTH_SHA"],os.environ["GITHUB_SHA"])
           a.sync.direct_guard(os.environ["AUTH_SHA"],attempt["target_sha"],recovery_head=os.environ["GITHUB_SHA"])
           prior=context["sync_receipt"]["prior_manifest_ref"]
           a.require(a.sync.COMMIT.fullmatch(prior),"invalid original prior manifest ref")
