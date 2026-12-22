@@ -51,7 +51,7 @@
     console.error('COURT_PUBLICATION_INDEX_FAILED',error);
   }
 
-  document.getElementById('live-dockets')?.remove();
+  const fallbackDockets = document.getElementById('live-dockets');
   document.querySelector('.nav .nav-courts')?.remove();
   document.querySelector('.godot-rollup')?.remove();
   document.querySelector('.godot-rollup-link')?.remove();
@@ -447,4 +447,4 @@
   } else placementAnchor.insertAdjacentElement('afterend', wrapper);
   fallbackDockets?.remove();
   if (window.location.hash === '#live-dockets') wrapper.scrollIntoView({block:'start'});
-})();
+})().catch(error => console.error('ACTIVE_COURTS_RENDER_FAILED',error));
