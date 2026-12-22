@@ -226,8 +226,8 @@ class EditorialStaticMismatchDiagnosticsTests(unittest.TestCase):
         probes={(host,"/snapshot"+p):a.sha(verified)}
         for h in a.sync.HOSTS:
             for name in sorted(a.EDITORIAL_ASSET_PATHS):probes.setdefault((h,"/snapshot/"+name),a.sha(verified))
-        alias=changed if alias_matches else verified
-        with patch.object(a,"read_public",side_effect=[(verified,headers),(changed,headers),(alias,headers)]) as reader:
+        returned_index=changed if alias_matches else verified
+        with patch.object(a,"read_public",side_effect=[(verified,headers),(returned_index,headers),(changed,headers)]) as reader:
             expected="live static asset differs " if alias_matches else "Explorer directory alias differs "
             with self.assertRaisesRegex(ValueError,expected) as error:
                 a.verify_web_readback(probes,NEW,web={"paths":list(a.EDITORIAL_ASSET_PATHS)})
@@ -241,8 +241,8 @@ class EditorialStaticMismatchDiagnosticsTests(unittest.TestCase):
             self.assertEqual(d["common_prefix_bytes"],0)
         else:
             self.assertNotIn("first_difference_offset",d)
-        self.assertEqual((d["expected_sha256"],d["expected_size"]),(a.sha(verified),len(verified)) if alias_matches else (a.sha(changed),len(changed)))
-        self.assertEqual((d["actual_sha256"],d["actual_size"]),(a.sha(changed),len(changed)) if alias_matches else (a.sha(alias),len(alias)))
+        self.assertEqual((d["expected_sha256"],d["expected_size"]),(a.sha(verified),len(verified)))
+        self.assertEqual((d["actual_sha256"],d["actual_size"]),(a.sha(changed),len(changed)))
         self.assertEqual((d["actual_version"],d["cf_ray"],d["content_encoding"],d["content_type"]),
                          (NEW,"abcdef0102030405-PIT","gzip","text/html; charset=utf-8"))
     def test_byte_difference_reports_contiguous_non_overlapping_shape_without_content(self):
@@ -300,6 +300,89 @@ class ExplorerRumScopeTests(unittest.TestCase):
             self.assertEqual(rum_calls,["Bearer audit","Bearer publish"] if outcome is None else ["Bearer audit"])
             if outcome is None:self.assertEqual(result["site_scope_status"],"permission_unverified_or_denied")
 
+
+class PinnedExplorerRumTests(unittest.TestCase):
+    host="https://cannainsider.eu"
+    index="/explorer/index.html"
+    tail=b"</body></html>\n"
+    prefix=b"<!doctype html><html><body>audited original Explorer"
+    raw=prefix+tail
+    tag=b"<script>"+b"x"*349+b"</script>"
+    headers={"X-CannaInsider-Version":NEW,"Content-Type":"text/html; charset=utf-8"}
+    def test_exact_pinned_tag_and_optional_lf_only(self):
+        from contextlib import redirect_stdout
+        self.assertEqual(len(self.tag),366)
+        self.assertEqual(a.EXPLORER_EXACT_RUM_SHA256,"8145d92c4eba0d04a147026653b971b44ce2dbec200264c94a232ce7d651a409")
+        observed=io.StringIO()
+        with patch.object(a,"EXPLORER_EXACT_RUM_SHA256",a.sha(self.tag)),redirect_stdout(observed):
+            a.verify_live_explorer_html(self.host,self.index,self.raw,self.raw,self.headers)
+            self.assertEqual(observed.getvalue(),"")
+            for newline in (b"",b"\n"):
+                live=self.prefix+self.tag+newline+self.tail
+                a.verify_live_explorer_html(self.host,self.index,self.raw,live,self.headers)
+        rows=[json.loads(line.split(" ",1)[1]) for line in observed.getvalue().splitlines()]
+        self.assertEqual([x["inserted_bytes"] for x in rows],[366,367])
+        self.assertTrue(all(x["app_sha256"]==a.sha(self.raw) and x["rum_sha256"]==a.sha(self.tag) for x in rows))
+        self.assertNotIn(self.tag.decode(),observed.getvalue())
+
+    def test_every_other_decoration_or_mutation_fails(self):
+        invalid=[self.prefix+self.tag.replace(b"x",b"y",1)+self.tail,
+                 self.prefix+self.tag*2+self.tail,self.prefix+self.tag+b"\n\n"+self.tail,
+                 self.prefix+b"\n"+self.tag+self.tail,self.tag+self.raw,self.raw+self.tag,
+                 b"X"+self.prefix[1:]+self.tag+self.tail,self.prefix+self.tag+self.tail[:-1]+b"!",
+                 self.prefix+self.tag[:-1]+self.tail,self.prefix+self.tag+b" "+self.tail]
+        with patch.object(a,"EXPLORER_EXACT_RUM_SHA256",a.sha(self.tag)):
+            for bad in invalid:
+                with self.subTest(size=len(bad)),self.assertRaisesRegex(ValueError,"live static asset differs"):
+                    a.verify_live_explorer_html(self.host,self.index,self.raw,bad,self.headers)
+            approved_already_beacon=self.prefix+self.tag+self.tail
+            with self.assertRaisesRegex(ValueError,"live static asset differs"):
+                a.verify_live_explorer_html(self.host,self.index,approved_already_beacon,self.prefix+self.tag*2+self.tail,self.headers)
+            repeated=self.prefix+self.tail+self.tail
+            with self.assertRaisesRegex(ValueError,"live static asset differs"):
+                a.verify_live_explorer_html(self.host,self.index,repeated,self.prefix+self.tail+self.tag+self.tail,self.headers)
+            with self.assertRaisesRegex(ValueError,"verifier scope"):
+                a.verify_live_explorer_html(self.host,"/news/index.html",self.raw,self.prefix+self.tag+self.tail,self.headers)
+
+    def test_independent_live_and_alias_with_immutable_snapshot(self):
+        p="/snapshot"+self.index
+        probes={(self.host,p):a.sha(self.raw)}
+        for h in a.sync.HOSTS:
+            for name in sorted(a.EDITORIAL_ASSET_PATHS):probes.setdefault((h,"/snapshot/"+name),a.sha(self.raw))
+        decorated=self.prefix+self.tag+b"\n"+self.tail
+        class NextAsset(Exception):pass
+        for live,alias in ((self.raw,decorated),(decorated,self.raw)):
+            with (patch.object(a,"EXPLORER_EXACT_RUM_SHA256",a.sha(self.tag)),
+                  patch.object(a,"read_public",side_effect=[(self.raw,self.headers),(live,self.headers),(alias,self.headers),NextAsset()]) as read,
+                  self.assertRaises(NextAsset)):
+                a.verify_web_readback(probes,NEW,web={"paths":list(a.EDITORIAL_ASSET_PATHS)})
+            self.assertEqual([x.args[1] for x in read.call_args_list[:3]],[p,self.index,"/explorer/"])
+        with (patch.object(a,"EXPLORER_EXACT_RUM_SHA256",a.sha(self.tag)),
+              patch.object(a,"read_public",return_value=(decorated,self.headers)) as read,
+              self.assertRaisesRegex(ValueError,"audited static asset readback mismatch")):
+            a.verify_web_readback(probes,NEW,web={"paths":list(a.EDITORIAL_ASSET_PATHS)})
+        self.assertEqual(read.call_count,1)
+
+
+    def test_existing_historical_alias_uses_verified_snapshot_without_extra_fetch(self):
+        p="/snapshot/explorer/index.html"
+        digest=a.sha(self.raw)
+        probes={(self.host,p):digest}
+        for h in a.sync.HOSTS:
+            for name in sorted(a.EDITORIAL_ASSET_PATHS):probes.setdefault((h,"/snapshot/"+name),digest)
+        descriptor={"files":{name:{"sha256":digest,"size":len(self.raw)} for name in a.EDITORIAL_ASSET_PATHS}}
+        decorated=self.prefix+self.tag+self.tail
+        class NextAsset(Exception):pass
+        with (patch.object(a,"EXPLORER_EXACT_RUM_SHA256",a.sha(self.tag)),patch.object(a,"verify_web_readback"),
+              patch.object(a,"read_public",side_effect=[(self.raw,self.headers),(decorated,self.headers),NextAsset()]) as read,
+              self.assertRaises(NextAsset)):
+            a.editorial_readback(probes,NEW,descriptor)
+        self.assertEqual([x.args[1] for x in read.call_args_list[:2]],["/snapshot/web/explorer/index.html","/web/explorer/"])
+        with (patch.object(a,"EXPLORER_EXACT_RUM_SHA256",a.sha(self.tag)),patch.object(a,"verify_web_readback"),
+              patch.object(a,"read_public",return_value=(decorated,self.headers)) as read,
+              self.assertRaisesRegex(ValueError,"retained editorial historical alias differs")):
+            a.editorial_readback(probes,NEW,descriptor)
+        self.assertEqual(read.call_count,1)
 
 class VerifiedSnapshotReuseTests(unittest.TestCase):
     def test_provider_capture_reuses_snapshot_but_reads_fresh_exact_state(self):

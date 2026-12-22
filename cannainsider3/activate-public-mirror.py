@@ -1744,11 +1744,9 @@ def editorial_readback(probes,version,descriptor):
         if alias.endswith("/explorer/index.html"):
             require(headers.get("Content-Type","").split(";",1)[0].strip().lower()=="text/html","invalid Explorer historical MIME")
             b,live_headers=read_public(host,"/web/explorer/",version)
-            if sha(b)!=digest:
-                raise exact_web_asset_mismatch("Explorer historical directory alias differs",host,"/web/explorer/",b,
-                                               live_headers,digest,size)
             require(live_headers.get("Content-Type","").split(";",1)[0].strip().lower()=="text/html",
                     "Explorer historical directory alias has invalid MIME "+host+"/web/explorer/")
+            verify_live_explorer_html(host,"/web/explorer/",response,b,live_headers)
 
 
 WEB_ASSET_EXACT = {"index.html","en.html","news-feed.js","kc/index.html"}
@@ -1929,6 +1927,38 @@ def exact_web_asset_mismatch(reason,host,path,raw,headers,want_sha,want_size,*,e
     return ValueError(reason+" "+json.dumps(detail,sort_keys=True))
 
 
+# Protected capture #334: both public hosts independently returned this exact
+# 366-byte provider RUM element. No wider normalization or security changes.
+EXPLORER_EXACT_RUM_SHA256="8145d92c4eba0d04a147026653b971b44ce2dbec200264c94a232ce7d651a409"
+EXPLORER_EXACT_RUM_SIZE=366
+
+
+def verify_live_explorer_html(host,path,raw,live,headers):
+    require(host in sync.HOSTS and path in ("/explorer/index.html","/explorer/","/web/explorer/"),
+            "unexpected Explorer live verifier scope")
+    if live==raw:return
+    # Compare both sides as exact bytes; the only additional representation is
+    # one pinned provider tag plus optional LF at this one terminal boundary.
+    end=b"</body></html>\n"
+    offset=len(raw)-len(end)
+    added=len(live)-len(raw)
+    if (raw.endswith(end) and raw.count(end)==1 and raw.count(b"</body>")==1
+            and added in (EXPLORER_EXACT_RUM_SIZE,EXPLORER_EXACT_RUM_SIZE+1)
+            and live[:offset]==raw[:offset] and live[offset+added:]==end):
+        pinned=live[offset:offset+EXPLORER_EXACT_RUM_SIZE]
+        trailing=live[offset+EXPLORER_EXACT_RUM_SIZE:offset+added]
+        pin=sha(pinned)
+        if trailing in (b"",b"\n") and pin==EXPLORER_EXACT_RUM_SHA256 and pinned not in raw:
+            print("EXPLORER_PINNED_RUM "+json.dumps({"host":host,"path":path,"app_sha256":sha(raw),
+                  "wire_sha256":sha(live),"rum_sha256":pin,"inserted_bytes":added},sort_keys=True),flush=True)
+            return
+    reason={"/explorer/index.html":"live static asset differs",
+            "/explorer/":"Explorer directory alias differs",
+            "/web/explorer/":"Explorer historical directory alias differs"}[path]
+    raise exact_web_asset_mismatch(reason,host,path,live,headers,sha(raw),len(raw),
+                                   expected_bytes=raw if path=="/explorer/index.html" else None)
+
+
 def verify_web_readback(probes,version,*,web):
     """Check exact archived bytes and user-facing projections separately."""
     declared=set(web["paths"])
@@ -1954,11 +1984,15 @@ def verify_web_readback(probes,version,*,web):
             require(mime in expected,"invalid Explorer MIME "+public)
             if public=="/explorer/index.html":
                 alias,alias_headers=read_public(host,"/explorer/",version)
+                require(alias_headers.get("Content-Type","").split(";",1)[0].strip().lower()=="text/html",
+                        "Explorer directory alias has invalid MIME "+host+"/explorer/")
+                if editorial:
+                    verify_live_explorer_html(host,public,raw,live,live_headers)
+                    verify_live_explorer_html(host,"/explorer/",raw,alias,alias_headers)
+                    continue
                 if alias!=live:
                     raise exact_web_asset_mismatch("Explorer directory alias differs",host,"/explorer/",alias,
                                                    alias_headers,sha(live),len(live))
-                require(alias_headers.get("Content-Type","").split(";",1)[0].strip().lower()=="text/html",
-                        "Explorer directory alias has invalid MIME "+host+"/explorer/")
         if public in ("/index.html","/en.html","/kc/index.html"):
             pattern=rb'data-nav-current-article href="[^"]+"'
             matches=re.findall(pattern,raw)
