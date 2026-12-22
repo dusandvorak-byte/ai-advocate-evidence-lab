@@ -1436,6 +1436,26 @@ def audited_web_anchor(capsule,authorization_ref=None,raw_capsule=None):
                 and auth.get("authorized_target_sha")==web["source_sha"],"web assets lack exact Evidence Lab authorization")
     return web,rows[0]
 
+EDITORIAL_ASSET_PATHS=frozenset({
+    'en.html',
+    'explorer/app.mjs',
+    'explorer/case-cards.mjs',
+    'explorer/curated-labels.mjs',
+    'explorer/document-evidence.mjs',
+    'explorer/index.html',
+    'explorer/registry.mjs',
+    'explorer/spisovna.css',
+    'explorer/thematic.mjs',
+    'index.html',
+    'live-dockets.js',
+    'news/15122026-014.html',
+    'news/index.html',
+    'zpravy/15122026-014.html',
+    'zpravy/index.html',
+})
+EDITORIAL_DISTINCT_PATHS=frozenset(p for p in EDITORIAL_ASSET_PATHS if p.startswith("explorer/") or p=="live-dockets.js")
+
+
 def audited_web_projection(raw_zip,web,destination):
     """Authenticate and materialize only the canonical staged public projection."""
     require(sha(raw_zip)==web["artifact_sha256"],"trusted web artifact bytes differ")
@@ -1458,6 +1478,15 @@ def audited_web_projection(raw_zip,web,destination):
         require(all(prefix+p in names and not z.getinfo(prefix+p).is_dir() for p in web["paths"]),
                 "authorized web asset missing from trusted artifact")
         home=z.read(prefix+"index.html").decode("utf-8")
+        en_member=prefix+"en.html"
+        editorial_tree=("CI-EDITORIAL-BEGIN" in home or
+                        (en_member in names and b"CI-EDITORIAL-BEGIN" in z.read(en_member)))
+        if editorial_tree or EDITORIAL_DISTINCT_PATHS.intersection(web["paths"]):
+            require(set(web["paths"])==EDITORIAL_ASSET_PATHS,"incomplete authorized editorial asset scope")
+            for path in EDITORIAL_ASSET_PATHS:
+                alias=prefix+"web/"+path
+                require(alias in names and not z.getinfo(alias).is_dir() and z.read(prefix+path)==z.read(alias),
+                        "audited editorial historical alias differs "+path)
         require("justice-slalom-shell state-love-shell" in home
                 and "home-rollup justice-slalom state-love-panel" in home,
                 "trusted web artifact lost current Justice Slalom shell")
@@ -1477,14 +1506,44 @@ def audited_web_projection(raw_zip,web,destination):
     return probes
 
 
-def verify_web_readback(probes,version):
+def verified_editorial_section(raw, public):
+    """Select the audited static editorial sections before dynamic hydration."""
+    section=re.findall(rb"<!-- CI-EDITORIAL-BEGIN -->(.*?)<!-- CI-EDITORIAL-END -->",raw,re.S)
+    require(len(section)==1,"missing or duplicate editorial section "+public)
+    block=section[0]
+    court_href=b"/en.html#live-dockets" if public=="/en.html" else b"/#live-dockets"
+    require(all(block.count(token)==1 for token in (
+        b'id="ci-story-title"',b'id="ci-editorial-entry"',b'href="/explorer/"',
+        b'href="'+court_href+b'"',b'href="/explorer/?view=godot"',b'href="/explorer/?view=slalom"'
+    )) and raw.count(b'id="live-dockets"')==1,"editorial entries or legacy anchor differ "+public)
+    return block
+
+
+def verify_web_readback(probes,version,*,web):
     """Check exact archived bytes and user-facing projections separately."""
+    declared=set(web["paths"])
+    editorial=bool(declared & EDITORIAL_DISTINCT_PATHS)
+    if editorial:require(declared==EDITORIAL_ASSET_PATHS,"incomplete authorized editorial asset scope")
+    require(set(probes)=={(host,"/snapshot/"+p) for host in sync.HOSTS for p in declared},
+            "readback probes differ from authorized host and path scope")
     for (host,path),digest in probes.items():
         require(path.startswith("/snapshot/"),"invalid exact web readback path")
         raw=read_public(host,path,version)[0]
         require(sha(raw)==digest,f"audited static asset readback mismatch {host}{path}: expected {digest}, got {sha(raw)}")
         public=path.removeprefix("/snapshot")
-        live=read_public(host,public,version)[0]
+        live,live_headers=read_public(host,public,version)
+        if editorial and public in ("/index.html","/en.html"):
+            require(verified_editorial_section(raw,public)==verified_editorial_section(live,public),
+                    "live editorial content differs from audited snapshot "+public)
+        if public.startswith("/explorer/"):
+            mime=live_headers.get("Content-Type","").split(";",1)[0].strip().lower()
+            expected=({"text/html"} if public.endswith(".html") else {"text/css"} if public.endswith(".css")
+                      else {"application/javascript","text/javascript"} if public.endswith(".mjs") else set())
+            require(mime in expected,"invalid Explorer MIME "+public)
+            if public=="/explorer/index.html":
+                alias,alias_headers=read_public(host,"/explorer/",version)
+                require(alias==live and alias_headers.get("Content-Type","").split(";",1)[0].strip().lower()=="text/html",
+                        "Explorer directory alias differs")
         if public in ("/index.html","/en.html","/kc/index.html"):
             pattern=rb'data-nav-current-article href="[^"]+"'
             matches=re.findall(pattern,raw)
@@ -2047,8 +2106,8 @@ def cloud_ci_plan(args):
                 target_probes=recovered_target_probes
                 if not recovering:require(all(sha(read_public(h,p,anchor)[0])==value for (h,p),value in probes.items()),"static assets changed before switch")
                 def check_assets(version,new_side=False):
-                    if new_side and target_probes:
-                        verify_web_readback(target_probes,version)
+                    if new_side and capsule.get("web_assets"):
+                        verify_web_readback(target_probes,version,web=capsule["web_assets"])
                     else:
                         require(all(sha(read_public(host,p,version)[0])==value
                                     for (host,p),value in probes.items()),"static asset readback mismatch")

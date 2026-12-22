@@ -740,11 +740,11 @@ class ActivationTests(unittest.TestCase):
                 with self.assertRaises(ValueError):a.read_public(a.sync.HOSTS[0],path,OLD)
 
     def test_injected_snapshot_bytes_rejected_even_with_correct_visible_link(self):
-        host=a.sync.HOSTS[0];path="/snapshot/index.html"
+        path="/snapshot/index.html"
         b=b'<a data-nav-current-article href="zpravy/15122026-014.html">Latest</a>'
         with patch.object(a,"read_public",return_value=(b+b"<script></script>",{})):
             with self.assertRaisesRegex(ValueError,"snapshot/index.html"):
-                a.verify_web_readback({(host,path):a.sha(b)},OLD)
+                a.verify_web_readback({(host,path):a.sha(b) for host in a.sync.HOSTS},OLD,web={"paths":["index.html"]})
 
     def test_web_resume_requires_both_hosts_and_unchanged_document_authority(self):
         cap={"web_assets":{"paths":["index.html"]},"prior_release_sha":"a"*40,"prior_worker_version":OLD,"documents":[]}
@@ -761,20 +761,20 @@ class ActivationTests(unittest.TestCase):
             with self.assertRaises(ValueError):verify(**kwargs)
 
     def test_web_readback_checks_raw_snapshot_and_dynamic_public_projection(self):
-        host=a.sync.HOSTS[0]
         article=b'<style>p{color:black}</style><article><pre>exact text</pre><a href="x">link</a></article>'
         home=b'<a data-nav-current-article href="zpravy/15122026-014.html">Latest</a>'
         raw={"/snapshot/index.html":home,"/snapshot/zpravy/15122026-014.html":article}
         live={"/index.html":home+b"<p>dynamic registry</p>","/zpravy/15122026-014.html":article}
-        probes={(host,p):a.sha(v) for p,v in raw.items()}
+        probes={(host,p):a.sha(v) for host in a.sync.HOSTS for p,v in raw.items()}
+        web={"paths":["index.html","zpravy/15122026-014.html"]}
         def get(h,p,v):return (raw[p] if p in raw else live[p],{})
         with patch.object(a,"read_public",side_effect=get):
-            a.verify_web_readback(probes,OLD)
+            a.verify_web_readback(probes,OLD,web=web)
             live["/zpravy/15122026-014.html"]=article.replace(b"exact text",b"changed")
-            with self.assertRaises(ValueError):a.verify_web_readback(probes,OLD)
+            with self.assertRaises(ValueError):a.verify_web_readback(probes,OLD,web=web)
             live["/zpravy/15122026-014.html"]=article
             live["/index.html"]=home.replace(b"15122026",b"11092026")
-            with self.assertRaises(ValueError):a.verify_web_readback(probes,OLD)
+            with self.assertRaises(ValueError):a.verify_web_readback(probes,OLD,web=web)
 
     def test_web_only_source_keeps_document_revision_and_exact_audit_source(self):
         cap={"source_sha":"a"*40,"documents":[],"web_assets":{"source_sha":"a"*40}}

@@ -51,7 +51,7 @@
     console.error('COURT_PUBLICATION_INDEX_FAILED',error);
   }
 
-  document.getElementById('live-dockets')?.remove();
+  const fallbackDockets = document.getElementById('live-dockets');
   document.querySelector('.nav .nav-courts')?.remove();
   document.querySelector('.godot-rollup')?.remove();
   document.querySelector('.godot-rollup-link')?.remove();
@@ -438,8 +438,13 @@
   if (slalomShell) wrapper.append(slalomShell);
 
   const editionBar = document.querySelector('.edition-bar');
-  const placementAnchor = editionBar || document.querySelector('.nav');
+  const editorialAnchor = document.querySelector('#ci-editorial-entry');
+  const placementAnchor = editionBar || editorialAnchor || document.querySelector('.nav');
   if (!placementAnchor) return;
-  if (editionBar) editionBar.replaceWith(wrapper);
-  else placementAnchor.insertAdjacentElement('afterend', wrapper);
-})();
+  if (editionBar) {
+    editionBar.replaceWith(wrapper);
+    if (editorialAnchor) editorialAnchor.insertAdjacentElement('afterend', wrapper);
+  } else placementAnchor.insertAdjacentElement('afterend', wrapper);
+  fallbackDockets?.remove();
+  if (window.location.hash === '#live-dockets') wrapper.scrollIntoView({block:'start'});
+})().catch(error => console.error('ACTIVE_COURTS_RENDER_FAILED',error));
