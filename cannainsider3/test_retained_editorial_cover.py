@@ -117,7 +117,7 @@ class EditorialCoverTest(unittest.TestCase):
         # Synthetic registry and transport; exercise existing real JS readback, not a second verifier.
         script=r"""
 import assert from 'node:assert/strict';
-import {verifyProduction} from './scripts/verify-cannainsider-production.mjs';
+import {verifyProduction,verifyChronologyContext} from './scripts/verify-cannainsider-production.mjs';
 const canon={documents:[
  {id:'doc-state',submission_side:'incoming_from_state_or_public_institution'},
  {id:'doc-out',submission_side:'outgoing_from_user_or_alliance'},
@@ -127,13 +127,15 @@ const canon={documents:[
 const reg={counts:{total:4},documents:canon.documents.map(d=>({id:d.id}))};
 const version='12345678-1234-1234-1234-123456789abc',revision='a'.repeat(40);
 const release={version,runtime_revision:revision,runtime_snapshot_sha256:'b'.repeat(64)};
-const html=lang=>'<html lang="'+lang+'"><nav aria-label="'+
+const html=(lang,n=4)=>'<html lang="'+lang+'"><main><h1>Chronology</h1><p>'+
+ (lang==='en'? `Showing ${n} records of ${n} total. Sorted by the documented chronology date (issue date when it is the chronology date). `:
+ `Zobrazeno ${n} položek z ${n} listin. Řazení podle doloženého data chronologie (datum vydání, pokud je datem chronologie). `)+'</p><nav aria-label="'+
  (lang==='en'?'Record direction':'Směr listin')+'" class="ci-chron-nav">'+
  ['all','state','out','private','unknown'].map((side,i)=>'<a '+(i===0?'aria-current="page" ':'')+
- 'href="/chronology/?lang='+lang+'&amp;side='+side+'">'+side+' ('+(i===0?4:1)+')</a>').join('')+
- '</nav><p>'+(lang==='en'?'Showing 4 of 4':'Zobrazeno 4 z 4')+'</p><ol>'+
- ['state','out','private','unknown'].map(x=>'<li id="doc-'+x+'" data-document-id="doc-'+x+'" data-direction="'+x+'">'+x+'</li>').join('')+
- '</ol></html>';
+ 'href="/chronology/?lang='+lang+'&amp;side='+side+'">'+side+' ('+(i===0?n:Number(n>0))+')</a>').join('')+
+ '</nav><ol>'+
+ (n?['state','out','private','unknown'].map(x=>'<li id="doc-'+x+'" data-document-id="doc-'+x+'" data-direction="'+x+'">'+x+'</li>').join(''):'')+
+ '</ol></main></html>';
 const verify=async (change,context=true)=>{
  let reads=0;
  const receipt=await verifyProduction(canon,canon,{webOnly:true,expectedRevision:revision,chronologyContext:context,
@@ -149,6 +151,14 @@ const verify=async (change,context=true)=>{
  assert.equal(receipt.status,'live_readback_verified');assert.equal(reads,10);
 };
 await verify(x=>x);
+for(const lang of ['cs','en']){
+ const empty={counts:{total:0},documents:[]};
+ assert.deepEqual(verifyChronologyContext(html(lang,0),empty,empty,lang),{all:0,state:0,out:0,private:0,unknown:0});
+ const old=lang==='en'?'Showing 4 of 4':'Zobrazeno 4 z 4';
+ assert.throws(()=>verifyChronologyContext(html(lang).replace(/(<h1>[^<]+<\/h1><p>)[^<]+/,'$1'+old),reg,canon,lang),/Chronology visible count differs/);
+ const incorrect=lang==='en'?'records of 4 total':'položek z 4 listin';
+ assert.throws(()=>verifyChronologyContext(html(lang).replace(incorrect,incorrect.replace('4','5')),reg,canon,lang),/Chronology visible count differs/);
+}
 await verify((_,lang)=>'<html lang="'+lang+'">legacy</html>',false);
 await assert.rejects(verify(x=>x.replace('data-direction="state"','data-direction="out"')), /Chronology direction differs/);
 await assert.rejects(verify(x=>x.replace('state (1)','state (2)')), /Chronology filter count differs/);
