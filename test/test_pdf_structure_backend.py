@@ -114,8 +114,12 @@ class RevisionLineEndings(unittest.TestCase):
                 self.assertEqual(path.read_bytes(),raw)
 
     def test_publisher_read_only_structural_backend_all_pdf_line_endings(self):
+        baseline=Crosscheck.make_pdf(self, with_text=True)
+        original=baseline.read_bytes()
+        marker=original.rindex(b'\nstartxref\n')
+        prefix, suffix=original[:marker], original[marker:]
         for eol in (b'\n',b'\r\n',b'\r'):
-            raw=self.pdf(eol)
+            raw=prefix+suffix.replace(b'\n',eol)
             with self.subTest(eol=eol), tempfile.TemporaryDirectory() as temp:
                 path=Path(temp)/'synthetic-eol.pdf'; path.write_bytes(raw)
                 policy=preflight.POLICY.with_name('private-pdf-policy-publisher-bound.json')
