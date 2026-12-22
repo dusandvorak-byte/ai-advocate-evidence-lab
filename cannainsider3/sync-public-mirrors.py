@@ -197,7 +197,31 @@ def receipt_for(run_id):
                 and COMMIT.fullmatch(r.get("authorization_sha",""))
                 and r.get("code_commit") in (BOOT_CODE,SLALOM_CODE)
                 and direct_revision(r["authorization_sha"])==r["target_sha"],"invalid direct publisher receipt")
-        if r["authorization_sha"]!=run.get("head_sha"):
+        if r["authorization_sha"]!=run.get("head_sha") and "orphan_proof" in r:
+            proof=r["orphan_proof"];adoption_attempt=r.get("orphan_adoption_attempt")
+            require(run.get("event")=="workflow_dispatch" and r.get("recovery_head")==run.get("head_sha")
+                    and isinstance(proof,dict) and set(proof)=={"run","attempt","head","module_sha256"}
+                    and type(proof["run"]) is int and type(proof["attempt"]) is int
+                    and COMMIT.fullmatch(proof["head"]) and SHA.fullmatch(proof["module_sha256"])
+                    and type(adoption_attempt) is int and adoption_attempt==run.get("run_attempt"),
+                    "invalid orphan recovery receipt")
+            original=api("actions/runs/"+str(proof["run"]))
+            require(original.get("path")==DIRECT_PUBLISH and original.get("head_branch")=="main"
+                    and original.get("repository",{}).get("full_name")==REPO and original.get("head_repository",{}).get("full_name")==REPO
+                    and original.get("head_sha")==proof["head"] and original.get("run_attempt")==proof["attempt"]
+                    and original.get("status")=="completed" and original.get("conclusion")=="failure"
+                    and raw(AUTH_PATH,proof["head"])==raw(AUTH_PATH,r["authorization_sha"])
+                    and raw(CAPSULE_PATH,proof["head"])==raw(CAPSULE_PATH,r["authorization_sha"]),
+                    "orphan receipt original run identity")
+            suffix=str(run_id)+"-"+str(adoption_attempt)
+            b=trusted_artifact(run_id,"cannainsider-activation-attempt-"+suffix,"activation-attempt.json")
+            attempt=capsule_contract.validate_attempt(json.loads(b))
+            capsule_contract.verify_durable_attempt(b,attempt)
+            context=json.loads(trusted_artifact(run_id,"cannainsider-activation-context-"+suffix,"activation-context.json",16*1024*1024))
+            require(context.get("attempt")==attempt and context.get("orphan_proof")==proof and
+                    all(attempt[k]==r[k] for k in ("authorization_sha","target_sha","manifest_sha256","capsule_sha256","source_sha"))
+                    and attempt["new_version"]==r["runtime_version"],"orphan receipt differs from durable adopted attempt")
+        elif r["authorization_sha"]!=run.get("head_sha"):
             require(run.get("event")=="workflow_dispatch" and r.get("recovery_head")==run.get("head_sha")
                     and type(r.get("recovered_run")) is int and type(r.get("recovered_attempt")) is int,
                     "invalid historical recovery receipt")
@@ -398,6 +422,18 @@ def r2_read(object_key, expected=None):
 
 def r2_object_absent(object_key):
     return r2_read(object_key)
+
+def verify_existing_objects(items,payloads):
+    """No PUT fallback: reconstruct staged receipt from exact retained bytes."""
+    require(len({m["object_key"] for m in items})==len(items),"duplicate retained R2 key")
+    result=[]
+    for m in items:
+        d=m["canonical"]["public"];h=d["sha256"];body=payloads[h]
+        require(m["object_key"]=="legacy-public-mirror/"+h+".pdf" and digest(body)==h and len(body)==m["size"],
+                "invalid retained payload")
+        require(not r2_read(m["object_key"],body),"orphan recovery R2 object missing; no upload")
+        result.append({"id":m["canonical"]["id"],"sha256":h,"size":len(body),"action":"retained"})
+    return result
 
 @timed("r2.stage_batch")
 def stage_objects(items,payloads,wrangler,output):
@@ -745,8 +781,14 @@ def main():
     parser.add_argument("--authorization-ref")
     parser.add_argument("--prior-manifest-ref")
     parser.add_argument("--stage-r2",action="store_true")
+    parser.add_argument("--verify-staged-r2",action="store_true",help="read-only orphan recovery R2 proof")
     parser.add_argument("--wrangler",type=Path)
-    args=parser.parse_args();commit=args.expected_gh_pages;staging=args.expected_staging
+    args=parser.parse_args()
+    require(not args.verify_staged_r2 or (args.direct_capsule and not args.stage_r2 and not args.create_revision and not args.plan_revision
+            and os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_EVENT_NAME")=="workflow_dispatch"
+            and os.environ.get("GITHUB_REF")=="refs/heads/main" and os.environ.get("GITHUB_REPOSITORY")==REPO
+            and os.environ.get("CANNAINSIDER_MANUAL_AUTH")=="true"),"retained R2 verification requires trusted manual recovery")
+    commit=args.expected_gh_pages;staging=args.expected_staging
     if args.plan_revision or args.create_revision:
         require(args.direct_capsule and args.capsule and args.authorization_ref and not args.stage_r2 and
                 not(args.plan_revision and args.create_revision),"invalid revision operation")
@@ -852,6 +894,9 @@ def main():
     output.mkdir()
     (output/"legacy-public-mirror.json").write_text(json.dumps(next_manifest,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
     staged=[]
+    if args.verify_staged_r2:
+        require(payloads and not deferred,"orphan recovery requires exact nonempty retained batch")
+        staged=verify_existing_objects(added+pending,payloads)
     if args.stage_r2 and payloads:
         # Exclusive local lock, plus exact source/staging checks. Never run
         # parallel deployment sessions; existing distributed writer policy remains.
