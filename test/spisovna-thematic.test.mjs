@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFile} from 'node:fs/promises';
-import {project} from '../web/explorer/registry.mjs';import {slalomRows,courtRows,renderThematic,safeHref,acquireThematic,assertMembershipParity,auditedEditionJSON,PATHS,searchOverview} from '../web/explorer/thematic.mjs';
+import {project,verifiedPublicationDate} from '../web/explorer/registry.mjs';import {slalomRows,courtRows,renderThematic,safeHref,acquireThematic,assertMembershipParity,auditedEditionJSON,PATHS,searchOverview,parseArticleArchive,searchArticles,acquireArticleIndex,godotRows} from '../web/explorer/thematic.mjs';
 const sha='a'.repeat(64),id='synthetic-one',p='/documents/test.pdf',schema_version='1.0';
 const a={documents:[{id,pdf:p,sha256:sha,issue_date:'2026-01-01',institution_id:'X'}]}, b={documents:[{id,issue_date:'2026-01-01',institution_id:'X',case_ids:['case-one','15 Nt 3104/2026'],public:{pdf:p.slice(1),html:'listiny/test.html',sha256:sha}}]};
 const docs=project(a,b);
@@ -60,7 +60,7 @@ test('public landing exposes only compact truthful registry status, with no tech
  assert.match(html,/<div class="topline"><a class="btn" href="\/" aria-label="Zpět na hlavní stránku CannaInsider.eu">← Zpět na CannaInsider.eu<\/a>/);
  assert.match(html,/id="registryStatusRow" class="muted"/);assert.match(html,/id="liveStatusTime" hidden/);assert.match(html,/id="refreshView"/);assert.match(html,/Soudní přehled – ověřený archiv/);
  assert.doesNotMatch(html,/class="stats"|id="stat(?:Docs|Cases|Sources|Unknown)"|Souhrn pilotu|Aktivní řízení \(nový přehled nedostupný\)/);
- assert.doesNotMatch(app,/Neveřejný náhled|statDocs|statCases|statSources|statUnknown/);assert.match(app,/DOCS.length\+' veřejných listin'/);assert.match(app,/classList.add\('banner'\)/);assert.match(app,/role','alert'/);assert.match(app,/BATCH_OUTPUT_APPROVED = false/);
+ assert.doesNotMatch(app,/Neveřejný náhled|statDocs|statCases|statSources|statUnknown/);assert.match(app,/DOCS.length\+searchText\(' veřejných listin',' public records'\)/);assert.match(app,/classList.add\('banner'\)/);assert.match(app,/role','alert'/);assert.match(app,/BATCH_OUTPUT_APPROVED = false/);
  assert.match(html,/id="exportTop"[^>]*disabled/);assert.match(html,/id="printSelected" disabled/);
 });
 
@@ -72,7 +72,73 @@ test('case-home search distinguishes curated cards, canonical IDs, themes and ma
 });
 test('home search is native keyboard-accessible and case summary, Godot/Slalom and publication date remain truthful',async()=>{
  const html=await readFile(new URL('../web/explorer/index.html',import.meta.url),'utf8'),app=await readFile(new URL('../web/explorer/app.mjs',import.meta.url),'utf8');
- assert.match(html,/<form id="homeSearchForm"[^>]*role="search"/);assert.match(html,/<label for="homeQuery">Vyhledat kauzu nebo listinu<\/label>/);assert.match(html,/<button id="homeSearchSubmit"[^>]*type="submit"/);
+ assert.match(html,/<form id="homeSearchForm"[^>]*role="search"/);assert.match(html,/<label id="homeSearchLabel" for="homeQuery">Vyhledat kauzu, listinu nebo článek<\/label>/);assert.match(html,/<button id="homeSearchSubmit"[^>]*type="submit"/);
  assert.match(app,/searchOverview\(query,DOCS,cards,CASES,filterDocs\(\{query\}\)\)/);assert.match(app,/homeResultsHeading.*tabindex="-1"/);assert.match(app,/homeSearchForm.*addEventListener\('submit'/);assert.match(app,/data-home-all/);
  assert.match(app,/Poslední skutečně doložený krok na kartě/);assert.match(app,/esc\(stepKindLabel\(x\)\)/);assert.match(app,/esc\(x.note\)/);assert.match(app,/Godot online – co udělal stát/);assert.match(app,/Justiční slalom – co jsme podali my/);assert.match(app,/Datum zveřejnění<\/dt><dd>Ve veřejném registru není uvedeno/);assert.match(app,/Kontrola veřejné dostupnosti \(nikoli datum zveřejnění\)/);
+});
+
+test('public search gateways share same-origin q/lang route on both homepages, archives and current articles',async()=>{
+ for(const prefix of ['../web/','../.release/cannainsider-web-source/'])for(const [path,lang] of [['index.html','cs'],['en.html','en'],['zpravy/index.html','cs'],['news/index.html','en'],['zpravy/15122026-014.html','cs'],['news/15122026-014.html','en']]){
+  const html=await readFile(new URL(prefix+path,import.meta.url),'utf8');const anchor=lang==='cs'?'vyhledat':'search';assert.match(html,new RegExp('<form id="'+anchor+'" class="ci-global-search" action="/explorer/" method="get" role="search"'));
+  assert.match(html,new RegExp('name="lang" value="'+lang+'"'));assert.match(html,/type="search" name="q" maxlength="200"/);assert.match(html,/flex-wrap:wrap/);assert.match(html,/focus-visible/);
+ }
+ const app=await readFile(new URL('../web/explorer/app.mjs',import.meta.url),'utf8');assert.match(app,/params.get\('q'\)/);assert.match(app,/searchParams.set\('lang',SEARCH_LANG\)/);assert.match(app,/searchParams.get\('lang'\)==='en'/);assert.match(app,/Articles and context \(not records\)/);assert.match(app,/title and summary search, not full text/);
+});
+test('registry search keeps exact English/Czech source titles, topics and institution labels, without inventing unknown names',()=>{
+ const raw={documents:[{...a.documents[0],title_cs:'Český název',title_en:'English title'}]};const canon={documents:[{...b.documents[0],topics:['THCA']}]};
+ const d=project(raw,canon,{institutions:[{id:'X',name:'Ministerstvo spravedlnosti',short_name:'MSp'}]})[0];assert.equal(d.titleCs,'Český název');assert.equal(d.titleEn,'English title');assert.deepEqual(d.topics,['THCA']);assert.deepEqual(d.institutionNames,['Ministerstvo spravedlnosti','MSp']);assert.equal(d.institutionId,'X');assert.deepEqual(project(raw,canon,{institutions:[{id:'X',name:'a'},{id:'X',name:'b'}]})[0].institutionNames,[]);
+});
+function fakeArchive(rows){return class {parseFromString(){const make=x=>({querySelector:q=>q==='h2 a[href]'?{textContent:x.title,getAttribute:()=>x.href}:q==='time[datetime]'?{getAttribute:()=>x.date}:null,querySelectorAll:()=>[{textContent:x.summary}]});return {querySelectorAll:()=>[{querySelectorAll:()=>rows.map(make)}]};}}}
+test('article search merges only explicit archive IDs and preserves Czech fallback without inferred translation',()=>{
+ const cs=parseArticleArchive('fixture','cs',fakeArchive([{href:'zpravy/15122026-014.html',date:'2026-12-15',title:'Charta 77',summary:'Dopis'},{href:'zpravy/07082026-011.html',date:'2026-08-07',title:'Lorraine Nolan',summary:'EUDA'}]));
+ const en=parseArticleArchive('fixture','en',fakeArchive([{href:'news/15122026-014.html',date:'2026-12-15',title:'Charter 77',summary:'Letter'}]));assert.equal(searchArticles('Charter 77',cs,en,'en')[0].selected.path,'/news/15122026-014.html');assert.equal(searchArticles('Charta 77',cs,en,'cs')[0].selected.path,'/zpravy/15122026-014.html');
+ const only=searchArticles('Lorraine Nolan',cs,en,'en')[0];assert.equal(only.selected.path,'/zpravy/07082026-011.html');assert.equal(only.selected.lang,'cs');assert.equal(only.en,undefined);
+ for(const href of ['https://evil.example/zpravy/15122026-014.html','zpravy/../index.html','zpravy/15122026-014.html?other=1'])assert.throws(()=>parseArticleArchive('fixture','cs',fakeArchive([{href,date:'2026-12-15',title:'Bad',summary:'x'}])));
+ assert.throws(()=>searchArticles('77',cs,[{...en[0],date:'2026-12-16'}],'en'),/Neshoda/);
+});
+test('article archive sources must agree on current Worker version before rendering',async()=>{
+ const old=globalThis.fetch;try{globalThis.fetch=async p=>new Response('<html/>',{headers:{'content-type':'text/html','x-cannainsider-version':p==='/zpravy/index.html'?'12345678-1234-1234-1234-123456789abc':'ffffffff-ffff-ffff-ffff-ffffffffffff'}});await assert.rejects(acquireArticleIndex(),/rozdílné verze/);}finally{globalThis.fetch=old;}
+});
+
+test('publication verification is exact UTC plus Prague calendar date, never inferred from document or check date',()=>{
+ const at='2026-12-22T23:30:17Z',date='2026-12-23';const verified={publication_verified_at:at,publication_verified_date:date};
+ assert.deepEqual(verifiedPublicationDate(verified,{}),{at,date});assert.deepEqual(verifiedPublicationDate({public:verified},{}),{at,date});
+ for(const source of [{},{publication_verified_at:at},{...verified,publication_verified_date:'2026-12-22'},{...verified,publication_verified_at:'2026-12-22T23:30:17+01:00'},{...verified,publication_verified_at:'2026-11-31T23:30:17Z'},{...verified,public:{...verified,publication_verified_at:'2026-12-22T22:30:17Z'}}])assert.equal(verifiedPublicationDate(source,{}),null);
+ assert.equal(verifiedPublicationDate(verified,{publication_verified_date:'2026-12-22'}),null);
+ const candidate={documents:[{...b.documents[0],...verified}]};const row=project(a,candidate)[0];assert.equal(row.date,'2026-01-01');assert.deepEqual(row.publicationVerification,{at,date});
+});
+test('mobile search/navigation target rules are 44px and wrapping, with scoped result labels',async()=>{
+ const css=await readFile(new URL('../web/explorer/spisovna.css',import.meta.url),'utf8'),app=await readFile(new URL('../web/explorer/app.mjs',import.meta.url),'utf8');
+ assert.match(css,/@media\(max-width:760px\)\{\s*\.search-wrap\{flex-wrap:wrap\}/);assert.match(css,/\.navgroup button[^{}]*#homeResults \.doc-title[^{}]*#homeArticleResults \.doc-title[^{}]*\{min-height:44px/);assert.match(css,/overflow-wrap:anywhere/);
+ assert.match(app,/Zveřejnění ověřeno/);assert.match(app,/Nejde o datum prvního zveřejnění/);assert.match(app,/Ověření UTC/);
+});
+test('document date provenance is not inferred from context, receipt or publication',async()=>{
+ const context={...b.documents[0],timeline_date:'2026-03-03',timeline_date_basis:'dated covering letter'};
+ const row=project(a,{documents:[context]})[0];assert.equal(row.date,'2026-01-01');assert.equal(row.timelineDate,'2026-03-03');assert.equal(row.timelineDateBasis,'dated covering letter');assert.equal(row.dateContext,null);assert.equal(project(a,{documents:[{...context,timeline_date:'2026-02-31'}]})[0].timelineDate,null);
+ const app=await readFile(new URL('../web/explorer/app.mjs',import.meta.url),'utf8'),registry=await readFile(new URL('../web/explorer/registry.mjs',import.meta.url),'utf8');
+ assert.match(app,/Kontextové datum v registru/);assert.match(app,/Údaj o doručení není datum odeslání/);assert.match(app,/fmt\(doc.verifiedIssueDate\|\|\(doc.dateContext\?null:doc.date\)\)/);
+ for(const label of ['Datum vytvoření PDF','Datum podpisu nebo odeslání nedoloženo','Datum dávky policejní odpovědi','Samostatné datum vydání přílohy nedoloženo','Datum průvodní listiny MSp'])assert.ok(registry.includes(label));
+});
+
+test('Godot counts distinct exact incoming registry IDs, not decisions, and labels a partial chronology',()=>{
+ const rows=[{id:'one',kind:'state_record'},{id:'two',kind:'official_response'},{id:'three',kind:'court_order'}].map(d=>({...d,submissionSide:'incoming_from_state_or_public_institution',date:'2026-05-01',caseIds:[],title:d.id}));
+ function parser(ids){return class {parseFromString(){return {querySelector:()=>null,querySelectorAll:()=>[{querySelectorAll:()=>ids.map(id=>({getAttribute:()=>id,querySelectorAll:()=>Array.from({length:7},()=>({textContent:'text',querySelectorAll:()=>[]}))}))}]};}}}
+ const all=godotRows('synthetic',rows,parser(rows.map(d=>d.id)));assert.equal(all.complete,true);assert.equal(all.registryIncoming,3);assert.deepEqual(all.registryCounts,{state_record:1,official_response:1,court_order:1});assert.match(renderThematic('godot',all),/nejde o počet rozhodnutí|ne počet rozhodnutí/);
+ const partial=godotRows('synthetic',rows,parser(['one']));assert.equal(partial.complete,false);assert.equal(partial.registryIncoming,3);assert.match(renderThematic('godot',partial),/úplnost vůči živému registru není potvrzena/);
+});
+test('Charter original transcript bytes preserved in both reviewed authored and retained pages',async()=>{
+ const {createHash}=await import('node:crypto');
+ for(const prefix of ['../web/','../.release/cannainsider-web-source/'])for(const [path,hash,href] of [['zpravy/15122026-014.html','7f96bcc32f34ddba97f1f660a38a2575a739508ca534587d1173860a02e1d8e6','/#podpora'],['news/15122026-014.html','a97be7fa7c01df3cdc200e77e4e69231c9c62ea375be0e95a74bbf994f94a48b','/en.html#support']]){
+  const body=await readFile(new URL(prefix+path,import.meta.url),'utf8'),pre=body.match(/<pre>.*?<\/pre>/gs);assert.equal(pre.length,1);assert.equal(createHash('sha256').update(pre[0]).digest('hex'),hash);assert.ok(body.includes('<a class="ci-charter-support" href="'+href+'">'));assert.match(body,/ci-charter-reading-enhancement/);assert.match(body,/normalized\(added.join/);
+ }
+});
+test('Godot three known Czech legacy aliases correct before fetch and working English stays untouched',async()=>{
+ const {runInNewContext}=await import('node:vm');const source=await readFile(new URL('../web/live-dockets.js',import.meta.url),'utf8');
+ const prefix=source.slice(0,source.indexOf('(async () => {')),repair=runInNewContext(prefix+'\nrepairKnownGodotFallbackLinks',{URL});
+ const ids=['doc-cz-dd-2026-08-15-zadost-soucinnost-osz-prostejov','doc-cz-dd-2026-08-15-seste-doplneni-predzalobni-vyzvy-nsz','doc-cz-dd-2026-08-15-doplneni-dohledu-vsz-praha-olomouc'];
+ for(const origin of ['https://cannainsider.eu','https://www.cannainsider.eu']){
+  const untouched=['/news/04082026-010.html#en-'+ids[1],'/zpravy/04082026-010.html#unknown','https://evil.example/zpravy/04082026-010.html#'+ids[0]];
+  const rows=[...ids.map(id=>'zpravy/04082026-010.html#'+id),...untouched].map(href=>({href,getAttribute(){return this.href},setAttribute(_,v){this.href=v}}));repair({querySelectorAll:()=>rows},origin);assert.deepEqual(rows.map(x=>x.href),[...ids.map(id=>'/explorer/?view=all#'+id),...untouched]);
+ }
+ assert.ok(source.indexOf('repairKnownGodotFallbackLinks(document, location.origin)')<source.indexOf('await fetch'));assert.match(source,/Historický záložní přehled \(197 řádků\)/);
 });
