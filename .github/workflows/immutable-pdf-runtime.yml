@@ -207,6 +207,23 @@ jobs:
         with:
           name: isolated-inspector-candidate
           path: ${{ runner.temp }}/runtime-export
+      # GHCR returned unknown blob twice during concurrent docker push, after
+      # successfully accepting different subsets of the identical image's layers.
+      # Change runner transport only: the candidate and all digest gates stay pinned.
+      - name: Configure serial registry uploads on the disposable runner
+        run: |
+          set -euo pipefail
+          config=$(mktemp)
+          trap 'rm -f "$config"' EXIT
+          if sudo test -e /etc/docker/daemon.json; then
+            sudo cat /etc/docker/daemon.json | jq -e 'if type == "object" then . + {"max-concurrent-uploads": 1} else error("invalid Docker daemon configuration") end' > "$config"
+          else
+            printf '%s\n' '{"max-concurrent-uploads":1}' > "$config"
+          fi
+          sudo dockerd --validate --config-file "$config"
+          sudo install -m 0644 "$config" /etc/docker/daemon.json
+          sudo systemctl restart docker
+          docker info >/dev/null
       - name: Publish exactly verified parser image by digest
         env:
           GH_TOKEN: ${{ github.token }}
@@ -225,7 +242,21 @@ jobs:
           printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
           docker tag "$EXPECTED_IMAGE" "$tag"
-          docker push "$tag"
+          # A failed blob upload is retryable; never broaden permissions or
+          # change the verified candidate. Fail immediately for other errors.
+          push_log="$RUNNER_TEMP/runtime-push.log"
+          pushed=false
+          for attempt in 1 2 3; do
+            if docker push "$tag" 2>&1 | tee "$push_log"; then
+              pushed=true
+              break
+            fi
+            if ! grep -Eiq '(^|[[:space:]])(unknown blob|blob unknown)([[:space:]]|$)' "$push_log" || [[ "$attempt" == 3 ]]; then
+              exit 1
+            fi
+            sleep "$((attempt * 5))"
+          done
+          test "$pushed" = true
           digest=$(docker image inspect "$tag" --format '{{range .RepoDigests}}{{println .}}{{end}}' | awk -v prefix="$name@sha256:" 'index($0,prefix)==1 {print}')
           [[ "$digest" == "$name"@sha256:* && "$digest" =~ @sha256:[0-9a-f]{64}$ ]]
           docker pull "$digest"
