@@ -1017,16 +1017,22 @@ def upload_keep_assets(anchor,active,latest,metadata,upload,config,expected_bind
     return upload_strict_version(anchor,active,latest,metadata,upload,config,expected_bindings,bundle,tag,guard)
 
 def upload_strict_version(anchor,active,latest,metadata,upload,config,expected_bindings,bundle,tag,guard,
-                          *,asset_directory=None,asset_session=None,asset_bucket=None,configuration=None,post_upload_guard=None):
+                          *,asset_directory=None,asset_session=None,asset_bucket=None,configuration=None,post_upload_guard=None,
+                          superseded=None,verify_superseded=None,post_ack=None):
     """One strict Versions API path for both modes, never a deployment."""
+    require((superseded is None and verify_superseded is None and post_ack is None) or
+            (UUID.fullmatch(superseded or "") and superseded!=anchor and callable(verify_superseded)
+             and callable(post_ack) and asset_directory is None and configuration is not None),"invalid explicit optimized supersede")
+    expected_latest=superseded or anchor
     def unchanged():
         guard()
-        require(active()==anchor and latest()==anchor,"active version is not latest upload; reconcile first")
+        require(active()==anchor and latest()==expected_latest,"active version is not latest upload; reconcile first")
         if configuration is not None:
             current,bindings=configuration(anchor)
             require(current==config,"approved production configuration changed")
             sync.capsule_contract.verify_bindings(expected_bindings,bindings)
-            require(active()==anchor and latest()==anchor,"provider version changed during configuration check")
+            require(active()==anchor and latest()==expected_latest,"provider version changed during configuration check")
+        if superseded:verify_superseded()
     unchanged()
     previous=metadata(anchor)
     require(previous.get("id")==anchor,"prior provider version identity")
@@ -1046,7 +1052,8 @@ def upload_strict_version(anchor,active,latest,metadata,upload,config,expected_b
     unchanged()
     result=upload(body,ctype)
     new=result.get("id","")
-    require(UUID.fullmatch(new) and new!=anchor,"new version identity unavailable; do not retry")
+    require(UUID.fullmatch(new) and new not in (anchor,expected_latest),"new version identity unavailable; do not retry")
+    if post_ack:post_ack(new)  # Provider acknowledged UUID; NOT an authenticated activation attempt.
     uploaded=metadata(new)
     require(uploaded.get("id")==new and uploaded.get("annotations",{}).get("workers/tag")==tag,
             "uploaded version identity mismatch")
@@ -1060,6 +1067,43 @@ def upload_strict_version(anchor,active,latest,metadata,upload,config,expected_b
     (post_upload_guard or guard)()
     require(active()==anchor and latest()==new,"provider changed during upload; no deployment")
     return new
+
+def read_optimized_intent(run_id,attempt_number,head):
+    require(str(run_id)==os.environ.get("GITHUB_RUN_ID") and str(attempt_number)==os.environ.get("GITHUB_RUN_ATTEMPT")
+            and head==os.environ.get("GITHUB_SHA"),"optimized intent must belong to same protected transaction")
+    raw=sync.trusted_artifact(run_id,"cannainsider-optimized-intent-"+str(attempt_number),"optimized-intent.json",16*1024*1024)
+    record=json.loads(raw)
+    require(set(record)=={"status","run_id","attempt","head","proof_run","authorization_sha","prior_worker_version",
+            "superseded_version","superseded_module_sha256","target_sha","manifest_sha256","config_sha256","capsule_sha256",
+            "module_sha256","snapshot_sha256","probes","slalom"}
+        and record["status"]=="optimized_worker_upload_intent" and record["run_id"]==run_id
+        and record["attempt"]==attempt_number and record["head"]==head
+        and all(sync.SHA.fullmatch(record[k]) for k in ("superseded_module_sha256","manifest_sha256","config_sha256","capsule_sha256","module_sha256","snapshot_sha256"))
+        and record["module_sha256"]!=record["superseded_module_sha256"],"optimized upload intent identity")
+    return raw,record
+
+
+def verify_proven_inactive(anchor,proof,active,latest,metadata,details,configuration,config,expected_bindings):
+    """The independent #291 proof is the original exact byte attestation.
+    Re-read its immutable module digest and provider config, without a rebuild.
+    """
+    old=proof["new_version"]
+    require(proof["prior_worker_version"]==anchor and active()==anchor and latest()==old,
+            "optimized supersede active/latest mismatch")
+    prior=metadata(anchor);orphan=metadata(old)
+    require(prior.get("id")==anchor and orphan.get("id")==old and orphan.get("annotations",{}).get("workers/tag")==
+            "mirror-"+proof["manifest_sha256"][:40],"optimized superseded identity mismatch")
+    verify_uploaded_resources(prior.get("resources",{}),orphan.get("resources",{}),config)
+    old_detail=details(anchor,False);current=details(old,True)
+    require(type(old_detail.get("number")) is int and current.get("number")==old_detail["number"]+1,
+            "optimized original not sole inactive successor")
+    verify_provider_worker_module(current,old,proof["module_sha256"])
+    for version in (anchor,old):
+        cfg,b=configuration(version);require(cfg==config,"optimized original configuration changed")
+        sync.capsule_contract.verify_bindings(expected_bindings,b)
+    require(active()==anchor and latest()==old,"optimized supersede state changed")
+    return current["number"]
+
 
 def read_single_worker_bundle(dest):
     """Wrangler generates root README.md and source maps alongside its bundle.
@@ -1253,11 +1297,11 @@ def install_live_thematic_views(work, code_commit):
     text = worker.read_text()
     replacements = (
         ("import {loadCanonical,godotAdditions,attachGodot,correctArchiveRegistryRow,attachPublishedAttachments} from './canonical-live.mjs';",
-         "import {loadCanonical,correctArchiveRegistryRow,attachPublishedAttachments} from './canonical-live.mjs';\nimport {attachLiveGodot,godotUnavailable,canonicalForUnrenderedAttachments,attachmentsUnavailable} from './runtime-godot.mjs';"),
+         "import {loadCanonical,correctArchiveRegistryRow,attachPublishedAttachments} from './canonical-live.mjs';\nimport {attachLiveGodot,godotUnavailable,canonicalForUnrenderedAttachments,attachExplicitLiveAnnexes,attachmentsUnavailable} from './runtime-godot.mjs';"),
         ("import {projectLiveSlalom,attachProjectedSlalom} from './live-slalom-projection.mjs';",
          "import {projectLiveSlalom,attachProjectedSlalom} from './runtime-live-slalom-projection.mjs';"),
         ("try{const {canonical,institutions}=await context;html=attachPublishedAttachments(attachGodot(original,godotAdditions(canonical,institutions),lang),canonical,lang);}",
-         "try{const {registry,canonical,institutions}=await context;html=attachLiveGodot(original,canonical,registry,institutions,lang);try{html=attachPublishedAttachments(html,canonicalForUnrenderedAttachments(html,canonical),lang);}catch(e){console.warn('attachment_projection_unavailable',e?.name||'Error');html=attachmentsUnavailable(html,lang);}}"),
+         "try{const {registry,canonical,institutions}=await context;html=attachLiveGodot(original,canonical,registry,institutions,lang);try{html=attachExplicitLiveAnnexes(attachPublishedAttachments(html,canonicalForUnrenderedAttachments(html,canonical),lang),canonical,registry,lang);}catch(e){console.warn('attachment_projection_unavailable',e?.name||'Error');html=attachmentsUnavailable(html,lang);}}"),
         ("catch(e){console.warn('article_registry_unavailable',e?.name||'Error');}",
          "catch(e){console.warn('article_registry_unavailable',e?.name||'Error');html=godotUnavailable(original,lang);}"),
         ("if(original.includes('<!-- STATE-LOVE-HOME:BEGIN -->')){try{html=attachGodot(html,godotAdditions(canonical,institutions),lang);}catch(e){console.warn('native_godot_unavailable',e?.name||'Error');}}",
@@ -1645,6 +1689,8 @@ def cloud_ci_plan(args):
             "capsule authorization not on protected main ancestry")
     recovering=args.recover
     orphan=bool(args.orphan_run)
+    optimized=bool(getattr(args,"optimized_bundle",None))
+    require(not optimized or (orphan and os.environ.get("PUBLISH_OPERATION")=="orphan_optimized"),"optimized supersede requires explicit workflow mode")
     if orphan:
         independent_proof=read_orphan_proof(args.orphan_proof_run,args.authorization_ref,args.orphan_run,args.orphan_attempt,head)
         require(args.direct_capsule and args.orphan_attempt and (args.prepare_version or args.activate_prepared) and not recovering
@@ -1694,6 +1740,14 @@ def cloud_ci_plan(args):
             "live registry changed since staging")
     config=args.config.resolve()
     cfg=load(config);check_config(cfg,keep_assets=True)
+    if orphan and os.environ.get("CANNAINSIDER_PUBLIC_PREFLIGHT")=="true":
+        snapshot_record=sync.verify_public_preflight_identity(json.loads((Path(os.environ["RUNNER_TEMP"])/"public-preflight.json").read_bytes()))
+        def check_d1(sql):
+            return cf_d1_query(os.environ.get("CLOUDFLARE_ACCOUNT_ID"),os.environ.get("CLOUDFLARE_D1_API_TOKEN"),cfg["d1_databases"][0]["database_id"],sql)
+        snap,d1_c,_=orphan_snapshot_for_manifest(check_d1,prior_receipt)
+        require(snap==snapshot_record["snapshot_sha256"]==independent_proof["snapshot_sha256"] and d1_c==c==snapshot_record["canonical"]
+                and u==snapshot_record["unified"] and snapshot_record["revision"]==prior_receipt["target_sha"]
+                and snapshot_record["version"]==independent_proof["prior_worker_version"],"durable full public snapshot differs from authenticated D1")
     env=dict(os.environ,WRANGLER_SEND_METRICS="false")
     env.pop("CLOUDFLARE_D1_API_TOKEN",None)
     # Read/deploy commands address the existing Worker by name. Do not feed
@@ -1851,9 +1905,15 @@ def cloud_ci_plan(args):
             if orphan:
                 proof=context.get("orphan_proof",{})
                 require(proof.get("run")==args.orphan_run and proof.get("attempt")==args.orphan_attempt
-                        and proof.get("proof_run")==args.orphan_proof_run and independent_proof["new_version"]==new and independent_proof["module_sha256"]==proof.get("module_sha256")
-                        and sync.COMMIT.fullmatch(proof.get("head","")) and sync.SHA.fullmatch(proof.get("module_sha256","")),
-                        "orphan durable proof mismatch")
+                        and proof.get("proof_run")==args.orphan_proof_run and sync.COMMIT.fullmatch(proof.get("head",""))
+                        and sync.SHA.fullmatch(proof.get("module_sha256","")),"orphan durable proof mismatch")
+                if optimized:
+                    intent_raw,intent=read_optimized_intent(args.attempt_run,args.attempt_number,head)
+                    require(proof.get("intent_sha256")==sha(intent_raw) and proof.get("superseded_version")==independent_proof["new_version"]==intent["superseded_version"]
+                        and proof.get("superseded_module_sha256")==independent_proof["module_sha256"]==intent["superseded_module_sha256"]
+                        and proof["module_sha256"]==intent["module_sha256"] and new!=proof["superseded_version"],"optimized durable proof mismatch")
+                else:
+                    require(independent_proof["new_version"]==new and independent_proof["module_sha256"]==proof.get("module_sha256"),"orphan durable proof mismatch")
             expected=sync.capsule_contract.make_attempt(capsule,target,args.authorization_ref,
                        args.capsule.read_bytes(),candidate,config.read_bytes(),new)
             require(attempt==expected and (recovering and not args.resume or latest_version()==new) and active_version()==expected_active,
@@ -1874,6 +1934,10 @@ def cloud_ci_plan(args):
             if orphan:
                 detailed=cf_read(account,token,api_prefix+"/versions/"+new+"?include=modules")
                 verify_provider_worker_module(detailed,new,proof["module_sha256"])
+                if optimized:
+                    old_details=cf_read(account,token,api_prefix+"/versions/"+proof["superseded_version"]+"?include=modules")
+                    verify_provider_worker_module(old_details,proof["superseded_version"],proof["superseded_module_sha256"])
+                    require(detailed.get("number")==old_details.get("number")+1,"optimized version not sole successor")
 
             sync.capsule_contract.verify_bindings(load(args.expected_bindings),new_bindings)
             if args.resume:
@@ -2286,9 +2350,15 @@ def cloud_ci_plan(args):
                 asset_directory=assets,
                 asset_session=(lambda body:cf_asset_api(account,token,"session",body,"application/json")) if assets else None,
                 asset_bucket=(lambda jwt,body,ctype:cf_asset_api(account,jwt,"bucket",body,ctype)) if assets else None)
-        probe_keys=[(h,p) for h in sync.HOSTS for p in PROBE_PATHS]
-        probes=dict(zip(probe_keys,sync.parallel_reads(lambda pair:sha(read_public(*pair,anchor)[0]),probe_keys,workers=4)))
-        slalom=capture_live_slalom(anchor)
+        if optimized and not args.optimized_intent_output:
+            intent_raw,intent=read_optimized_intent(int(os.environ["GITHUB_RUN_ID"]),int(os.environ["GITHUB_RUN_ATTEMPT"]),head)
+            probes={(p["host"],p["path"]):p["sha256"] for p in intent["probes"]}
+            require(set(probes)=={(h,p) for h in sync.HOSTS for p in PROBE_PATHS},"optimized intent probe coverage")
+            slalom=intent["slalom"]
+        else:
+            probe_keys=[(h,p) for h in sync.HOSTS for p in PROBE_PATHS]
+            probes=dict(zip(probe_keys,sync.parallel_reads(lambda pair:sha(read_public(*pair,anchor)[0]),probe_keys,workers=4)))
+            slalom=capture_live_slalom(anchor)
         require(active_version()==anchor,"active changed before context capture")
         guard()
         if orphan:
@@ -2301,22 +2371,67 @@ def cloud_ci_plan(args):
                     lambda:[json.loads(read_public(h,"/api/release",anchor)[0]).get("runtime_revision") for h in sync.HOSTS],
                     prior_receipt["target_sha"],target)
             prior_pointer()
-            bundle=build_original_worker(args.checkout.resolve(),args.wrangler.resolve(),cfg,candidate,code_commit,original_head)
             api_prefix="/accounts/"+account+"/workers/workers/"+worker_id
-            new=verify_orphan_candidate(anchor,active_version,latest_version,lambda v:wr("versions","view",v,"--json"),
-                lambda v:cf_read(account,token,api_prefix+"/versions/"+v+("?include=modules" if v!=anchor else "")),configuration,
-                cfg,expected_bindings,bundle,version_tag(candidate),guard,(start,finish))
+            details=lambda v,modules:cf_read(account,token,api_prefix+"/versions/"+v+("?include=modules" if modules else ""))
+            metadata=lambda v:wr("versions","view",v,"--json")
+            if optimized:
+                old=independent_proof["new_version"]
+                def check_old():return verify_proven_inactive(anchor,independent_proof,active_version,latest_version,metadata,details,
+                    configuration,cfg,expected_bindings)
+                old_number=check_old()
+                new=old
+                old_digest=independent_proof["module_sha256"]
+            else:
+                bundle=build_original_worker(args.checkout.resolve(),args.wrangler.resolve(),cfg,candidate,code_commit,original_head)
+                new=verify_orphan_candidate(anchor,active_version,latest_version,metadata,
+                    lambda v:details(v,v!=anchor),configuration,cfg,expected_bindings,bundle,version_tag(candidate),guard,(start,finish))
+                old_digest=sha(bundle)
             prior_pointer()
             verify_resume_r2(delta,tree)
             d1_sha_rows=cf_d1_query(account,d1token,cfg["d1_databases"][0]["database_id"],
                 "SELECT snapshot_sha256 FROM runtime_release WHERE revision='"+prior_receipt["target_sha"]+"'")
             require(independent_proof["target_sha"]==target and independent_proof["prior_worker_version"]==anchor
                     and independent_proof["new_version"]==new and independent_proof["manifest_sha256"]==sha(candidate)
-                    and independent_proof["module_sha256"]==sha(bundle) and independent_proof["capsule_sha256"]==sha(args.capsule.read_bytes())
+                    and independent_proof["module_sha256"]==old_digest and independent_proof["capsule_sha256"]==sha(args.capsule.read_bytes())
                     and independent_proof["config_sha256"]==sha(config.read_bytes()) and independent_proof["original_head"]==original_head
                     and independent_proof["prior_receipt_run"]==receipt["prior_receipt_run"]
                     and d1_sha_rows==[{"snapshot_sha256":independent_proof["snapshot_sha256"]}]
                     and independent_proof["r2_readback"]==receipt["r2_readback"],"durable orphan proof differs from adoption")
+            if optimized:
+                current_run=int(os.environ["GITHUB_RUN_ID"]);current_attempt=int(os.environ["GITHUB_RUN_ATTEMPT"])
+                identity={"status":"optimized_worker_upload_intent","run_id":current_run,"attempt":current_attempt,
+                    "head":head,"proof_run":args.orphan_proof_run,"authorization_sha":args.authorization_ref,
+                    "prior_worker_version":anchor,"superseded_version":old,"superseded_module_sha256":old_digest,
+                    "target_sha":target,"manifest_sha256":sha(candidate),"config_sha256":sha(config.read_bytes()),
+                    "capsule_sha256":sha(args.capsule.read_bytes()),"snapshot_sha256":independent_proof["snapshot_sha256"],
+                    "probes":[{"host":h,"path":p,"sha256":v} for (h,p),v in sorted(probes.items())],"slalom":slalom}
+                if args.optimized_intent_output:
+                    bundle=build_keep_assets_bundle(args.checkout.resolve(),args.wrangler.resolve(),cfg,candidate,code_commit)
+                    require(sha(bundle)!=old_digest,"optimized build did not change original Worker")
+                    identity["module_sha256"]=sha(bundle)
+                    guard();check_old()
+                    with args.optimized_bundle.open("xb") as f:f.write(bundle)
+                    with args.optimized_intent_output.open("x",encoding="utf-8") as f:json.dump(identity,f,separators=(",",":"))
+                    print("optimized_worker_upload_intent",identity["module_sha256"]);return
+                bundle=args.optimized_bundle.read_bytes();identity["module_sha256"]=sha(bundle)
+                require(identity==intent,"optimized bundle or exact durable intent differs")
+                # One POST under both original immutable-module proof and same-run intent.
+                ack_path=args.optimized_bundle.with_name("optimized-upload-ack.json")
+                require(not ack_path.exists(),"optimized upload acknowledgment already recorded; no POST")
+                def retain_unverified_ack(version):
+                    ack={"status":"provider_upload_acknowledged_unverified","run_id":current_run,"attempt":current_attempt,
+                        "head":head,"authorization_sha":args.authorization_ref,"target_sha":target,
+                        "prior_worker_version":anchor,"superseded_version":old,"new_version":version,
+                        "intent_sha256":sha(intent_raw),"expected_module_sha256":sha(bundle),"manifest_sha256":sha(candidate)}
+                    with ack_path.open("x",encoding="utf-8") as f:json.dump(ack,f,separators=(",",":"))
+                new=upload_strict_version(anchor,active_version,latest_version,metadata,
+                    lambda body,ctype:cf_version_api(account,token,"POST","?bindings_inherit=strict",body,ctype),
+                    cfg,expected_bindings,bundle,version_tag(candidate),guard,configuration=configuration,
+                    post_upload_guard=release_guard,superseded=old,verify_superseded=check_old,post_ack=retain_unverified_ack)
+                new_detail=details(new,True);verify_provider_worker_module(new_detail,new,sha(bundle),expected_bundle=bundle)
+                require(new_detail.get("number")==old_number+1,"optimized upload not sole successor")
+                verify_provider_worker_module(details(old,True),old,old_digest)
+                require(active_version()==anchor and latest_version()==new,"optimized uploaded state changed")
 
         elif asset_mode=="approved-web-change":
             new,target_probes=upload_audited_web_assets(args,cfg,web_anchor,web_artifact,version_tag(candidate),guard,
@@ -2333,6 +2448,7 @@ def cloud_ci_plan(args):
             context=make_recovery_context(attempt,receipt,candidate,c,u,probes,target_probes)
             context["slalom"]=slalom
             if orphan:context["orphan_proof"]={"run":args.orphan_run,"attempt":args.orphan_attempt,"head":original_head,"module_sha256":sha(bundle),"proof_run":args.orphan_proof_run}
+            if optimized:context["orphan_proof"].update({"superseded_version":old,"superseded_module_sha256":old_digest,"intent_sha256":sha(intent_raw)})
             json.dump(context,stream,separators=(",",":"))
         guard()
         require(active_version()==anchor and latest_version()==new,"provider changed after durable preparation")
@@ -2369,6 +2485,8 @@ def main():
     p.add_argument("--orphan-run",type=int)
     p.add_argument("--orphan-attempt",type=int)
     p.add_argument("--orphan-proof-run",type=int)
+    p.add_argument("--optimized-bundle",type=Path)
+    p.add_argument("--optimized-intent-output",type=Path)
     p.add_argument("--orphan-proof-output",type=Path)
     p.add_argument("--prior-receipt-run",type=int)
     p.add_argument("--resume",action="store_true",help="continue exact authenticated inactive document version")
