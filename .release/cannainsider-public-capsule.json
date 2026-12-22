@@ -1,1 +1,29 @@
-{"documents":[{"id":"doc-cz-2026-11-08-mk-6893-2026-socns-prehled-45-cirkvi","pdf":"documents/2026-11-08/2026-11-08-mk-6893-2026-socns-prehled-45-cirkvi.pdf","sha256":"a3bdc8162e4a4b69dd9ea363c931bf6bb0e96b42b24d65e1485707602c3fc12c","size":375087}],"prior_release_sha":"988aff5b6cb65acfb3259d5eda93422d723aa85b","prior_worker_version":"06d80c0a-c799-4e88-af05-3b92126942f6","schema_version":1,"source_sha":"b3df9850aeadfe6752cb40f3842f1ff6214e0386"}
+{
+  "schema_version": 1,
+  "source_sha": "912665ef11d6e3689402cc08f2bedcf37bc00c12",
+  "prior_release_sha": "767319519011c4960c7bce1936799e5ac9ef81c3",
+  "prior_worker_version": "b3bda7ea-9f39-46fd-877a-2e9fa4d5ff59",
+  "documents": [],
+  "web_assets": {
+    "source_sha": "912665ef11d6e3689402cc08f2bedcf37bc00c12",
+    "audit_run": 51077925927,
+    "artifact_sha256": "6b7878d7a802c3ff63de59aaeb5e107de18f3d3f027efcd4d32032b58939126c",
+    "paths": [
+      "en.html",
+      "explorer/app.mjs",
+      "explorer/case-cards.mjs",
+      "explorer/curated-labels.mjs",
+      "explorer/document-evidence.mjs",
+      "explorer/index.html",
+      "explorer/registry.mjs",
+      "explorer/spisovna.css",
+      "explorer/thematic.mjs",
+      "index.html",
+      "live-dockets.js",
+      "news/15122026-014.html",
+      "news/index.html",
+      "zpravy/15122026-014.html",
+      "zpravy/index.html"
+    ]
+  }
+}
