@@ -1985,6 +1985,7 @@ def verify_web_readback(probes,version,*,web,read=None):
                                            snapshot_headers,digest,None)
         public=path.removeprefix("/snapshot")
         live,live_headers=read(host,public,version)
+        if editorial:successor.verify_live_search(raw,live,public[1:])
         if editorial and public in ("/index.html","/en.html"):
             require(verified_editorial_section(raw,public)==verified_editorial_section(live,public),
                     "live editorial content differs from audited snapshot "+public)
