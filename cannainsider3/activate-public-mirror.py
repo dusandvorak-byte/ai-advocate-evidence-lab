@@ -1950,7 +1950,7 @@ def verify_live_explorer_html(host,path,raw,live,headers):
         pin=sha(pinned)
         if trailing in (b"",b"\n") and pin==EXPLORER_EXACT_RUM_SHA256 and pinned not in raw:
             print("EXPLORER_PINNED_RUM "+json.dumps({"host":host,"path":path,"app_sha256":sha(raw),
-                  "wire_sha256":sha(live),"rum_sha256":pin,"inserted_bytes":added},sort_keys=True),flush=True)
+                  "wire_sha256":sha(live),"rum_sha256":pin,"inserted_bytes":added},sort_keys=True),file=sys.stderr,flush=True)
             return
     reason={"/explorer/index.html":"live static asset differs",
             "/explorer/":"Explorer directory alias differs",
@@ -2257,6 +2257,30 @@ def reconcile_active_snapshot(query, active, latest, source_guard, public_releas
     return result
 
 
+def reconcile_active_web_snapshot(query,active,latest,source_guard,public_release,readback,target,new,prior_receipt):
+    """Receipt-only for an already active editorial Worker; only read callbacks."""
+    require(prior_receipt.get("status")=="live_readback_verified" and prior_receipt.get("target_sha")==target,
+            "web receipt reconciliation requires unchanged prior document authority")
+    def verify_current():
+        source_guard()
+        require(active()==latest()==new,"active version drift during web receipt reconciliation")
+        snapshot,_,_=orphan_snapshot_for_manifest(query,prior_receipt)
+        for host in sync.HOSTS:
+            row=public_release(host)
+            require(row.get("version")==new and row.get("runtime_revision")==target
+                    and row.get("runtime_snapshot_sha256")==snapshot and row.get("scope")=="d1-authoritative",
+                    "public web D1 snapshot differs")
+        return snapshot
+    before=verify_current()
+    result=readback(new)
+    require(isinstance(result,dict) and result.get("status")=="live_readback_verified"
+            and result.get("runtime_version")==new and result.get("target_sha")==target
+            and result.get("changed_documents")==result.get("downloaded_pdfs")==0,
+            "web production receipt not verified")
+    require(verify_current()==before,"web D1 snapshot changed during receipt reconciliation")
+    return result
+
+
 @sync.timed("activation.phase")
 def cloud_ci_plan(args):
     """Resolve the live rollback anchor without persistent VONS state.
@@ -2360,7 +2384,9 @@ def cloud_ci_plan(args):
         return json.loads(cli(["node",args.wrangler.resolve(),*cmd,"--name",WORKER],
                               cwd=args.checkout.resolve(),env=env))
     active=parse_active(wr("deployments","status","--json"))
-    require(not reconcile_active or (recovering and optimized_resume and active==recovered_attempt["new_version"]),"reconcile requires exact already-active optimized version")
+    reconcile_web=bool(reconcile_active and recovering and args.direct_capsule and retained_editorial_scope(capsule))
+    require(not reconcile_active or (recovering and (optimized_resume or reconcile_web)
+            and active==recovered_attempt["new_version"]),"reconcile requires exact already-active reviewed version")
     if recovering:
         version=active
         require(version in (recovered_attempt["prior_version"],recovered_attempt["new_version"]),
@@ -2373,9 +2399,11 @@ def cloud_ci_plan(args):
     code_commit=prior_receipt.get("code_commit",BOOT_CODE)
     require(code_commit in (BOOT_CODE,sync.SLALOM_CODE),"unknown runtime source in trusted prior anchor")
     if no_op:
-        require(prior_receipt["target_sha"]==target and prior_receipt.get("runtime_version")==version,
+        # Receipt-only editorial reconciliation starts after the same candidate
+        # is active. The authenticated predecessor still owns document authority.
+        anchor=recovered_attempt["prior_version"] if reconcile_web else version
+        require(prior_receipt["target_sha"]==target and prior_receipt.get("runtime_version")==anchor,
                 "no-op requires exact successful live receipt")
-        anchor=version
     else:
         old=recovered_attempt["prior_version"] if recovering else active
         anchor=sync.capsule_contract.cold_start_anchor(capsule,old,old if recovering else version,prior_receipt)
@@ -2402,8 +2430,9 @@ def cloud_ci_plan(args):
     retained_web=web_only and retained_editorial_scope(capsule)
     previous_editorial=prior_receipt.get("editorial_overlay")
     require(not (previous_editorial and web_only and not retained_web),"legacy full-tree web release cannot replace retained editorial assets")
-    require(not (retained_web and (orphan or optimized or optimized_resume or reconcile_active)),
+    require(not (retained_web and (orphan or optimized or optimized_resume)),
             "orphan modes require an exact document append, not an editorial release")
+    require(not reconcile_web or retained_web,"receipt-only editorial reconciliation scope differs")
     require(sync.COMMIT.fullmatch(source) and read("web/.source-commit").decode().strip()==source,
             "source aliases differ")
     if args.direct_capsule:
@@ -2632,7 +2661,7 @@ def cloud_ci_plan(args):
                     if "slalom" in context:
                         verify_slalom_history(context["slalom"],capture_live_slalom(v),[])
                     return True
-                if reconcile_active:
+                if reconcile_active and not reconcile_web:
                     require(not web_only and mode=="append" and not capsule.get("web_assets"),"reconcile supports exact document append only")
                     source_guard()
                     require(active_version()==latest_version()==new,"already-active reconciliation version changed")
@@ -2699,7 +2728,23 @@ def cloud_ci_plan(args):
                         verify_web_activation_pointer()
                         return result
 
-                if args.resume and web_only:
+                if reconcile_web:
+                    web_resume_record(capsule,expected,receipt,mode,delta,target_probes)
+                    require(next_editorial and target==prior_receipt["target_sha"] and candidate==prior_bytes,
+                            "web reconciliation changed authenticated document manifest")
+                    d1_token=os.environ.get("CLOUDFLARE_D1_API_TOKEN")
+                    require(d1_token,"dedicated D1 token required for web receipt reconciliation")
+                    dbid=cfg["d1_databases"][0]["database_id"]
+                    def query_web_receipt(sql):
+                        require(sql.startswith("SELECT ") and ";" not in sql,"web receipt reconciliation is read only")
+                        return cf_d1_query(account,d1_token,dbid,sql)
+                    result=reconcile_active_web_snapshot(query_web_receipt,active_version,latest_version,source_guard,
+                        lambda host:json.loads(read_public(host,"/api/release",new)[0]),readback,target,new,prior_receipt)
+                    result={**result,"recovery_head":head,"recovered_run":args.attempt_run,
+                        "recovered_attempt":args.attempt_number,"recovered_head":producer_head}
+                    args.sync_dir.mkdir()
+                    (args.sync_dir/"legacy-public-mirror.json").write_bytes(candidate)
+                elif args.resume and web_only:
                     record=web_resume_record(capsule,expected,receipt,mode,delta,target_probes)
                     def web_guard():
                         source_guard()

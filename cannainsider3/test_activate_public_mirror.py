@@ -310,16 +310,19 @@ class PinnedExplorerRumTests(unittest.TestCase):
     tag=b"<script>"+b"x"*349+b"</script>"
     headers={"X-CannaInsider-Version":NEW,"Content-Type":"text/html; charset=utf-8"}
     def test_exact_pinned_tag_and_optional_lf_only(self):
-        from contextlib import redirect_stdout
+        from contextlib import redirect_stderr,redirect_stdout
         self.assertEqual(len(self.tag),366)
         self.assertEqual(a.EXPLORER_EXACT_RUM_SHA256,"8145d92c4eba0d04a147026653b971b44ce2dbec200264c94a232ce7d651a409")
         observed=io.StringIO()
-        with patch.object(a,"EXPLORER_EXACT_RUM_SHA256",a.sha(self.tag)),redirect_stdout(observed):
+        out=io.StringIO()
+        with (patch.object(a,"EXPLORER_EXACT_RUM_SHA256",a.sha(self.tag)),
+              redirect_stderr(observed),redirect_stdout(out)):
             a.verify_live_explorer_html(self.host,self.index,self.raw,self.raw,self.headers)
             self.assertEqual(observed.getvalue(),"")
             for newline in (b"",b"\n"):
                 live=self.prefix+self.tag+newline+self.tail
                 a.verify_live_explorer_html(self.host,self.index,self.raw,live,self.headers)
+        self.assertEqual(out.getvalue(),"")
         rows=[json.loads(line.split(" ",1)[1]) for line in observed.getvalue().splitlines()]
         self.assertEqual([x["inserted_bytes"] for x in rows],[366,367])
         self.assertTrue(all(x["app_sha256"]==a.sha(self.raw) and x["rum_sha256"]==a.sha(self.tag) for x in rows))
@@ -1967,6 +1970,68 @@ class SamePhaseReceiptEvidenceTests(unittest.TestCase):
             with self.assertRaises(Stop):self.s.direct_inputs(self.auth,b"",41,receipt_evidence=evidence)
             reuse.assert_called_once_with(41,evidence);full.assert_not_called();live.assert_called_once_with()
             with self.assertRaisesRegex(ValueError,"exact run id"):self.s.direct_inputs(self.auth,b"",receipt_evidence=evidence)
+
+class ReconcileAlreadyActiveEditorialTests(unittest.TestCase):
+    def setUp(self):
+        self.target="a"*40
+        self.prior={"status":"live_readback_verified","target_sha":self.target,
+                    "authorization_sha":"b"*40,"manifest_sha256":"c"*64,
+                    "hosts":[{"registry_count":1},{"registry_count":1}]}
+        canonical=json.dumps({"documents":[{"id":"doc-cz-2026-12-01-test"}]})
+        slalom=json.dumps({"rows":[]})
+        self.snapshot=a.sha(canonical.encode()+b"\x00"+slalom.encode())
+        self.row={"revision":self.target,"authorization_sha":self.prior["authorization_sha"],
+                  "manifest_sha256":self.prior["manifest_sha256"],"snapshot_sha256":self.snapshot,
+                  "canonical_json":canonical,"slalom_json":slalom,"document_count":1}
+        self.pointer=NEW
+        self.latest=NEW
+        self.calls=[]
+    def query(self,sql):
+        self.calls.append(sql)
+        self.assertTrue(sql.startswith("SELECT "))
+        self.assertNotIn(";",sql)
+        return [self.row]
+    def public(self,host):
+        self.calls.append(host)
+        return {"version":NEW,"runtime_revision":self.target,"runtime_snapshot_sha256":self.snapshot,"scope":"d1-authoritative"}
+    def receipt(self,v):
+        self.calls.append("strict full readback")
+        return {"status":"live_readback_verified","runtime_version":v,"target_sha":self.target,
+                "changed_documents":0,"downloaded_pdfs":0}
+    def execute(self,readback=None):
+        with patch.object(a,"cli",side_effect=AssertionError("no mutation command in receipt-only verifier")) as cli:
+            try:return a.reconcile_active_web_snapshot(self.query,lambda:self.pointer,lambda:self.latest,
+                lambda:self.calls.append("source_guard"),self.public,readback or self.receipt,self.target,NEW,self.prior)
+            finally:cli.assert_not_called()
+    def test_exact_document_authority_before_after_and_no_write(self):
+        r=self.execute()
+        self.assertEqual(r["runtime_version"],NEW)
+        self.assertEqual(self.calls.count("source_guard"),2)
+        self.assertEqual(self.calls.count("strict full readback"),1)
+        self.assertEqual([x for x in self.calls if x in a.sync.HOSTS],list(a.sync.HOSTS)*2)
+        self.assertEqual(sum(x.startswith("SELECT ") for x in self.calls),2)
+    def test_active_latest_or_d1_drift_fails_before_receipt(self):
+        self.latest=OLD
+        with self.assertRaisesRegex(ValueError,"active version drift"):self.execute()
+        self.latest=NEW
+        self.row["authorization_sha"]="z"*40
+        with self.assertRaisesRegex(ValueError,"snapshot receipt mismatch"):self.execute()
+        self.assertNotIn("strict full readback",self.calls)
+    def test_post_readback_provider_and_d1_drift_stops_without_mutation(self):
+        def changed_version(v):
+            self.pointer=OLD
+            return self.receipt(v)
+        with self.assertRaisesRegex(ValueError,"active version drift"):self.execute(changed_version)
+        self.pointer=NEW
+        def changed_bytes(v):
+            self.row["slalom_json"]='{"rows":[{}]}'
+            return self.receipt(v)
+        with self.assertRaisesRegex(ValueError,"snapshot content digest mismatch"):self.execute(changed_bytes)
+    def test_failed_live_verifier_propagates_without_fallback(self):
+        def fail(_):raise RuntimeError("fresh readback unavailable")
+        with self.assertRaisesRegex(RuntimeError,"fresh readback unavailable"):self.execute(fail)
+        self.assertEqual(self.calls.count("source_guard"),1)
+
 
 class ReconcileActiveTests(unittest.TestCase):
     def setUp(self):
