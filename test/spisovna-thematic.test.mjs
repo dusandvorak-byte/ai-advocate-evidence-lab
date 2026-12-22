@@ -179,6 +179,48 @@ test('undated state attachment uses only explicit matching canonical parent issu
  const api={documents:[{id:parent,issue_date:date,institution_id:'X'},{id:child,issue_date:null,institution_id:'X',document_type:'state_record_attachment'}]};
  const canonical={documents:[{id:parent,issue_date:date,institution_id:'X',public:{}},{id:child,issue_date:null,institution_id:'X',document_type:'state_record_attachment',timeline_date:date,timeline_date_basis:'parent_document_issue_date',parent_document_id:parent,public:{}}]};
  const good=project(api,canonical)[1];assert.equal(good.date,null);assert.equal(good.receivedDate,null);assert.equal(good.verifiedIssueDate,null);assert.deepEqual(good.dateContext,{date,label:'Datum průvodní (rodičovské) listiny',note:'Nejde o datum vydání ani doručení přílohy.'});
- for(const mutation of [{parent_document_id:'unrecorded'},{timeline_date:'2026-11-28'},{timeline_date_basis:'parent_document_issue_date '},{document_type:'state_record'},{parent_document_id:child}]){const bad=structuredClone(canonical);Object.assign(bad.documents[1],mutation);assert.equal(project(api,bad)[1].dateContext,null);}
+ for(const mutation of [{parent_document_id:'unrecorded'},{timeline_date:'2026-11-28'},{timeline_date_basis:'parent_document_issue_date '},{document_type:'state_record'},{parent_document_id:child}]){const bad=structuredClone(canonical);Object.assign(bad.documents[1],mutation);if(mutation.document_type)assert.throws(()=>project(api,bad),/Document type mismatch/);else assert.equal(project(api,bad)[1].dateContext,null);}
  const otherDate=structuredClone(canonical);otherDate.documents[0].issue_date='2026-11-28';const otherAPI=structuredClone(api);otherAPI.documents[0].issue_date='2026-11-28';assert.equal(project(otherAPI,otherDate)[1].dateContext,null);
+});
+test('viewer rejects registry type, supplied direction and mixed Worker versions',async()=>{
+ const matchedA=structuredClone(a),matchedB=structuredClone(b);
+ Object.assign(matchedA.documents[0],{document_type:'state_record'});
+ Object.assign(matchedB.documents[0],{submission_side:'incoming_from_state_or_public_institution',document_type:'state_record'});
+ assert.equal(project(matchedA,matchedB)[0].submissionSide,'incoming_from_state_or_public_institution');
+ assert.throws(()=>project({documents:[{...matchedA.documents[0],side:'unclassified'}]},matchedB),/Submission side/);
+ assert.throws(()=>project({documents:[{...matchedA.documents[0],side:'incoming_from_state_or_public_institution',submission_side:'unclassified'}]},matchedB),/Submission side/);
+ assert.throws(()=>project({documents:[{...matchedA.documents[0],side:'unclassified',submission_side:'incoming_from_state_or_public_institution'}]},matchedB),/Submission side/);
+ assert.equal(project({documents:[{...matchedA.documents[0],side:'incoming_from_state_or_public_institution',submission_side:'incoming_from_state_or_public_institution'}]},matchedB)[0].submissionSide,'incoming_from_state_or_public_institution');
+ assert.throws(()=>project({documents:[{...matchedA.documents[0],document_type:'user_submission'}]},matchedB),/Document type/);
+ const {acquire}=await import('../web/explorer/registry.mjs');
+ const v='11111111-2222-3333-4444-555555555555',other='00000000-2222-3333-4444-555555555555';
+ const transport=(x,y)=>(path)=>new Response(JSON.stringify(path==='/api/registry'?matchedA:path==='/data/documents-2026.json'?matchedB:{}),
+  {headers:{'content-type':'application/json',...((path==='/api/registry'?x:y)?{'x-cannainsider-version':path==='/api/registry'?x:y}:{})}});
+ assert.equal((await acquire(transport(v,v))).sourceVersion,v);
+ await assert.rejects(acquire(transport(v,other)),/Worker versions disagree/);
+ await assert.rejects(acquire(transport(v,null)),/Worker versions disagree/);
+ await assert.rejects(acquire(transport(null,v)),/Worker versions disagree/);
+ await assert.rejects(acquire(transport(null,null)),/Missing registry Worker version/);
+ await assert.rejects(acquire(transport(v,'bogus')),/Invalid registry Worker version/);
+});
+test('Godot binds own publication and historical relation targets; adds only already-recorded reacts_to',()=>{
+ const response={id:'written-response',url:'/documents/response.pdf',registerLinks:[{type:'reacts_to',target:'original-request'}]};
+ const request={id:'original-request',url:'/documents/request.pdf',registerLinks:[]};
+ const innocent={id:'another-paper',url:'/documents/other.pdf',registerLinks:[]};
+ const all=[response,request,innocent];
+ function parser(first,related){const links=(href)=>href?[{getAttribute:()=>href,textContent:'link'}]:[];
+  const cells=Array.from({length:7},(_,i)=>({textContent:'text',querySelectorAll:()=>i===4?links(first):i===5?links(related):[]}));
+  return class { parseFromString(){return {querySelector:()=>null,querySelectorAll:()=>[{querySelectorAll:()=>[{getAttribute:()=>response.id,querySelectorAll:()=>cells}]}]};} };
+ }
+ assert.throws(()=>godotRows('',all,parser(innocent.url)),/Primární odkaz/);
+ assert.throws(()=>godotRows('',all,parser(response.url,innocent.url)),/doložené vazbě/);
+ assert.throws(()=>godotRows('',all,parser(response.url+'?other=1')),/přesná veřejná cesta/);
+ assert.equal(godotRows('',all,parser(response.url))[0].cells[5].links[0].href,'https://cannainsider.eu'+request.url);
+ assert.equal(godotRows('',all,parser(response.url,request.url))[0].cells[5].links.length,1);
+ assert.deepEqual(response.registerLinks,[{type:'reacts_to',target:'original-request'}]);
+});
+test('Slalom rejects a role disagreement even if both roles are otherwise allowed',()=>{
+ const row={id:'strict-role',document_id:id,recipient_id:'X',recipient_order:0,role:'copy',date:'2026-01-01',pdf:p,pdf_sha256:sha};
+ assert.equal(slalomRows({schema_version,filings:1,rows:[row]},docs,[row])[0].role,'copy');
+ assert.throws(()=>slalomRows({schema_version,filings:1,rows:[row]},docs,[{...row,role:'simultaneous'}]),/Neshoda s původním Slalomem/);
 });

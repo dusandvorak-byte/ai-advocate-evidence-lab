@@ -4,6 +4,7 @@ const CASE_ID=/^[^\x00-\x1f\x7f]{1,250}$/u;
 const DATE=/^\d{4}-\d{2}-\d{2}$/;
 const TYPES=new Set(['state_record','user_submission','state_record_attachment','appeal','official_response','user_submission_attachment','court_order','alliance_submission','private_institution_reply']);
 const LABELS=new Map(CURATED.map(d=>[d.id,d]));
+const WORKER_VERSION=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const LINK_TYPES=new Set(['priloha_k','reakce_na','navazuje_na']);
 function requireValue(value,message){if(!value)throw Error(message);}
 function verifiedDate(value) {
@@ -80,6 +81,11 @@ export function project(api,canonical,institutionSource=null){
     const caseIds=m.case_ids??[];
     requireValue(Array.isArray(caseIds)&&caseIds.every(x=>typeof x==='string'&&CASE_ID.test(x)),'Malformed canonical case membership');
     requireValue(r.institution_id===m.institution_id,'Institution mismatch');
+    requireValue(r.document_type===m.document_type,'Document type mismatch');
+    // The unified API publishes the long canonical enum as side. Any
+    // supplied alias must agree independently; missing fields are not inferred.
+    for(const key of ['side','submission_side'])if(Object.hasOwn(r,key))
+      requireValue(r[key]===(m.submission_side??null),'Submission side mismatch');
     const date=verifiedDate(m.issue_date), receivedDate=verifiedDate(m.received_date);
     let timelineDate=null;try{timelineDate=verifiedDate(m.timeline_date)}catch{/* optional context date is not evidence if malformed */}
     const timelineDateBasis=text(m.timeline_date_basis,1000);
@@ -150,7 +156,9 @@ async function getJSON(fetcher,path,signal,bound=8_000_000){
       size+=value.byteLength;requireValue(size<=bound,'Registry response is too large');
       text+=decoder.decode(value,{stream:true});
     }
-    return JSON.parse(text+decoder.decode());
+    const version=res.headers.get('x-cannainsider-version');
+    requireValue(version===null||WORKER_VERSION.test(version),'Invalid registry Worker version');
+    return {data:JSON.parse(text+decoder.decode()),version};
   } finally {await reader.cancel().catch(()=>{});}
 }
 export async function acquire(fetcher=globalThis.fetch){
@@ -159,6 +167,11 @@ export async function acquire(fetcher=globalThis.fetch){
   const labels=getJSON(fetcher,'/data/institutions.json',labelsController.signal,262144).catch(()=>null).finally(()=>clearTimeout(labelsTimer));
   try{
     const responses=await Promise.all(sourcePaths.map(path=>getJSON(fetcher,path,ctrl.signal)));
-    return project(...responses,await labels);
+    const [api,canonical]=responses;
+    requireValue(api.version===canonical.version,'Registry Worker versions disagree');
+    requireValue(api.version!==null,'Missing registry Worker version');
+    const docs=project(api.data,canonical.data,(await labels)?.data);
+    Object.defineProperty(docs,'sourceVersion',{value:api.version});
+    return docs;
   }finally{clearTimeout(timer);ctrl.abort();clearTimeout(labelsTimer);labelsController.abort();}
 }

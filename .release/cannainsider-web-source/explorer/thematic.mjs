@@ -77,15 +77,22 @@ function checkGroups(groups,counts,map){
  for(const g of gs){const expected=counts[map[g.id]];if(!Array.isArray(g.items)||!nonnegative(expected)||g.items.length!==expected)fail('Neshoda počtu členství skupiny');unique(g.items,i=>JSON.stringify([i.document_id??i.archive_reference_id,i.href,i.link_kind]));total+=g.items.length;}
  if(total!==counts.total)fail('Neshoda souhrnného počtu členství');return gs;
 }
-const slalomKey=r=>JSON.stringify([r.id,r.document_id,r.recipient_id,r.date,path(r.pdf)]);
+const slalomKey=r=>JSON.stringify([r.id,r.document_id,r.recipient_id,r.date,path(r.pdf),r.role]);
+const htmlSlalomRoles=new Map(Object.entries(roleLabels).map(([role,label])=>[label,role]));
 // Compare the authorized JSON projection with the separately served original
-// public table. A role is taken only from the JSON, never inferred from HTML.
+// public table, including the publisher's role markup. Primary addresses
+// have no role label in the original Czech table; every other role is explicit.
 export function parseSlalomIndex(markup,Parser=globalThis.DOMParser){
  const parsed=new Parser().parseFromString(markup,'text/html'), tables=[...parsed.querySelectorAll('table')].filter(t=>t.querySelector('tr[data-slalom-id]'));
  if(tables.length!==1)fail('Chybí původní Slalom');const base=safeHref(parsed.querySelector('base[href]')?.getAttribute('href')||PREFIX,ORIGIN+PATHS.godot);if(new URL(base).origin!==ORIGIN)fail('Nepovolená báze');
  return unique(array([...tables[0].querySelectorAll('tr[data-slalom-id]')]),tr=>tr.getAttribute('data-slalom-id')).map(tr=>{
   const links=[...tr.querySelectorAll('a[href]')];if(links.length!==1)fail('Neočekávaný původní řádek Slalomu');
-  return {id:tr.getAttribute('data-slalom-id'),document_id:tr.getAttribute('data-document-id'),recipient_id:tr.getAttribute('data-recipient-id'),date:tr.getAttribute('data-filing-date'),pdf:safeHref(links[0].getAttribute('href'),base)};
+  const cells=[...tr.querySelectorAll('td')], tags=[...tr.querySelectorAll('.slalom-role')];
+  if(cells.length!==5||tags.length>1||(tags.length===1&&cells[2].querySelector('small.slalom-role')!==tags[0]))fail('Neplatné označení role v původním Slalomu');
+  const role=tags.length?htmlSlalomRoles.get(tags[0].textContent.trim()):'primary';
+  const declared=tr.getAttribute('data-recipient-role');
+  if(!role||(declared!==null&&declared!==role))fail('Neznámá či rozporná role v původním Slalomu');
+  return {id:tr.getAttribute('data-slalom-id'),document_id:tr.getAttribute('data-document-id'),recipient_id:tr.getAttribute('data-recipient-id'),date:tr.getAttribute('data-filing-date'),pdf:safeHref(links[0].getAttribute('href'),base),role};
  });
 }
 export function slalomRows(source,docs,originalRows){versionCheck(source);const byId=docsById(docs),rows=unique(array(source.rows),r=>r.id);
@@ -159,14 +166,85 @@ function checkedCourtRows(active,publications,nsz,docs){
  const branches=dockets.map(r=>{const x=groups.find(g=>g.docket_id===r.id);if(!exactSet(r.case_ids??[],x.case_ids??[]))fail('Neshoda kanonického členství větve');for(const id of [...(r.godot_document_ids??[]),...(r.slalom_document_ids??[])])requireDoc(byId,id);return {...r,archive:x.external_archive_url?safeHref(x.external_archive_url):null,groups:checkGroups(x.groups,x.counts,{incoming:'incoming',outgoing:'outgoing'}).map(g=>({...g,items:g.items.map(i=>checkItem(i))})),links:[...(r.links??[]),...(r.media_links??[])].map(l=>({...l,href:safeHref(l.href)}))};});
  return {branches,nszGroups:checkGroups(nsz.groups,nsz.counts,{incoming_nsz:'incoming',outgoing_to_nsz:'outgoing',historical_archive:'archival'}).map(g=>({...g,items:g.items.map(i=>checkItem(i,true))}))};
 }
+// Reviewed historical sources not present as canonical public.html. Scope is
+// the exact record and same-site /listiny/<that record ID>.html destination.
+const legacyGodotPrimary=new Set([
+  "doc-cz-cssz-2026-06-05-30000-03006091-26",
+  "doc-cz-cssz-2026-06-16-cj-00002-2026",
+  "doc-cz-exe-lib-2026-05-06-131-ex-8674-15-127",
+  "doc-cz-exe-lib-2026-06-22-131-ex-8674-15-143",
+  "doc-cz-exe-plz-2026-06-10-134-ex-07180-19-509",
+  "doc-cz-kpr-2026-05-19-kpr-4093-2026",
+  "doc-cz-ks-brn-2026-05-20-fj-61061-2026-ksbr",
+  "doc-cz-ks-brn-2026-05-21-fj-61072-2026-ksbr",
+  "doc-cz-ks-brn-2026-05-22-fj-61060-2026-ksbr",
+  "doc-cz-ks-ost-2026-07-13-fj-68842-2026-ksos",
+  "doc-cz-ms-pha-2026-05-07-18-a-17-2026-15",
+  "doc-cz-ms-pha-2026-06-23-18-a-23-2026-25",
+  "doc-cz-ms-pha-2026-07-09-8-ad-9-2026-22",
+  "doc-cz-nss-2026-09-04-6-as-207-2026-13",
+  "doc-cz-nss-2026-09-22-6-as-207-2026-26",
+  "doc-cz-os-pha4-2026-07-07-10-c-69-2026-14",
+  "doc-cz-os-pha4-2026-07-14-10-c-69-2026-49",
+  "doc-cz-osz-olo-2026-05-12-sin-22-2025-95",
+  "doc-eu-omb-2026-09-28-complaint-form-required",
+]);
+const legacyGodotRemedy=new Set([
+ 'doc-cz-dd-2026-10-21-os-prostejov-doplneni-bezplatne-obhajoby',
+ 'doc-cz-dd-2026-10-24-cak-doplneni-zadosti-urceni-advokata'
+]);
+const beforeTypes=new Set(['reakce_na','odpoved_na','reaction_to','reacts_to','resolves']);
+const remedyTypes=new Set(['reakce_na','reaction_to','reacts_to','odpoved_na']);
+const hasRelation=(doc,types,target)=>doc.registerLinks?.some(r=>types.has(r.type)&&r.target===target);
+function godotLocation(href){
+ const u=new URL(href);
+ if(![ORIGIN,'https://www.cannainsider.eu'].includes(u.origin)||u.search)fail('Odkaz Godot není přesná veřejná cesta');
+ return {pathname:path(href),fragment:u.hash};
+}
+function primaryGodot(doc,link){
+ const {pathname,fragment}=godotLocation(link.href);
+ if(fragment)return doc.id==='doc-cz-pcr-krpo-2026-10-30-krpm-145410-2'
+   && pathname===doc.html&&pathname==='/listiny/2026-11-02-evidence-krpm.html'&&fragment==='#okte-originaly'?'context':null;
+ const expected=doc.url||doc.html||(legacyGodotPrimary.has(doc.id)?'/listiny/'+doc.id+'.html':null);
+ return pathname===expected?'source':null;
+}
+function relatedGodot(doc,link,targets,remedy){
+ const {pathname,fragment}=godotLocation(link.href);
+ if(fragment)return false;
+ return (targets.get(pathname)??[]).some(target=>target.id!==doc.id&&(
+  remedy?hasRelation(target,remedyTypes,doc.id):
+  hasRelation(doc,beforeTypes,target.id)||hasRelation(target,new Set(['podani_na_ktere_organ_reaguje']),doc.id)));
+}
 export function godotRows(markup,docs,Parser=globalThis.DOMParser){
  const byId=docsById(docs), parsed=new Parser().parseFromString(markup,'text/html');
  const tables=parsed.querySelectorAll('table.state-love-table');if(tables.length!==1)fail('Godot: nepodařilo se určit původní tabulku');
  const table=tables[0]; const base=safeHref(parsed.querySelector('base[href]')?.getAttribute('href')||PREFIX,ORIGIN+PATHS.godot);
  if(new URL(base).origin!==ORIGIN)fail('Nepovolená báze Godotu');
- const registryPdfs=new Set(docs.filter(x=>x.url).map(x=>x.url));
+ const targets=new Map();
+ for(const d of docs)for(const route of new Set([d.url,d.html,!d.url&&!d.html&&legacyGodotRemedy.has(d.id)?'/listiny/'+d.id+'.html':null])){
+  if(route){if(!targets.has(route))targets.set(route,[]);targets.get(route).push(d);}
+ }
  const rows=[...table.querySelectorAll('tr[data-state-love-id]')];if(!rows.length||rows.length>10000)fail('Neúplný Godot');
- const results=unique(rows.map(tr=>{const id=tr.getAttribute('data-state-love-id'),doc=requireDoc(byId,id),cells=[...tr.querySelectorAll('td')];if(cells.length!==7)fail('Změněná tabulka Godot');return {id,doc,cells:cells.map(td=>({text:td.textContent.trim(),links:[...td.querySelectorAll('a[href]')].map(a=>{const href=safeHref(a.getAttribute('href'),base);if(/\.pdf$/i.test(new URL(href).pathname)&&!registryPdfs.has(path(href)))fail('PDF Godot mimo registr');return {href,label:a.textContent.trim()};})}))};}),r=>r.id);
+ const results=unique(rows.map(tr=>{
+  const id=tr.getAttribute('data-state-love-id'),doc=requireDoc(byId,id),cells=[...tr.querySelectorAll('td')];
+  if(cells.length!==7)fail('Změněná tabulka Godot');
+  const view=cells.map(td=>({text:td.textContent.trim(),links:[...td.querySelectorAll('a[href]')].map(a=>({href:safeHref(a.getAttribute('href'),base),label:a.textContent.trim()}))}));
+  if(view.slice(0,4).some(cell=>cell.links.length))fail('Odkaz v neočekávaném sloupci Godot');
+  const primary=view[4].links.map(l=>primaryGodot(doc,l));
+  const hasSource=Boolean(doc.url||doc.html||legacyGodotPrimary.has(id));
+  if(primary.includes(null)||primary.filter(x=>x==='source').length!==Number(hasSource)||primary.filter(x=>x==='context').length>1)
+    fail('Primární odkaz Godot neodpovídá listině');
+  for(const [index,remedy] of [[5,false],[6,true]])
+    if(view[index].links.some(l=>!relatedGodot(doc,l,targets,remedy)))fail('Související odkaz Godot neodpovídá doložené vazbě');
+  // The archival HTML predates this already recorded canonical relation.
+  // Show the exact cited target only here, never mint a registry edge.
+  for(const rel of doc.registerLinks??[])if(rel.type==='reacts_to'){
+   const target=byId.get(rel.target),route=target?.url||target?.html;
+   if(route&&!view[5].links.some(l=>[target.url,target.html].includes(path(l.href))))
+     view[5].links.push({href:ORIGIN+route,label:'Zdroj evidované vazby'});
+  }
+  return {id,doc,cells:view};
+ }),r=>r.id);
  const eligible=docs.filter(d=>d.submissionSide==='incoming_from_state_or_public_institution'&&(d.verifiedIssueDate&&d.dateContext?.date?d.dateContext.date:d.date)>='2026-05-01'&&['state_record','official_response','court_order'].includes(d.kind));
  const counts=Object.fromEntries(['state_record','official_response','court_order'].map(k=>[k,eligible.filter(d=>d.kind===k).length]));
  const complete=exactSet(results.map(r=>r.id),eligible.map(d=>d.id));
@@ -204,11 +282,15 @@ function withArchive(mode,docs,secondary){
 }
 export async function acquireThematic(mode,docs){
  if(!docs.length)fail('Registr není ověřen');
- if(mode==='slalom'){const [source,original]=await Promise.all([read(PATHS.slalom,'json',true),read(PATHS.godot,'text',true)]);if(source.version!==original.version)fail('Slalom a původní přehled mají rozdílné verze');return withArchive(mode,docs,slalomRows(source.data,docs,parseSlalomIndex(original.data)));}
- if(mode==='godot')return withArchive(mode,docs,godotRows(await read(PATHS.godot,'text'),docs));
+ if(mode==='slalom'){const [source,original]=await Promise.all([read(PATHS.slalom,'json',true),read(PATHS.godot,'text',true)]);if(source.version!==original.version||(docs.sourceVersion&&source.version!==docs.sourceVersion))fail('Slalom, původní přehled či registr mají rozdílné verze');return withArchive(mode,docs,slalomRows(source.data,docs,parseSlalomIndex(original.data)));}
+ if(mode==='godot'){
+  const source=await read(PATHS.godot,'text',true);
+  if(docs.sourceVersion&&source.version!==docs.sourceVersion)fail('Godot a registr mají rozdílné verze');
+  return withArchive(mode,docs,godotRows(source.data,docs));
+ }
  if(mode==='courts'){
   const [active,court,nsz]=await Promise.all([PATHS.courts,PATHS.index,PATHS.nsz].map(readAudited));
-  if(active.version!==court.version||active.version!==nsz.version)throw new ProjectionCompletenessUnverified();
+  if(active.version!==court.version||active.version!==nsz.version||(docs.sourceVersion&&active.version!==docs.sourceVersion))throw new ProjectionCompletenessUnverified();
   const result=checkedCourtRows(active.data,court.data,nsz.data,docs);
   const courtItems=result.branches.flatMap(b=>b.groups.flatMap(g=>g.items)),nszItems=result.nszGroups.flatMap(g=>g.items);
   if(result.branches.length!==13||courtItems.length!==647||new Set(courtItems.map(i=>i.document_id)).size!==215||nszItems.length!==39||nszItems.filter(i=>i.doc).length!==35||nszItems.filter(i=>!i.doc).length!==4)throw new ProjectionCompletenessUnverified();

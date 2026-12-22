@@ -1,35 +1,28 @@
 {
   "schema": "retained-editorial-v9-cover-v1",
-  "base_sha": "b14e73de04d27bbcfa293be2ddb8b7ac8e3cb094",
-  "prior_receipt_run": 51188310644,
-  "prior_receipt_sha256": "a3bd39d6647957bca73a236bf3bf3ca83380911f9e57142929a721391d248070",
-  "prior_worker_version": "20efb1a0-d285-4bd5-b1eb-7dd6e23beb39",
-  "prior_release_sha": "3081b2638420e1122c50a22a8893a3e1edbfc893",
+  "base_sha": "64f444dc117fb705d97b7b1860cd0ad5f7188596",
+  "prior_receipt_run": 51193797155,
+  "prior_receipt_sha256": "020694c08fb46a7eeca3baef50a44ee20dc004ffa789880f640597d79756e832",
+  "prior_worker_version": "0bf3ab38-312a-4456-8368-af0339e3a524",
+  "prior_release_sha": "06336a038bee1e20bfa58edc6686eeda32f1c827",
   "changes": {
-    "index.html": {
-      "prior_source_sha256": "4724fbf8da607a2b34f7cdd949b99b56a8dfabbdc8994b289528e14897b34316",
-      "next_source_sha256": "6871a2265cf1c35dff41a8ae066ae1629715065770372f58543f94527f556bac",
-      "prior_payload_sha256": "fd95f5fcda60520dedd37956355939451246e19e2a9fbfbc870c1373102ba025",
-      "next_payload_sha256": "3472477fda721dd4b76bae9b7ac53d7d94fa3c03f1da0cf02ef111f28ca4b12a",
-      "splices": [
-        {
-          "old": "</div><div class=\"ci-spisovna-actions\">",
-          "new": "<p id=\"semafor\" class=\"ci-verification-entry\" tabindex=\"-1\"><a href=\"/explorer/?view=guide&amp;lang=cs\">Jak ověřit listinu ve Spisovně</a></p></div><div class=\"ci-spisovna-actions\">"
-        }
-      ]
+    "explorer/registry.mjs": {
+      "prior_source_sha256": "3f349a92a57ccabf1b470a7165136c2db0980f4ba8dd41c13ce92506c5061504",
+      "next_source_sha256": "c8b60a24675bd23dac448aa3582df1dc0e1ced82903cd22d73ade513f4b96112",
+      "prior_payload_sha256": "3f349a92a57ccabf1b470a7165136c2db0980f4ba8dd41c13ce92506c5061504",
+      "next_payload_sha256": "c8b60a24675bd23dac448aa3582df1dc0e1ced82903cd22d73ade513f4b96112",
+      "splices": []
     },
-    "en.html": {
-      "prior_source_sha256": "1ad4c37598a722fa920d23f0bd3c2e6613e536e19badf9bdb2ecc8e6303560e0",
-      "next_source_sha256": "ef6142db16d13dbddb252cc28667de75c12d5fa3103f804d6917195d7f147555",
-      "prior_payload_sha256": "11fb26e074041354b0889fe844174d3278a4dd5fc373b29e4d74b7d129f89a5c",
-      "next_payload_sha256": "690646474403c245ab40c72b45e7acc160123d46b5f8247527ee13e2af59ffb5",
-      "splices": [
-        {
-          "old": "</div><div class=\"ci-spisovna-actions\">",
-          "new": "<p id=\"traffic\" class=\"ci-verification-entry\" tabindex=\"-1\"><a href=\"/explorer/?view=guide&amp;lang=en\">How to verify a record (Czech guide)</a></p></div><div class=\"ci-spisovna-actions\">"
-        }
-      ]
+    "explorer/thematic.mjs": {
+      "prior_source_sha256": "edf1fc0f202ff02782864e1bb64b89cec670aa09023789eb2b9c51c725329aad",
+      "next_source_sha256": "45f422010f480cb98ff708534fa8cf47203c4f813b47d6f493d97511a01d3719",
+      "prior_payload_sha256": "edf1fc0f202ff02782864e1bb64b89cec670aa09023789eb2b9c51c725329aad",
+      "next_payload_sha256": "45f422010f480cb98ff708534fa8cf47203c4f813b47d6f493d97511a01d3719",
+      "splices": []
     }
   },
-  "explorer_test_change": null
+  "explorer_test_change": {
+    "before_sha256": "93e2e0754e329c2c0325bbab72d137b9e6ad398848a9b6f85cfe2d572ace9c97",
+    "after_sha256": "f23e1fc76c0ddfdf2e676576e3ab82282171aaef7679e9edbf8c446b6698e994"
+  }
 }
