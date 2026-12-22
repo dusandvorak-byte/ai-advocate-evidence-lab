@@ -19251,6 +19251,28 @@
         "approval_receipt": "Authenticated owner authorization 2026-12-22 for exact unchanged PDF SHA-256 324e904680b1f4294c734537ed357219ea3ff166fb61b42807b1a496cc26b0dc and neutral Czech/English metadata after compatible bound private structural receipt and individual contextual review. Public record does not claim independent dispatch or delivery.",
         "source_original_sha256": "324e904680b1f4294c734537ed357219ea3ff166fb61b42807b1a496cc26b0dc"
       }
+    },
+    {
+      "id": "doc-cz-ucc-mk-6893-2026-pravidla-registrace-1918-2026",
+      "issue_date": "2026-11-11",
+      "received_date": null,
+      "institution_id": "CZ-DD",
+      "reference": "MK-S 6893/2026 SOCNS",
+      "document_type": "author_analysis",
+      "submission_side": "unclassified",
+      "submission_side_basis": "owner_authored_analytical_annex",
+      "user_title": "Pravidla registrace právnických osob a církví v letech 1918–2026 – návrh analytické přílohy",
+      "title_en": "Rules on registration of legal entities and churches, 1918–2026 – draft analytical annex",
+      "public": {
+        "pdf": "documents/2026-11-11/mk-6893-2026-pravidla-registrace-1918-2026-analyticka-priloha.pdf",
+        "sha256": "eed525c9eb8718d03337db7586eee7aa8de7cd8b4f4d7d07a274cd1eb2de643f",
+        "source_public_size_bytes": 364504,
+        "source_public_page_count": 14,
+        "public_copy_note": "Bitově totožný dodaný PDF originál. Autorská analytická příloha; datum listiny potvrdil autor.",
+        "verification_status": "published",
+        "approval_receipt": "Authenticated owner authorization 2026-12-22 for exact unchanged PDF SHA-256 eed525c9eb8718d03337db7586eee7aa8de7cd8b4f4d7d07a274cd1eb2de643f and Czech/English analytical-annex metadata after compatible bound private structural receipt and individual contextual review. Issue date confirmed by owner.",
+        "source_original_sha256": "eed525c9eb8718d03337db7586eee7aa8de7cd8b4f4d7d07a274cd1eb2de643f"
+      }
     }
   ],
   "reconciliation": {
