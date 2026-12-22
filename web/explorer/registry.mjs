@@ -61,11 +61,10 @@ export function project(api,canonical){
     const add=(type,target)=>{if(LINK_TYPES.has(type)&&a.has(target)&&target!==id)links.set(type+':'+target,{type,target});};
     const recorded=new Map();
     for(const relation of Array.isArray(m.relations)?m.relations:[]){
-      const type=text(relation?.type,100), target=relation?.target_id??relation?.target;
-      if(type&&typeof target==='string'&&ID.test(target)&&target!==id){
-        recorded.set(type+':'+target,{type,target});
-        add(type,target);
-      }
+      const type=relation?.type, target=relation?.target_id??relation?.target;
+      requireValue(typeof type==='string'&&/^[^\x00-\x1f\x7f]{1,250}$/u.test(type)&&typeof target==='string'&&CASE_ID.test(target)&&target!==id,'Malformed recorded relation');
+      recorded.set(JSON.stringify([type,target]),{type,target});
+      add(type,target);
     }
     if(m.annex_index)add('priloha_k',m.parent_document_id);
     return {id,pilotId:curated?.pilotId??id,caseId:curated?.caseId??'',agency:institutionNames.get(r.institution_id)??(text(r.institution_id,150)||'V registru neuvedena'),kind:TYPES.has(r.document_type)?r.document_type:'other',

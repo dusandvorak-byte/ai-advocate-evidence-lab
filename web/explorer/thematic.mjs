@@ -13,17 +13,46 @@ function path(value){const u=new URL(safeHref(value));if(u.hostname!=='cannainsi
 function unique(rows,key){if(new Set(rows.map(key)).size!==rows.length)fail('Duplicitní řádek projekce');return rows;}
 function docsById(docs){return new Map(docs.map(x=>[x.id,x]));}
 function requireDoc(byId,id){const d=byId.get(id);if(!d)fail('Listina z projekce chybí v živém registru');return d;}
-export function slalomRows(source,docs){const byId=docsById(docs);return unique(array(source.rows),r=>r.id).map(r=>{
- const doc=requireDoc(byId,r.document_id);const url=safeHref(r.pdf);
- if(!doc.url||path(url)!==doc.url||doc.publicSha!==r.pdf_sha256||!r.recipient_id||!r.role)fail('Neshoda listiny/role Slalomu');
- return {...r,doc,url};
-});}
+const roles=new Set(['primary','copy','simultaneous','through']);
+const exactSet=(a,b)=>a.length===b.length&&new Set(a).size===a.length&&new Set(b).size===b.length&&a.every(x=>b.includes(x));
+function versionCheck(source){if(source?.schema_version!=='1.0'&&source?.schema_version!=='1')fail('Neznámá verze projekce');}
+function nonnegative(n){return Number.isSafeInteger(n)&&n>=0;}
+function checkGroups(groups,counts,map){
+ if(!counts||!nonnegative(counts.total))fail('Chybí očekávaný počet členství');
+ const gs=unique(array(groups),g=>g.id);
+ if(!exactSet(gs.map(g=>g.id),Object.keys(map)))fail('Chybějící nebo neočekávaná skupina');
+ let total=0;
+ for(const g of gs){const expected=counts[map[g.id]];if(!Array.isArray(g.items)||!nonnegative(expected)||g.items.length!==expected)fail('Neshoda počtu členství skupiny');unique(g.items,i=>JSON.stringify([i.document_id??i.archive_reference_id,i.href,i.link_kind]));total+=g.items.length;}
+ if(total!==counts.total)fail('Neshoda souhrnného počtu členství');return gs;
+}
+const slalomKey=r=>JSON.stringify([r.id,r.document_id,r.recipient_id,r.date,path(r.pdf)]);
+// Compare the authorized JSON projection with the separately served original
+// public table. A role is taken only from the JSON, never inferred from HTML.
+export function parseSlalomIndex(markup,Parser=globalThis.DOMParser){
+ const parsed=new Parser().parseFromString(markup,'text/html'), tables=[...parsed.querySelectorAll('table')].filter(t=>t.querySelector('tr[data-slalom-id]'));
+ if(tables.length!==1)fail('Chybí původní Slalom');const base=safeHref(parsed.querySelector('base[href]')?.getAttribute('href')||PREFIX,ORIGIN+PATHS.godot);if(new URL(base).origin!==ORIGIN)fail('Nepovolená báze');
+ return unique(array([...tables[0].querySelectorAll('tr[data-slalom-id]')]),tr=>tr.getAttribute('data-slalom-id')).map(tr=>{
+  const links=[...tr.querySelectorAll('a[href]')];if(links.length!==1)fail('Neočekávaný původní řádek Slalomu');
+  return {id:tr.getAttribute('data-slalom-id'),document_id:tr.getAttribute('data-document-id'),recipient_id:tr.getAttribute('data-recipient-id'),date:tr.getAttribute('data-filing-date'),pdf:safeHref(links[0].getAttribute('href'),base)};
+ });
+}
+export function slalomRows(source,docs,originalRows){versionCheck(source);const byId=docsById(docs),rows=unique(array(source.rows),r=>r.id);
+ if(!nonnegative(source.filings)||new Set(rows.map(r=>r.document_id)).size!==source.filings)fail('Neshoda počtu podání');
+ if(!exactSet(rows.map(slalomKey),array(originalRows).map(slalomKey)))fail('Neshoda s původním Slalomem');
+ const recipientOrders=new Map();unique(rows,r=>JSON.stringify([r.document_id,r.recipient_id,r.role,r.recipient_order]));
+ const projected=rows.map(r=>{const doc=requireDoc(byId,r.document_id),url=safeHref(r.pdf);
+  if(!doc.url||path(url)!==doc.url||doc.publicSha!==r.pdf_sha256||!r.recipient_id||!roles.has(r.role)||!nonnegative(r.recipient_order))fail('Neshoda listiny/role Slalomu');
+  if(!recipientOrders.has(r.document_id))recipientOrders.set(r.document_id,[]);recipientOrders.get(r.document_id).push(r.recipient_order);
+  return {...r,doc,url};
+ });for(const orders of recipientOrders.values())if(orders.toSorted((a,b)=>a-b).some((n,i)=>n!==i))fail('Neúplné nebo duplicitní pořadí adresátů');return projected;
+}
 export function courtRows(active,publications,nsz,docs){
+ versionCheck(active);versionCheck(publications);versionCheck(nsz);
  const byId=docsById(docs), dockets=unique(array(active.rows),r=>r.id), groups=unique(array(publications.rows),r=>r.docket_id);
  if(dockets.length!==groups.length||dockets.some(r=>!groups.some(x=>x.docket_id===r.id)))fail('Neshoda soudních větví');
  const checkItem=(item,contextAllowed=false)=>{const doc=item.document_id?requireDoc(byId,item.document_id):null;if(!doc&&!contextAllowed)fail('Chybí ID listiny');const href=safeHref(item.href);if(doc&&item.link_kind==='pdf'&&path(href)!==doc.url)fail('Neshodný odkaz listiny');return {...item,doc,href};};
- const branches=dockets.map(r=>{const x=groups.find(g=>g.docket_id===r.id);for(const id of [...(r.godot_document_ids??[]),...(r.slalom_document_ids??[])])requireDoc(byId,id);return {...r,archive:x.external_archive_url?safeHref(x.external_archive_url):null,groups:array(x.groups).map(g=>({...g,items:(g.items??[]).map(i=>checkItem(i))})),links:[...(r.links??[]),...(r.media_links??[])].map(l=>({...l,href:safeHref(l.href)}))};});
- return {branches,nszGroups:array(nsz.groups).map(g=>({...g,items:(g.items??[]).map(i=>checkItem(i,true))}))};
+ const branches=dockets.map(r=>{const x=groups.find(g=>g.docket_id===r.id);if(!exactSet(r.case_ids??[],x.case_ids??[]))fail('Neshoda kanonického členství větve');for(const id of [...(r.godot_document_ids??[]),...(r.slalom_document_ids??[])])requireDoc(byId,id);return {...r,archive:x.external_archive_url?safeHref(x.external_archive_url):null,groups:checkGroups(x.groups,x.counts,{incoming:'incoming',outgoing:'outgoing'}).map(g=>({...g,items:g.items.map(i=>checkItem(i))})),links:[...(r.links??[]),...(r.media_links??[])].map(l=>({...l,href:safeHref(l.href)}))};});
+ return {branches,nszGroups:checkGroups(nsz.groups,nsz.counts,{incoming_nsz:'incoming',outgoing_to_nsz:'outgoing',historical_archive:'archival'}).map(g=>({...g,items:g.items.map(i=>checkItem(i,true))}))};
 }
 export function godotRows(markup,docs,Parser=globalThis.DOMParser){
  const byId=docsById(docs), parsed=new Parser().parseFromString(markup,'text/html');
@@ -38,7 +67,7 @@ async function read(path,format='json'){
  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),10000);
  try{const r=await fetch(path,{credentials:'same-origin',cache:'no-store',redirect:'error',signal:ctrl.signal});if(!r.ok||!(format==='json'?/^application\/json\b/i:/^text\/(?:plain|html)\b/i).test(r.headers.get('content-type')||''))fail('Zdroj není dostupný');const v=await r.text();if(v.length>8_000_000)fail('Příliš velká projekce');return format==='json'?JSON.parse(v):v;}finally{clearTimeout(timer);}
 }
-export async function acquireThematic(mode,docs){if(!docs.length)fail('Registr není ověřen');if(mode==='slalom')return slalomRows(await read(PATHS.slalom),docs);if(mode==='godot')return godotRows(await read(PATHS.godot,'text'),docs);if(mode==='courts')return courtRows(...await Promise.all([PATHS.courts,PATHS.index,PATHS.nsz].map(p=>read(p))),docs);fail('Neznámý pohled');}
+export async function acquireThematic(mode,docs){if(!docs.length)fail('Registr není ověřen');if(mode==='slalom'){const [source,original]=await Promise.all([read(PATHS.slalom),read(PATHS.godot,'text')]);return slalomRows(source,docs,parseSlalomIndex(original));}if(mode==='godot')return godotRows(await read(PATHS.godot,'text'),docs);if(mode==='courts')return courtRows(...await Promise.all([PATHS.courts,PATHS.index,PATHS.nsz].map(p=>read(p))),docs);fail('Neznámý pohled');}
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const a=(href,label)=>`<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(label||href)}</a>`;
 const card=(d,label)=>`<button type="button" class="doc-title" data-doc="${esc(d.id)}">${esc(label||d.title)}</button>`;

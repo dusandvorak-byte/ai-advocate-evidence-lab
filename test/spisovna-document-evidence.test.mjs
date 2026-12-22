@@ -37,3 +37,9 @@ if(process.argv.length===4)test('both case cards point to a single live ID and t
 });
 
 test("HTML-only record is clearly distinct from no public link",()=>{assert.equal(publicationEvidence({id:"html-only",html:"/listiny/test.html",url:null}).state,"registered-html");});
+
+test('graph projection retains direction, unknown type, missing target and separates N:M context',async()=>{
+ const {graphProjection}=await import('../web/explorer/document-evidence.mjs');const center={id:'a',caseIds:['multi'],reference:'54/2021',registerLinks:[{type:'unknown-type',target:'b'},{type:'missing',target:'absent'}]}, b={id:'b',caseIds:['multi'],registerLinks:[{type:'reacts_to',target:'a'}]}, c={id:'c',caseIds:['multi'],registerLinks:[]},d={id:'d',reference:'54/2021',caseIds:[],registerLinks:[]};
+ const graph=graphProjection(center,[center,b,c,d],true),edges=graph.items.flatMap(x=>x.edges);
+ assert.deepEqual(edges.map(e=>[e.source,e.type,e.target,e.direction]),[['a','unknown-type','b','outgoing'],['b','reacts_to','a','incoming']]);assert.ok(edges[0].label.includes('unknown-type'));assert.deepEqual(graph.missing.map(e=>e.target),['absent']);assert.ok(graph.items.find(x=>x.doc===c).label.includes('kanonické členství'));assert.ok(graph.items.find(x=>x.doc===d).label.includes('společná značka'));assert.ok(graph.items.filter(x=>x.mode==='reference').every(x=>x.edges.length===0));
+});

@@ -1,7 +1,7 @@
 import {acquire} from './registry.mjs';
 import {acquireThematic,renderThematic} from './thematic.mjs';
 import {cards, articles, projectCard} from './case-cards.mjs';
-import {evidenceType, evidenceDirection, evidenceRelations, publicationEvidence} from './document-evidence.mjs';
+import {evidenceType, evidenceDirection, evidenceRelations, publicationEvidence, graphProjection, renderGraphEdge} from './document-evidence.mjs';
 let DOCS=[],SNAPSHOT_AT=null;
 try{
   DOCS=await acquire();
@@ -23,26 +23,12 @@ $('snapshot').textContent=SNAPSHOT_AT?new Intl.DateTimeFormat('cs-CZ',{dateStyle
 fillOptions('caseFilter',CASES.map(c=>[c.id,'Pracovní téma: '+c.name]));
 fillOptions('caseFilter',[...new Set(DOCS.flatMap(d=>d.caseIds))].sort((a,b)=>a.localeCompare(b,'cs')).map(id=>['canonical:'+id,'Kanonické přiřazení: '+id]));fillOptions('agencyFilter',[...new Set(DOCS.map(d=>d.agency))].map(x=>[x,x]));fillOptions('typeFilter',Object.entries(kinds));
 $('statDocs').textContent=DOCS.length;$('statCases').textContent=new Set(DOCS.flatMap(d=>d.caseIds)).size;$('statSources').textContent=DOCS.filter(d=>d.kind==='official_response').length;$('statUnknown').textContent=DOCS.filter(d=>!d.date).length;
-const relationText={priloha_k:'příloha k',reakce_na:'reaguje na',navazuje_na:'navazuje na'};
 // These controls require a separate product/privacy decision before release.
 const BATCH_OUTPUT_APPROVED = false;
 if(!BATCH_OUTPUT_APPROVED){
  for(const id of ['exportTop','exportSelected','printSelected']) $(id).hidden=true;
 }
 
-function neighbors(d,docs,context){
- const known=new Map();
- for(const x of docs){
-  if(x.id===d.id)continue;
-  const incoming=(x.links??[]).filter(l=>l.target===d.id&&Object.hasOwn(relationText,l.type));
-  const outgoing=(d.links??[]).filter(l=>l.target===x.id&&Object.hasOwn(relationText,l.type));
-  const explicit=[...incoming.map(l=>'tato listina → '+relationText[l.type]+' → výchozí listina'),
-    ...outgoing.map(l=>'výchozí listina → '+relationText[l.type]+' → tato listina')];
-  if(explicit.length)known.set(x.id,{doc:x,mode:'relation',label:explicit.join('; ')});
-  else if(context&&d.group&&x.group===d.group)known.set(x.id,{doc:x,mode:'reference',label:'společná značka '+d.group});
- }
- return [...known.values()];
-}
 function graphNode(doc){return '<button type="button" class="graph-node" data-doc="'+esc(doc.id)+'"><small>'+esc(doc.pilotId)+' · '+esc(doc.agency)+'</small><strong>'+esc(doc.title)+'</strong></button>';}
 function renderGraph(){
  const graphBack=$('graphReviewReturn');
@@ -52,9 +38,11 @@ function renderGraph(){
  const center=DOCS.find(d=>d.id===$('graphDoc').value);
  const field=$('graphDate').value==='receivedDate'?'receivedDate':'date';
  if(!center){$('graphNetwork').textContent='Žádná listina v aktuálním výřezu.';$('graphTimeline').replaceChildren();return;}
- const items=neighbors(center,DOCS,$('graphContext').checked).sort((a,b)=>(a.doc[field]??'9999').localeCompare(b.doc[field]??'9999')||a.doc.id.localeCompare(b.doc.id));
- const out=items.map(x=>'<li class="spoke '+x.mode+'"><span class="stem" aria-hidden="true"></span><div class="spoke-content"><div class="spoke-meta"><time>'+fmt(x.doc[field])+'</time><span>'+esc(x.label)+'</span></div>'+graphNode(x.doc)+'</div></li>').join('');
- $('graphNetwork').innerHTML='<div class="center-node"><p>STŘEDOVÁ LISTINA · '+fmt(center[field])+'</p>'+graphNode(center)+'</div>'+(out?'<ul class="spokes">'+out+'</ul>':'<p class="graph-empty">Pro tuto listinu se v registru nezobrazila žádná další zaznamenaná vazba. To neznamená, že vazba neexistuje.</p>');
+ const projection=graphProjection(center,DOCS,$('graphContext').checked);
+ const items=projection.items.sort((a,b)=>(a.doc[field]??'9999').localeCompare(b.doc[field]??'9999')||a.doc.id.localeCompare(b.doc.id));
+
+ const out=items.map(x=>'<li class="spoke '+x.mode+'"><span class="stem" aria-hidden="true"></span><div class="spoke-content"><div class="spoke-meta"><time>'+fmt(x.doc[field])+'</time><span>'+esc(x.label)+'</span></div>'+graphNode(x.doc)+(x.edges.length?'<ul class="relation-edges">'+x.edges.map(renderGraphEdge).join('')+'</ul>':'')+'</div></li>').join('');
+ $('graphNetwork').innerHTML='<div class="center-node"><p>STŘEDOVÁ LISTINA · '+fmt(center[field])+'</p>'+graphNode(center)+'</div>'+(out?'<ul class="spokes">'+out+'</ul>':'<p class="graph-empty">Pro tuto listinu se v registru nezobrazila žádná další zaznamenaná vazba. To neznamená, že vazba neexistuje.</p>')+(projection.missing.length?'<div class="sourcebox"><strong>Evidované vazby s nedostupným cílem</strong><ul class="relation-edges">'+projection.missing.map(renderGraphEdge).join('')+'</ul><p>Cílový záznam není v načteném veřejném registru.</p></div>':'');
  $('graphTimeline').innerHTML=[...items,{doc:center,label:'středová listina'}].sort((a,b)=>(a.doc[field]??'9999').localeCompare(b.doc[field]??'9999')||a.doc.id.localeCompare(b.doc.id)).map(x=>'<li>'+fmt(x.doc[field])+' · '+esc(x.doc.title)+' <small>('+esc(x.label)+')</small></li>').join('');
 }
 fillOptions('graphDoc', DOCS.map(d=>[d.id,d.pilotId+' · '+d.title]));
@@ -190,7 +178,7 @@ const pageByView=Object.fromEntries(Object.entries(viewByPage).map(([k,v])=>[v,k
 function putLocation(hash,replace=false){const url=new URL(location.href);url.searchParams.set('view',viewByPage[page]);url.hash=hash;if(url.href!==location.href)history[replace?'replaceState':'pushState'](null,'',url);}
 function replaceHash(hash){putLocation(hash,true);}
 let projectionTicket=0;
-async function openProjection(p){const ticket=++projectionTicket,status=$(p+'Status'),rows=$(p+'Rows');rows.replaceChildren();status.textContent='Načítám a ověřuji živý zdroj…';try{const data=await acquireThematic(p,DOCS);if(ticket!==projectionTicket||page!==p)return;rows.innerHTML=renderThematic(p,data);status.textContent='Živá projekce načtena; dřívější přehled zůstává dostupný.';}catch{if(ticket!==projectionTicket||page!==p)return;rows.replaceChildren();status.textContent='Zdroj se nepodařilo načíst nebo nesouhlasí s registrem. Úplný pohled tu nyní není dostupný. Otevři původní přehled výše.';}}
+async function openProjection(p){const ticket=++projectionTicket,status=$(p+'Status'),rows=$(p+'Rows');rows.replaceChildren();status.textContent='Načítám a ověřuji živý zdroj…';try{const data=await acquireThematic(p,DOCS);if(ticket!==projectionTicket||page!==p)return;rows.innerHTML=renderThematic(p,data);status.textContent=p==='slalom'?'Zobrazené řádky se shodují s původním veřejným přehledem. Globální publikační parita zatím neověřena.':'Živý zdroj načten. Úplnost proti nezávislému publikačnímu soupisu neověřena; původní přehled zůstává dostupný.';}catch{if(ticket!==projectionTicket||page!==p)return;rows.replaceChildren();status.textContent='Zdroj se nepodařilo načíst nebo nesouhlasí s registrem. Úplný pohled tu nyní není dostupný. Otevři původní přehled výše.';}}
 
 function openReview(key){
  if(!cards.some(x=>x.key===key))return;
