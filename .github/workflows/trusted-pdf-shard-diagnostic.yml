@@ -67,7 +67,7 @@ jobs:
           import hashlib, json, re, subprocess
           EDITORIAL_BASE = "389855fe122d914b9802391c51b8fbc3c4c155de"
           EDITORIAL_WORKFLOW = ".github/workflows/trusted-pdf-shard-diagnostic.yml"
-          EDITORIAL_DELTA = "75c4c2b0bcbbfbd7eaf435bf33f16372f9cdc273314601135d15e188f0716be8"
+          EDITORIAL_DELTA = "0d455a4ad6a4157969bd73ac12c91f190640a59c8cdd2e2e746cd7cadebf9d87"
           editorial_pin = rb'(?m)^          EDITORIAL_DELTA = "[0-9a-f]{64}"$'
           editorial_pin_zero = b'          EDITORIAL_DELTA = "' + b'0'*64 + b'"'
 
@@ -80,7 +80,7 @@ jobs:
               try:
                   git("merge-base","--is-ancestor",before,after)
                   changed=git("diff","--name-only","--no-renames","-z",before,after).split(b"\0")[:-1]
-                  if len(changed)!=26 or EDITORIAL_WORKFLOW.encode() not in changed:
+                  if len(changed)!=28 or EDITORIAL_WORKFLOW.encode() not in changed:
                       return False
                   rows=[]
                   for path in sorted(p.decode("utf-8") for p in changed):

@@ -1,6 +1,7 @@
 """Synthetic tests: exact append scope, not private-intake or release authority."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -105,18 +106,35 @@ class RoutineTests(unittest.TestCase):
                 self.assertFalse(r.reviewed_charta_paths("base","head",delta))
 
     def test_charta_graphics_preserve_exact_original_source(self):
+        # Reviewed #510 layout bytes are stable; HEAD may add approved navigation.
+        anchor="4aedd2bd106d08bd3bf49c734077208d407b52b5"
+        fixture=os.environ.get("CHARTA_LAYOUT_FIXTURE")
         for rel in r.CHARTA_ARTICLES:
-            source=r.git("show","HEAD:web/"+rel)
+            historical=((Path(fixture)/"web"/rel).read_bytes() if fixture
+                        else r.git("show",anchor+":web/"+rel))
             marker=b"\n/* Charter 77: presentation only; the transcript is never rewritten. */"
-            self.assertEqual(source.count(marker),1)
-            start=source.index(marker)
-            finish=source.index(b"</style>",start)
-            old=source[:start]+source[finish:]
+            self.assertEqual(historical.count(marker),1)
+            start=historical.index(marker)
+            finish=historical.index(b"</style>",start)
+            old=historical[:start]+historical[finish:]
             def blob(data):
                 return hashlib.sha1(b"blob "+str(len(data)).encode()+b"\x00"+data).hexdigest()
             before,after=r.CHARTA_LAYOUT_DELTA[("M","web/"+rel)]
             self.assertEqual(blob(old),before)
-            self.assertEqual(blob(source),after)
+            self.assertEqual(blob(historical),after)
+
+            def transcript(article):
+                opening=b'<div class="article-body document-transcript"><pre>'
+                closing=b"</pre>"
+                self.assertEqual(article.count(opening),1)
+                self.assertEqual(article.count(b"<pre>"),1)
+                self.assertEqual(article.count(closing),1)
+                lo=article.index(opening)+len(opening)
+                hi=article.index(closing,lo)
+                self.assertGreater(hi,lo)
+                return article[lo:hi]
+            current=r.git("show","HEAD:web/"+rel)
+            self.assertEqual(transcript(current),transcript(historical),rel+" author transcript changed")
 
     def test_charta_generated_projection_keeps_author_and_navigation(self):
         with tempfile.TemporaryDirectory() as work:
