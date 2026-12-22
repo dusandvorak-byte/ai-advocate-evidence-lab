@@ -2307,6 +2307,39 @@ def verify_optimized_resume_source(run_id,attempt_number,authorization,producer,
     return independent
 
 
+def authenticate_web_recovery_approval(authorization,raw_capsule,head,*,resume=False):
+    """Keep the original attempt binding. Permit one exact LF renewal only for
+    protected retained-editorial resume with a second authenticated approval."""
+    original,original_auth=sync.direct_authorization(authorization,raw_capsule,recovery_head=head)
+    head_auth=sync.raw(sync.AUTH_PATH,head)
+    head_capsule=sync.raw(sync.CAPSULE_PATH,head)
+    commits=sync.api("commits?sha="+head+"&path="+sync.AUTH_PATH+"&per_page=1")
+    require(isinstance(commits,list) and len(commits)==1 and sync.COMMIT.fullmatch(commits[0].get("sha","")),
+            "current web authorization commit unavailable")
+    current=commits[0]["sha"]
+    if current==authorization:
+        require(head_auth==original_auth and head_capsule==raw_capsule,
+                "web authorization changed since original attempt")
+        return original,None
+    env=os.environ
+    require(resume and retained_editorial_scope(original) and env.get("GITHUB_ACTIONS")=="true"
+            and env.get("GITHUB_EVENT_NAME")=="workflow_dispatch" and env.get("GITHUB_REF")=="refs/heads/main"
+            and env.get("GITHUB_REPOSITORY")==REPO and env.get("GITHUB_JOB")=="recover-production"
+            and env.get("RECOVERY_OPERATION")=="resume" and env.get("GITHUB_SHA")==head,
+            "web authorization superseded")
+    # This is deliberately not generic semantic equivalence, whitespace
+    # stripping or fallback to an old approval. The sole recognized renewal
+    # changes the raw capsule by adding exactly one final LF.
+    require(head_capsule==raw_capsule+b"\n",
+            "web reauthorization changed more than one final LF")
+    require(sync.api("compare/"+authorization+"..."+current).get("status")=="ahead",
+            "web renewal does not descend from exact original approval")
+    renewed,renewed_auth=sync.direct_authorization(current,head_capsule,recovery_head=head)
+    require(renewed_auth==head_auth and renewed==original,
+            "latest web renewal does not authorize the exact original retained release")
+    return original,{"authorization_sha":current,"capsule_sha256":sha(head_capsule)}
+
+
 def web_resume_record(capsule,attempt,receipt,mode,delta,probes):
     web=capsule["web_assets"]
     require(not capsule["documents"] and mode=="nothing_new" and not delta
@@ -3285,14 +3318,12 @@ def cloud_ci_plan(args):
                 and os.environ.get("GITHUB_EVENT_NAME")=="workflow_dispatch","orphan recovery requires explicit protected document operation")
         sync.verify_recovery_approval(args.authorization_ref,args.capsule.read_bytes(),head)
     recovery_head=head if recovering else None
+    web_resume_renewal=None
     if args.direct_capsule:
         if recovering and args.authorization_ref!=head and json.loads(args.capsule.read_bytes()).get("web_assets") and not json.loads(args.capsule.read_bytes())["documents"]:
-            # The original isolated owner approval must still be byte-identical on main.
-            capsule,auth=sync.direct_authorization(args.authorization_ref,args.capsule.read_bytes(),recovery_head=head)
-            require(sync.raw(sync.AUTH_PATH,head)==auth and sync.raw(sync.CAPSULE_PATH,head)==args.capsule.read_bytes(),
-                    "web authorization changed since original attempt")
-            approvals=sync.api("commits?sha="+head+"&path="+sync.AUTH_PATH+"&per_page=1")
-            require(approvals and approvals[0]["sha"]==args.authorization_ref,"web authorization superseded")
+            capsule,web_resume_renewal=authenticate_web_recovery_approval(
+                args.authorization_ref,args.capsule.read_bytes(),head,resume=args.resume)
+            auth=sync.raw(sync.AUTH_PATH,args.authorization_ref)
         elif recovering and args.authorization_ref!=head:
             capsule=sync.verify_recovery_approval(args.authorization_ref,args.capsule.read_bytes(),head)
             auth=sync.raw(sync.AUTH_PATH,args.authorization_ref)
@@ -3322,7 +3353,10 @@ def cloud_ci_plan(args):
     require(bool(receipt.get("direct_capsule"))==args.direct_capsule,"sync receipt route mismatch")
     def release_guard():
         if args.direct_capsule:
-            if recovery_head:sync.direct_guard(args.authorization_ref,target,recovery_head=recovery_head)
+            if recovery_head:
+                sync.direct_guard(args.authorization_ref,target,recovery_head=recovery_head)
+                if web_resume_renewal:
+                    sync.direct_guard(web_resume_renewal["authorization_sha"],target,recovery_head=recovery_head)
             else:sync.direct_guard(args.authorization_ref,target)
         else:require(sync.branch("gh-pages")==target and sync.branch(sync.STAGING)==args.expected_staging,"public source moved")
     release_guard()
@@ -3750,6 +3784,7 @@ def cloud_ci_plan(args):
                     record=web_resume_record(capsule,expected,receipt,mode,delta,target_probes)
                     record["runtime_revision"]=target
                     record["runtime_snapshot_sha256"]=web_pointer
+                    if web_resume_renewal:record["web_resume_renewal"]=web_resume_renewal
                     def web_guard():
                         source_guard()
                         require(active_version()==anchor and latest_version()==new,"web resume version drift")
@@ -3770,6 +3805,7 @@ def cloud_ci_plan(args):
                         producer_head,active_version,web_deploy,readback,rollback_readback,source_guard)
                     require(active_version()==new,"web activation not retained")
                     result={**result,"recovery_head":head,"recovered_run":args.attempt_run,"recovered_attempt":args.attempt_number,"recovered_head":producer_head}
+                    if web_resume_renewal:result["web_resume_renewal"]=web_resume_renewal
                     args.sync_dir.mkdir()
                     (args.sync_dir/"legacy-public-mirror.json").write_bytes(candidate)
                 elif args.resume or (args.activate_prepared and not recovering and not web_only):
