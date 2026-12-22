@@ -3483,6 +3483,15 @@ def cloud_ci_plan(args):
                     web_pointer=verified_web_activation_pointer(current_web_pointer(),target,
                                                                prior_receipt.get("runtime_snapshot_sha256"))
                     def verify_web_activation_pointer():
+                        rows=cf_d1_query(
+                            account,web_d1_token,web_dbid,
+                            "SELECT revision FROM runtime_pointer WHERE singleton=1"
+                        )
+                        require(rows==[{"revision":target}],
+                                "web activation D1 pointer mismatch")
+
+                    def verify_web_activation_snapshot():
+                        verify_web_activation_pointer()
                         require(verified_web_activation_pointer(current_web_pointer(),target,web_pointer)==web_pointer,
                                 "web-only D1 identity changed")
 
@@ -3494,13 +3503,13 @@ def cloud_ci_plan(args):
                     web_original_rollback=rollback_readback
 
                     def deploy(v):
-                        verify_web_activation_pointer()
+                        verify_web_activation_snapshot()
                         require(latest_version()==new,"web-only prepared candidate is not the exact latest version")
                         return web_original_deploy(v)
 
                     def web_guard_readback(v):
                         source_guard()
-                        verify_web_activation_pointer()
+                        verify_web_activation_snapshot()
                         require(active_version()==v and latest_version()==new,
                                 "web-only provider changed during propagation readback")
 
