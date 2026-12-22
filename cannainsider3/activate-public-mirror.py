@@ -951,6 +951,46 @@ def install_d1_runtime_authority(work):
     require(text.count(old_version)==1,"release identity D1 test fixture boundary changed")
     versioned.write_text(text.replace(old_version,new_version))
 
+# These modules are reviewed in the protected main implementation. The
+# immutable old runtime remains the base of the single existing Publisher.
+THEMATIC_MODULES = {
+    "cannainsider3/runtime-godot.mjs",
+    "cannainsider3/runtime-justice-slalom-projection.mjs",
+    "cannainsider3/runtime-live-slalom-projection.mjs",
+    "cannainsider3/runtime-thematic.test.mjs",
+}
+
+def install_live_thematic_views(work, code_commit):
+    """Overlay only the current read-only thematic renderer; no D1/storage writes."""
+    # The older pre-Slalom boot anchor is intentionally not promoted implicitly.
+    if code_commit != sync.SLALOM_CODE:
+        return set()
+    for rel in THEMATIC_MODULES:
+        raw = (HERE / Path(rel).name).read_bytes()
+        require(bool(raw) and not (work / rel).exists(), "unexpected thematic runtime source")
+        (work / rel).write_bytes(raw)
+    worker = work / "cannainsider3/unified-preview-worker.mjs"
+    text = worker.read_text()
+    replacements = (
+        ("import {loadCanonical,godotAdditions,attachGodot,correctArchiveRegistryRow,attachPublishedAttachments} from './canonical-live.mjs';",
+         "import {loadCanonical,correctArchiveRegistryRow,attachPublishedAttachments} from './canonical-live.mjs';\nimport {attachLiveGodot,godotUnavailable,canonicalForUnrenderedAttachments,attachmentsUnavailable} from './runtime-godot.mjs';"),
+        ("import {projectLiveSlalom,attachProjectedSlalom} from './live-slalom-projection.mjs';",
+         "import {projectLiveSlalom,attachProjectedSlalom} from './runtime-live-slalom-projection.mjs';"),
+        ("try{const {canonical,institutions}=await context;html=attachPublishedAttachments(attachGodot(original,godotAdditions(canonical,institutions),lang),canonical,lang);}",
+         "try{const {registry,canonical,institutions}=await context;html=attachLiveGodot(original,canonical,registry,institutions,lang);try{html=attachPublishedAttachments(html,canonicalForUnrenderedAttachments(html,canonical),lang);}catch(e){console.warn('attachment_projection_unavailable',e?.name||'Error');html=attachmentsUnavailable(html,lang);}}"),
+        ("catch(e){console.warn('article_registry_unavailable',e?.name||'Error');}",
+         "catch(e){console.warn('article_registry_unavailable',e?.name||'Error');html=godotUnavailable(original,lang);}"),
+        ("if(original.includes('<!-- STATE-LOVE-HOME:BEGIN -->')){try{html=attachGodot(html,godotAdditions(canonical,institutions),lang);}catch(e){console.warn('native_godot_unavailable',e?.name||'Error');}}",
+         "if(original.includes('<!-- STATE-LOVE-HOME:BEGIN -->')){try{html=attachLiveGodot(html,canonical,registry,institutions,lang);}catch(e){console.warn('native_godot_unavailable',e?.name||'Error');html=godotUnavailable(html,lang);}}"),
+        ("html=original.replace('<section id=\"latest-records\"','<p role=\"status\">'+esc(warning)+'</p><section id=\"latest-records\"');",
+         "html=godotUnavailable(original,lang).replace('<section id=\"latest-records\"','<p role=\"status\">'+esc(warning)+'</p><section id=\"latest-records\"');"),
+    )
+    for old,new in replacements:
+        require(text.count(old)==1, "thematic renderer patch boundary changed")
+        text=text.replace(old,new)
+    worker.write_text(text)
+    return THEMATIC_MODULES
+
 @sync.timed("worker.build")
 def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_CODE):
     """Build only the proven runtime plus the new manifest, never the asset tree."""
@@ -968,6 +1008,7 @@ def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_
             install_registry_projection(work)
             install_d1_runtime_authority(work)
             install_unified_registry_authority(work)
+            thematic_files=install_live_thematic_views(work,code_commit)
             # Fetch only the immutable public test anchor if not already present.
             if subprocess.run(["git","-C",str(repo),"cat-file","-e",TEST_REF+"^{commit}"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode:
                 cli(["git","-C",repo,"fetch","--no-tags","--depth=1","origin",TEST_REF])
@@ -976,6 +1017,7 @@ def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_
             test_bytes=cli(["git","-C",repo,"show",test_object])
             expected_changed={"cannainsider3/canonical-live.mjs","cannainsider3/native-slalom.mjs","cannainsider3/versioned-preview-worker.mjs","cannainsider3/unified-preview-worker.test.mjs","cannainsider3/versioned-preview-worker.test.mjs"}
             expected_changed.add("cannainsider3/unified-preview-worker.mjs")
+            expected_changed.update(thematic_files)
             expected_changed.update({
                 "cannainsider3/runtime-registry-contract.mjs",
                 "cannainsider3/runtime-registry-contract.test.mjs",
@@ -984,7 +1026,7 @@ def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_
             if cli(["git","-C",work,"show",code_commit+":"+MANIFEST])!=candidate_bytes:expected_changed.add(MANIFEST)
             if (work/TEST_FILE).read_bytes()!=test_bytes:expected_changed.add(TEST_FILE)
             (work/TEST_FILE).write_bytes(test_bytes)
-            added={"cannainsider3/runtime-registry-contract.mjs","cannainsider3/runtime-registry-contract.test.mjs","cannainsider3/runtime-authority-integration.test.mjs"}
+            added={"cannainsider3/runtime-registry-contract.mjs","cannainsider3/runtime-registry-contract.test.mjs","cannainsider3/runtime-authority-integration.test.mjs"}|thematic_files
             untracked=set(cli(["git","-C",work,"ls-files","--others","--exclude-standard"]).decode().splitlines())
             require(untracked==added,"unexpected generated runtime files")
             require((set(cli(["git","-C",work,"diff","--name-only"]).decode().splitlines())|untracked)==expected_changed,
