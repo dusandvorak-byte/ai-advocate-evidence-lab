@@ -19119,6 +19119,138 @@
       "timeline_date_basis": "parent_document_issue_date",
       "title_en": "Ministry of Culture – response to a submission concerning the activities of the Orthodox Church (attachment, undated)",
       "user_title": "Ministerstvo kultury – sdělení k podnětu týkajícímu se působení Pravoslavné církve (příloha, bez uvedeného data)"
+    },
+    {
+      "id": "doc-cz-2026-12-06-kuok-stiznost-delegace-dopravni-rizeni",
+      "issue_date": "2026-12-06",
+      "received_date": null,
+      "institution_id": "CZ-KU-OLK",
+      "reference": "KUOK 140824/2026",
+      "document_type": "user_submission",
+      "submission_side": "outgoing_from_user_or_alliance",
+      "submission_side_basis": "owner_authored_document",
+      "user_title": "Krajský úřad Olomouckého kraje – Stížnost na postup krajského úřadu a opětovná žádost o delegaci dopravního řízení",
+      "title_en": "Olomouc Regional Authority – Complaint about the regional authority’s procedure and renewed request to transfer traffic proceedings",
+      "public": {
+        "pdf": "documents/2026-12-06/kuok-stiznost-delegace-dopravni-rizeni.pdf",
+        "sha256": "03e850e15a64abc40c14692065499a6ef87b9adb6b7fab3392070ed7b66633aa",
+        "source_public_size_bytes": 174006,
+        "source_public_page_count": 6,
+        "public_copy_note": "Bitově totožný dodaný PDF originál. Datovaná listina; skutečné odeslání ani doručení nebylo nezávisle doloženo.",
+        "verification_status": "published",
+        "approval_receipt": "Authenticated owner authorization 2026-12-22 for exact unchanged PDF SHA-256 03e850e15a64abc40c14692065499a6ef87b9adb6b7fab3392070ed7b66633aa and neutral Czech/English metadata after compatible bound private structural receipt and individual contextual review. Public record does not claim independent dispatch or delivery.",
+        "source_original_sha256": "03e850e15a64abc40c14692065499a6ef87b9adb6b7fab3392070ed7b66633aa"
+      }
+    },
+    {
+      "id": "doc-cz-2026-11-28-smol-541720-2026-odpor",
+      "issue_date": "2026-11-28",
+      "received_date": null,
+      "institution_id": "CZ-MM-OLO",
+      "reference": "SMOL/546848/2026/OARMV/PDI/Hoš",
+      "document_type": "appeal",
+      "submission_side": "outgoing_from_user_or_alliance",
+      "submission_side_basis": "owner_authored_document",
+      "user_title": "Magistrát města Olomouce – Odpor proti příkazu a návrh na společné projednání přestupků",
+      "title_en": "Olomouc City Hall – Objection to the order and request for joint consideration of administrative offences",
+      "public": {
+        "pdf": "documents/2026-11-28/smol-541720-2026-odpor.pdf",
+        "sha256": "bed5cca4ac5cc15619ef4f17e7e2e1e8e2024953441f0ee1dda6209e3f6e08cb",
+        "source_public_size_bytes": 138460,
+        "source_public_page_count": 2,
+        "public_copy_note": "Bitově totožný dodaný PDF originál. Datovaná listina; skutečné odeslání ani doručení nebylo nezávisle doloženo.",
+        "verification_status": "published",
+        "approval_receipt": "Authenticated owner authorization 2026-12-22 for exact unchanged PDF SHA-256 bed5cca4ac5cc15619ef4f17e7e2e1e8e2024953441f0ee1dda6209e3f6e08cb and neutral Czech/English metadata after compatible bound private structural receipt and individual contextual review. Public record does not claim independent dispatch or delivery.",
+        "source_original_sha256": "bed5cca4ac5cc15619ef4f17e7e2e1e8e2024953441f0ee1dda6209e3f6e08cb"
+      }
+    },
+    {
+      "id": "doc-cz-2026-11-28-konice-dop-4440-2026-stiznost",
+      "issue_date": "2026-11-28",
+      "received_date": null,
+      "institution_id": "CZ-MU-KONICE",
+      "reference": "DOP 4440/2026",
+      "document_type": "user_submission",
+      "submission_side": "outgoing_from_user_or_alliance",
+      "submission_side_basis": "owner_authored_document",
+      "user_title": "Městský úřad Konice – Stížnost na postup správního orgánu, procesní a důkazní námitky",
+      "title_en": "Konice Municipal Office – Complaint about administrative procedure and procedural and evidentiary objections",
+      "public": {
+        "pdf": "documents/2026-11-28/konice-dop-4440-2026-stiznost.pdf",
+        "sha256": "40eede184200882f6201deaa35fc57effc4d21c558feed95624d005c0ee610c3",
+        "source_public_size_bytes": 185599,
+        "source_public_page_count": 4,
+        "public_copy_note": "Bitově totožný dodaný PDF originál. Datovaná listina; skutečné odeslání ani doručení nebylo nezávisle doloženo.",
+        "verification_status": "published",
+        "approval_receipt": "Authenticated owner authorization 2026-12-22 for exact unchanged PDF SHA-256 40eede184200882f6201deaa35fc57effc4d21c558feed95624d005c0ee610c3 and neutral Czech/English metadata after compatible bound private structural receipt and individual contextual review. Public record does not claim independent dispatch or delivery.",
+        "source_original_sha256": "40eede184200882f6201deaa35fc57effc4d21c558feed95624d005c0ee610c3"
+      }
+    },
+    {
+      "id": "doc-cz-2026-11-28-kuok-zadost-delegace-dopravni-rizeni",
+      "issue_date": "2026-11-28",
+      "received_date": null,
+      "institution_id": "CZ-KU-OLK",
+      "reference": "DOP 4440/2026; S-SMOL/541720/2026/OARMV",
+      "document_type": "user_submission",
+      "submission_side": "outgoing_from_user_or_alliance",
+      "submission_side_basis": "owner_authored_document",
+      "user_title": "Krajský úřad Olomouckého kraje – Žádost o změnu místní příslušnosti a společné projednání přestupků",
+      "title_en": "Olomouc Regional Authority – Request to transfer territorial jurisdiction and jointly consider administrative offences",
+      "public": {
+        "pdf": "documents/2026-11-28/kuok-zadost-delegace-dopravni-rizeni.pdf",
+        "sha256": "f24831bcaf431958dcffa29edf8064cf9d261b5c03f8c4553f0b0fe5fdff87c8",
+        "source_public_size_bytes": 1846655,
+        "source_public_page_count": 10,
+        "public_copy_note": "Bitově totožný dodaný PDF originál. Datovaná listina; skutečné odeslání ani doručení nebylo nezávisle doloženo.",
+        "verification_status": "published",
+        "approval_receipt": "Authenticated owner authorization 2026-12-22 for exact unchanged PDF SHA-256 f24831bcaf431958dcffa29edf8064cf9d261b5c03f8c4553f0b0fe5fdff87c8 and neutral Czech/English metadata after compatible bound private structural receipt and individual contextual review. Public record does not claim independent dispatch or delivery.",
+        "source_original_sha256": "f24831bcaf431958dcffa29edf8064cf9d261b5c03f8c4553f0b0fe5fdff87c8"
+      }
+    },
+    {
+      "id": "doc-cz-2026-11-19-konice-dop-4440-2026-odpor",
+      "issue_date": "2026-11-19",
+      "received_date": null,
+      "institution_id": "CZ-MU-KONICE",
+      "reference": "DOP 4440/2026",
+      "document_type": "appeal",
+      "submission_side": "outgoing_from_user_or_alliance",
+      "submission_side_basis": "owner_authored_document",
+      "user_title": "Městský úřad Konice / Policie ČR – Odpor proti příkazu a žádost o prodloužení lhůty k úhradě nákladů",
+      "title_en": "Konice Municipal Office / Police of the Czech Republic – Objection to the order and request to extend the deadline for payment of costs",
+      "public": {
+        "pdf": "documents/2026-11-19/konice-dop-4440-2026-odpor.pdf",
+        "sha256": "142419209e98eb6d33c6d601d03db559bde4c36fc9e9ed1e5ba270c6af5823a9",
+        "source_public_size_bytes": 123350,
+        "source_public_page_count": 1,
+        "public_copy_note": "Bitově totožný dodaný PDF originál. Datovaná listina; skutečné odeslání ani doručení nebylo nezávisle doloženo.",
+        "verification_status": "published",
+        "approval_receipt": "Authenticated owner authorization 2026-12-22 for exact unchanged PDF SHA-256 142419209e98eb6d33c6d601d03db559bde4c36fc9e9ed1e5ba270c6af5823a9 and neutral Czech/English metadata after compatible bound private structural receipt and individual contextual review. Public record does not claim independent dispatch or delivery.",
+        "source_original_sha256": "142419209e98eb6d33c6d601d03db559bde4c36fc9e9ed1e5ba270c6af5823a9"
+      }
+    },
+    {
+      "id": "doc-cz-2026-11-12-konice-dop-4440-2026-zpristupneni-spisu",
+      "issue_date": "2026-11-12",
+      "received_date": null,
+      "institution_id": "CZ-MU-KONICE",
+      "reference": "DOP 4440/2026",
+      "document_type": "alliance_submission",
+      "submission_side": "outgoing_from_user_or_alliance",
+      "submission_side_basis": "owner_authored_document",
+      "user_title": "Městský úřad Konice – Žádost o zpřístupnění spisu a doplnění podkladů",
+      "title_en": "Konice Municipal Office – Request for access to the case file and supplementary evidence",
+      "public": {
+        "pdf": "documents/2026-11-12/konice-dop-4440-2026-zpristupneni-spisu.pdf",
+        "sha256": "324e904680b1f4294c734537ed357219ea3ff166fb61b42807b1a496cc26b0dc",
+        "source_public_size_bytes": 74166,
+        "source_public_page_count": 3,
+        "public_copy_note": "Bitově totožný dodaný PDF originál. Datovaná listina; skutečné odeslání ani doručení nebylo nezávisle doloženo.",
+        "verification_status": "published",
+        "approval_receipt": "Authenticated owner authorization 2026-12-22 for exact unchanged PDF SHA-256 324e904680b1f4294c734537ed357219ea3ff166fb61b42807b1a496cc26b0dc and neutral Czech/English metadata after compatible bound private structural receipt and individual contextual review. Public record does not claim independent dispatch or delivery.",
+        "source_original_sha256": "324e904680b1f4294c734537ed357219ea3ff166fb61b42807b1a496cc26b0dc"
+      }
     }
   ],
   "reconciliation": {
