@@ -78,6 +78,41 @@ class PublicReadRetryTests(unittest.TestCase):
                     reader()
                 self.assertEqual(op.call_count,1)
 
+class VerifiedSnapshotReuseTests(unittest.TestCase):
+    def test_provider_capture_reuses_snapshot_but_reads_fresh_exact_state(self):
+        same=(OLD,reg(doc("x")),uni(doc("x")))
+        changed=(OLD,reg(doc("x"),doc("y")),uni(doc("x"),doc("y")))
+        def provider(*args):
+            if args[-1].endswith("/deployments"):return {"deployments":[{}]}
+            return {}
+        for later,ok in ((same,True),(changed,False),((NEW,*same[1:]),False)):
+            with self.subTest(ok=ok,later_version=later[0]),patch.object(a,"parse_active",return_value=OLD),patch.object(a,"sanitize_live_config",return_value=({},[])),patch.object(a.sync,"parallel_reads",side_effect=lambda fn,paths,workers=4:[fn(x) for x in paths]):
+                from unittest.mock import Mock
+                live=Mock(return_value=later)
+                if ok:
+                    self.assertEqual(a.capture_live_configuration("acct","token","a"*32,"b"*32,reader=provider,live=live,validated_snapshot=same),(OLD,{},[]))
+                else:
+                    with self.assertRaises(ValueError):
+                        a.capture_live_configuration("acct","token","a"*32,"b"*32,reader=provider,live=live,validated_snapshot=same)
+                live.assert_called_once()
+
+    def test_direct_inputs_rejects_mixed_recovery_and_live_snapshots(self):
+        s=a.sync;snapshot=(OLD,reg(doc("x")),uni(doc("x")))
+        with patch.object(s,"direct_authorization",return_value=({},b"")),patch.object(s,"receipt_for",return_value={}),patch.object(s,"live_registry") as live:
+            with self.assertRaises(ValueError):
+                s.direct_inputs("a"*40,b"",1,recovery_snapshot=snapshot,validated_snapshot=snapshot)
+            live.assert_not_called()
+
+    def test_direct_inputs_reuses_only_explicit_same_phase_snapshot(self):
+        s=a.sync;snapshot=(OLD,reg(doc("x")),uni(doc("x")))
+        # Stop exactly at the independently trusted receipt/anchor check.
+        class Stop(Exception):pass
+        for kwargs,count in (({},1),({"validated_snapshot":snapshot},0)):
+            with self.subTest(kwargs=kwargs),patch.object(s,"direct_authorization",return_value=({},b"")),patch.object(s,"receipt_for",return_value={}),patch.object(s,"live_registry",return_value=snapshot) as live,patch.object(s,"resolve_direct_anchor",side_effect=Stop) as anchor:
+                with self.assertRaises(Stop):s.direct_inputs("a"*40,b"",1,**kwargs)
+                self.assertEqual(live.call_count,count)
+                anchor.assert_called_once_with({},*snapshot)
+
 class ActivationTests(unittest.TestCase):
     def setUp(self):
         self.x,self.y=doc("x"),doc("y")

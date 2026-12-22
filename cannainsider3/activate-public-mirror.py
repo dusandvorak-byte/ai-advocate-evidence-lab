@@ -529,10 +529,11 @@ def sanitize_live_config(worker,version,routes,anchor):
     return cfg,[{"name":k,"type":v} for k,v in sorted(shape.items())]
 
 @sync.timed("provider.configuration")
-def capture_live_configuration(account,token,worker_id,zone_id,reader=cf_read,live=sync.live_registry):
+def capture_live_configuration(account,token,worker_id,zone_id,reader=cf_read,live=sync.live_registry,*,validated_snapshot=None):
     require(re.fullmatch(r"[a-f0-9]{32}",worker_id or "") and re.fullmatch(r"[a-f0-9]{32}",zone_id or ""),
             "exact Worker ID and zone ID required")
-    anchor=live()[0]
+    before=live() if validated_snapshot is None else validated_snapshot
+    anchor=before[0]
     prefix="/accounts/"+account+"/workers/"
     worker,version,deployment_data,routes=sync.parallel_reads(
         lambda path:reader(account,token,path),
@@ -541,7 +542,10 @@ def capture_live_configuration(account,token,worker_id,zone_id,reader=cf_read,li
     deployments=deployment_data.get("deployments",[])
     require(deployments and parse_active(deployments[0])==anchor,"provider traffic differs from public version")
     cfg,bindings=sanitize_live_config(worker,version,routes,anchor)
-    require(live()[0]==anchor,"production changed during configuration capture")
+    after=live()
+    require(after[0]==anchor,"production changed during configuration capture")
+    if validated_snapshot is not None:
+        require(after==validated_snapshot,"live registry changed during configuration capture")
     return anchor,cfg,bindings
 
 def capture_resource_inventory(account, token, cfg):
@@ -1416,7 +1420,7 @@ def cloud_ci_plan(args):
     b=read("data/documents-2026.json")
     require(b==read("web/data/documents-2026.json"),"registry aliases differ")
     if args.direct_capsule:
-        cap,rr,checked,status,expected,base,entries,_=sync.direct_inputs(args.authorization_ref,args.capsule.read_bytes(),receipt["prior_receipt_run"],recovery_snapshot=(anchor,c,u) if recovering else None,recovery_head=recovery_head)
+        cap,rr,checked,status,expected,base,entries,_=sync.direct_inputs(args.authorization_ref,args.capsule.read_bytes(),receipt["prior_receipt_run"],recovery_snapshot=(anchor,c,u) if recovering else None,recovery_head=recovery_head,validated_snapshot=None if recovering else (version,c,u))
         require(cap==capsule and checked==prior_receipt and status in ("prepared","web_only") and expected==json.loads(b),
                 "direct revision differs from authorized plan")
         if status=="prepared":
@@ -1451,7 +1455,7 @@ def cloud_ci_plan(args):
             return (current,)
         captured_version,live_cfg,live_bindings=capture_live_configuration(
             account,token,worker_id,zone_id,
-            live=recovery_identity if recovering else sync.live_registry)
+            live=recovery_identity if recovering else sync.live_registry, validated_snapshot=None if recovering else (version,c,u))
         require(captured_version==(version if recovering else anchor) and live_cfg==cfg,
                 "approved production config differs from actual live version")
         sync.capsule_contract.verify_bindings(load(args.expected_bindings),live_bindings)
