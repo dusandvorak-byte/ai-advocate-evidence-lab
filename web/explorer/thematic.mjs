@@ -46,7 +46,43 @@ export function slalomRows(source,docs,originalRows){versionCheck(source);const 
   return {...r,doc,url};
  });for(const orders of recipientOrders.values())if(orders.toSorted((a,b)=>a-b).some((n,i)=>n!==i))fail('Neúplné nebo duplicitní pořadí adresátů');return projected;
 }
-export function courtRows(active,publications,nsz,docs){
+// Counters declared by the very feed being checked are not independent evidence.
+// Compare exact identities against a separately acquired authoritative projection
+// of the same edition. Never use a copy or hash computed from the candidate itself.
+export class ProjectionCompletenessUnverified extends Error{
+ constructor(){super('Úplnost neověřena: chybí nezávislý soupis téhož vydání.');this.code='PROJECTION_COMPLETENESS_UNVERIFIED';}
+}
+const membershipHref=href=>path(href)??safeHref(href);
+function membershipKey(branch,group,item){
+ const identity=item.document_id??item.archive_reference_id;
+ if(!identity||typeof identity!=='string'||(item.document_id&&item.archive_reference_id)||!['pdf','evidence','archive'].includes(item.link_kind))fail('Neplatná identita členství');
+ if(!item.document_id&&(group!=='historical_archive'||item.link_kind!=='archive'))fail('Historický kontext vydávaný za listinu');
+ return JSON.stringify([branch,group,item.document_id?'document':'context',identity,membershipHref(item.href),item.link_kind]);
+}
+export function courtMembershipKeys(source){
+ versionCheck(source);
+ return unique(array(source.rows),r=>r.docket_id).flatMap(r=>unique(array(r.groups),g=>g.id).flatMap(g=>{
+  if(!Array.isArray(g.items))fail('Chybí členství skupiny');return g.items.map(i=>membershipKey(r.docket_id,g.id,i));
+ }));
+}
+export function nszMembershipKeys(source){
+ versionCheck(source);
+ return unique(array(source.groups),g=>g.id).flatMap(g=>{
+  if(!Array.isArray(g.items))fail('Chybí členství NSZ');return g.items.map(i=>membershipKey('nsz',g.id,i));
+ });
+}
+export function assertMembershipParity(candidate,reference,kind){
+ const keys=kind==='courts'?courtMembershipKeys:kind==='nsz'?nszMembershipKeys:null;
+ if(!keys||!reference)throw new ProjectionCompletenessUnverified();
+ if(!exactSet(keys(candidate),keys(reference)))fail('Neshoda přesných členství s nezávislým soupisem.');
+}
+export function courtRows(active,publications,nsz,docs,reference){
+ // A trusted caller may supply independently sourced same-edition evidence.
+ // No such source is currently served to the browser. The ordinary entry point
+ // must not render unchecked membership counts as a complete view.
+ if(!reference?.court||!reference?.nsz)throw new ProjectionCompletenessUnverified();
+ assertMembershipParity(publications,reference.court,'courts');
+ assertMembershipParity(nsz,reference.nsz,'nsz');
  versionCheck(active);versionCheck(publications);versionCheck(nsz);
  const byId=docsById(docs), dockets=unique(array(active.rows),r=>r.id), groups=unique(array(publications.rows),r=>r.docket_id);
  if(dockets.length!==groups.length||dockets.some(r=>!groups.some(x=>x.docket_id===r.id)))fail('Neshoda soudních větví');
@@ -67,7 +103,7 @@ async function read(path,format='json'){
  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),10000);
  try{const r=await fetch(path,{credentials:'same-origin',cache:'no-store',redirect:'error',signal:ctrl.signal});if(!r.ok||!(format==='json'?/^application\/json\b/i:/^text\/(?:plain|html)\b/i).test(r.headers.get('content-type')||''))fail('Zdroj není dostupný');const v=await r.text();if(v.length>8_000_000)fail('Příliš velká projekce');return format==='json'?JSON.parse(v):v;}finally{clearTimeout(timer);}
 }
-export async function acquireThematic(mode,docs){if(!docs.length)fail('Registr není ověřen');if(mode==='slalom'){const [source,original]=await Promise.all([read(PATHS.slalom),read(PATHS.godot,'text')]);return slalomRows(source,docs,parseSlalomIndex(original));}if(mode==='godot')return godotRows(await read(PATHS.godot,'text'),docs);if(mode==='courts')return courtRows(...await Promise.all([PATHS.courts,PATHS.index,PATHS.nsz].map(p=>read(p))),docs);fail('Neznámý pohled');}
+export async function acquireThematic(mode,docs){if(!docs.length)fail('Registr není ověřen');if(mode==='slalom'){const [source,original]=await Promise.all([read(PATHS.slalom),read(PATHS.godot,'text')]);return slalomRows(source,docs,parseSlalomIndex(original));}if(mode==='godot')return godotRows(await read(PATHS.godot,'text'),docs);if(mode==='courts')throw new ProjectionCompletenessUnverified();fail('Neznámý pohled');}
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const a=(href,label)=>`<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(label||href)}</a>`;
 const card=(d,label)=>`<button type="button" class="doc-title" data-doc="${esc(d.id)}">${esc(label||d.title)}</button>`;
