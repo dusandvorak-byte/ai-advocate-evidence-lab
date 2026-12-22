@@ -78,6 +78,99 @@ class PublicReadRetryTests(unittest.TestCase):
                     reader()
                 self.assertEqual(op.call_count,1)
 
+class PublicReadbackMismatchTests(unittest.TestCase):
+    def test_returned_200_stale_version_redirect_and_safe_diagnostics(self):
+        from contextlib import redirect_stderr
+        from types import SimpleNamespace
+        host=a.sync.HOSTS[0];path="/en.html";url=host+path
+        for status,final,reported,actual in (
+                (200,url,OLD,OLD),
+                (200,host+"/redirect?code=private#token",NEW,NEW),
+                (206,url,NEW,NEW),
+                (200,url,None,"missing"),
+                (200,url,"sensitive-token","invalid")):
+            headers={"CF-Ray":"abcd0123456789ab-WAW","CF-Cache-Status":"HIT","Age":"42"}
+            if reported is not None:headers["X-CannaInsider-Version"]=reported
+            r=SimpleNamespace(status=status,headers=headers,geturl=lambda:final)
+            from contextlib import nullcontext
+            err=io.StringIO()
+            with (patch.object(a.sync,"open_public_get",return_value=nullcontext(r)),
+                  redirect_stderr(err),self.assertRaisesRegex(ValueError,"runtime/status mismatch")):
+                a.read_public(host,path,NEW)
+            diagnostic=json.loads(next(l for l in err.getvalue().splitlines() if l.startswith("PUBLIC_READBACK_MISMATCH ")).split(" ",1)[1])
+            self.assertEqual((diagnostic["status"],diagnostic["final_url_exact"],diagnostic["actual_version"]),
+                             (status,final==url,actual))
+            self.assertEqual((diagnostic["cf_ray"],diagnostic["cf_cache_status"],diagnostic["age_seconds"]),
+                             ("abcd0123456789ab-WAW","HIT",42))
+            self.assertNotIn("private",err.getvalue())
+            self.assertNotIn("sensitive-token",err.getvalue())
+    def test_exact_response_retains_original_content_and_no_mismatch_log(self):
+        from contextlib import nullcontext,redirect_stderr
+        from types import SimpleNamespace
+        host=a.sync.HOSTS[0];path="/en.html";url=host+path
+        b=b"required exact content";headers={"X-CannaInsider-Version":NEW}
+        r=SimpleNamespace(status=200,headers=headers,geturl=lambda:url,read=lambda _:b)
+        err=io.StringIO()
+        with patch.object(a.sync,"open_public_get",return_value=nullcontext(r)),redirect_stderr(err):
+            self.assertEqual(a.read_public(host,path,NEW),(b,headers))
+        self.assertNotIn("PUBLIC_READBACK_MISMATCH",err.getvalue())
+
+class Failed319ProbeTests(unittest.TestCase):
+    def test_preview_requires_enabled_provider_exact_immutable_url(self):
+        suffix=a.WORKER+".test-account.workers.dev"
+        worker={"subdomain":{"previews_enabled":True,"preview_url_suffix":suffix}}
+        url="https://"+a.FAILED_319_VERSION[:8]+"-"+suffix
+        self.assertEqual(a.failed_319_preview_origin(worker,{"urls":[url]}),url)
+        for malformed in (url+"/en.html",url+"?token=redacted",url+".example.org",url.replace("https:","http:")):
+            self.assertIsNone(a.failed_319_preview_origin(worker,{"urls":[malformed]}))
+        worker["subdomain"]["previews_enabled"]=False
+        self.assertIsNone(a.failed_319_preview_origin(worker,{"urls":[url]}))
+    def test_inactive_preview_sends_only_direct_get_and_no_auth_or_redirect(self):
+        from contextlib import nullcontext
+        from types import SimpleNamespace
+        calls=[]
+        origin="https://"+a.FAILED_319_VERSION[:8]+"-"+a.WORKER+".test-account.workers.dev"
+        def open_get(req,timeout):
+            calls.append((req.get_method(),req.full_url,set(req.headers)))
+            raise a.urllib.error.HTTPError(req.full_url,302,"redirect",{"Location":"https://other.invalid/private?token=secret"},io.BytesIO(b""))
+        with patch.object(a.urllib.request,"build_opener",return_value=SimpleNamespace(open=open_get)) as op:
+            result=a.failed_319_preview_probe(origin)
+        self.assertEqual([(m,u) for m,u,_ in calls],[("GET",origin+"/en.html"),("GET",origin+"/snapshot/en.html")])
+        self.assertFalse(any("Authorization" in names for _,_,names in calls))
+        self.assertIsInstance(op.call_args.args[0],a.sync.R2NoRedirect)
+        self.assertTrue(result["live_en"]["redirect_offered"])
+        self.assertNotIn("secret",json.dumps(result))
+        self.assertFalse(result["snapshot_verified"])
+
+    def test_r2_absent_or_blocked_keeps_independent_preview_report_and_all_provider_calls_get(self):
+        from contextlib import redirect_stdout,ExitStack
+        env={"GITHUB_ACTIONS":"true","GITHUB_EVENT_NAME":"workflow_dispatch","GITHUB_REF":"refs/heads/main",
+             "GITHUB_REPOSITORY":a.REPO,"CLOUDFLARE_ACCOUNT_ID":"a"*32,"CLOUDFLARE_API_TOKEN":"test",
+             "CANNAINSIDER_WORKER_ID":"b"*32}
+        for effect,status in ((False,"verified"),(True,"absent"),(ValueError("private"),"unverified_blocked"),
+                              (a.urllib.error.URLError("private"),"unverified_blocked")):
+            with self.subTest(status=status),ExitStack() as stack:
+                stack.enter_context(patch.dict(a.os.environ,env))
+                reads=stack.enter_context(patch.object(a,"cf_read",side_effect=[
+                    {"deployments":[{"versions":[{"version_id":a.FAILED_319_OLD,"percentage":100}]}]},
+                    {"name":a.WORKER},{"id":a.FAILED_319_VERSION},
+                    {"deployments":[{"versions":[{"version_id":a.FAILED_319_OLD,"percentage":100}]}]}]))
+                latest=stack.enter_context(patch.object(a,"cf_version_api",return_value={"items":[{"id":a.FAILED_319_VERSION}]}))
+                stack.enter_context(patch.object(a,"verify_provider_worker_module"))
+                stack.enter_context(patch.object(a,"failed_319_preview_origin",return_value="https://exact.test"))
+                stack.enter_context(patch.object(a,"failed_319_preview_probe",return_value={"live_en":{"status":200}}))
+                reads_r2=stack.enter_context(patch.object(a.sync,"r2_read",side_effect=[effect]))
+                out=io.StringIO();stack.enter_context(redirect_stdout(out))
+                a.capture_failed_editorial_319()
+                report=json.loads(out.getvalue().split(" ",1)[1])
+                self.assertEqual(report["preview"]["live_en"]["status"],200)
+                self.assertEqual(report["r2_comparator_status"],status)
+                self.assertNotIn("private",out.getvalue())
+                self.assertEqual(reads.call_count,4)
+                self.assertEqual([x.args[2] for x in latest.call_args_list],["GET","GET"])
+                reads_r2.assert_called_once_with("legacy-public-mirror/"+a.FAILED_319_COMPARATOR+".pdf",
+                                                  expected_identity=(a.FAILED_319_COMPARATOR,1423438))
+
 class VerifiedSnapshotReuseTests(unittest.TestCase):
     def test_provider_capture_reuses_snapshot_but_reads_fresh_exact_state(self):
         same=(OLD,reg(doc("x")),uni(doc("x")))
@@ -1139,6 +1232,21 @@ class R2AbsenceTests(unittest.TestCase):
                     if allowed:self.assertTrue(a.sync.r2_object_absent("legacy-public-mirror/"+"b"*64+".pdf"))
                     else:
                         with self.assertRaises(ValueError):a.sync.r2_object_absent("legacy-public-mirror/"+"b"*64+".pdf")
+
+    def test_exact_present_eu_r2_read_only_hash_and_size(self):
+        from contextlib import nullcontext
+        from types import SimpleNamespace
+        body=b"private fixture never logged"
+        key="legacy-public-mirror/"+a.sha(body)+".pdf"
+        with patch.dict(a.sync.os.environ,{"CLOUDFLARE_ACCOUNT_ID":"a"*32,"CLOUDFLARE_API_TOKEN":"test"}), patch.object(a.sync.urllib.request,"build_opener") as opener:
+            opener.return_value.open.return_value=nullcontext(SimpleNamespace(status=200,read=lambda _:body))
+            self.assertFalse(a.sync.r2_read(key,expected_identity=(a.sha(body),len(body))))
+            self.assertEqual(opener.return_value.open.call_args.args[0].get_method(),"GET")
+            self.assertEqual(opener.return_value.open.call_args.args[0].get_header("Cf-r2-jurisdiction"),"eu")
+            for candidate,expected_size in ((body[:-1]+b"!",len(body)),(body,len(body)+1)):
+                opener.return_value.open.return_value=nullcontext(SimpleNamespace(status=200,read=lambda _:candidate))
+                with self.assertRaisesRegex(ValueError,"digest or size mismatch"):
+                    a.sync.r2_read(key,expected_identity=(a.sha(body),expected_size))
 
 class PerformanceRegressionTests(unittest.TestCase):
     @patch.dict(a.os.environ,{"CANNAINSIDER_ORPHAN_PUBLIC_READ":"false"})
