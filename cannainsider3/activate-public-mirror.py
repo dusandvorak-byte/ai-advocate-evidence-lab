@@ -1338,13 +1338,22 @@ THEMATIC_MODULES = {
     "cannainsider3/runtime-thematic.test.mjs",
 }
 
-def install_live_thematic_views(work, code_commit):
+def install_live_thematic_views(work, code_commit, *, date_runtime=False):
     """Overlay only the current read-only thematic renderer; no D1/storage writes."""
     # The older pre-Slalom boot anchor is intentionally not promoted implicitly.
     if code_commit != sync.SLALOM_CODE:
         return set()
     for rel in THEMATIC_MODULES:
         raw = (HERE / Path(rel).name).read_bytes()
+        if rel=="cannainsider3/runtime-godot.mjs" and not date_runtime:
+            # Date-aware source must not accidentally change the rebuilt predecessor.
+            ref="4ac99b23ca3e5da30d092742c501b04828efeb7b"
+            expected="54962d96388ed5892596bbf5b8917839f294ff19"
+            if hashlib.sha1(b"blob "+str(len(raw)).encode()+b"\0"+raw).hexdigest()!=expected:
+                if subprocess.run(["git","-C",str(work),"cat-file","-e",ref+"^{commit}"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode:
+                    cli(["git","-C",work,"fetch","--no-tags","--depth=1","origin",ref])
+                require(cli(["git","-C",work,"rev-parse",ref+":"+rel]).decode().strip()==expected,"historical Godot renderer blob differs")
+                raw=cli(["git","-C",work,"show",ref+":"+rel])
         require(bool(raw) and not (work / rel).exists(), "unexpected thematic runtime source")
         (work / rel).write_bytes(raw)
     worker = work / "cannainsider3/unified-preview-worker.mjs"
@@ -1369,6 +1378,20 @@ def install_live_thematic_views(work, code_commit):
     worker.write_text(text)
     return THEMATIC_MODULES
 
+def date_runtime_enabled(manifest_raw):
+    manifest=json.loads(manifest_raw,object_pairs_hook=sync.capsule_contract.unique)
+    fields={"publication_verified_at","publication_verified_date","publication_verification"}
+    found=False
+    for entry in manifest["documents"]:
+        row=entry["canonical"];present=set(row)&fields
+        if not present:continue
+        proof=row.get("publication_verification") or {}
+        require(present==fields and proof.get("basis")=="successful_protected_production_append_readback_both_hosts"
+                and proof.get("pdf_sha256")==row.get("public",{}).get("sha256"),
+                "retained publication verification metadata incomplete or foreign")
+        found=True
+    return found
+
 @sync.timed("worker.build")
 def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_CODE,*,editorial_module=None):
     """Build only the proven runtime plus the new manifest, never the asset tree."""
@@ -1386,7 +1409,21 @@ def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_
             install_registry_projection(work)
             install_d1_runtime_authority(work)
             install_unified_registry_authority(work)
-            thematic_files=install_live_thematic_views(work,code_commit)
+            date_runtime=date_runtime_enabled(candidate_bytes)
+            require(not date_runtime or code_commit==sync.SLALOM_CODE,"date runtime requires the existing typed Slalom code anchor")
+            thematic_files=install_live_thematic_views(work,code_commit,date_runtime=date_runtime)
+            date_tracked=set()
+            if date_runtime:
+                active_renderers={"scripts/render-latest-records.mjs":"7b4d1ee15cd16224edd26e172b7a8f9c63574214",
+                                  "scripts/render-latest-records.test.mjs":"44ff68b21c4e0371f995a18a95a78eccb15f6795"}
+                for rel,old_blob in active_renderers.items():
+                    require(cli(["git","-C",work,"rev-parse",code_commit+":"+rel]).decode().strip()==old_blob,
+                            "immutable predecessor latest-record renderer blob differs")
+                    raw=(HERE.parent/rel).read_bytes()
+                    require(bool(raw) and (work/rel).is_file(),"date renderer overlay missing")
+                    if (work/rel).read_bytes()!=raw:
+                        (work/rel).write_bytes(raw)
+                        date_tracked.add(rel)
             # Fetch only the immutable public test anchor if not already present.
             if subprocess.run(["git","-C",str(repo),"cat-file","-e",TEST_REF+"^{commit}"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode:
                 cli(["git","-C",repo,"fetch","--no-tags","--depth=1","origin",TEST_REF])
@@ -1396,6 +1433,7 @@ def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_
             expected_changed={"cannainsider3/canonical-live.mjs","cannainsider3/native-slalom.mjs","cannainsider3/versioned-preview-worker.mjs","cannainsider3/unified-preview-worker.test.mjs","cannainsider3/versioned-preview-worker.test.mjs"}
             expected_changed.add("cannainsider3/unified-preview-worker.mjs")
             expected_changed.update(thematic_files)
+            expected_changed.update(date_tracked)
             expected_changed.update({
                 "cannainsider3/runtime-registry-contract.mjs",
                 "cannainsider3/runtime-registry-contract.test.mjs",
@@ -2304,15 +2342,15 @@ def recipient_local_module(filename):
 
 
 def recipient_activation_candidate(context_raw, context_digest, capsule_raw, authorization_raw,
-                                   authorization, revision, prior_manifest_raw):
+                                   authorization, revision, prior_manifest_raw, *, date_ledger_raw=None):
     """Derive the only admissible D1 state and retained-manifest successor."""
     helper=recipient_local_module("recipient-metadata-transaction")
     contract=sync.capsule_contract
     require(len(context_raw)<=32*1024*1024 and sha(context_raw)==context_digest,
             "authenticated recipient context differs")
     ctx=json.loads(context_raw,object_pairs_hook=contract.unique)
-    cap=contract.verify_capsule(capsule_raw,authorization_raw)
-    require(cap.get("recipient_corrections") and cap["documents"]==[]
+    cap=contract.verify_capsule(capsule_raw,authorization_raw,date_ledger_raw=date_ledger_raw)
+    require(("recipient_corrections" in cap or "date_corrections" in cap) and cap["documents"]==[]
             and ctx["authorization_commit"]==authorization and ctx["target_revision"]==revision
             and ctx["prior_revision"]==cap["prior_release_sha"]!=revision
             and ctx["prior_worker_version"]==cap["prior_worker_version"]
@@ -2322,7 +2360,7 @@ def recipient_activation_candidate(context_raw, context_digest, capsule_raw, aut
     require(sha(prior_c+b"\0"+prior_s)==ctx["prior_snapshot_sha256"],"prior D1 bytes differ")
     prior=json.loads(prior_c,object_pairs_hook=contract.unique)
     require(len(contract.by_id(prior))==ctx["prior_document_count"],"prior D1 count differs")
-    corrected=contract.recipient_corrected_registry(cap,prior,set(ctx["institution_ids"]))
+    corrected=contract.metadata_corrected_registry(cap,prior,set(ctx["institution_ids"]))
     prior_manifest=json.loads(prior_manifest_raw,object_pairs_hook=contract.unique)
     manifest=helper.corrected_retained_manifest(contract,cap,ctx,corrected,prior_manifest)
     manifest_raw=helper.encode(manifest)+b"\n"
@@ -2351,12 +2389,12 @@ def read_recipient_public(host,path):
 
 def capture_recipient_inputs(*, capsule_raw,authorization_raw,authorization,revision,
                              prior_receipt,prior_manifest_raw,guard,active,latest,details,
-                             query,public=read_recipient_public):
+                             query,public=read_recipient_public,date_ledger_raw=None):
     """Authenticated read-only capture; every supplied transport is a fixed read operation."""
     tx=recipient_local_module("recipient-metadata-transaction")
     contract=sync.capsule_contract
-    cap=contract.verify_capsule(capsule_raw,authorization_raw)
-    require(cap.get("recipient_corrections") and cap["documents"]==[]
+    cap=contract.verify_capsule(capsule_raw,authorization_raw,date_ledger_raw=date_ledger_raw)
+    require(("recipient_corrections" in cap or "date_corrections" in cap) and cap["documents"]==[]
             and sha(prior_manifest_raw)==prior_receipt["manifest_sha256"],"recipient prior receipt/manifest differs")
     guard()
     version=active()
@@ -2380,14 +2418,14 @@ def capture_recipient_inputs(*, capsule_raw,authorization_raw,authorization,revi
     ctx=tx.capture_context(contract,capsule_bytes=capsule_raw,authorization_bytes=authorization_raw,
         authorization_commit=authorization,target_revision=revision,manifest_sha256=sha(prior_manifest_raw),
         prior_receipt=prior_receipt,provider_active=version,provider_latest=version,provider_module_sha256=module,
-        d1_row=row,public=obs,known_institutions=institution_ids)
+        d1_row=row,public=obs,known_institutions=institution_ids,date_ledger_raw=date_ledger_raw)
     old=json.loads(row["canonical_json"],object_pairs_hook=contract.unique)
-    corrected=contract.recipient_corrected_registry(cap,old,set(institution_ids))
+    corrected=contract.metadata_corrected_registry(cap,old,set(institution_ids))
     retained=tx.corrected_retained_manifest(contract,cap,ctx,corrected,json.loads(prior_manifest_raw,object_pairs_hook=contract.unique))
     manifest=tx.encode(retained)+b"\n"
     ctx["manifest_sha256"]=sha(manifest)
     raw=tx.encode(ctx)+b"\n"
-    recipient_activation_candidate(raw,sha(raw),capsule_raw,authorization_raw,authorization,revision,prior_manifest_raw)
+    recipient_activation_candidate(raw,sha(raw),capsule_raw,authorization_raw,authorization,revision,prior_manifest_raw,date_ledger_raw=date_ledger_raw)
     guard()
     require(active()==latest()==version and query(RECIPIENT_D1_READ)==rows,"recipient anchor changed during capture")
     for host in tx.HOSTS:
@@ -2462,7 +2500,7 @@ def capture_recipient_context_cli(args):
     require(not any(p.exists() or p.is_symlink() for p in outputs),"recipient capture output already exists")
     context,manifest=capture_recipient_inputs(capsule_raw=raw,authorization_raw=sync.raw(sync.AUTH_PATH,auth),
         authorization=auth,revision=target,prior_receipt=prior,prior_manifest_raw=before,guard=guard,
-        active=active,latest=latest,details=details,query=query)
+        active=active,latest=latest,details=details,query=query,date_ledger_raw=sync.date_ledger_for_capsule(raw))
     for path,body in zip(outputs,(context,manifest)):
         fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
         with os.fdopen(fd,"wb") as stream:stream.write(body)
@@ -2513,10 +2551,10 @@ def prepare_recipient_context_cli(args):
     context=args.recipient_context.read_bytes()
     auth_raw=sync.raw(sync.AUTH_PATH,auth)
     ctx,cap,candidate,_corrected,snapshot=recipient_activation_candidate(context,args.recipient_context_sha256,
-                                                                     raw,auth_raw,auth,target,before)
+                                                                     raw,auth_raw,auth,target,before,date_ledger_raw=sync.date_ledger_for_capsule(raw))
     recaptured,recalculated=capture_recipient_inputs(capsule_raw=raw,authorization_raw=auth_raw,
         authorization=auth,revision=target,prior_receipt=prior,prior_manifest_raw=before,guard=guard,
-        active=active,latest=latest,details=details,query=query)
+        active=active,latest=latest,details=details,query=query,date_ledger_raw=sync.date_ledger_for_capsule(raw))
     require(recaptured==context and recalculated==candidate==(args.sync_dir/"legacy-public-mirror.json").read_bytes(),
             "recipient capture has drifted or candidate file differs")
     env=os.environ
@@ -2569,6 +2607,9 @@ def prepare_recipient_context_cli(args):
            "prior_public_canonical_json":ctx["prior_public_canonical_json"],
            "prior_public_canonical_sha256":sha(ctx["prior_public_canonical_json"].encode()),
            "prior_registry_sha256":ctx["registry_sha256"],"institution_ids":ctx["institution_ids"]}
+    if "date_corrections" in cap:
+        state["prior_public_registry_json"]=ctx["prior_public_registry_json"]
+        state["date_review_sha256"]=ctx["date_review_sha256"]
     recipient_persist_once(args.attempt_output,attempt_bytes)
     recipient_persist_once(args.context_output,(json.dumps(state,separators=(",",":"))+"\n").encode())
     print(json.dumps({"status":state["status"],"version":version,"target_sha":target,
@@ -2619,10 +2660,10 @@ def verify_recipient_staged_rows(ctx,cap,corrected,snapshot,stage,prior_record,t
     prior={"revision":ctx["prior_revision"],"authorization_sha":prior_d1_identity["authorization_sha"],
            "manifest_sha256":prior_d1_identity["manifest_sha256"],"snapshot_sha256":ctx["prior_snapshot_sha256"],
            "document_count":ctx["prior_document_count"]}
-    require(stage=={"status":"recipient_metadata_stage_prepared","revision":target["revision"],
+    require(stage=={"status":"date_metadata_stage_prepared" if "date_corrections" in cap else "recipient_metadata_stage_prepared","revision":target["revision"],
               "prior_revision":prior["revision"],"snapshot_sha256":target["snapshot_sha256"],
               "prior_snapshot_sha256":prior["snapshot_sha256"],"document_count":target["document_count"],
-              "changed_metadata_records":len(cap["recipient_corrections"]),"changed_documents":0,"r2_writes":0},
+              "changed_metadata_records":len(sync.capsule_contract.metadata_changes(cap)),"changed_documents":0,"r2_writes":0},
               "detached D1 stage summary differs")
     prior=recipient_verified_pointer(prior_record,prior,ctx["canonical_json"],ctx["slalom_json"])
     target=recipient_verified_pointer(target_record,target,tx.encode(corrected).decode(),ctx["slalom_json"])
@@ -2689,11 +2730,16 @@ def recipient_durable_state(args,context_raw,expected_attempt):
     sync.capsule_contract.verify_durable_attempt(protected,expected_attempt)
     raw=sync.trusted_artifact(run,recovery_context_name(run,attempt),"activation-context.json",16*1024*1024)
     state=json.loads(raw,object_pairs_hook=sync.capsule_contract.unique)
-    require(set(state)=={"status","mode","run_id","run_attempt","recipient_context_sha256","attempt_sha256","prior_receipt_run",
+    fields={"status","mode","run_id","run_attempt","recipient_context_sha256","attempt_sha256","prior_receipt_run",
                          "prior_snapshot_sha256","target_snapshot_sha256","runtime_module_sha256","code_commit",
                          "editorial_overlay","prior_slalom","prior_d1_identity","prior_manifest_ref",
                          "prior_public_canonical_json","prior_public_canonical_sha256","prior_registry_sha256","institution_ids"}
-            and state["status"]=="recipient_inactive_prepared" and state["mode"]=="recipient_metadata_only"
+    context=json.loads(context_raw,object_pairs_hook=sync.capsule_contract.unique)
+    if "date_review_sha256" in context:
+        fields|={"prior_public_registry_json","date_review_sha256"}
+        require(state.get("prior_public_registry_json")==context["prior_public_registry_json"]
+                and state.get("date_review_sha256")==context["date_review_sha256"],"durable date proof transport differs")
+    require(set(state)==fields and state["status"]=="recipient_inactive_prepared" and state["mode"]=="recipient_metadata_only"
             and state["run_id"]==run and state["run_attempt"]==attempt
             and state["recipient_context_sha256"]==sha(context_raw)==args.recipient_context_sha256
             and state["attempt_sha256"]==sha(protected)
@@ -2710,7 +2756,7 @@ def activate_recipient_context_cli(args):
     context=args.recipient_context.read_bytes()
     auth_raw=sync.raw(sync.AUTH_PATH,auth)
     ctx,cap,candidate,corrected,snapshot=recipient_activation_candidate(context,args.recipient_context_sha256,
-                                                                     raw,auth_raw,auth,target,before)
+                                                                     raw,auth_raw,auth,target,before,date_ledger_raw=sync.date_ledger_for_capsule(raw))
     contract=sync.capsule_contract
     require(candidate==(args.sync_dir/"legacy-public-mirror.json").read_bytes(),"prepared recipient manifest differs")
     claimed=contract.validate_attempt(json.loads(args.attempt_output.read_bytes(),object_pairs_hook=contract.unique))
@@ -2784,7 +2830,21 @@ def recipient_switch_with_verified_inputs(args,ctx,cap,candidate,corrected,snaps
     probes=editorial_target_probes(overlay)
     def read_new():
         observed=observe(new)
-        editorial_readback(probes,new,overlay,read=scoped_read)
+        if "date_corrections" in cap:
+            home_reads={}
+            def date_editorial_read(host,path,version):
+                body,headers=scoped_read(host,path,version)
+                if path in ("/index.html","/en.html"):home_reads[host,path]=body
+                return body,headers
+            editorial_readback(probes,new,overlay,read=date_editorial_read)
+            for host in sync.HOSTS:
+                for path,lang,article in (("/index.html","cs","/zpravy/04082026-010.html"),
+                                          ("/en.html","en","/news/04082026-010.html")):
+                    require((host,path) in home_reads,"date runtime audited home response missing")
+                    verify_date_runtime_html(home_reads[host,path],corrected,lang,home=True)
+                    verify_date_runtime_html(scoped_read(host,article,new)[0],corrected,lang)
+        else:
+            editorial_readback(probes,new,overlay,read=scoped_read)
         result=recipient_activation_readback(cap,ctx,corrected,snapshot,state["prior_slalom"],observed,
                                              new,state["runtime_module_sha256"],html_parity=True)
         require(active()==latest()==new and pointer()==staged,"recipient successor changed during readback")
@@ -2908,10 +2968,10 @@ def recipient_wait_for_propagation(readback,guard,*,tries=12,seconds=75,clock=ti
 
 
 def recipient_stage_summary(ctx,cap,snapshot):
-    return {"status":"recipient_metadata_stage_prepared","revision":ctx["target_revision"],
+    return {"status":"date_metadata_stage_prepared" if "date_corrections" in cap else "recipient_metadata_stage_prepared","revision":ctx["target_revision"],
             "prior_revision":ctx["prior_revision"],"snapshot_sha256":snapshot,
             "prior_snapshot_sha256":ctx["prior_snapshot_sha256"],"document_count":ctx["prior_document_count"],
-            "changed_metadata_records":len(cap["recipient_corrections"]),"changed_documents":0,"r2_writes":0}
+            "changed_metadata_records":len(sync.capsule_contract.metadata_changes(cap)),"changed_documents":0,"r2_writes":0}
 
 
 def recover_recipient_prepared(*, prior_worker,target_worker,prior,target,active,latest,pointer,
@@ -2983,6 +3043,16 @@ def recipient_rederive_recovery_context(*, state,attempt,receipt,prior_row,raw):
          "capsule_sha256":sha(raw),"manifest_sha256":attempt["manifest_sha256"],
          "canonical_json":prior_row["canonical_json"],"slalom_json":prior_row["slalom_json"],
          "prior_public_canonical_json":pub,"institution_ids":state["institution_ids"]}
+    cap=sync.capsule_contract.parse(raw)
+    if "date_corrections" in cap:
+        require(state.get("date_review_sha256")==cap["date_corrections"]["publication_review_sha256"]==sync.capsule_contract.DATE_REVIEW_SHA256
+                and isinstance(state.get("prior_public_registry_json"),str)
+                and sha(state["prior_public_registry_json"].encode())==state["prior_registry_sha256"],
+                "date recovery durable transport or proof differs")
+        ctx["prior_public_registry_json"]=state["prior_public_registry_json"]
+        ctx["date_review_sha256"]=state["date_review_sha256"]
+    else:
+        require("date_review_sha256" not in state and "prior_public_registry_json" not in state,"date proof outside typed recovery")
     context=tx.encode(ctx)+b"\n"
     require(sha(context)==state["recipient_context_sha256"],"reconstructed recipient context differs from original attempt")
     return context
@@ -3039,12 +3109,47 @@ def recover_recipient_context_cli(args):
     prior_row=recipient_read_d1_release(account,env["CLOUDFLARE_D1_API_TOKEN"],cfg["d1_databases"][0]["database_id"],attempt["prior_release_sha"])
     context=recipient_rederive_recovery_context(state=state,attempt=attempt,receipt=prior,prior_row=prior_row,raw=raw)
     ctx,rehydrated_cap,candidate,corrected,snapshot=recipient_activation_candidate(context,sha(context),raw,
-        sync.raw(sync.AUTH_PATH,auth),auth,target,before)
+        sync.raw(sync.AUTH_PATH,auth),auth,target,before,date_ledger_raw=sync.date_ledger_for_capsule(raw))
     require(cap==rehydrated_cap and attempt==contract.make_attempt(cap,target,auth,raw,candidate,args.config.read_bytes(),
                                                                   attempt["new_version"]),
             "protected recipient attempt differs from reconstructed exact candidate")
     return recipient_switch_with_verified_inputs(args,ctx,cap,candidate,corrected,snapshot,state,attempt,
         raw,auth,target,prior,cfg,guard,active,latest,details,account,token,recovering=True)
+
+
+def verify_date_runtime_html(raw,canonical,lang,*,home=False):
+    """Read-only production view proof: preserve exact event membership, dates
+    and explicit publication readback labels in existing pages."""
+    text=raw.decode("utf-8")
+    en=lang=="en";order="doc-cz-pcr-krpt-2026-08-20-rr-ku-54-2021"
+    by_id=sync.capsule_contract.by_id(canonical)
+    expected={d["id"] for d in by_id.values()
+              if d.get("submission_side")=="incoming_from_state_or_public_institution"
+              and d.get("document_type")!="state_record_attachment" and d.get("release_excluded") is not True
+              and ((d.get("timeline_date") if d["id"]==order else d.get("issue_date")) or "")>="2026-05-01"}
+    table_id="en-chronology-list" if en else "chronologie-seznam"
+    tables=re.findall(r'<table id="'+table_id+r'"[^>]*>.*?</table>',text,re.S)
+    require(len(tables)==1,"date runtime Godot table unavailable")
+    attr="data-document-id" if en else "data-state-love-id"
+    rows=re.findall(r'<tr[^>]*'+attr+r'="([^"]+)"[^>]*>.*?</tr>',tables[0],re.S)
+    require(len(rows)==len(set(rows))==len(expected) and set(rows)==expected,"date runtime Godot membership differs")
+    row=re.findall(r'<tr[^>]*'+attr+r'="'+order+r'"[^>]*>.*?</tr>',tables[0],re.S)
+    label="Evidence/receipt date; order issued" if en else "Datum evidence/doručení; rozkaz vydán"
+    require(len(row)==1 and 'data-issue-date="2021-11-11" data-event-date="2026-08-20"' in row[0]
+            and label in row[0],"date runtime does not distinguish order source from evidence event")
+    if home:
+        cards=re.findall(r'<article class="latest-record-card"[^>]*data-document-id="([^"]+)"[^>]*>.*?</article>',text,re.S)
+        rows_count=len([d for d in by_id.values() if d.get("release_excluded") is not True])
+        require(len(cards)==len(set(cards))==rows_count,"date runtime home card membership differs")
+        marker="Publication verified:" if en else "Zveřejnění ověřeno:"
+        proofs={d["id"] for d in by_id.values() if d.get("publication_verification")}
+        actual=set()
+        for m in re.finditer(r'<article class="latest-record-card"[^>]*data-document-id="([^"]+)"[^>]*>.*?</article>',text,re.S):
+            if marker in m[0]:actual.add(m[1])
+        require(actual==proofs,"date runtime verified publication labels differ")
+        count_label=(str(len(expected))+" state and public-institution records in Godot" if en else str(len(expected))+" listin státu a veřejných institucí v Godotu")
+        require(count_label in text,"date runtime institutional count differs")
+    return True
 
 
 def recipient_activation_readback(cap,ctx,corrected,snapshot,prior_slalom,observed,
@@ -3053,6 +3158,8 @@ def recipient_activation_readback(cap,ctx,corrected,snapshot,prior_slalom,observ
     require(html_parity is True,"unchanged editorial HTML parity not verified")
     result=helper.verify_no_r2_readback(sync.capsule_contract,cap,ctx,corrected,snapshot,
                                         prior_slalom,observed,activated,module_digest)
+    if "date_corrections" in cap:
+        result.update(metadata_kind="date",date_review_sha256=cap["date_corrections"]["publication_review_sha256"])
     return {**result,"status":"live_readback_verified","mode":"recipient_metadata_only",
             "runtime_version":activated,"runtime_revision":ctx["target_revision"],
             "verified_documents":0,"r2_reads":0}
@@ -3101,7 +3208,7 @@ def cloud_ci_plan(args):
     else:
         auth=git_file(".release/cannainsider-capsule-authorization.json",args.authorization_ref)
         capsule=sync.capsule_contract.verify_capsule(args.capsule.read_bytes(),auth)
-    require(not capsule.get("recipient_corrections"),
+    require(not capsule.get("recipient_corrections") and not capsule.get("date_corrections"),
             "recipient metadata activation remains fenced until protected workflow wiring is verified")
     if recovering:
         require(args.direct_capsule and args.attempt_run and args.attempt_number and args.final_receipt and not args.final_receipt.exists(),"exact original attempt and new receipt output required")
@@ -4050,8 +4157,8 @@ def main():
     if args.capture_recipient_context:return capture_recipient_context_cli(args)
     if args.recipient_context and args.prepare_version:return prepare_recipient_context_cli(args)
     if args.recipient_context and args.activate_prepared:return activate_recipient_context_cli(args)
-    recipient_recovery=bool(args.recover and args.capsule and json.loads(
-        args.capsule.read_bytes(),object_pairs_hook=sync.capsule_contract.unique).get("recipient_corrections"))
+    typed_recovery=sync.capsule_contract.parse(args.capsule.read_bytes()) if args.recover and args.capsule else {}
+    recipient_recovery=bool("recipient_corrections" in typed_recovery or "date_corrections" in typed_recovery)
     require(not args.recipient_resume_prepared or recipient_recovery,"explicit resume requires protected recipient recovery")
     if recipient_recovery:return recover_recipient_context_cli(args)
     if args.orphan_proof_output:return prove_orphan(args)

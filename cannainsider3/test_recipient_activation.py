@@ -270,5 +270,20 @@ class RecipientActivationTests(unittest.TestCase):
         self.assertEqual(c("foreign","candidate",{},"old","candidate",{},{"new":1}),"foreign")
 
 
+class DateRuntimeSafetyTests(unittest.TestCase):
+    def test_runtime_overlay_selects_only_complete_typed_manifest(self):
+        self.assertFalse(activation.date_runtime_enabled(b'{"documents":[{"canonical":{"id":"doc-old"}}]}'))
+        row={"id":"doc-date","public":{"sha256":"a"*64},"publication_verified_at":"2026-12-20T12:00:00Z",
+             "publication_verified_date":"2026-12-20","publication_verification":{
+                "basis":"successful_protected_production_append_readback_both_hosts","pdf_sha256":"a"*64}}
+        self.assertTrue(activation.date_runtime_enabled(tx.encode({"documents":[{"canonical":row}]})))
+        for bad in ({k:v for k,v in row.items() if k!="publication_verified_date"},
+                    {**row,"publication_verification":{"pdf_sha256":"b"*64}}):
+            with self.assertRaises(ValueError):activation.date_runtime_enabled(tx.encode({"documents":[{"canonical":bad}]}))
+    def test_date_readback_rejects_missing_godot_and_ambiguous_runtime(self):
+        with self.assertRaises(ValueError):
+            activation.verify_date_runtime_html(b"<html>not a live chronology</html>",{"documents":[]},"cs",home=True)
+
+
 if __name__=="__main__":
     unittest.main()

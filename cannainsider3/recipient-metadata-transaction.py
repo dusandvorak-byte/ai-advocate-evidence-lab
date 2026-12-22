@@ -21,10 +21,10 @@ def same_hosts(observations):
 
 def capture_context(contract, *, capsule_bytes, authorization_bytes, authorization_commit,
                     target_revision, manifest_sha256, prior_receipt, provider_active, provider_latest,
-                    provider_module_sha256, d1_row, public, known_institutions):
+                    provider_module_sha256, d1_row, public, known_institutions, date_ledger_raw=None):
     """Acquire only then pass exact read-only snapshots from the authenticated current session."""
-    cap=contract.verify_capsule(capsule_bytes,authorization_bytes)
-    req("recipient_corrections" in cap and cap["documents"]==[],"not a recipient correction")
+    cap=contract.verify_capsule(capsule_bytes,authorization_bytes,date_ledger_raw=date_ledger_raw)
+    req(("recipient_corrections" in cap or "date_corrections" in cap) and cap["documents"]==[],"not a metadata correction")
     same_hosts(public)
     req(prior_receipt.get("status")=="live_readback_verified"
         and [row.get("host") for row in prior_receipt.get("hosts",[])]==list(HOSTS)
@@ -59,14 +59,14 @@ def capture_context(contract, *, capsule_bytes, authorization_bytes, authorizati
     public_old=json.loads(prior_public_canonical,object_pairs_hook=contract.unique)
     pub_index=contract.by_id(public_old); raw_index=contract.by_id(old)
     req(set(rows)==set(pub_index),"prior public canonical registry identity")
-    for x in cap["recipient_corrections"]:
+    for x in contract.metadata_changes(cap):
         key=x["id"]; reg=rows.get(key,{}); pp=pub_index.get(key,{}).get("public") or {}; r=raw_index.get(key,{}).get("public") or {}
         req(reg.get("pdf")==x["pdf"] and pp.get("pdf")==r.get("pdf")==x["pdf"][1:]
             and reg.get("sha256")==pp.get("sha256")==r.get("sha256")==x["sha256"],
             "selected correction PDF identity differs")
     req(isinstance(known_institutions,list) and all(isinstance(x,str) for x in known_institutions)
         and len(set(known_institutions))==len(known_institutions),"invalid exact institutional registry")
-    return {"prior_revision":d1_row["revision"],"prior_worker_version":provider_active,
+    context={"prior_revision":d1_row["revision"],"prior_worker_version":provider_active,
             "prior_snapshot_sha256":snap,"prior_document_count":d1_row["document_count"],
             "registry_sha256":sha(registry),"prior_runtime_module_sha256":provider_module_sha256,
             "target_revision":target_revision,"authorization_commit":authorization_commit,
@@ -74,10 +74,17 @@ def capture_context(contract, *, capsule_bytes, authorization_bytes, authorizati
             "canonical_json":d1_row["canonical_json"],"slalom_json":d1_row["slalom_json"],
             "prior_public_canonical_json":prior_public_canonical.decode(),
             "institution_ids":known_institutions}
+    if "date_corrections" in cap:
+        # Keep exact old unified transport for deterministic date-only readback.
+        # The provider-authenticated raw D1 snapshot remains a distinct input.
+        context["prior_public_registry_json"]=registry.decode()
+        context["date_review_sha256"]=cap["date_corrections"]["publication_review_sha256"]
+    return context
+
 
 def git_alias_delta(contract, cap, context, prior_git_registry, candidate_registry, existing_tree, git_blob_oid):
     """One exact allowed Git blob into two aliases; no PDF/assets/source marker changes."""
-    contract.verify_recipient_correction(cap,prior_git_registry,candidate_registry,set(context["institution_ids"]))
+    contract.verify_metadata_correction(cap,prior_git_registry,candidate_registry,set(context["institution_ids"]))
     req(all(existing_tree.get(p,{}).get("type")=="blob" and existing_tree[p].get("mode")=="100644"
             for p in ALIASES),"prior canonical aliases not tracked regular Git blobs")
     body=encode(candidate_registry)+b"\n"
@@ -92,7 +99,11 @@ def verify_no_r2_readback(contract, cap, context, target_registry, target_snapsh
     req(contract.matches(contract.VERSION,activated_worker) and contract.matches(contract.SHA,target_snapshot_sha)
         and contract.matches(contract.SHA,verified_module_sha256),"verified Worker successor or target snapshot missing")
     before=json.loads(context["canonical_json"],object_pairs_hook=contract.unique)
-    contract.verify_recipient_correction(cap,before,target_registry,set(context["institution_ids"]))
+    contract.verify_metadata_correction(cap,before,target_registry,set(context["institution_ids"]))
+    if "date_corrections" in cap:
+        return verify_date_readback(contract,cap,context,target_registry,target_snapshot_sha,prior_slalom,observed,
+                                    activated_worker,verified_module_sha256)
+
     changes={r["id"]:r for r in cap["recipient_corrections"]}
     mutable_fields={"rows","filings","projection_pending_count","projection_new_rows"}
     unchanged= {k:v for k,v in prior_slalom.items() if k not in mutable_fields}
@@ -140,6 +151,32 @@ def verify_no_r2_readback(contract, cap, context, target_registry, target_snapsh
             "changed_documents":0,"downloaded_pdfs":0,"r2_writes":0}
 
 
+def verify_date_readback(contract,cap,context,target_registry,target_snapshot_sha,prior_slalom,observed,
+                         activated_worker,verified_module_sha256):
+    """One typed metadata delta, no R2/PDF activity and unchanged Slalom."""
+    module=contract.date_correction_module()
+    prior=context["prior_public_registry_json"].encode()
+    req(sha(prior)==context["registry_sha256"]
+        and context["date_review_sha256"]==cap["date_corrections"]["publication_review_sha256"],
+        "date proof or old transport differs")
+    expected_registry=encode(module.corrected_unified(cap,json.loads(prior,object_pairs_hook=contract.unique),target_registry))
+    old_public=json.loads(context["prior_public_canonical_json"],object_pairs_hook=contract.unique)
+    expected_public=encode(module.corrected_registry(cap,old_public))
+    for h in HOSTS:
+        version,release,registry_raw,canonical_raw,new_slalom=observed[h]
+        req(version==activated_worker==release.get("version")
+            and release.get("runtime_revision")==context["target_revision"]
+            and release.get("runtime_snapshot_sha256")==target_snapshot_sha
+            and release.get("scope")=="d1-authoritative"
+            and registry_raw==expected_registry and canonical_raw==expected_public
+            and new_slalom==prior_slalom,
+            "date-only live state differs from exact projected transport or Slalom")
+    return {"status":"date_metadata_live_readback_verified","target_sha":context["target_revision"],
+            "worker_version":activated_worker,"runtime_module_sha256":verified_module_sha256,
+            "runtime_snapshot_sha256":target_snapshot_sha,
+            "registry_sha256":sha(expected_registry),"changed_metadata_records":len(contract.metadata_changes(cap)),
+            "changed_documents":0,"downloaded_pdfs":0,"r2_writes":0}
+
 def bind_revision_anchor(receipt, live):
     """Same Worker is insufficient when metadata-only D1 revisions are possible."""
     req(receipt.get("runtime_version")==live.get("version")
@@ -152,9 +189,9 @@ def bind_revision_anchor(receipt, live):
 def corrected_retained_manifest(contract, cap, context, target_registry, prior_manifest):
     """Code-only Worker successor: only approved recipient metadata changes in manifest."""
     old=json.loads(context["canonical_json"],object_pairs_hook=contract.unique)
-    contract.verify_recipient_correction(cap,old,target_registry,set(context["institution_ids"]))
+    contract.verify_metadata_correction(cap,old,target_registry,set(context["institution_ids"]))
     prior=contract.by_id(old); after=contract.by_id(target_registry)
-    approved={r["id"] for r in cap["recipient_corrections"]}
+    approved={r["id"] for r in contract.metadata_changes(cap)}
     no_origin=lambda row:{k:v for k,v in row.items() if k!="publication_origin"}
     kept=[]
     ids=set()

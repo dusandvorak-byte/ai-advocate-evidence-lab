@@ -11,6 +11,24 @@ const prefix='/ai-advocate-evidence-lab/';
 function norm(x){return typeof x==='string'?x.replace(/^\/ai-advocate-evidence-lab\//,'').replace(/^\/web\//,'').replace(/^\//,''):'';}
 function validDate(v){return typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v+'T00:00:00Z'))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;}
 const cmp=(a,b)=>String(b.issue_date||'').localeCompare(String(a.issue_date||''))||a.id.localeCompare(b.id);
+// The order's issue date (2021) is evidenced separately from the 2026 receipt event.
+// Never infer a general chronology date from a filename or arbitrary timeline field.
+const orderId='doc-cz-pcr-krpt-2026-08-20-rr-ku-54-2021';
+const orderHash='e48f9ef213cc03f3151cf5cf863d6a79e4d510e2d039e3d8aa5b792df7ec2c14';
+export function godotEventDate(d){
+ if(d.id===orderId&&d.issue_date==='2021-11-11'&&d.received_date==='2026-08-20'
+   &&d.timeline_date===d.received_date&&d.timeline_date_basis==='recorded_received_date_and_covering_police_reply_not_issue_date'
+   &&d.issue_date_evidence?.basis==='verified_public_text_transcription_not_original'
+   &&d.issue_date_evidence?.page===1&&d.issue_date_evidence?.quote==='ze dne 11. listopadu 2021,'
+   &&d.issue_date_evidence?.pdf_sha256===orderHash&&d.public?.sha256===orderHash
+   &&d.public?.pdf==='documents/report-04082026-010/67-krpt-priloha-rr-ku-54-2021.pdf'
+   &&d.public?.verification_status==='generated_public_copy_from_verified_text; not_byte_identical_original')
+  return d.timeline_date;
+ return d.issue_date;
+}
+export function godotEligible(d){const event=godotEventDate(d);return d.submission_side===IN&&d.document_type!=='state_record_attachment'&&validDate(event)&&event>='2026-05-01'&&d.release_excluded!==true;}
+const eventCmp=(a,b)=>String(godotEventDate(b)||'').localeCompare(String(godotEventDate(a)||''))||a.id.localeCompare(b.id);
+
 const relationTarget=r=>r.target_id||r.document_id||r.target;
 const relationType=r=>r.type||r.relation_type;
 export function projectGodot(canonical,unified,institutions){
@@ -19,7 +37,7 @@ export function projectGodot(canonical,unified,institutions){
  const names=new Map(institutions.map(i=>[i.id,i]));
  demand(names.size===institutions.length,'duplicate institution');
  const byId=new Map(canonical.documents.map(d=>[d.id,d]));
- const rows=canonical.documents.filter(d=>d.submission_side===IN&&d.document_type!=='state_record_attachment'&&validDate(d.issue_date)&&d.issue_date>='2026-05-01'&&d.release_excluded!==true).sort(cmp);
+ const rows=canonical.documents.filter(godotEligible).sort(eventCmp);
  const rowIds=new Set(rows.map(d=>d.id));
  const sources=new Map(rows.map(d=>[d.id,new Set()])),remedies=new Map(rows.map(d=>[d.id,new Set()]));
  const own=id=>byId.get(id)?.submission_side===OUT&&byId.get(id)?.release_excluded!==true;
@@ -91,7 +109,7 @@ function name(row,prior,en){
  const i=row.institution;if(i.missing)return esc(i.id)+' <small>'+(en?'Institution name not in the dictionary':'Název orgánu není ve slovníku')+'</small>';if(en&&!i.name_en)return '<span lang="cs">'+esc(i.name_cs||i.name||i.id)+'</span>';
  return esc(en?i.name_en:i.name_cs||i.name||i.id);
 }
-function renderRow(row,number,prior,en){const d=row.doc;return '<tr id="'+(en?'en-':'')+esc(d.id)+'" '+(en?'data-document-id':'data-state-love-id')+'="'+esc(d.id)+'" data-row-number="'+number+'" data-issue-date="'+esc(d.issue_date)+'" data-submission-side="'+IN+'"><td class="slalom-number">'+number+'</td><td><time datetime="'+esc(d.issue_date)+'">'+esc(formatDate(d.issue_date,en))+'</time></td><td>'+name(row,prior,en)+'</td><td>'+esc(d.reference|| (en?'No verified reference':'Bez ověřené značky'))+'</td><td>'+mainCell(d,prior,en)+'</td><td class="state-love-relation-cell">'+related(row.sources,prior?.sources,en)+'</td><td class="state-love-relation-cell">'+related(row.remedies,prior?.remedies,en)+'</td></tr>';}
+function renderRow(row,number,prior,en){const d=row.doc,event=godotEventDate(d),context=event!==d.issue_date;return '<tr id="'+(en?'en-':'')+esc(d.id)+'" '+(en?'data-document-id':'data-state-love-id')+'="'+esc(d.id)+'" data-row-number="'+number+'" data-issue-date="'+esc(d.issue_date)+'"'+(context?' data-event-date="'+esc(event)+'"':'')+' data-submission-side="'+IN+'"><td class="slalom-number">'+number+'</td><td><time datetime="'+esc(event)+'">'+esc(formatDate(event,en))+'</time>'+(context?'<small> '+(en?'Evidence/receipt date; order issued ':'Datum evidence/doručení; rozkaz vydán ')+esc(formatDate(d.issue_date,en))+'</small>':'')+'</td><td>'+name(row,prior,en)+'</td><td>'+esc(d.reference|| (en?'No verified reference':'Bez ověřené značky'))+'</td><td>'+mainCell(d,prior,en)+'</td><td class="state-love-relation-cell">'+related(row.sources,prior?.sources,en)+'</td><td class="state-love-relation-cell">'+related(row.remedies,prior?.remedies,en)+'</td></tr>';}
 export function attachLiveGodot(html,canonical,unified,institutions,lang){
  const en=lang==='en', table=en?'en-chronology-list':'chronologie-seznam';
  const begin=html.indexOf('<table id="'+table+'"');if(begin<0)return html;
@@ -103,7 +121,7 @@ export function attachLiveGodot(html,canonical,unified,institutions,lang){
  // Fail closed on any loss of a previously published relation. A new
  // relationship must come exclusively from the active release's exact metadata.
  for(const r of projection.rows){const h=historic.get(r.doc.id);if(!h)continue;demand([...h.sources.keys()].every(id=>r.sources.some(d=>d.id===id))&&[...h.remedies.keys()].every(id=>r.remedies.some(d=>d.id===id)),'historical relation absent from active registry');}
- const ordered=projection.rows.sort((a,b)=>b.doc.issue_date.localeCompare(a.doc.issue_date)||(historic.get(a.doc.id)?.rank??Number.MAX_SAFE_INTEGER)-(historic.get(b.doc.id)?.rank??Number.MAX_SAFE_INTEGER)||a.doc.id.localeCompare(b.doc.id));
+ const ordered=projection.rows.sort((a,b)=>godotEventDate(b.doc).localeCompare(godotEventDate(a.doc))||(historic.get(a.doc.id)?.rank??Number.MAX_SAFE_INTEGER)-(historic.get(b.doc.id)?.rank??Number.MAX_SAFE_INTEGER)||a.doc.id.localeCompare(b.doc.id));
  const n=ordered.length, replaced=tableHtml.replace(body[0],()=>'<tbody>'+ordered.map((r,i)=>renderRow(r,n-i,historic.get(r.doc.id),en)).join('')+'</tbody>').replace(/data-english-chronology-count="\d+"/,'data-english-chronology-count="'+n+'"');
  let result=html.slice(0,begin)+replaced+html.slice(end);
  // Only Godot's named copy, never Slalom's count or an unrelated number.

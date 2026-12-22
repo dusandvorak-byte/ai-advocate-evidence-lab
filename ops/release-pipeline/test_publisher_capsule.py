@@ -198,5 +198,72 @@ class RecipientCorrectionTests(unittest.TestCase):
             p.verify_recipient_correction(self.cap,self.prior,{"documents":self.target["documents"],"extra":1},{"CZ-CAK"})
 
 
+class DateCapsuleTests(unittest.TestCase):
+    def test_append_requires_new_readback_but_preserves_historical_proof(self):
+        import copy
+        historic={**row({**DOC,"id":"doc-old","pdf":"documents/old.pdf","sha256":"a"*64}),
+                  "publication_verified_at":"2026-12-20T12:00:00Z",
+                  "publication_verified_date":"2026-12-20","publication_verification":{"pdf_sha256":"a"*64}}
+        new=row(DOC)
+        self.assertEqual(p.verify_append(CAP,reg(historic),reg(historic,new)),"append")
+        for field in ("publication_verified_at","publication_verified_date","publication_verification"):
+            for nested in (False,True):
+                forged=copy.deepcopy(new)
+                (forged["public"] if nested else forged)[field]="fabricated"
+                with self.assertRaisesRegex(ValueError,"already-verified publication"):
+                    p.verify_append(CAP,reg(historic),reg(historic,forged))
+        cap={**CAP,"documents":[p.public_identity(historic)]}
+        self.assertEqual(p.verify_append(cap,reg(historic),reg(historic)),"nothing_new")
+
+
+    def test_exact_pinned_source_and_authorization_route(self):
+        import subprocess,tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        module=p.date_correction_module()
+        hosts=["https://cannainsider.eu","https://www.cannainsider.eu"]
+        stamp="2026-12-20T12:00:00Z";day="2026-12-20"
+        batch={"workflow_run":1,"verified_hosts":hosts,"authenticated_successful_push":True,
+            "exact_one_commit_diff":True,"exact_current_manifest_group":True,
+            "receipt_zip_sha256":"a"*64,"receipt_json_sha256":"b"*64,"manifest_zip_sha256":"c"*64,
+            "manifest_sha256":"d"*64,"capsule_sha256":"e"*64,"authorization_commit":"a"*40,
+            "source_sha":"b"*40,"baseline_revision":"c"*40,"target_revision":"d"*40,
+            "receipt_artifact_id":2,"manifest_artifact_id":3,"verified_at":stamp,
+            "verified_in_prague_date":day,"document_count":1}
+        record={"id":"doc-test","workflow_run":1,"basis":"successful_protected_production_append_readback_both_hosts",
+                "pdf":"/documents/test.pdf","pdf_sha256":"f"*64,"issue_date":day,
+                "verified_publication_at":stamp,"verified_publication_date_prague":day,
+                "receipt_json_sha256":"b"*64,"target_revision":"d"*40}
+        ledger=encoded({"schema":"cannainsider-publication-verification-review-v1","review_only":True,
+                        "publication_authorized":False,"anchor":{"target_revision":"e"*40},
+                        "verified_batches":[batch],"verified_records":[record]})
+        typed=module.reviewed_corrections(ledger)
+        with patch.object(p,"DATE_REVIEW_SHA256",p.digest(ledger)),tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            def git(*args):return subprocess.check_output(["git","-C",d,*args],stderr=subprocess.DEVNULL).decode().strip()
+            def put(path,raw):
+                f=root/path;f.parent.mkdir(parents=True,exist_ok=True);f.write_bytes(raw)
+            def commit():
+                git("add","-A");git("commit","-m","fixture");return git("rev-parse","HEAD")
+            git("init");git("config","user.name","Synthetic");git("config","user.email","synthetic@example.test")
+            put("README",b"fixture");base=commit()
+            inventory=encoded({"schema_version":1,"date_corrections":typed,"publication_review_json":ledger.decode()})
+            put(p.DATE_SOURCE_PATH,inventory);source=commit();self.assertTrue(p.approved_date_push(root,base,source))
+            cap={"schema_version":1,"source_sha":source,"prior_release_sha":"f"*40,
+                 "prior_worker_version":OLD,"documents":[],"date_corrections":typed}
+            raw=encoded(cap);authorization=encoded({"schema_version":1,"authorization_scope":p.SCOPE,"authorized":True,
+                "authorized_target_sha":source,"capsule_sha256":p.digest(raw)})
+            put(".release/cannainsider-public-capsule.json",raw);put(".release/cannainsider-capsule-authorization.json",authorization)
+            head=commit();self.assertTrue(p.approved_date_push(root,source,head))
+            with self.assertRaises(ValueError):p.verify_capsule(raw,authorization)
+            self.assertEqual(p.verify_capsule(raw,authorization,date_ledger_raw=ledger),cap)
+            with self.assertRaises(ValueError):p.verify_append(cap,reg(),reg())
+            put("web/documents/2026-01-01/foreign.pdf",b"forbidden");bad=commit()
+            self.assertFalse(p.approved_date_push(root,source,bad))
+            git("reset","--hard",source)
+            put(p.DATE_SOURCE_PATH,inventory+b" ");put("README",b"unrelated");bad=commit()
+            self.assertFalse(p.approved_date_push(root,source,bad))
+
+
 if __name__=="__main__":
     unittest.main()

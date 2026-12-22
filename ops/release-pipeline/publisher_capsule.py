@@ -21,6 +21,10 @@ SCOPE = "publish-cannainsider-capsule"
 ISSUE_DATE=re.compile(r"\d{4}-\d{2}-\d{2}")
 INSTITUTION_ID=re.compile(r"(?:CZ|EU)-[A-Z0-9]+(?:-[A-Z0-9]+)*")
 RECIPIENT_FILING_TYPES={"user_submission","appeal","alliance_submission"}
+DATE_SOURCE_PATH=".release/cannainsider-source/date-corrections.json"
+# One owner-reviewed evidence ledger, not caller-supplied arbitrary date assertions.
+DATE_REVIEW_SHA256="055de3a00f4ac74c714861c5faafe2e6dc2ff94887242a029ee075399b314465"
+
 
 def require(ok, message):
     if not ok:
@@ -48,12 +52,65 @@ def exact_keys(obj, keys):
     require(isinstance(obj, dict) and set(obj) == set(keys),
             "unexpected contract fields")
 
-def verify_capsule(raw, trusted_authorization):
+def date_ledger_from_inventory(raw,cap):
+    require("date_corrections" in cap and cap.get("documents")==[],"not a typed date inventory")
+    inventory=parse(raw)
+    exact_keys(inventory,{"schema_version","date_corrections","publication_review_json"})
+    require(type(inventory["schema_version"]) is int and inventory["schema_version"]==1
+            and inventory["date_corrections"]==cap["date_corrections"]
+            and isinstance(inventory["publication_review_json"],str),"date source inventory differs")
+    ledger=inventory["publication_review_json"].encode()
+    require(digest(ledger)==DATE_REVIEW_SHA256==cap["date_corrections"]["publication_review_sha256"],
+            "date ledger does not match the reviewed protected digest")
+    return ledger
+
+def approved_date_push(repo,before,after):
+    """Read-only classification of exact date proof source and authorization
+    commits. Never permits files, PDFs, registry, scripts, or publication."""
+    import subprocess
+    def git(*args):
+        return subprocess.check_output(["git","-C",str(repo),*args],stderr=subprocess.DEVNULL,timeout=15)
+    def paths(base,head):
+        return git("diff","--name-only","--no-renames","-z",base,head).split(b"\0")[:-1]
+    def blob(ref,path):
+        entry=git("ls-tree","-z",ref,"--",path)
+        require(re.fullmatch(rb"100644 blob [a-f0-9]{40}\t"+re.escape(path.encode())+b"\0",entry),"date proof path not exact regular blob")
+        return git("show",ref+":"+path)
+    def source(ref):
+        inventory=parse(blob(ref,DATE_SOURCE_PATH))
+        cap={"documents":[],"date_corrections":inventory["date_corrections"]}
+        ledger=date_ledger_from_inventory(blob(ref,DATE_SOURCE_PATH),cap)
+        require(cap["date_corrections"]==date_correction_module().reviewed_corrections(ledger),
+                "date source inventory differs from exact reviewed proof")
+        return ledger
+    try:
+        if not (matches(COMMIT,before) and matches(COMMIT,after) and git("rev-parse",after+"^1").strip()==before.encode()):return False
+        changed=paths(before,after)
+        if changed==[DATE_SOURCE_PATH.encode()]:
+            source(after);return True
+        auth_path=".release/cannainsider-capsule-authorization.json"
+        cap_path=".release/cannainsider-public-capsule.json"
+        if len(changed)!=2 or set(changed)!={auth_path.encode(),cap_path.encode()}:return False
+        source_parent=git("rev-parse",before+"^1").strip().decode()
+        if paths(source_parent,before)!=[DATE_SOURCE_PATH.encode()]:return False
+        cap=verify_capsule(blob(after,cap_path),blob(after,auth_path),date_ledger_raw=source(before))
+        return cap.get("source_sha")==before and "date_corrections" in cap
+    except (OSError,ValueError,TypeError,KeyError,IndexError,subprocess.SubprocessError):
+        return False
+
+def date_correction_module():
+    import importlib.util
+    from pathlib import Path
+    spec=importlib.util.spec_from_file_location("publisher_date_correction",Path(__file__).with_name("publisher_date_correction.py"))
+    module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+    return module
+
+def verify_capsule(raw, trusted_authorization, *, date_ledger_raw=None):
     """Validate exact public capsule against independently authenticated bytes."""
     c = parse(raw)
     a = parse(trusted_authorization)
     base={"schema_version", "source_sha", "prior_release_sha", "prior_worker_version", "documents"}
-    require(set(c) in (base, base|{"web_assets"}, base|{"recipient_corrections"}), "unexpected contract fields")
+    require(set(c) in (base, base|{"web_assets"}, base|{"recipient_corrections"},base|{"date_corrections"}), "unexpected contract fields")
     exact_keys(a, ("schema_version", "authorization_scope", "authorized",
                    "authorized_target_sha", "capsule_sha256"))
     require(type(c["schema_version"]) is int and c["schema_version"] == 1
@@ -74,6 +131,14 @@ def verify_capsule(raw, trusted_authorization):
                 and len(set(web["paths"]))==len(web["paths"])
                 and all(matches(WEB_PATH,p) for p in web["paths"]), "invalid audited web asset anchor")
     docs = c["documents"]
+    if "date_corrections" in c:
+        require(docs==[] and isinstance(date_ledger_raw,bytes) and digest(date_ledger_raw)==DATE_REVIEW_SHA256,
+                "date correction requires independently authenticated ledger and exclusive metadata lane")
+        expected=date_correction_module().reviewed_corrections(date_ledger_raw)
+        require(0<len(expected["corrections"])<=30 and c["date_corrections"]==expected,
+                "date metadata differs from exact reviewed proofs")
+        return c
+    require(date_ledger_raw is None,"date ledger cannot enter another Publisher lane")
     if "recipient_corrections" in c:
         require(docs==[], "recipient correction cannot append documents or web assets")
         validate_recipient_corrections(c["recipient_corrections"])
@@ -184,9 +249,26 @@ def recipient_corrected_registry(capsule, prior, known_institutions):
     return target
 
 
+def metadata_changes(capsule):
+    if "date_corrections" in capsule:
+        require("recipient_corrections" not in capsule and capsule.get("documents")==[] and "web_assets" not in capsule,
+                "mixed date correction transaction")
+        return capsule["date_corrections"]["corrections"]
+    return capsule["recipient_corrections"]
+
+def metadata_corrected_registry(capsule, prior, known_institutions):
+    if "date_corrections" in capsule:return date_correction_module().corrected_registry(capsule,prior)
+    return recipient_corrected_registry(capsule,prior,known_institutions)
+
+def verify_metadata_correction(capsule, prior, target, known_institutions):
+    if "date_corrections" in capsule:
+        date_correction_module().verify_exact_delta(capsule,prior,target)
+        return "date_metadata_only"
+    return verify_recipient_correction(capsule,prior,target,known_institutions)
+
 def verify_append(capsule, prior, target):
     """No historical PDF download: compare exact rows and authorized delta."""
-    require("recipient_corrections" not in capsule, "recipient correction cannot enter the append lane")
+    require("recipient_corrections" not in capsule and "date_corrections" not in capsule, "metadata correction cannot enter the append lane")
     old, new = by_id(prior), by_id(target)
     expected = {d["id"]: d for d in capsule["documents"]}
     require(set(old) <= set(new) and all(new[k] == v for k, v in old.items()),
@@ -202,6 +284,11 @@ def verify_append(capsule, prior, target):
     prior_hashes = {public_identity(r)["sha256"] for r in old.values()}
     for key, d in expected.items():
         row = new[key]; p = row.get("public") or {}
+        # A fresh append cannot already possess its own production readback.
+        # Historical rows were compared unchanged above, so their proof persists.
+        proof_fields={"publication_verified_at","publication_verified_date","publication_verification"}
+        require(not (proof_fields&set(row) or proof_fields&set(p)),
+                "new append cannot claim an already-verified publication readback")
         require(public_identity(row) == d
                 and p.get("verification_status") == "published"
                 and isinstance(p.get("approval_receipt"), str)

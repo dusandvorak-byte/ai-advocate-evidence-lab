@@ -114,7 +114,7 @@ def recipient_pointer_sql(prior, target, *, rollback=False):
             " AND "+lookup(before)+" AND "+lookup(after)+";")
 
 
-def recipient_correction_stage(args, context_path, context_sha, capsule_path, auth_path):
+def recipient_correction_stage(args, context_path, context_sha, capsule_path, auth_path, *, date_ledger_raw=None):
     """Prepare existing D1 writer input only; trusted workflow checks artifact identity."""
     require(args.stage_only and not args.replace_unpublished and not args.activation_context,
             "recipient correction requires immutable stage-only")
@@ -126,14 +126,27 @@ def recipient_correction_stage(args, context_path, context_sha, capsule_path, au
     spec=importlib.util.spec_from_file_location("recipient_capsule",root/"ops/release-pipeline/publisher_capsule.py")
     contract=importlib.util.module_from_spec(spec);spec.loader.exec_module(contract)
     context=json.loads(raw,object_pairs_hook=contract.unique)
-    require(set(context)=={"prior_revision","prior_worker_version","prior_snapshot_sha256",
+    fields={"prior_revision","prior_worker_version","prior_snapshot_sha256",
                            "prior_document_count","registry_sha256","prior_runtime_module_sha256",
                            "target_revision","authorization_commit","capsule_sha256","manifest_sha256",
-                           "canonical_json","slalom_json","prior_public_canonical_json","institution_ids"},
-            "unexpected recipient staging context")
+                           "canonical_json","slalom_json","prior_public_canonical_json","institution_ids"}
+    require(set(context)==fields or (context.get("date_review_sha256")==contract.DATE_REVIEW_SHA256 and set(context)==fields|{"prior_public_registry_json","date_review_sha256"}),
+            "unexpected metadata staging context")
     cap_bytes=capsule_path.read_bytes()
-    cap=contract.verify_capsule(cap_bytes,auth_path.read_bytes())
-    require("recipient_corrections" in cap and context["authorization_commit"]==args.authorization
+    typed=contract.parse(cap_bytes)
+    if "date_corrections" in typed and date_ledger_raw is None:
+        # Protected source ref already sealed by the capsule and this exact
+        # durable context; never fetch a user-supplied arbitrary path.
+        require(context.get("date_review_sha256")==contract.DATE_REVIEW_SHA256
+                and SHA.fullmatch(typed.get("source_sha") or ""), "date stage source context missing")
+        date_ledger_raw=contract.date_ledger_from_inventory(blob(args.repo,typed["source_sha"],contract.DATE_SOURCE_PATH),typed)
+    cap=contract.verify_capsule(cap_bytes,auth_path.read_bytes(),date_ledger_raw=date_ledger_raw)
+    date_mode="date_corrections" in cap
+    if date_mode:
+        require(context.get("date_review_sha256")==cap["date_corrections"]["publication_review_sha256"]
+                and hashlib.sha256(context.get("prior_public_registry_json","").encode()).hexdigest()==context["registry_sha256"],
+                "date ledger or prior transport context differs")
+    require((date_mode or "recipient_corrections" in cap) and context["authorization_commit"]==args.authorization
             and context["target_revision"]==args.revision and context["manifest_sha256"]==args.manifest_sha256
             and context["capsule_sha256"]==contract.digest(cap_bytes)
             and context["prior_revision"]==cap["prior_release_sha"]!=args.revision
@@ -156,15 +169,15 @@ def recipient_correction_stage(args, context_path, context_sha, capsule_path, au
     institutions=context["institution_ids"]
     require(isinstance(institutions,list) and all(isinstance(x,str) for x in institutions)
             and len(set(institutions))==len(institutions),"invalid authenticated institution set")
-    contract.verify_recipient_correction(cap,old_git_registry,target_registry,set(institutions))
-    corrected_d1=contract.recipient_corrected_registry(cap,old,set(institutions))
+    contract.verify_metadata_correction(cap,old_git_registry,target_registry,set(institutions))
+    corrected_d1=contract.metadata_corrected_registry(cap,old,set(institutions))
     parts={"canonical":encode(corrected_d1),"slalom":prior_s}
     sql,after=recipient_stage_sql(parts,args.revision,args.authorization,args.manifest_sha256,
                                  context["prior_revision"],context["prior_snapshot_sha256"],n)
     args.output.write_text(sql,encoding="utf-8")
-    print(json.dumps({"status":"recipient_metadata_stage_prepared","revision":args.revision,"prior_revision":context["prior_revision"],
+    print(json.dumps({"status":"date_metadata_stage_prepared" if date_mode else "recipient_metadata_stage_prepared","revision":args.revision,"prior_revision":context["prior_revision"],
          "snapshot_sha256":after,"prior_snapshot_sha256":context["prior_snapshot_sha256"],"document_count":n,
-         "changed_metadata_records":len(cap["recipient_corrections"]),"changed_documents":0,"r2_writes":0},separators=(",",":")))
+         "changed_metadata_records":len(contract.metadata_changes(cap)),"changed_documents":0,"r2_writes":0},separators=(",",":")))
 
 
 def main():

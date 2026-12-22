@@ -63,6 +63,9 @@ on:
       - 'scripts/scoped_owner_v2.py'
       - 'test/test_private_drive_handoff.py'
       - 'ops/release-pipeline/publisher_capsule.py'
+      - 'ops/release-pipeline/publisher_date_correction.py'
+      - 'scripts/render-latest-records.mjs'
+      - 'scripts/render-latest-records.test.mjs'
       - 'ops/release-pipeline/test_publisher_capsule.py'
       - '.github/workflows/cannainsider-publish.yml'
   pull_request:
@@ -337,7 +340,7 @@ jobs:
             export CANNAINSIDER_PUBLIC_PREFLIGHT=true
             export CANNAINSIDER_PUBLIC_PREFLIGHT_SHA256="$(sha256sum "$RUNNER_TEMP/public-preflight.json" | awk '{print $1}')"
           fi
-          if jq -e 'has("recipient_corrections")' "$RUNNER_TEMP/capsule.json" >/dev/null; then
+          if jq -e 'has("recipient_corrections") or has("date_corrections")' "$RUNNER_TEMP/capsule.json" >/dev/null; then
             if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch || "$PUBLISH_OPERATION" != recipient_metadata_only ]]; then
               echo "status=metadata_manual_only" >> "$GITHUB_OUTPUT"
               exit 0
@@ -823,7 +826,7 @@ jobs:
           test "$context_sha" = "$(sha256sum "$RUNNER_TEMP/metadata-private-context.json" | awk '{print $1}')"
           manifest_sha="$(sha256sum "$RUNNER_TEMP/staged/legacy-public-mirror.json" | awk '{print $1}')"
           python3 cannainsider3/d1-runtime-state.py --repo "$GITHUB_WORKSPACE" --revision "$PUBLIC_SHA" --authorization "$AUTH_SHA" --manifest-sha256 "$manifest_sha" --stage-only --recipient-correction-context "$RUNNER_TEMP/metadata-private-context.json" --recipient-correction-context-sha256 "$context_sha" --recipient-correction-capsule "$RUNNER_TEMP/capsule.json" --recipient-correction-authorization "$RUNNER_TEMP/metadata-authorization.json" --output "$RUNNER_TEMP/metadata-d1-stage.sql" > "$RUNNER_TEMP/metadata-d1-plan.json"
-          jq -e --arg rev "$PUBLIC_SHA" '.status == "recipient_metadata_stage_prepared" and .revision == $rev and .changed_metadata_records > 0 and .changed_documents == 0 and .r2_writes == 0' "$RUNNER_TEMP/metadata-d1-plan.json" >/dev/null
+          jq -e --arg rev "$PUBLIC_SHA" --arg stage "$(jq -r 'if has("date_corrections") then "date_metadata_stage_prepared" else "recipient_metadata_stage_prepared" end' "$RUNNER_TEMP/capsule.json")" '.status == $stage and .revision == $rev and .changed_metadata_records > 0 and .changed_documents == 0 and .r2_writes == 0' "$RUNNER_TEMP/metadata-d1-plan.json" >/dev/null
           node "$wrangler" d1 execute DB --remote --config cannainsider3/wrangler.d1.json --yes --file "$RUNNER_TEMP/metadata-d1-stage.sql" >/dev/null
       - name: Capture D1 rollback anchor before authority switch
         if: env.RELEASE_STATUS == 'prepared'
@@ -1021,7 +1024,8 @@ jobs:
           import importlib.util, os
           spec=importlib.util.spec_from_file_location("activation","cannainsider3/activate-public-mirror.py")
           a=importlib.util.module_from_spec(spec);spec.loader.exec_module(a)
-          recipient = "recipient_corrections" in a.load(os.environ["RUNNER_TEMP"]+"/capsule.json")
+          typed = a.load(os.environ["RUNNER_TEMP"]+"/capsule.json")
+          recipient = "recipient_corrections" in typed or "date_corrections" in typed
           env=os.environ
           prepared=env.get("RECIPIENT_RESUME_PREPARED")=="true"
           a.require(not prepared or (recipient and env["RECOVERY_OPERATION"]=="recover"),

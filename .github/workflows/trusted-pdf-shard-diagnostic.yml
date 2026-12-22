@@ -101,8 +101,8 @@ jobs:
               except (subprocess.SubprocessError,ValueError,IndexError):
                   return False
           # One exact protected bootstrap for non-PDF successor tooling only.
-          EDITORIAL_BOOTSTRAP_BASE = "4ac99b23ca3e5da30d092742c501b04828efeb7b"
-          EDITORIAL_BOOTSTRAP_DELTA = "22962986f1733383f604d67d51182fccff4c7902725208c5a08a638dd7501a3d"
+          EDITORIAL_BOOTSTRAP_BASE = "482a17b58ec4dbb95e30a3f50eb89fca38e19874"
+          EDITORIAL_BOOTSTRAP_DELTA = "87a0ee364d104f990b1527caf46283fa0d380bc358de31cc490f72f214b2fe6c"
           editorial_bootstrap_pin = rb'(?m)^          EDITORIAL_BOOTSTRAP_DELTA = "[0-9a-f]{64}"$'
           editorial_bootstrap_zero = b'          EDITORIAL_BOOTSTRAP_DELTA = "' + b'0'*64 + b'"'
 
@@ -114,7 +114,7 @@ jobs:
               try:
                   if git("rev-parse",after+"^1").strip()!=before.encode():return False
                   changed=git("diff","--name-only","--no-renames","-z",before,after).split(b"\0")[:-1]
-                  expected=('.github/workflows/trusted-pdf-shard-diagnostic.yml', 'cannainsider3/activate-public-mirror.py', 'cannainsider3/editorial-retained-successor.py', 'cannainsider3/prepare-retained-editorial-audit.py', 'cannainsider3/test_retained_editorial_successor.py')
+                  expected=('.github/workflows/cannainsider-publish.yml', '.github/workflows/trusted-pdf-shard-diagnostic.yml', 'cannainsider3/activate-public-mirror.py', 'cannainsider3/d1-runtime-state.py', 'cannainsider3/recipient-metadata-transaction.py', 'cannainsider3/runtime-godot.mjs', 'cannainsider3/sync-public-mirrors.py', 'cannainsider3/test_recipient_activation.py', 'ops/release-pipeline/publisher_capsule.py', 'ops/release-pipeline/publisher_date_correction.py', 'ops/release-pipeline/test_publisher_capsule.py', 'scripts/render-latest-records.mjs', 'scripts/render-latest-records.test.mjs')
                   if len(changed)!=len(expected) or set(changed)!={p.encode() for p in expected}:
                       return False
                   rows=[]
@@ -148,8 +148,23 @@ jobs:
                       successor_push=namespace["approved_push"](Path("."),before,after)
                   except (subprocess.SubprocessError,ValueError,KeyError):
                       pass
+          date_push=False
+          if os.environ["GITHUB_EVENT_NAME"]=="push" and re.fullmatch(r"[a-f0-9]{40}",before):
+              # Only exact source or authorization paths; code is unchanged in these commits.
+              try:
+                  changed=subprocess.check_output(["git","diff","--name-only","--no-renames","-z",before,after],timeout=10).split(b"\0")[:-1]
+                  source_path=b".release/cannainsider-source/date-corrections.json"
+                  auth_paths={b".release/cannainsider-capsule-authorization.json",b".release/cannainsider-public-capsule.json"}
+                  if changed==[source_path] or (len(changed)==2 and set(changed)==auth_paths):
+                      from pathlib import Path
+                      trusted=subprocess.check_output(["git","show",before+":ops/release-pipeline/publisher_capsule.py"],stderr=subprocess.DEVNULL,timeout=10)
+                      namespace={"__file__":str(Path("ops/release-pipeline/publisher_capsule.py").resolve())}
+                      exec(compile(trusted,"protected-before-date-correction","exec"),namespace)
+                      date_push=namespace["approved_date_push"](Path("."),before,after)
+              except (subprocess.SubprocessError,ValueError,KeyError,IndexError):
+                  pass
           skip = (os.environ["GITHUB_EVENT_NAME"] == "push"
-                  and (exact_retained_editorial_push(before,after) or exact_retained_editorial_bootstrap(before,after) or successor_push or cloud_only_push(before,after)))
+                  and (exact_retained_editorial_push(before,after) or exact_retained_editorial_bootstrap(before,after) or successor_push or date_push or cloud_only_push(before,after)))
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
               out.write("audit_required=" + ("false" if skip else "true") + "\n")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:

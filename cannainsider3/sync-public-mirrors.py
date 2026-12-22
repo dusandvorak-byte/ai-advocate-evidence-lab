@@ -878,6 +878,12 @@ def direct_guard(auth,target,*,recovery_head=None):
 def git_object_sha(data):
     return hashlib.sha1(b"blob "+str(len(data)).encode()+b"\x00"+data).hexdigest()
 
+def date_ledger_for_capsule(raw_capsule):
+    cap=capsule_contract.parse(raw_capsule)
+    if "date_corrections" not in cap:return None
+    require(COMMIT.fullmatch(cap.get("source_sha") or ""),"invalid date source ref")
+    return capsule_contract.date_ledger_from_inventory(raw(capsule_contract.DATE_SOURCE_PATH,cap["source_sha"]),cap)
+
 @timed("github.authorization")
 def direct_authorization(auth,raw_capsule,*,recovery_head=None,recipient_git_plan=False,recipient_git_recovery=False):
     require(COMMIT.fullmatch(auth) and branch("main")== (recovery_head or auth),"authorization is not current protected main")
@@ -885,8 +891,12 @@ def direct_authorization(auth,raw_capsule,*,recovery_head=None,recipient_git_pla
         require(COMMIT.fullmatch(recovery_head) and api("compare/"+auth+"..."+recovery_head)["status"] in ("identical","ahead"),"original authorization not retained on protected main")
     auth_bytes=raw(AUTH_PATH,auth)
     require(raw(CAPSULE_PATH,auth)==raw_capsule,"capsule differs from exact main authorization")
-    cap=capsule_contract.verify_capsule(raw_capsule,auth_bytes)
-    recipient_mode="recipient_corrections" in cap
+    typed=capsule_contract.parse(raw_capsule)
+    date_mode="date_corrections" in typed
+    require(not date_mode or recipient_git_plan or recipient_git_recovery,
+            "date metadata may only use the protected manual metadata lane")
+    cap=capsule_contract.verify_capsule(raw_capsule,auth_bytes,date_ledger_raw=date_ledger_for_capsule(raw_capsule))
+    recipient_mode="recipient_corrections" in cap or date_mode
     require(not recipient_mode or recipient_git_plan or recipient_git_recovery,
             "recipient metadata transaction not wired; no writes permitted")
     require(not recipient_git_plan or (recipient_mode and recovery_head is None),
@@ -912,7 +922,12 @@ def direct_authorization(auth,raw_capsule,*,recovery_head=None,recipient_git_pla
         src=api("git/commits/"+source)
         require(len(src["parents"])==1,"source handoff must be one isolated commit")
         changes=api("compare/"+src["parents"][0]["sha"]+"..."+source)
-        if recipient_mode:
+        if date_mode:
+            require(changes.get("status")=="ahead" and changes.get("total_commits")==1
+                    and len(changes["files"])==1 and changes["files"][0]["filename"]==capsule_contract.DATE_SOURCE_PATH
+                    and changes["files"][0]["status"] in ("added","modified"),
+                    "date source commit changes anything but its exact correction inventory")
+        elif recipient_mode:
             require(changes.get("status")=="ahead" and changes.get("total_commits")==1
                     and len(changes["files"])==1 and changes["files"][0]["filename"]==RECIPIENT_SOURCE_PATH
                     and changes["files"][0]["status"] in ("added","modified"),
@@ -1199,12 +1214,12 @@ def recipient_git_entries(cap, predecessor_tree, public_registry):
             "recipient Git institution dictionary has invalid identifiers")
     public=by_id(public_registry)
     require(set(public)==set(by_id(prior)),"recipient Git predecessor differs from public document inventory")
-    for patch in cap["recipient_corrections"]:
+    for patch in capsule_contract.metadata_changes(cap):
         current=public.get(patch["id"],{})
         require(current.get("pdf")==patch["pdf"] and current.get("sha256")==patch["sha256"]
-                and current.get("issue_date")==patch["issue_date"],
+                and current.get("issue_date")==patch.get("prior_issue_date",patch.get("issue_date")),
                 "recipient Git planned row differs from exact live PDF identity")
-    target=capsule_contract.recipient_corrected_registry(cap,prior,set(ids))
+    target=capsule_contract.metadata_corrected_registry(cap,prior,set(ids))
     payload=(json.dumps(target,ensure_ascii=False,indent=2)+"\n").encode()
     oid=git_object_sha(payload)
     return dict.fromkeys(p,oid),{oid:payload}
@@ -1213,7 +1228,7 @@ def recipient_git_entries(cap, predecessor_tree, public_registry):
 def plan_recipient_git_revision(auth,capsule_bytes,receipt_run):
     """Read-only plan. Existing writer remains fenced until protected workflow wiring."""
     cap,_=direct_authorization(auth,capsule_bytes,recipient_git_plan=True)
-    require("recipient_corrections" in cap and type(receipt_run) is int and receipt_run>0,
+    require(("recipient_corrections" in cap or "date_corrections" in cap) and type(receipt_run) is int and receipt_run>0,
             "exact recipient capsule and prior production receipt run required")
     receipt=receipt_for(receipt_run)
     live,public=recipient_git_live_anchor(cap,receipt)
@@ -1222,7 +1237,7 @@ def plan_recipient_git_revision(auth,capsule_bytes,receipt_run):
     report={"status":"recipient_metadata_only","prior_receipt_run":receipt_run,
             "source_sha":cap["source_sha"],"capsule_sha256":digest(capsule_bytes),
             "prior_runtime_module_sha256":receipt["runtime_module_sha256"],
-            "changed_metadata_records":len(cap["recipient_corrections"]),
+            "changed_metadata_records":len(capsule_contract.metadata_changes(cap)),
             "changed_documents":0,"r2_writes":0,**live}
     return report,tree,entries,objects
 
