@@ -141,8 +141,71 @@ body:not(.church-site)>.ci-v7-edition-lead .lead-card>div::after{content:none}
 body:not(.church-site)>.ci-v7-edition-lead .lead-card figcaption{color:#35463a;margin-top:.35rem}
 .ci-v7-motion{min-height:44px;background:transparent;color:inherit;border:1px solid currentColor;border-radius:4px;padding:.2rem .55rem;font:650 .76rem/1.2 Arial,sans-serif}
 .ci-v7-motion:focus-visible{outline:2px solid #fff3dd;outline-offset:2px}
+/* Finish the existing homepage controls in the V7 palette; leave status badges alone. */
+body:not(.church-site) #live-dockets .docket-control,
+body:not(.church-site) :is(.state-love-shell,.justice-slalom-shell)>.home-rollup>summary{background:#253c2c;color:#fff3dd;border-color:#51664e}
+body:not(.church-site) :is(.state-love-shell,.justice-slalom-shell)>.home-rollup>summary :is(.rollup-title,.rollup-prompt,.rollup-toggle){color:#fff3dd}
+body:not(.church-site) #live-dockets .docket-control:is(:hover,:focus-visible,.is-open),
+body:not(.church-site) :is(.state-love-shell,.justice-slalom-shell)>.home-rollup>summary:is(:hover,:focus-visible){background:#344f3a;color:#fff3dd}
+body:not(.church-site) #live-dockets .docket-controlled[open]{border-color:#51664e}
+body:not(.church-site) #live-dockets .docket-control:focus-visible,
+body:not(.church-site) :is(.state-love-shell,.justice-slalom-shell)>.home-rollup>summary:focus-visible{outline:2px solid #fff3dd;outline-offset:-5px;box-shadow:none}
+body:not(.church-site) #latest-records a.latest-record-pdf{background:#253c2c;border-color:#253c2c;color:#fff3dd}
+body:not(.church-site) #latest-records a.latest-record-pdf:is(:hover,:focus-visible){background:#344f3a;border-color:#344f3a;color:#fff3dd}
+body:not(.church-site) #latest-records a.latest-record-pdf:focus-visible{outline:2px solid #fff3dd;outline-offset:-5px;box-shadow:0 0 0 2px #a72434}
+/* V9: exact editorial seal and compact dossier / archive pairing. */
+body:not(.church-site) #live-dockets .docket-bar-stack,
+body:not(.church-site) #live-dockets .home-rollup.docket-controlled{border-color:#51664e}
+body:not(.church-site) #live-dockets .docket-bar-stack{background:#f8f3e7}
+body:not(.church-site)>.masthead>.brand{display:grid;grid-template-columns:clamp(34px,6vw,76px) minmax(0,1fr);column-gap:clamp(.3rem,1.3vw,1.05rem);row-gap:.16rem;align-items:center}
+body:not(.church-site)>.masthead>.brand>.ci-brand-mark{grid-column:1;grid-row:1 / span 2;width:100%;height:auto;max-width:76px;display:block}
+body:not(.church-site)>.masthead>.brand>b{grid-column:2;grid-row:1;font-size:clamp(36px,5.75vw,81px)}
+body:not(.church-site)>.masthead>.brand>span{grid-column:2;grid-row:2;min-width:0;max-width:100%;overflow-wrap:anywhere}
+body:not(.church-site)>.ci-v9-workbench{width:min(1190px,calc(100% - 32px));margin:1rem auto 1.65rem;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,.6fr);gap:clamp(.7rem,2vw,1.3rem);align-items:stretch}
+.ci-v9-workbench>.ci-story,.ci-v9-workbench>.ci-spisovna{margin:0;width:100%;min-width:0;padding:clamp(.9rem,2.1vw,1.55rem)}
+.ci-v9-workbench>.ci-story{background:radial-gradient(ellipse at top right,#36533a,#253c2c 65%);border:0;border-inline-start:6px solid #a72434;border-block-end:3px double #6c7d68;box-shadow:0 6px 14px #17291f26}
+.ci-v9-workbench .ci-story-grid{grid-template-columns:minmax(0,1fr);gap:.65rem}
+.ci-v9-workbench .ci-story h2{font-size:clamp(28px,3.8vw,48px);line-height:1.04;max-width:none;letter-spacing:-.043em;margin:.4rem 0}
+.ci-v9-workbench .ci-story-deck{margin:.35rem 0 .2rem;line-height:1.4}
+.ci-v9-workbench .ci-story-papers{padding:.35rem 0;gap:clamp(.35rem,1.3vw,.8rem)}
+.ci-v9-workbench .ci-story-papers>div{transform:none;padding:clamp(.45rem,1.25vw,.85rem);min-width:0;box-shadow:2px 3px 0 #15251a;border-color:#c3bda9}
+.ci-v9-workbench .ci-story-papers>div+div{background:#e8e2cf}
+.ci-v9-workbench .ci-story-papers p{margin-block:.35rem 0;font-size:clamp(.78rem,1.35vw,1.08rem);overflow-wrap:anywhere}
+.ci-v9-workbench .ci-story-compare{margin-top:.65rem}
+.ci-v9-workbench .ci-story-compare summary{min-height:44px;display:flex;align-items:center;gap:.45rem}
+.ci-v9-workbench>.ci-spisovna{display:flex;flex-direction:column;justify-content:center;align-items:start;gap:.55rem;background:#f8f3e7;border:1px solid #a6a18f;border-top:4px solid #253c2c;box-shadow:4px 5px #d6cdb9}
+.ci-v9-workbench .ci-spisovna h2{font-size:clamp(27px,4vw,47px);line-height:1.03}
+.ci-v9-workbench .ci-spisovna-actions{align-items:flex-start}
+.ci-v9-workbench .ci-spisovna-main{min-height:44px;background:#253c2c;color:#fff3dd;border-color:#253c2c}
+@media(max-width:680px){
+ body:not(.church-site)>.masthead>.brand{grid-template-columns:clamp(27px,8vw,40px) minmax(0,1fr);column-gap:.22rem}
+ body:not(.church-site)>.masthead>.brand>b{font-size:clamp(24px,8vw,49px)}
+ body:not(.church-site)>.ci-v9-workbench{width:min(1190px,calc(100% - 20px));grid-template-columns:minmax(0,1fr);gap:.75rem}
+ .ci-v9-workbench>.ci-spisovna{align-items:stretch}
+ .ci-v9-workbench .ci-spisovna-actions{align-items:stretch}
+}
+/* V9 support skin, using precisely the existing verified payment content. */
+body:not(.church-site) :is(#podpora,#support).support-panel{grid-template-columns:minmax(0,1.25fr) minmax(0,.75fr);gap:clamp(.8rem,3vw,2rem);padding:clamp(1rem,3.8vw,2.8rem);border:0;border-top:6px solid #a72434;background:radial-gradient(ellipse at 100% 0,#405e44,#23392a 72%);color:#fff3dd;box-shadow:0 8px 20px #2b261726;scroll-margin-top:1rem}
+body:not(.church-site) :is(#podpora,#support).support-panel::before{content:none}
+body:not(.church-site) :is(#podpora,#support).support-panel .section-label{color:#ffd3c3}
+body:not(.church-site) :is(#podpora,#support).support-panel h2{color:#fff3dd;font:700 clamp(29px,4.4vw,59px)/1.04 Georgia,serif;letter-spacing:-.043em}
+body:not(.church-site) :is(#podpora,#support).support-panel .support-account{color:#fff3dd;border-top-color:#a6b69b}
+body:not(.church-site) :is(#podpora,#support).support-panel figure{background:#fffaf0;color:#253c2c;border:1px solid #d8cbb5;padding:clamp(.55rem,1.2vw,.9rem);width:min(100%,270px);justify-self:center;box-shadow:4px 5px #a72434}
+body:not(.church-site) :is(#podpora,#support).support-panel figure img{display:block;width:100%;height:auto;filter:none;background:#fff}
+body:not(.church-site) :is(#podpora,#support).support-panel figcaption{color:#253c2c}
+@media(max-width:600px){body:not(.church-site) :is(#podpora,#support).support-panel{grid-template-columns:minmax(0,1fr)}}
+/* V9 homepage motion: first viewport entry only; content is never pre-hidden. */
+body[data-ci-home-motion="on"] .ci-hm-enter{animation:ci-hm-enter .70s cubic-bezier(.16,.76,.25,1) var(--ci-hm-delay,0ms) backwards}
+body[data-ci-home-motion="on"] .ci-hm-seal{animation:ci-hm-seal .48s cubic-bezier(.2,.8,.25,1.12) var(--ci-hm-delay,0ms) backwards}
+@keyframes ci-hm-enter{from{opacity:.42;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+@keyframes ci-hm-seal{from{opacity:.58;transform:translateY(5px) scale(.96)}to{opacity:1;transform:translateY(0) scale(1)}}
+body[data-ci-home-motion="on"] .ci-hm-paper{transition:box-shadow .25s ease,transform .25s ease}
+@media (hover:hover) and (pointer:fine){body[data-ci-home-motion="on"] .ci-hm-paper:hover{transform:translateY(-3px);box-shadow:0 10px 24px #17291f29}}
+body[data-ci-home-motion="on"] .ci-hm-paper:focus-within{box-shadow:0 8px 20px #17291f26}
+body[data-ci-home-motion="off"] :is(.ci-hm-enter,.ci-hm-seal,.ci-hm-paper){animation:none!important;transition:none!important}
+@media(prefers-reduced-motion:reduce){body[data-ci-home-motion] :is(.ci-hm-enter,.ci-hm-seal,.ci-hm-paper){animation:none!important;transition:none!important}}
 body.ci-v7-motion-off:not(.church-site) :is(.ci-spisovna-main,.home-support-link){transition:none!important;transform:none!important}
-@media (prefers-reduced-motion:no-preference){body.ci-v7-motion-on .ci-v7-edition-lead .lead-card{animation:ci-v7-brief-arrival 140ms ease-out both}@keyframes ci-v7-brief-arrival{from{transform:translateY(3px)}to{transform:none}}}
+/* V9 per-element first-entry motion replaces the old whole-card animation. */
 @media(max-width:680px){
   body:not(.church-site)>:is(.topline,.masthead,.nav,.ci-global-search,.ci-v7-now,.ci-v7-edition-lead){width:min(100%,calc(100% - 20px))}
   body:not(.church-site)>:is(.topline,.masthead,.nav,.ci-global-search){width:min(100%,calc(100% - 20px))!important}
@@ -168,18 +231,21 @@ body.ci-v7-motion-off:not(.church-site) :is(.ci-spisovna-main,.home-support-link
   body:not(.church-site)>.ci-v7-edition-lead .lead-card figure img{max-height:220px!important}
 }
 </style>
-</head><body><header class="topline"><span data-current-date>18 AUGUST 2026</span><span>INTERNATIONAL EVIDENCE MEMORY · CZECHIA</span><details class="language-menu"><summary>🌐 Language</summary><div><a href="index.html" lang="cs">Čeština</a><a href="en.html" lang="en" aria-current="page">English</a><span>More languages will use the same canonical source</span></div></details></header><header class="masthead"><a class="brand" href="en.html"><b>CannaInsider<i class="ci-v7-brand-suffix">.EU</i></b><span>INTERNATIONAL EVIDENCE REPORTER</span></a><div class="brand-promise"><p>Will there be a cannabis amnesty?</p><img class="ci-v7-heart" src="/assets/votruba/heart-red-grayscale.png" width="1136" height="1384" loading="eager" decoding="async" fetchpriority="low" alt="Illustration by Jiří Votruba"><a class="home-support-link" href="#support"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 21s-8-4.9-10-10.1C.2 6.2 6.1 2.5 12 8c5.9-5.5 11.8-1.8 10 2.9C20 16.1 12 21 12 21Z"/></svg>Support us</a></div></header><nav class="nav" aria-label="Main sections"><a href="/en.html" aria-current="page">Home</a><a data-nav-current-article href="news/15122026-014.html">Latest report</a><a href="news/index.html">News archive</a><a href="/explorer/?lang=en">Spisovna</a><a href="https://cannainsider.eu/chronology/?lang=en">Chronology</a><a href="#support">Support</a></nav><form id="search" class="ci-global-search" action="/explorer/" method="get" role="search" aria-label="Search cases, records and articles"><input type="hidden" name="lang" value="en"><label>Search cases, records and articles<input type="search" name="q" maxlength="200" placeholder="Case number, topic, institution or title" required></label><button type="submit">Search</button></form>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA5NiA5NiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsbGVkYnk9InRpdGxlIj4KPHRpdGxlIGlkPSJ0aXRsZSI+Q2FubmFJbnNpZGVyIOKAkyBwZcSNZcWlIGTFr2thesWvIGEgc3ByYXZlZGxub3N0aTwvdGl0bGU+CjxjaXJjbGUgY3g9IjQ4IiBjeT0iNDgiIHI9IjQ0IiBmaWxsPSIjMjUzYzJjIi8+CjxjaXJjbGUgY3g9IjQ4IiBjeT0iNDgiIHI9IjQwLjQiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2Y0ZWZlNCIgc3Ryb2tlLXdpZHRoPSIxIiBvcGFjaXR5PSIuOCIvPgo8ZyBmaWxsPSIjZjRlZmU0Ij4KICA8IS0tIE9uZSBzZXZlbi1ibGFkZWQgbGVhZiwgZ3Jvd24gb3V0IG9mIHRoZSBwaWxsYXIgb2YganVzdGljZS4gLS0+CiAgPHBhdGggZD0iTTQ4IDEzQzQzIDIwIDQxIDI5IDQ0IDM4TDQ4IDQ2IDUyIDM4QzU1IDI5IDUzIDIwIDQ4IDEzWiIvPgogIDxwYXRoIGQ9Ik00NyA0NUMzNiA0MSAzMCAzMyAyOSAyMSAzOCAyNSA0MyAzNCA0NyA0NVoiLz4KICA8cGF0aCBkPSJNNDkgNDVDNjAgNDEgNjYgMzMgNjcgMjEgNTggMjUgNTMgMzQgNDkgNDVaIi8+CiAgPHBhdGggZD0iTTQ2IDQ2QzM0IDQ2IDI0IDQwIDIwIDMxIDMyIDMxIDQwIDM3IDQ2IDQ2WiIvPgogIDxwYXRoIGQ9Ik01MCA0NkM2MiA0NiA3MiA0MCA3NiAzMSA2NCAzMSA1NiAzNyA1MCA0NloiLz4KICA8cGF0aCBkPSJNNDYgNDhDMzcgNTIgMjkgNTEgMjQgNDUgMzQgNDMgNDAgNDUgNDYgNDhaIi8+CiAgPHBhdGggZD0iTTUwIDQ4QzU5IDUyIDY3IDUxIDcyIDQ1IDYyIDQzIDU2IDQ1IDUwIDQ4WiIvPgo8L2c+CjxwYXRoIGQ9Ik00OCA0M3YzMk0xOSA1NGMxMSAwIDE4LTMuNSAyOS0zLjVTNjYgNTQgNzcgNTRNMzcgNzhoMjIiIHN0cm9rZT0iI2Y0ZWZlNCIgZmlsbD0ibm9uZSIgc3Ryb2tlLXdpZHRoPSIzLjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPgo8Y2lyY2xlIGN4PSI0OCIgY3k9IjUwLjUiIHI9IjQuMyIgZmlsbD0iI2FkMzU0MSIgc3Ryb2tlPSIjZjRlZmU0IiBzdHJva2Utd2lkdGg9IjEuNiIvPgo8ZyBmaWxsPSJub25lIiBzdHJva2U9IiNmNGVmZTQiIHN0cm9rZS13aWR0aD0iMS44IiBzdHJva2UtbGluZWpvaW49InJvdW5kIj48cGF0aCBkPSJtMTkgNTQtOC41IDE0aDE3TDE5IDU0Wm01OCAwLTguNSAxNGgxN0w3NyA1NFoiLz48L2c+CjxwYXRoIGZpbGw9IiNmNGVmZTQiIGQ9Ik05IDY4aDIwYy0xLjYgNS4yLTUuMyA4LTEwIDhzLTguNC0yLjgtMTAtOFptNTggMGgyMGMtMS42IDUuMi01LjMgOC0xMCA4cy04LjQtMi44LTEwLThaIi8+Cjwvc3ZnPgo=">
+</head><body><header class="topline"><span data-current-date>18 AUGUST 2026</span><span>INTERNATIONAL EVIDENCE MEMORY · CZECHIA</span><details class="language-menu"><summary>🌐 Language</summary><div><a href="index.html" lang="cs">Čeština</a><a href="en.html" lang="en" aria-current="page">English</a><span>More languages will use the same canonical source</span></div></details></header><header class="masthead"><a class="brand" href="en.html"><img class="ci-brand-mark" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA5NiA5NiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsbGVkYnk9InRpdGxlIj4KPHRpdGxlIGlkPSJ0aXRsZSI+Q2FubmFJbnNpZGVyIOKAkyBwZcSNZcWlIGTFr2thesWvIGEgc3ByYXZlZGxub3N0aTwvdGl0bGU+CjxjaXJjbGUgY3g9IjQ4IiBjeT0iNDgiIHI9IjQ0IiBmaWxsPSIjMjUzYzJjIi8+CjxjaXJjbGUgY3g9IjQ4IiBjeT0iNDgiIHI9IjQwLjQiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2Y0ZWZlNCIgc3Ryb2tlLXdpZHRoPSIxIiBvcGFjaXR5PSIuOCIvPgo8ZyBmaWxsPSIjZjRlZmU0Ij4KICA8IS0tIE9uZSBzZXZlbi1ibGFkZWQgbGVhZiwgZ3Jvd24gb3V0IG9mIHRoZSBwaWxsYXIgb2YganVzdGljZS4gLS0+CiAgPHBhdGggZD0iTTQ4IDEzQzQzIDIwIDQxIDI5IDQ0IDM4TDQ4IDQ2IDUyIDM4QzU1IDI5IDUzIDIwIDQ4IDEzWiIvPgogIDxwYXRoIGQ9Ik00NyA0NUMzNiA0MSAzMCAzMyAyOSAyMSAzOCAyNSA0MyAzNCA0NyA0NVoiLz4KICA8cGF0aCBkPSJNNDkgNDVDNjAgNDEgNjYgMzMgNjcgMjEgNTggMjUgNTMgMzQgNDkgNDVaIi8+CiAgPHBhdGggZD0iTTQ2IDQ2QzM0IDQ2IDI0IDQwIDIwIDMxIDMyIDMxIDQwIDM3IDQ2IDQ2WiIvPgogIDxwYXRoIGQ9Ik01MCA0NkM2MiA0NiA3MiA0MCA3NiAzMSA2NCAzMSA1NiAzNyA1MCA0NloiLz4KICA8cGF0aCBkPSJNNDYgNDhDMzcgNTIgMjkgNTEgMjQgNDUgMzQgNDMgNDAgNDUgNDYgNDhaIi8+CiAgPHBhdGggZD0iTTUwIDQ4QzU5IDUyIDY3IDUxIDcyIDQ1IDYyIDQzIDU2IDQ1IDUwIDQ4WiIvPgo8L2c+CjxwYXRoIGQ9Ik00OCA0M3YzMk0xOSA1NGMxMSAwIDE4LTMuNSAyOS0zLjVTNjYgNTQgNzcgNTRNMzcgNzhoMjIiIHN0cm9rZT0iI2Y0ZWZlNCIgZmlsbD0ibm9uZSIgc3Ryb2tlLXdpZHRoPSIzLjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPgo8Y2lyY2xlIGN4PSI0OCIgY3k9IjUwLjUiIHI9IjQuMyIgZmlsbD0iI2FkMzU0MSIgc3Ryb2tlPSIjZjRlZmU0IiBzdHJva2Utd2lkdGg9IjEuNiIvPgo8ZyBmaWxsPSJub25lIiBzdHJva2U9IiNmNGVmZTQiIHN0cm9rZS13aWR0aD0iMS44IiBzdHJva2UtbGluZWpvaW49InJvdW5kIj48cGF0aCBkPSJtMTkgNTQtOC41IDE0aDE3TDE5IDU0Wm01OCAwLTguNSAxNGgxN0w3NyA1NFoiLz48L2c+CjxwYXRoIGZpbGw9IiNmNGVmZTQiIGQ9Ik05IDY4aDIwYy0xLjYgNS4yLTUuMyA4LTEwIDhzLTguNC0yLjgtMTAtOFptNTggMGgyMGMtMS42IDUuMi01LjMgOC0xMCA4cy04LjQtMi44LTEwLThaIi8+Cjwvc3ZnPgo=" alt="" aria-hidden="true" width="96" height="96"><b>CannaInsider<i class="ci-v7-brand-suffix">.EU</i></b><span>INTERNATIONAL EVIDENCE REPORTER</span></a><div class="brand-promise"><p>Will there be a cannabis amnesty?</p><img class="ci-v7-heart" src="/assets/votruba/heart-red-grayscale.png" width="1136" height="1384" loading="eager" decoding="async" fetchpriority="low" alt="Illustration by Jiří Votruba"><a class="home-support-link" href="#support"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 21s-8-4.9-10-10.1C.2 6.2 6.1 2.5 12 8c5.9-5.5 11.8-1.8 10 2.9C20 16.1 12 21 12 21Z"/></svg>Support us</a></div></header><nav class="nav" aria-label="Main sections"><a href="/en.html" aria-current="page">Home</a><a data-nav-current-article href="news/15122026-014.html">Latest report</a><a href="news/index.html">News archive</a><a href="/explorer/?lang=en">Spisovna</a><a href="https://cannainsider.eu/chronology/?lang=en">Chronology</a><a href="#support">Support</a></nav><form id="search" class="ci-global-search" action="/explorer/" method="get" role="search" aria-label="Search cases, records and articles"><input type="hidden" name="lang" value="en"><label>Search cases, records and articles<input type="search" name="q" maxlength="200" placeholder="Case number, topic, institution or title" required></label><button type="submit">Search</button></form>
 <div class="ci-v7-now"><strong>Latest report</strong><a href="news/15122026-014.html">CHARTER 77 – 50 YEARS ON</a><time datetime="2026-12-15">15 December 2026</time></div>
 <section class="ci-v7-edition-lead" aria-label="From the newsroom / Commentary" hidden><p class="ci-v7-lead-rubric">From the newsroom / Commentary</p></section>
 
 <!-- CI-EDITORIAL-BEGIN -->
+<div class="ci-v9-workbench">
 <section class="ci-story" aria-labelledby="ci-story-title">
  <div class="ci-story-grid"><div class="ci-story-copy"><p class="ci-story-kicker"><span>In the file · 01</span> Cannabis examination</p><h2 id="ci-story-title">Order or recommendation?</h2><p class="ci-story-deck">Two documents, five years apart. What does the Institute of Criminalistics say about forensic procedures for measuring THC?</p></div><div class="ci-story-papers" aria-label="Two source documents; quotations translated from Czech"><div><span>2021 · Order 54/2021 · translation</span><p>“proceed according to the methodologies”</p></div><div><span>2026 · Institute’s response · translation</span><p>“only a recommendation”</p></div></div></div>
  <details class="ci-story-compare"><summary>Compare the two documents</summary><div class="ci-story-proof"><p><strong>The 2021 order</strong> requires examination of cannabis in accordance with the methodologies in the annexes. <a href="/documents/report-04082026-010/67-krpt-priloha-rr-ku-54-2021.pdf" target="_blank" rel="noopener noreferrer">Open Czech public PDF</a></p><p><strong>In the 2026 response</strong>, the Institute describes the basic rules as recommendations and states that each workplace prepares its own standard operating procedures. <a href="/documents/report-27072026-008/06-ku-4139-5-2026-2305km-2026-06-25.pdf#page=2" target="_blank" rel="noopener noreferrer">Open Czech public PDF · p. 2</a></p><p class="ci-story-note">These documents do not establish the procedure used by an individual laboratory. Dušan Dvořák cites both sources in note (6) of <a href="/news/15122026-014.html">Charter 77 – 50 years on</a>.</p><p class="ci-story-note"><a href="/explorer/?view=all#doc-cz-pcr-krpt-2026-08-20-rr-ku-54-2021">Explore the order and links in the Czech evidence explorer</a></p></div></details>
 </section>
 <section id="ci-editorial-entry" class="ci-spisovna" aria-labelledby="spisovna-title"><div><p class="ci-spisovna-kicker">EVIDENCE MEMORY</p><h2 id="spisovna-title">Evidence explorer.</h2><p>Find documents and follow their links in the evidence record. The original court and NSZ overview stays separate; the explorer’s current interface is Czech.</p></div><div class="ci-spisovna-actions"><a class="ci-spisovna-main" href="/explorer/" hreflang="cs">Open evidence explorer (CZ)</a><p><a href="/en.html#live-dockets">Active proceedings and NSZ records</a> · <a href="/explorer/?view=godot">Godot online – what the state did</a> · <a href="/explorer/?view=slalom">Justice Slalom – our filings</a></p></div></section>
+</div>
 <!-- CI-EDITORIAL-END -->
-<section id="live-dockets" aria-labelledby="live-dockets-fallback-title"><h2 id="live-dockets-fallback-title">Active proceedings and NSZ records</h2><p>If the live overview is unavailable, the original public records remain available.</p><ul><li><a href="/news/04082026-010.html#chronology">Open the original chronology</a></li><li><a href="/news/04082026-010.html#en-doc-cz-dd-2026-08-15-seste-doplneni-predzalobni-vyzvy-nsz">NSZ pre-litigation filing in the original archive</a></li></ul></section><div class="edition-bar"><span>Every factual claim should lead back to a traceable source</span><a href="news/04082026-010.html" hreflang="cs">Czech canonical chronology →</a></div><main><p class="latest-records-date-note"><strong>Document date:</strong> date of the document. <strong>Publication date:</strong> not yet documented in the registry.</p><section id="latest-records" class="latest-records" aria-label="Latest verified records"><header><p class="section-label">LATEST VERIFIED RECORDS</p><h2>Canonical evidence memory through 18 August 2026</h2><p>73 state and public-institution records and 80 verified public PDFs are synchronized across all public surfaces.</p></header><div class="latest-record-grid"><article class="latest-record-card" data-document-id="doc-cz-os-pro-2026-08-18-15-nt-3104-2026-56"><p class="kicker">18 August 2026 · Okresní soud v Prostějově</p><h3><a href="news/04082026-010.html#en-doc-cz-os-pro-2026-08-18-15-nt-3104-2026-56" hreflang="cs">Předvolání k veřejnému zasedání o návrhu na povolení obnovy řízení dne 12. 10. 2026</a></h3><p class="latest-record-reference">15 Nt 3104/2026-56; souvisí s 2 T 104/2010</p><a class="latest-record-pdf" href="documents/report-04082026-010/63-os-prostejov-15-nt-3104-2026-56-2026-08-18.pdf" target="_blank" rel="noopener">Original PDF</a></article><article class="latest-record-card" data-document-id="doc-cz-khsoc-2026-08-17-khsoc-33066-2026-spr"><p class="kicker">17 August 2026 · Krajská hygienická stanice Olomouckého kraje se sídlem v Olomouci</p><h3><a href="news/04082026-010.html#en-doc-cz-khsoc-2026-08-17-khsoc-33066-2026-spr" hreflang="cs">Informace k hygienickým podmínkám přepravy biologického materiálu</a></h3><p class="latest-record-reference">KHSOC/33066/2026/SPR; sp. zn. KHSOC/31529/2026</p><a class="latest-record-pdf" href="documents/report-04082026-010/59-khsoc-33066-2026-spr-2026-08-17.pdf" target="_blank" rel="noopener">Original PDF</a></article><article class="latest-record-card" data-document-id="doc-cz-pcr-pp-2026-08-17-ppr-42608-3-cj-2026-990810"><p class="kicker">17 August 2026 · Police Presidium of the Czech Republic</p><h3><a href="news/04082026-010.html#en-doc-cz-pcr-pp-2026-08-17-ppr-42608-3-cj-2026-990810" hreflang="cs">Informace k převzetí, úschově, přepravě a předání vzorků žilní krve</a></h3><p class="latest-record-reference">PPR-42608-3/ČJ-2026-990810</p><a class="latest-record-pdf" href="documents/report-04082026-010/58-ppr-42608-3-cj-2026-990810-2026-08-17.pdf" target="_blank" rel="noopener">Original PDF</a></article></div></section><section class="newsroom-alert" id="now"><b>MAIN STORY · EUROPEAN BRANCH</b><span>The canonical chronology now links 67 public records, including the verified NCOZ record NCOZ-4324-2/ČJ-2026-4100PI of 22 May 2026.</span><a href="news/07082026-011.html" hreflang="cs">Open the canonical chronology and original sources →</a></section><section class="news-lead"><article class="lead-card"><figure><img src="assets/votruba/write-lawmakers.jpg" alt="Drawing by Jiří Votruba"><figcaption>Jiří Votruba</figcaption></figure><div><p class="kicker">MAIN STORY · CANNAINSIDER NEWS · 7 AUGUST 2026 · EUROPEAN BRANCH · REPORT 07082026-011</p><h1><a href="news/07082026-011.html" hreflang="cs">Lorraine Nolan with love</a></h1><p class="standfirst">EUDA confirmed receipt of the formal call to act under Article 265 TFEU. The European branch follows the comparability of analytical methods used to determine THC and THC/THCA.</p><div class="score score-red"><strong>9/9</strong><span>EUROPEAN PROCEDURAL BRANCH · FORMAL CALL TO ACT</span></div><div class="news-meta"><span>7 August 2026</span><span>EUDA</span><span>Article 265 TFEU</span><span>International explanatory version</span></div><p class="boundary"><b>Translation rule:</b> Czech official records remain controlling originals. International text is explanatory only.</p></div></article></section>
+<section id="live-dockets" aria-labelledby="live-dockets-fallback-title"><h2 id="live-dockets-fallback-title">Active proceedings and NSZ records</h2><p>If the live overview is unavailable, the original public records remain available.</p><ul><li><a href="/news/04082026-010.html#chronology">Open the original chronology</a></li><li><a href="/news/04082026-010.html#en-doc-cz-dd-2026-08-15-seste-doplneni-predzalobni-vyzvy-nsz">NSZ pre-litigation filing in the original archive</a></li></ul></section><div class="edition-bar"><span>Every factual claim should lead back to a traceable source</span><a href="news/04082026-010.html" hreflang="cs">Czech canonical chronology →</a></div><main><p class="latest-records-date-note"><strong>Document date:</strong> date of the document. We show a verified publication date only where it is documented.</p><section id="latest-records" class="latest-records" aria-label="Latest verified records"><header><p class="section-label">LATEST VERIFIED RECORDS</p><h2>Canonical evidence memory through 18 August 2026</h2><p>73 state and public-institution records and 80 verified public PDFs are synchronized across all public surfaces.</p></header><div class="latest-record-grid"><article class="latest-record-card" data-document-id="doc-cz-os-pro-2026-08-18-15-nt-3104-2026-56"><p class="kicker">18 August 2026 · Okresní soud v Prostějově</p><h3><a href="news/04082026-010.html#en-doc-cz-os-pro-2026-08-18-15-nt-3104-2026-56" hreflang="cs">Předvolání k veřejnému zasedání o návrhu na povolení obnovy řízení dne 12. 10. 2026</a></h3><p class="latest-record-reference">15 Nt 3104/2026-56; souvisí s 2 T 104/2010</p><a class="latest-record-pdf" href="documents/report-04082026-010/63-os-prostejov-15-nt-3104-2026-56-2026-08-18.pdf" target="_blank" rel="noopener">Original PDF</a></article><article class="latest-record-card" data-document-id="doc-cz-khsoc-2026-08-17-khsoc-33066-2026-spr"><p class="kicker">17 August 2026 · Krajská hygienická stanice Olomouckého kraje se sídlem v Olomouci</p><h3><a href="news/04082026-010.html#en-doc-cz-khsoc-2026-08-17-khsoc-33066-2026-spr" hreflang="cs">Informace k hygienickým podmínkám přepravy biologického materiálu</a></h3><p class="latest-record-reference">KHSOC/33066/2026/SPR; sp. zn. KHSOC/31529/2026</p><a class="latest-record-pdf" href="documents/report-04082026-010/59-khsoc-33066-2026-spr-2026-08-17.pdf" target="_blank" rel="noopener">Original PDF</a></article><article class="latest-record-card" data-document-id="doc-cz-pcr-pp-2026-08-17-ppr-42608-3-cj-2026-990810"><p class="kicker">17 August 2026 · Police Presidium of the Czech Republic</p><h3><a href="news/04082026-010.html#en-doc-cz-pcr-pp-2026-08-17-ppr-42608-3-cj-2026-990810" hreflang="cs">Informace k převzetí, úschově, přepravě a předání vzorků žilní krve</a></h3><p class="latest-record-reference">PPR-42608-3/ČJ-2026-990810</p><a class="latest-record-pdf" href="documents/report-04082026-010/58-ppr-42608-3-cj-2026-990810-2026-08-17.pdf" target="_blank" rel="noopener">Original PDF</a></article></div></section><section class="newsroom-alert" id="now"><b>MAIN STORY · EUROPEAN BRANCH</b><span>The canonical chronology now links 67 public records, including the verified NCOZ record NCOZ-4324-2/ČJ-2026-4100PI of 22 May 2026.</span><a href="news/07082026-011.html" hreflang="cs">Open the canonical chronology and original sources →</a></section><section class="news-lead"><article class="lead-card"><figure><img src="assets/votruba/write-lawmakers.jpg" alt="Drawing by Jiří Votruba"><figcaption>Jiří Votruba</figcaption></figure><div><p class="kicker">MAIN STORY · CANNAINSIDER NEWS · 7 AUGUST 2026 · EUROPEAN BRANCH · REPORT 07082026-011</p><h1><a href="news/07082026-011.html" hreflang="cs">Lorraine Nolan with love</a></h1><p class="standfirst">EUDA confirmed receipt of the formal call to act under Article 265 TFEU. The European branch follows the comparability of analytical methods used to determine THC and THC/THCA.</p><div class="score score-red"><strong>9/9</strong><span>EUROPEAN PROCEDURAL BRANCH · FORMAL CALL TO ACT</span></div><div class="news-meta"><span>7 August 2026</span><span>EUDA</span><span>Article 265 TFEU</span><span>International explanatory version</span></div><p class="boundary"><b>Translation rule:</b> Czech official records remain controlling originals. International text is explanatory only.</p></div></article></section>
 
 
 
@@ -210,11 +276,67 @@ body.ci-v7-motion-off:not(.church-site) :is(.ci-spisovna-main,.home-support-link
   const en=document.documentElement.lang==='en', button=document.createElement('button');
   let enabled=true;try{enabled=localStorage.getItem(key)!=='off'}catch{}
   button.type='button';button.className='ci-v7-motion';host.append(button);
+  const motionGroups=[
+    ['.ci-v7-now strong,.ci-story-kicker,.lead-card .kicker','ci-hm-seal'],
+    ['.ci-v7-now a,.ci-story-copy h2,.lead-card h1','ci-hm-enter'],
+    ['.ci-story-papers > div,.ci-spisovna,.news-lead .lead-card figure,.shared-news-feed .news-section-head,#podpora h2,#support h2','ci-hm-enter'],
+    ['.shared-news-feed .news-card','ci-hm-enter']
+  ];
+  const paperSelector='.ci-story-papers > div,.ci-spisovna,.shared-news-feed .news-card';
+  const details=document.querySelector('.ci-story-compare'),feed=document.querySelector('[data-shared-news-feed]');
+  let observer;
+  const seen=new WeakSet(), pending=new WeakMap(), running=new Map();
+  function stopMotion(el){
+    const cleanup=running.get(el);
+    if(cleanup)cleanup();
+  }
+  function motion(el,kind,delay){
+    if(document.body.dataset.ciHomeMotion!=='on'||pref.matches||el.closest('[hidden]')||!el.getClientRects().length)return;
+    const existing=running.get(el);
+    if(existing)existing();
+    function clean(){
+      el.removeEventListener('animationend',end);
+      el.classList.remove(kind);el.style.removeProperty('--ci-hm-delay');running.delete(el);
+    }
+    function end(event){if(event.target===el&&event.animationName===kind)clean()}
+    running.set(el,clean);el.addEventListener('animationend',end);
+    el.style.setProperty('--ci-hm-delay',Math.min(delay,160)+'ms');el.classList.add(kind);
+  }
+  function scanMotion(){
+    if(!observer)return;
+    document.querySelectorAll(paperSelector).forEach(el=>el.classList.add('ci-hm-paper'));
+    for(const [selector,kind] of motionGroups)document.querySelectorAll(selector).forEach((el,i)=>{
+      if(seen.has(el)||el.closest('[hidden]')||!el.getClientRects().length)return;
+      pending.set(el,[kind,Math.min(i,4)*38]);observer.observe(el);
+    });
+  }
+  function applyHomepageMotion(active){
+    document.body.dataset.ciHomeMotion=active?'on':'off';
+    observer?.disconnect();observer=undefined;
+    if(!active){for(const clean of running.values())clean();return}
+    if(typeof IntersectionObserver!=='function')return;
+    const instance=new IntersectionObserver(entries=>{
+      if(observer!==instance)return;
+      for(const event of entries)if(event.isIntersecting){
+        const el=event.target;
+        instance.unobserve(el);
+        if(!seen.has(el)){seen.add(el);motion(el,...pending.get(el))}
+      }
+    },{threshold:.08});
+    observer=instance;scanMotion();
+  }
+  details?.addEventListener('toggle',()=>{
+    const paragraphs=details.querySelectorAll('.ci-story-proof > p');
+    if(details.open)paragraphs.forEach((el,i)=>motion(el,'ci-hm-enter',i*55));
+    else paragraphs.forEach(stopMotion);
+  });
+  if(feed&&typeof MutationObserver==='function')new MutationObserver(scanMotion).observe(feed,{childList:true});
   function paint(){
     const active=enabled&&!pref.matches;
     document.body.classList.toggle('ci-v7-motion-on',active);
     document.body.classList.toggle('ci-v7-motion-off',!active);
     button.disabled=pref.matches;button.setAttribute('aria-pressed',String(active));
+    applyHomepageMotion(active);
     button.textContent=en?(active?'Motion: on':'Motion: off'):(active?'Pohyb: zapnutý':'Pohyb: vypnutý');
   }
   button.addEventListener('click',()=>{enabled=!enabled;try{localStorage.setItem(key,enabled?'on':'off')}catch{}paint()});
