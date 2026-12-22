@@ -76,7 +76,21 @@ def verify_live_home_successor(raw,live,p):
     target,pairs=home_ux_pairs(p)
     # The latest-records subtree is hydrated by the Worker; the note is
     # outside it. Check the note only, not the dynamic section opener.
-    controls=[pairs[0][1].removesuffix(pairs[0][0]),*(new for _,new in pairs[1:]),target]
+    # Both localized notes are explicitly reviewed: historical builds did not
+    # carry publication evidence, current builds show it only when documented.
+    # Require exactly one version and the same exact raw/live bytes; no
+    # generic text allowance or relaxation of the remaining home controls.
+    current_notes={
+        "index.html":'<p class="latest-records-date-note"><strong>Datum listiny:</strong> datum dokumentu. Ověřené datum zveřejnění uvádíme pouze tam, kde je doloženo.</p>',
+        "en.html":'<p class="latest-records-date-note"><strong>Document date:</strong> date of the document. We show a verified publication date only where it is documented.</p>',
+    }
+    notes=(pairs[0][1].removesuffix(pairs[0][0]),current_notes[p].encode())
+    note_marker=b'<p class="latest-records-date-note">'
+    require(raw.count(note_marker)==live.count(note_marker)==1
+            and sum(raw.count(x) for x in notes)==sum(live.count(x) for x in notes)==1
+            and all(raw.count(x)==live.count(x) for x in notes),
+            "live homepage publication date note differs "+p)
+    controls=[*(new for _,new in pairs[1:]),target]
     require(all(raw.count(x)==live.count(x)==1 for x in controls)
             and all(b'id="'+mark+b'"' not in raw and b'id="'+mark+b'"' not in live for mark in ASIDE_NAMES),
             "live homepage successor controls differ "+p)

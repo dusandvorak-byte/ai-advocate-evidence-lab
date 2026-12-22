@@ -101,8 +101,8 @@ jobs:
               except (subprocess.SubprocessError,ValueError,IndexError):
                   return False
           # One exact protected bootstrap for non-PDF successor tooling only.
-          EDITORIAL_BOOTSTRAP_BASE = "482a17b58ec4dbb95e30a3f50eb89fca38e19874"
-          EDITORIAL_BOOTSTRAP_DELTA = "87a0ee364d104f990b1527caf46283fa0d380bc358de31cc490f72f214b2fe6c"
+          EDITORIAL_BOOTSTRAP_BASE = "96a9e3ba9b50918023ca0ad09fee13fd650a0aee"
+          EDITORIAL_BOOTSTRAP_DELTA = "9a5ddaf4ee720357ceceef5f90eaead5e5c59b2023b904ad9178454266211d01"
           editorial_bootstrap_pin = rb'(?m)^          EDITORIAL_BOOTSTRAP_DELTA = "[0-9a-f]{64}"$'
           editorial_bootstrap_zero = b'          EDITORIAL_BOOTSTRAP_DELTA = "' + b'0'*64 + b'"'
 
@@ -114,7 +114,7 @@ jobs:
               try:
                   if git("rev-parse",after+"^1").strip()!=before.encode():return False
                   changed=git("diff","--name-only","--no-renames","-z",before,after).split(b"\0")[:-1]
-                  expected=('.github/workflows/cannainsider-publish.yml', '.github/workflows/trusted-pdf-shard-diagnostic.yml', 'cannainsider3/activate-public-mirror.py', 'cannainsider3/d1-runtime-state.py', 'cannainsider3/recipient-metadata-transaction.py', 'cannainsider3/runtime-godot.mjs', 'cannainsider3/sync-public-mirrors.py', 'cannainsider3/test_recipient_activation.py', 'ops/release-pipeline/publisher_capsule.py', 'ops/release-pipeline/publisher_date_correction.py', 'ops/release-pipeline/test_publisher_capsule.py', 'scripts/render-latest-records.mjs', 'scripts/render-latest-records.test.mjs')
+                  expected=('.github/workflows/trusted-pdf-shard-diagnostic.yml', 'cannainsider3/editorial-retained-successor.py', 'cannainsider3/test_retained_editorial_successor.py')
                   if len(changed)!=len(expected) or set(changed)!={p.encode() for p in expected}:
                       return False
                   rows=[]

@@ -121,6 +121,24 @@ class LiveSuccessorTests(unittest.TestCase):
                            live.replace(s.CSS_NEW,s.CSS_OLD)):
                 with self.assertRaisesRegex(ValueError,"live homepage successor controls differ"):
                     s.verify_live_home_successor(projected,tamper,path)
+    def test_home_date_note_only_exact_old_or_new_localized_pair(self):
+        revised={
+            "index.html":'<p class="latest-records-date-note"><strong>Datum listiny:</strong> datum dokumentu. Ověřené datum zveřejnění uvádíme pouze tam, kde je doloženo.</p>',
+            "en.html":'<p class="latest-records-date-note"><strong>Document date:</strong> date of the document. We show a verified publication date only where it is documented.</p>',
+        }
+        for path in s.HOMES:
+            target,pairs=s.home_ux_pairs(path)
+            raw=target+b"\n"+b"\n".join(old for old,_ in pairs)
+            old=s.home_ux_variant(path,raw)
+            prior=pairs[0][1].removesuffix(pairs[0][0]);next_note=revised[path].encode()
+            fresh=old.replace(prior,next_note,1)
+            s.verify_live_home_successor(old,old,path)
+            s.verify_live_home_successor(fresh,fresh+b"hydrated",path)
+            for original,live in ((old,fresh),(fresh,old),(fresh,fresh+prior),
+                                  (fresh,fresh+next_note),(fresh,fresh.replace(next_note,b"")),
+                                  (fresh.replace(next_note,b"unknown"),fresh.replace(next_note,b"unknown"))):
+                with self.assertRaisesRegex(ValueError,"publication date note differs"):
+                    s.verify_live_home_successor(original,live,path)
     def test_exact_live_charter_style_may_not_disappear_or_change(self):
         style=b'<style id="ci-charter-journal">\n.document-transcript pre{font-size:1.05rem}\n</style>\n'
         raw=b"<head>"+style+b"</head><article><pre>authored</pre></article>"
