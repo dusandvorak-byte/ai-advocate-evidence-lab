@@ -2,6 +2,8 @@
 import hashlib
 import importlib.util
 import io
+import json
+import os
 from pathlib import Path
 import tempfile
 import subprocess
@@ -165,6 +167,60 @@ await assert.rejects(verify(x=>x.replace('state (1)','state (2)')), /Chronology 
 await assert.rejects(verify((_,lang)=>'<html lang="'+lang+'">legacy</html>'), /Chronology row count/);
 """
         subprocess.run(["node","--input-type=module","-e",script],cwd=HERE.parent,check=True)
+
+    def test_retained_web_resume_only_renewed_approval_for_exact_final_lf(self):
+        old,current,head,source,release=("a"*40,"b"*40,"c"*40,"d"*40,"e"*40)
+        contract=activation.sync.capsule_contract
+        cap={"schema_version":1,"source_sha":source,"prior_release_sha":release,
+             "prior_worker_version":"12345678-1234-1234-1234-123456789abc","documents":[],
+             "web_assets":{"source_sha":source,"audit_run":55,"artifact_sha256":"f"*64,
+                           "paths":sorted(payload.COVER_PATHS)}}
+        # The real original capsule already ends in LF; renewal adds one more.
+        original=json.dumps(cap,separators=(",",":")).encode()+b"\n"
+        digest=lambda raw:hashlib.sha256(raw).hexdigest()
+        def approval(raw,authorized=True):
+            return json.dumps({"schema_version":1,"authorization_scope":contract.SCOPE,"authorized":authorized,
+                "authorized_target_sha":source,"capsule_sha256":digest(raw)},separators=(",",":")).encode()
+        env={"GITHUB_ACTIONS":"true","GITHUB_EVENT_NAME":"workflow_dispatch","GITHUB_REF":"refs/heads/main",
+             "GITHUB_REPOSITORY":activation.REPO,"GITHUB_JOB":"recover-production",
+             "RECOVERY_OPERATION":"resume","GITHUB_SHA":head}
+        def verify(new_bytes,*,latest=current,head_approval=None,current_approval=None,ancestor=True,resume=True,env_update=None):
+            new_auth=current_approval if current_approval is not None else approval(new_bytes)
+            def raw(path,ref):
+                if ref==old:return approval(original) if path==activation.sync.AUTH_PATH else original
+                if ref==current:return new_auth if path==activation.sync.AUTH_PATH else new_bytes
+                assert ref==head
+                return (head_approval if head_approval is not None else (approval(original) if latest==old else new_auth)) if path==activation.sync.AUTH_PATH else new_bytes
+            def api(path):
+                if path.startswith("commits?"):return [{"sha":latest}]
+                if path=="compare/"+old+"..."+current:return {"status":"ahead" if ancestor else "diverged"}
+                raise AssertionError(path)
+            calls=[]
+            def exact(ref,raw_capsule,*,recovery_head):
+                self.assertEqual(recovery_head,head);calls.append(ref)
+                self.assertEqual(raw_capsule,raw(activation.sync.CAPSULE_PATH,ref))
+                auth=raw(activation.sync.AUTH_PATH,ref)
+                return contract.verify_capsule(raw_capsule,auth),auth
+            with patch.dict(os.environ,{**env,**(env_update or {})},clear=True), \
+                 patch.object(activation.sync,"raw",side_effect=raw),patch.object(activation.sync,"api",side_effect=api), \
+                 patch.object(activation.sync,"direct_authorization",side_effect=exact):
+                result=activation.authenticate_web_recovery_approval(old,original,head,resume=resume)
+            self.assertEqual(calls,[old] if latest==old else [old,current]);return result
+        self.assertEqual(verify(original,latest=old,resume=False),(cap,None))
+        self.assertEqual(verify(original+b"\n"),(cap,{"authorization_sha":current,"capsule_sha256":digest(original+b"\n")}))
+        for raw,kwargs in [
+            (original+b"\n\n",{}),(original+b" ",{}),(original.replace(b'55',b'56')+b"\n",{}),
+            (original.replace(release.encode(),b'1'*40)+b"\n",{}),
+            (original+b"\n",{"head_approval":approval(original)}),
+            (original+b"\n",{"current_approval":approval(original+b"\n",authorized=False)}),
+            (original+b"\n",{"ancestor":False}),(original+b"\n",{"resume":False}),
+            (original+b"\n",{"env_update":{"GITHUB_JOB":"production"}}),
+            (original+b"\n",{"env_update":{"RECOVERY_OPERATION":"reconcile_active"}}),
+            (original+b"\n",{"env_update":{"GITHUB_SHA":"1"*40}}),
+            (original+b"\n",{"latest":old}),
+        ]:
+            with self.subTest(kwargs=kwargs,raw=raw):
+                with self.assertRaises(ValueError):verify(raw,**kwargs)
 
 if __name__=="__main__":unittest.main()
 
