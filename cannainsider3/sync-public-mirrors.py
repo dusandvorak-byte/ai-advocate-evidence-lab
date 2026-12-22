@@ -200,7 +200,7 @@ def receipt_for(run_id):
         if r["authorization_sha"]!=run.get("head_sha") and "orphan_proof" in r:
             proof=r["orphan_proof"];adoption_attempt=r.get("orphan_adoption_attempt")
             require(run.get("event")=="workflow_dispatch" and r.get("recovery_head")==run.get("head_sha")
-                    and isinstance(proof,dict) and set(proof) in ({"run","attempt","head","module_sha256"},{"run","attempt","head","module_sha256","proof_run"})
+                    and isinstance(proof,dict) and set(proof) in ({"run","attempt","head","module_sha256"},{"run","attempt","head","module_sha256","proof_run"},{"run","attempt","head","module_sha256","proof_run","superseded_version","superseded_module_sha256","intent_sha256"})
                     and type(proof["run"]) is int and type(proof["attempt"]) is int
                     and COMMIT.fullmatch(proof["head"]) and SHA.fullmatch(proof["module_sha256"])
                     and type(adoption_attempt) is int and adoption_attempt==run.get("run_attempt"),
@@ -218,9 +218,24 @@ def receipt_for(run_id):
                 require(protected.get("event")=="workflow_dispatch","orphan independent proof run not protected")
                 independent=json.loads(trusted_artifact(proof["proof_run"],"cannainsider-orphan-proof","orphan-proof.json"))
                 require(independent.get("status")=="orphan_verified_inactive_read_only"
-                    and independent.get("module_sha256")==proof["module_sha256"] and independent.get("new_version")==r["runtime_version"]
                     and independent.get("authorization_sha")==r["authorization_sha"] and independent.get("target_sha")==r["target_sha"]
                     and independent.get("manifest_sha256")==r["manifest_sha256"],"orphan independent proof receipt mismatch")
+                if "superseded_version" in proof:
+                    require(independent.get("module_sha256")==proof["superseded_module_sha256"]
+                        and independent.get("new_version")==proof["superseded_version"]!=r["runtime_version"],
+                        "optimized original independent proof mismatch")
+                    intent_raw=trusted_artifact(run_id,"cannainsider-optimized-intent-"+str(adoption_attempt),"optimized-intent.json",16*1024*1024)
+                    intent=json.loads(intent_raw)
+                    require(digest(intent_raw)==proof["intent_sha256"] and intent.get("status")=="optimized_worker_upload_intent"
+                        and intent.get("run_id")==run_id and intent.get("attempt")==adoption_attempt and intent.get("head")==run["head_sha"]
+                        and intent.get("proof_run")==proof["proof_run"] and intent.get("module_sha256")==proof["module_sha256"]
+                        and intent.get("superseded_version")==proof["superseded_version"] and intent.get("superseded_module_sha256")==proof["superseded_module_sha256"]
+                        and intent.get("authorization_sha")==r["authorization_sha"] and intent.get("target_sha")==r["target_sha"]
+                        and intent.get("capsule_sha256")==r["capsule_sha256"] and intent.get("manifest_sha256")==r["manifest_sha256"],
+                        "optimized durable intent receipt mismatch")
+                else:
+                    require(independent.get("module_sha256")==proof["module_sha256"] and independent.get("new_version")==r["runtime_version"],
+                        "orphan independent proof receipt mismatch")
             suffix=str(run_id)+"-"+str(adoption_attempt)
             b=trusted_artifact(run_id,"cannainsider-activation-attempt-"+suffix,"activation-attempt.json")
             attempt=capsule_contract.validate_attempt(json.loads(b))
@@ -314,8 +329,67 @@ def read_host(host,path):
         b=r.read(8*1024*1024+1)
         require(len(b)<=8*1024*1024,"registry too large")
         return json.loads(b),r.headers.get("X-CannaInsider-Version")
+def verify_public_preflight_identity(record):
+    require(os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_EVENT_NAME")=="workflow_dispatch"
+        and os.environ.get("GITHUB_REPOSITORY")==REPO and os.environ.get("GITHUB_REF")=="refs/heads/main"
+        and os.environ.get("GITHUB_JOB") in ("verify-release","create-public-revision","production")
+        and os.environ.get("CANNAINSIDER_ORPHAN_PUBLIC_READ")=="true","public preflight outside exact orphan transaction")
+    require(set(record)=={"status","run_id","attempt","head","authorization_sha","proof_run","version","revision","snapshot_sha256","canonical","unified"}
+        and record["status"]=="full_public_preflight_verified" and record["run_id"]==int(os.environ["GITHUB_RUN_ID"])
+        and record["attempt"]==int(os.environ["GITHUB_RUN_ATTEMPT"]) and record["head"]==os.environ["GITHUB_SHA"]
+        and record["authorization_sha"]==os.environ["AUTH_SHA"] and record["proof_run"]==int(os.environ["ORPHAN_PROOF_RUN"])
+        and COMMIT.fullmatch(record["revision"]) and COMMIT.fullmatch(record["head"])
+        and SHA.fullmatch(record["snapshot_sha256"]) and isinstance(record["version"],str),"public preflight run identity")
+    c,u=by_id(record["canonical"]),by_id(record["unified"])
+    require(set(c)==set(u) and record["unified"]["counts"]["total"]==len(u),"public preflight registry identity")
+    for id,d in c.items():
+        p=d.get("public") or {};pdf=p.get("pdf");h=p.get("sha256");row=u[id]
+        require(row.get("pdf")==("/"+pdf if pdf else None)
+                and (row.get("sha256")==h if pdf else row.get("sha256") is None and row.get("registry_sha256")==h)
+                and (d.get("issue_date") or None)==(row.get("issue_date") or None),"public preflight exact PDF/date identity")
+    return record
+
+
+def verify_public_preflight_anchor(record):
+    for host in HOSTS:
+        release,version=read_host(host,"/api/release")
+        require(version==release.get("version")==record["version"] and release.get("runtime_revision")==record["revision"]
+            and release.get("runtime_snapshot_sha256")==record["snapshot_sha256"]
+            and release.get("scope")=="d1-authoritative","public preflight current anchor changed")
+    return record["version"],record["canonical"],record["unified"]
+
+
+def capture_public_preflight(proof):
+    require(os.environ.get("GITHUB_JOB")=="verify-release" and not os.environ.get("CANNAINSIDER_PUBLIC_PREFLIGHT"),
+            "full public preflight captured once in verify-release")
+    version,c,u=live_registry()
+    record={"status":"full_public_preflight_verified","run_id":int(os.environ["GITHUB_RUN_ID"]),
+        "attempt":int(os.environ["GITHUB_RUN_ATTEMPT"]),"head":os.environ["GITHUB_SHA"],
+        "authorization_sha":os.environ["AUTH_SHA"],"proof_run":int(os.environ["ORPHAN_PROOF_RUN"]),
+        "version":version,"revision":proof["prior_release_sha"],"snapshot_sha256":proof["snapshot_sha256"],"canonical":c,"unified":u}
+    require(version==proof["prior_worker_version"],"public preflight disagrees with durable orphan proof")
+    verify_public_preflight_identity(record);verify_public_preflight_anchor(record)
+    path=Path(os.environ["RUNNER_TEMP"])/"public-preflight.json"
+    with path.open("x",encoding="utf-8") as f:json.dump(record,f,separators=(",",":"))
+    return record
+
+
+def materialize_public_preflight():
+    raw=trusted_artifact(int(os.environ["GITHUB_RUN_ID"]),
+        "cannainsider-public-preflight-"+os.environ["GITHUB_RUN_ATTEMPT"],"public-preflight.json",16*1024*1024)
+    record=verify_public_preflight_identity(json.loads(raw))
+    verify_public_preflight_anchor(record)
+    path=Path(os.environ["RUNNER_TEMP"])/"public-preflight.json"
+    with path.open("xb") as f:f.write(raw)
+
+
 @timed("http.live_registry")
 def live_registry():
+    if os.environ.get("CANNAINSIDER_PUBLIC_PREFLIGHT")=="true":
+        raw=(Path(os.environ["RUNNER_TEMP"])/"public-preflight.json").read_bytes()
+        require(digest(raw)==os.environ.get("CANNAINSIDER_PUBLIC_PREFLIGHT_SHA256"),"durable full public preflight bytes changed")
+        record=verify_public_preflight_identity(json.loads(raw))
+        return verify_public_preflight_anchor(record)
     snapshots=[]
     paths=("/api/release","/data/documents-2026.json","/api/registry")
     pairs=[(host,path) for host in HOSTS for path in paths]

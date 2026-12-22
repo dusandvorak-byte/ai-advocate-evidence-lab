@@ -6,7 +6,7 @@ on:
       operation:
         description: Authorized publication or one-time read-only configuration capture
         type: choice
-        options: [publish, capture_config, recover, resume, orphan, orphan_proof]
+        options: [publish, capture_config, recover, resume, orphan, orphan_proof, orphan_optimized]
         default: publish
         required: true
       authorization_sha:
@@ -47,7 +47,7 @@ permissions:
   contents: read
 
 env:
-  CANNAINSIDER_ORPHAN_PUBLIC_READ: ${{ github.event_name == 'workflow_dispatch' && inputs.operation == 'orphan' && 'true' || 'false' }}
+  CANNAINSIDER_ORPHAN_PUBLIC_READ: ${{ github.event_name == 'workflow_dispatch' && (inputs.operation == 'orphan' || inputs.operation == 'orphan_optimized') && 'true' || 'false' }}
   CANNAINSIDER_MANUAL_AUTH: ${{ github.event_name == 'workflow_dispatch' && inputs.authorization_sha != '' && 'true' || 'false' }}
 
 concurrency:
@@ -212,7 +212,7 @@ jobs:
           retention-days: 90
 
   verify-release:
-    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && (inputs.operation == 'publish' || inputs.operation == 'orphan')) || github.event_name == 'push')
+    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && (inputs.operation == 'publish' || inputs.operation == 'orphan' || inputs.operation == 'orphan_optimized')) || github.event_name == 'push')
     needs: verify-contract
     runs-on: ubuntu-24.04
     timeout-minutes: 8
@@ -256,14 +256,17 @@ jobs:
             fi
           fi
           gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/.release/cannainsider-public-capsule.json?ref=$AUTH_SHA" > "$RUNNER_TEMP/capsule.json"
-          if [[ "$PUBLISH_OPERATION" == orphan ]]; then
+          if [[ "$PUBLISH_OPERATION" == orphan || "$PUBLISH_OPERATION" == orphan_optimized ]]; then
             [[ "$ORIGINAL_RUN" =~ ^[1-9][0-9]*$ && "$ORIGINAL_ATTEMPT" =~ ^[1-9][0-9]*$ && "$ORPHAN_PROOF_RUN" =~ ^[1-9][0-9]*$ ]]
             python3 - <<'PYCODE'
           import importlib.util,os
           spec=importlib.util.spec_from_file_location("activation","cannainsider3/activate-public-mirror.py")
           a=importlib.util.module_from_spec(spec);spec.loader.exec_module(a)
-          a.read_orphan_proof(int(os.environ["ORPHAN_PROOF_RUN"]),os.environ["AUTH_SHA"],int(os.environ["ORIGINAL_RUN"]),int(os.environ["ORIGINAL_ATTEMPT"]),os.environ["GITHUB_SHA"])
+          proof=a.read_orphan_proof(int(os.environ["ORPHAN_PROOF_RUN"]),os.environ["AUTH_SHA"],int(os.environ["ORIGINAL_RUN"]),int(os.environ["ORIGINAL_ATTEMPT"]),os.environ["GITHUB_SHA"])
+          a.sync.capture_public_preflight(proof)
           PYCODE
+            export CANNAINSIDER_PUBLIC_PREFLIGHT=true
+            export CANNAINSIDER_PUBLIC_PREFLIGHT_SHA256="$(sha256sum "$RUNNER_TEMP/public-preflight.json" | awk '{print $1}')"
           fi
           python3 cannainsider3/sync-public-mirrors.py --direct-capsule --plan-revision --capsule "$RUNNER_TEMP/capsule.json" --authorization-ref "$AUTH_SHA" > "$RUNNER_TEMP/plan.json"
           status="$(jq -er .status "$RUNNER_TEMP/plan.json")"
@@ -273,6 +276,15 @@ jobs:
           if [[ "$status" == nothing_new ]]; then
             echo 'nothing_new: exact document already live; no new release, R2 write or Worker version.' >> "$GITHUB_STEP_SUMMARY"
           fi
+
+      - name: Persist full same-transaction public preflight
+        if: inputs.operation == 'orphan' || inputs.operation == 'orphan_optimized'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cannainsider-public-preflight-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/public-preflight.json
+          if-no-files-found: error
+          retention-days: 90
 
   create-public-revision:
     if: github.ref == 'refs/heads/main' && vars.CANNAINSIDER_CLOUD_PUBLISH_ENABLED == 'true' && (needs.verify-release.outputs.status == 'prepared' || needs.verify-release.outputs.status == 'web_only')
@@ -286,6 +298,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       AUTH_SHA: ${{ inputs.authorization_sha || github.sha }}
       PRIOR_RECEIPT_RUN: ${{ needs.verify-release.outputs.prior_receipt_run }}
+      ORPHAN_PROOF_RUN: ${{ inputs.orphan_proof_run }}
+      PUBLISH_OPERATION: ${{ inputs.operation }}
     outputs:
       public_revision: ${{ steps.create.outputs.public_revision }}
     steps:
@@ -293,6 +307,19 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - name: Verify and materialize durable same-run public preflight
+        if: inputs.operation == 'orphan' || inputs.operation == 'orphan_optimized'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PYCODE'
+          import importlib.util
+          spec=importlib.util.spec_from_file_location("sync","cannainsider3/sync-public-mirrors.py")
+          s=importlib.util.module_from_spec(spec);spec.loader.exec_module(s)
+          s.materialize_public_preflight()
+          PYCODE
+          echo "CANNAINSIDER_PUBLIC_PREFLIGHT=true" >> "$GITHUB_ENV"
+          echo "CANNAINSIDER_PUBLIC_PREFLIGHT_SHA256=$(sha256sum "$RUNNER_TEMP/public-preflight.json" | awk '{print $1}')" >> "$GITHUB_ENV"
       - name: Create immutable exact public revision without historical PDF materialization
         id: create
         shell: bash
@@ -305,7 +332,7 @@ jobs:
             test "$AUTH_SHA" = "$GITHUB_SHA"
           fi
           gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/.release/cannainsider-public-capsule.json?ref=$AUTH_SHA" > "$RUNNER_TEMP/capsule.json"
-          if [[ "${{ inputs.operation }}" == orphan ]]; then
+          if [[ "$PUBLISH_OPERATION" == orphan || "$PUBLISH_OPERATION" == orphan_optimized ]]; then
             # The original immutable public revision must exist; no Git write.
             python3 - <<'PYCODE' > "$RUNNER_TEMP/revision.json"
           import importlib.util,os,json
@@ -358,6 +385,19 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: Verify and materialize durable same-run public preflight
+        if: inputs.operation == 'orphan' || inputs.operation == 'orphan_optimized'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PYCODE'
+          import importlib.util
+          spec=importlib.util.spec_from_file_location("sync","cannainsider3/sync-public-mirrors.py")
+          s=importlib.util.module_from_spec(spec);spec.loader.exec_module(s)
+          s.materialize_public_preflight()
+          PYCODE
+          echo "CANNAINSIDER_PUBLIC_PREFLIGHT=true" >> "$GITHUB_ENV"
+          echo "CANNAINSIDER_PUBLIC_PREFLIGHT_SHA256=$(sha256sum "$RUNNER_TEMP/public-preflight.json" | awk '{print $1}')" >> "$GITHUB_ENV"
       - name: Load only pinned tools and verified production config
         shell: bash
         run: |
@@ -408,7 +448,7 @@ jobs:
           activation_args=(--cloud-ci --direct-capsule --capsule "$RUNNER_TEMP/capsule.json" --authorization-ref "$AUTH_SHA" --prior-manifest-ref "$PRIOR_MANIFEST_SHA" --expected-public-revision "$PUBLIC_SHA" --checkout "$GITHUB_WORKSPACE" --config cannainsider3/wrangler.production.json --expected-bindings cannainsider3/production-bindings.json --wrangler "$wrangler")
           mkdir "$RUNNER_TEMP/attempt"
           orphan_args=()
-          if [[ "$PUBLISH_OPERATION" == orphan ]]; then
+          if [[ "$PUBLISH_OPERATION" == orphan || "$PUBLISH_OPERATION" == orphan_optimized ]]; then
             [[ "$ORPHAN_RUN" =~ ^[1-9][0-9]*$ && "$ORPHAN_ATTEMPT" =~ ^[1-9][0-9]*$ ]]
             test "$RELEASE_STATUS" = prepared
             # Use original run ID in reconstructed manifest, not this run ID.
@@ -420,7 +460,38 @@ jobs:
             python3 cannainsider3/activate-public-mirror.py "${activation_args[@]}" --provider-preflight --sync-dir "$RUNNER_TEMP/provider-plan"
             python3 cannainsider3/sync-public-mirrors.py "${sync_args[@]}" --output "$RUNNER_TEMP/staged" --stage-r2 --wrangler "$wrangler"
           fi
+          if [[ "$PUBLISH_OPERATION" == orphan_optimized ]]; then
+            orphan_args+=(--optimized-bundle "$RUNNER_TEMP/optimized-worker.mjs" --optimized-intent-output "$RUNNER_TEMP/optimized-intent.json")
+          fi
           python3 cannainsider3/activate-public-mirror.py "${activation_args[@]}" "${orphan_args[@]}" --prepare-version --sync-dir "$RUNNER_TEMP/staged" --attempt-output "$RUNNER_TEMP/attempt/activation-attempt.json" --context-output "$RUNNER_TEMP/attempt/activation-context.json"
+      - name: Persist optimized Worker exact upload intent BEFORE new version POST
+        if: inputs.operation == 'orphan_optimized'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cannainsider-optimized-intent-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/optimized-intent.json
+          if-no-files-found: error
+          retention-days: 90
+      - name: Upload single reviewed optimized successor of authenticated inactive Worker
+        if: inputs.operation == 'orphan_optimized'
+        env:
+          CLOUDFLARE_D1_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CANNAINSIDER_WORKER_ID: ${{ vars.CANNAINSIDER_WORKER_ID || '24a684438a51443b9b6dac70f4d473f1' }}
+          CANNAINSIDER_ZONE_ID: ${{ vars.CANNAINSIDER_ZONE_ID || '3e7705027de76b25b7e94bab3127cf75' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 cannainsider3/activate-public-mirror.py --cloud-ci --direct-capsule --capsule "$RUNNER_TEMP/capsule.json" --authorization-ref "$AUTH_SHA" --prior-manifest-ref "$PRIOR_MANIFEST_SHA" --expected-public-revision "$PUBLIC_SHA" --checkout "$GITHUB_WORKSPACE" --config cannainsider3/wrangler.production.json --expected-bindings cannainsider3/production-bindings.json --wrangler "$RUNNER_TEMP/wrangler/node_modules/wrangler/bin/wrangler.js" --orphan-run "$ORPHAN_RUN" --orphan-attempt "$ORPHAN_ATTEMPT" --orphan-proof-run "$ORPHAN_PROOF_RUN" --optimized-bundle "$RUNNER_TEMP/optimized-worker.mjs" --prepare-version --sync-dir "$RUNNER_TEMP/staged" --attempt-output "$RUNNER_TEMP/attempt/activation-attempt.json" --context-output "$RUNNER_TEMP/attempt/activation-context.json"
+      - name: Retain unverified optimized version upload acknowledgment even on failure
+        if: always() && inputs.operation == 'orphan_optimized'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cannainsider-optimized-upload-ack-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/optimized-upload-ack.json
+          if-no-files-found: warn
+          retention-days: 90
       - name: Persist activation attempt BEFORE switching traffic
         if: always()
         uses: actions/upload-artifact@v4
@@ -489,7 +560,8 @@ jobs:
           set -euo pipefail
           mkdir "$RUNNER_TEMP/final"
           orphan_args=()
-          if [[ "$PUBLISH_OPERATION" == orphan ]]; then orphan_args=(--orphan-run "$ORPHAN_RUN" --orphan-attempt "$ORPHAN_ATTEMPT" --orphan-proof-run "$ORPHAN_PROOF_RUN"); fi
+          if [[ "$PUBLISH_OPERATION" == orphan || "$PUBLISH_OPERATION" == orphan_optimized ]]; then orphan_args=(--orphan-run "$ORPHAN_RUN" --orphan-attempt "$ORPHAN_ATTEMPT" --orphan-proof-run "$ORPHAN_PROOF_RUN"); fi
+          if [[ "$PUBLISH_OPERATION" == orphan_optimized ]]; then orphan_args+=(--optimized-bundle "$RUNNER_TEMP/optimized-worker.mjs"); fi
           python3 cannainsider3/activate-public-mirror.py "${orphan_args[@]}" --cloud-ci --direct-capsule --activate-prepared --sync-dir "$RUNNER_TEMP/staged" --capsule "$RUNNER_TEMP/capsule.json" --authorization-ref "$AUTH_SHA" --prior-manifest-ref "$PRIOR_MANIFEST_SHA" --expected-public-revision "$PUBLIC_SHA" --checkout "$GITHUB_WORKSPACE" --config cannainsider3/wrangler.production.json --expected-bindings cannainsider3/production-bindings.json --wrangler "$RUNNER_TEMP/wrangler/node_modules/wrangler/bin/wrangler.js" --attempt-output "$RUNNER_TEMP/attempt/activation-attempt.json" --attempt-run "$GITHUB_RUN_ID" --attempt-number "$GITHUB_RUN_ATTEMPT" --final-receipt "$RUNNER_TEMP/final/receipt.json"
       - name: Retain exact public mirror manifest for subsequent releases
         uses: actions/upload-artifact@v4

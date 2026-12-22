@@ -1347,4 +1347,74 @@ class IndependentOrphanProofTests(unittest.TestCase):
             parallel.assert_not_called()
         self.assertEqual(calls,[(host,path) for host in a.sync.HOSTS for path in ("/api/release","/data/documents-2026.json","/api/registry")])
 
+class OptimizedOrphanTests(unittest.TestCase):
+    def test_strict_supersede_one_post_and_foreign_latest_no_post(self):
+        bindings=[{"name":"ASSETS","type":"assets"}]
+        resources={"bindings":bindings,"script_runtime":{"compatibility_date":"2026-01-01"}}
+        tag="mirror-"+"a"*40;cfg={"name":a.WORKER,"main":"versioned-preview-worker.mjs","r2_buckets":[{"binding":"PUBLIC_PDF","bucket_name":a.sync.BUCKET,"jurisdiction":"eu"}],"routes":[{"pattern":"cannainsider.eu/*"},{"pattern":"www.cannainsider.eu/*"}],"assets":{"binding":"ASSETS","run_worker_first":True},"version_metadata":{"binding":"CF_VERSION_METADATA"},"d1_databases":[{"binding":"DB","database_id":"example"}],"compatibility_date":"2026-01-01","compatibility_flags":[]}
+        latest=[FOREIGN];active=[OLD];calls=[];verified=[];acks=[]
+        def metadata(v):return {"id":v,"resources":resources,"annotations":{"workers/tag":tag}}
+        def upload(body,ctype):
+            calls.append(body);latest[0]=NEW;return {"id":NEW}
+        def go():return a.upload_strict_version(OLD,lambda:active[0],lambda:latest[0],metadata,upload,
+                cfg,bindings,b"export default {}",tag,lambda:None,configuration=lambda v:(cfg,bindings),
+                superseded=FOREIGN,verify_superseded=lambda:verified.append(True),post_ack=acks.append)
+        self.assertEqual(go(),NEW);self.assertEqual(len(calls),1);self.assertGreater(len(verified),1);self.assertEqual(acks,[NEW])
+        self.assertIn(b'"keep_assets":true',calls[0])
+        with self.assertRaisesRegex(ValueError,"not latest"):go()
+        self.assertEqual(len(calls),1)
+        latest[0]=FOREIGN;active[0]=NEW
+        with self.assertRaisesRegex(ValueError,"not latest"):go()
+        self.assertEqual(len(calls),1)
+        # A provider detail failure after a successful POST must retain the
+        # exact returned UUID and prevent any second POST on retry.
+        latest[0]=FOREIGN;active[0]=OLD;acks.clear();calls.clear()
+        def bad_metadata(v):
+            if v==NEW:raise ValueError("provider detail unavailable")
+            return metadata(v)
+        with self.assertRaisesRegex(ValueError,"provider detail unavailable"):
+            a.upload_strict_version(OLD,lambda:active[0],lambda:latest[0],bad_metadata,upload,
+                cfg,bindings,b"export default {}",tag,lambda:None,configuration=lambda v:(cfg,bindings),
+                superseded=FOREIGN,verify_superseded=lambda:None,post_ack=acks.append)
+        self.assertEqual(acks,[NEW]);self.assertEqual(len(calls),1)
+        with self.assertRaisesRegex(ValueError,"not latest"):go()
+        self.assertEqual(len(calls),1)
+    def test_public_preflight_reuse_requires_exact_run_identity_bytes_and_fresh_both_anchors(self):
+        d=doc("foo");canonical=reg(d);unified=uni(d);unified["documents"][0]["issue_date"]=d["issue_date"]
+        proof={"prior_worker_version":OLD,"prior_release_sha":"a"*40,"snapshot_sha256":"b"*64}
+        release={"version":OLD,"runtime_revision":"a"*40,"runtime_snapshot_sha256":"b"*64,"scope":"d1-authoritative"}
+        with tempfile.TemporaryDirectory() as root:
+            env={"GITHUB_ACTIONS":"true","GITHUB_EVENT_NAME":"workflow_dispatch","GITHUB_REPOSITORY":a.REPO,
+                "GITHUB_REF":"refs/heads/main","GITHUB_JOB":"verify-release","GITHUB_RUN_ID":"12","GITHUB_RUN_ATTEMPT":"1",
+                "GITHUB_SHA":"c"*40,"AUTH_SHA":"d"*40,"ORPHAN_PROOF_RUN":"11","CANNAINSIDER_ORPHAN_PUBLIC_READ":"true",
+                "RUNNER_TEMP":root}
+            calls=[]
+            def read(host,path):
+                calls.append((host,path));return (release if path=="/api/release" else canonical if path=="/data/documents-2026.json" else unified,OLD)
+            with patch.dict(a.os.environ,env,clear=True),patch.object(a.sync,"read_host",side_effect=read):
+                rec=a.sync.capture_public_preflight(proof);path=pathlib.Path(root)/"public-preflight.json"
+                self.assertEqual(sum(p!="/api/release" for h,p in calls),4)
+                a.os.environ["CANNAINSIDER_PUBLIC_PREFLIGHT"]="true";a.os.environ["CANNAINSIDER_PUBLIC_PREFLIGHT_SHA256"]=a.sha(path.read_bytes())
+                calls.clear()
+                self.assertEqual(a.sync.live_registry(),(OLD,canonical,unified));self.assertEqual(a.sync.live_registry(),(OLD,canonical,unified))
+                self.assertEqual(calls,[(h,"/api/release") for _ in range(2) for h in a.sync.HOSTS])
+                with patch.object(a.sync,"read_host",return_value=({**release,"runtime_snapshot_sha256":"0"*64},OLD)):
+                    with self.assertRaisesRegex(ValueError,"current anchor changed"):a.sync.live_registry()
+                raw=path.read_bytes();path.write_bytes(raw+b" ")
+                with self.assertRaisesRegex(ValueError,"bytes changed"):a.sync.live_registry()
+                path.write_bytes(raw);a.os.environ["GITHUB_RUN_ATTEMPT"]="2"
+                with self.assertRaisesRegex(ValueError,"run identity"):a.sync.live_registry()
+    def test_wrong_durable_intent_run_and_changed_module_rejected(self):
+        version=OLD;sha="a"*64;record={"status":"optimized_worker_upload_intent","run_id":12,"attempt":1,"head":"b"*40,
+        "proof_run":11,"authorization_sha":"c"*40,"prior_worker_version":OLD,"superseded_version":FOREIGN,
+        "superseded_module_sha256":sha,"target_sha":"d"*40,"manifest_sha256":sha,"config_sha256":sha,"capsule_sha256":sha,
+        "module_sha256":"e"*64,"snapshot_sha256":sha,"probes":[],"slalom":{"rows":[]}}
+        env={"GITHUB_RUN_ID":"12","GITHUB_RUN_ATTEMPT":"1","GITHUB_SHA":"b"*40}
+        with patch.dict(a.os.environ,env),patch.object(a.sync,"trusted_artifact",return_value=json.dumps(record).encode()):
+            self.assertEqual(a.read_optimized_intent(12,1,"b"*40)[1],record)
+            with self.assertRaisesRegex(ValueError,"same protected"):a.read_optimized_intent(12,2,"b"*40)
+        record["module_sha256"]=sha
+        with patch.dict(a.os.environ,env),patch.object(a.sync,"trusted_artifact",return_value=json.dumps(record).encode()):
+            with self.assertRaisesRegex(ValueError,"intent identity"):a.read_optimized_intent(12,1,"b"*40)
+
 if __name__=="__main__":unittest.main()

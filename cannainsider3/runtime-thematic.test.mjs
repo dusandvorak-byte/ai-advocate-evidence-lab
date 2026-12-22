@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {projectGodot,attachLiveGodot,godotUnavailable,canonicalForUnrenderedAttachments} from './runtime-godot.mjs';
+import {projectGodot,attachLiveGodot,godotUnavailable,canonicalForUnrenderedAttachments,attachExplicitLiveAnnexes} from './runtime-godot.mjs';
 import {projectSlalom} from './runtime-justice-slalom-projection.mjs';
 import {projectLiveSlalom,attachProjectedSlalom} from './runtime-live-slalom-projection.mjs';
 const IN='incoming_from_state_or_public_institution',OUT='outgoing_from_user_or_alliance';
@@ -23,6 +23,19 @@ test('Godot failure is explicit; ID/path/hash loss or relation loss not silently
 });
 test('existing attachment card keeps its exact link without blocking Godot or duplicating the attachment',()=>{
  const html='<main><li data-attachment-id="doc-attachment"><a href="/ai-advocate-evidence-lab/documents/attachment.pdf">Archive</a></li></main>';assert.deepEqual(canonicalForUnrenderedAttachments(html,canonical).documents.map(d=>d.id),canonical.documents.filter(d=>d.id!==attachment.id).map(d=>d.id));assert.throws(()=>canonicalForUnrenderedAttachments(html.replace('attachment.pdf','wrong.pdf'),canonical),/attachment identity mismatch/);assert.throws(()=>canonicalForUnrenderedAttachments(html.replace('</main>',html.slice(6,-7)+'</main>'),canonical),/attachment identity mismatch/);
+});
+test('approved explicit D1 annex visible separately without legacy origin, covering date or main count change',()=>{
+ const annex={...attachment,parent_document_id:old.id,annex_index:1,relations:[{type:'priloha_k',target_id:old.id}],public:{...attachment.public,approval_receipt:'exact authorized public identity'}};
+ const c=registry(canonical.documents.map(d=>d.id===annex.id?annex:d));
+ for(const en of [false,true]){
+  const lang=en?'en':'cs',godot=attachLiveGodot(historic(en),c,unified,[institution],lang),out=attachExplicitLiveAnnexes(godot,c,unified,lang);
+  assert.match(out,/data-attachment-id="doc-attachment"/);assert.match(out,/documents\/attachment.pdf/);assert.match(out,new RegExp('href="#'+(en?'en-':'')+'doc-old"'));
+  assert.equal((out.match(/data-row-number=/g)||[]).length,4);assert.equal((out.match(/data-attachment-id=/g)||[]).length,1);assert.equal(attachExplicitLiveAnnexes(out,c,unified,lang),out);
+  assert.match(out,en?/Date of issue alone is not evidence of delivery/:/Datum vydání samo neprokazuje doručení/);
+  const broken=structuredClone(unified);broken.documents.find(d=>d.id===annex.id).sha256='0'.repeat(64);assert.throws(()=>attachExplicitLiveAnnexes(godot,c,broken,lang),/PDF identity/);
+  const unapproved=structuredClone(c);delete unapproved.documents.find(d=>d.id===annex.id).public.approval_receipt;assert.equal(attachExplicitLiveAnnexes(godot,unapproved,unified,lang),godot);
+  const unrelated=structuredClone(c);unrelated.documents.find(d=>d.id===annex.id).relations=[];assert.equal(attachExplicitLiveAnnexes(godot,unrelated,unified,lang),godot);
+ }
 });
 const recipient=(id,role)=>({institution_id:id,role});
 const oldRow={id:'doc-filing--CZ-COURT',document_id:'doc-filing',number:1,archive_number:10,date:filing.issue_date,recipient_id:institution.id,recipient_order:0,recipient_cs:'Soud',recipient_en:'Court',role:'copy',reference:'',subject_cs:'CZ',subject_en:'EN',pdf:filing.public.pdf,pdf_kind:'original',pdf_sha256:filing.public.sha256};

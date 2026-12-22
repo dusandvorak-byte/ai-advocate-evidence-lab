@@ -132,4 +132,33 @@ export function canonicalForUnrenderedAttachments(html,canonical){
  for(const [markup,tag,id] of matches){const d=byId.get(id),pdf=norm(d?.public?.pdf);demand(!rendered.has(id)&&ID.test(id)&&PDF.test(pdf)&&/^[a-f0-9]{64}$/.test(d.public.sha256||'')&&[...markup.matchAll(anchors)].some(m=>norm(m[1])===pdf),'historical attachment identity mismatch');rendered.add(id);}
  return {...canonical,documents:canonical.documents.filter(d=>!rendered.has(d.id))};
 }
+// A newly approved D1 annex does not need a legacy origin label or an
+// inferred covering/receipt date. Keep the existing legacy panel intact.
+export function attachExplicitLiveAnnexes(html,canonical,unified,lang){
+ assertRegistryIdentity(canonical,unified);
+ const en=lang==='en',begin='<!-- LIVE-EXPLICIT-ANNEXES:BEGIN -->',end='<!-- LIVE-EXPLICIT-ANNEXES:END -->';
+ const a=html.indexOf(begin),b=html.indexOf(end);
+ if(a>=0||b>=0){demand(a>=0&&b>a&&html.indexOf(begin,a+begin.length)<0,'explicit annex panel boundary');html=html.slice(0,a)+html.slice(b+end.length);}
+ const byId=new Map(canonical.documents.map(d=>[d.id,d]));
+ const rendered=new Set([...html.matchAll(/\bdata-attachment-id="([^"]+)"/g)].map(m=>m[1]));
+ const rows=canonical.documents.filter(d=>d.document_type==='state_record_attachment'&&d.submission_side===IN&&d.release_excluded!==true&&!rendered.has(d.id)&&d.public?.verification_status==='published'&&typeof d.public.approval_receipt==='string'&&d.public.approval_receipt.trim()&&d.parent_document_id&&
+    (d.relations||[]).some(r=>relationType(r)==='priloha_k'&&relationTarget(r)===d.parent_document_id));
+ const exactPdf=d=>PDF.test(norm(d?.public?.pdf))&&/^[a-f0-9]{64}$/.test(d?.public?.sha256||'');
+ const items=rows.sort(cmp).map(d=>{
+  const parent=byId.get(d.parent_document_id);
+  demand(ID.test(d.id)&&ID.test(d.parent_document_id)&&parent&&parent.id!==d.id&&parent.release_excluded!==true&&parent.submission_side===IN&&parent.document_type!=='state_record_attachment'&&exactPdf(d)&&validDate(d.issue_date)&&typeof d.user_title==='string'&&d.user_title.trim()&&typeof d.title_en==='string'&&d.title_en.trim()&&(d.annex_index==null||Number.isSafeInteger(d.annex_index)&&d.annex_index>0),'explicit annex identity');
+  const label=(en?'Issue date: ':'Datum vydání: ')+d.issue_date;
+  const parentLabel=en?'Parent document':'Rodičovská listina';
+  const parentTitle=title(parent,en);
+  const parentAnchor=(en?'en-':'')+parent.id;
+  const parentLink=html.includes('id="'+parentAnchor+'"')?'<a href="#'+esc(parentAnchor)+'">'+parentTitle+'</a>':exactPdf(parent)?'<a href="'+prefix+esc(norm(parent.public.pdf))+'">'+parentTitle+'</a>':parentTitle;
+  return '<li data-attachment-id="'+esc(d.id)+'">'+(d.annex_index==null?'':esc((en?'Annex ':'Příloha ')+d.annex_index)+': ')+'<a href="'+prefix+esc(norm(d.public.pdf))+'">'+title(d,en)+'</a> <span>('+esc(label)+')</span> · '+esc(parentLabel)+': '+parentLink+'</li>';
+ }).join('');
+ if(!items)return html;
+ const anchor=/<main(?:\s[^>]*)?>/;
+ demand(anchor.test(html),'explicit annex article boundary');
+ const panel=begin+'<section class="state-attachments"><h3>'+(en?'Additional verified attachments':'Další ověřené přílohy')+'</h3><p>'+(en?'Separate from standalone state records. Date of issue alone is not evidence of delivery.':'Mimo počet samostatných státních listin. Datum vydání samo neprokazuje doručení.')+'</p><ul>'+items+'</ul></section>'+end;
+ return html.replace(anchor,m=>m+panel);
+}
+
 export function attachmentsUnavailable(html,lang){const text=lang==='en'?'Additional live attachments could not be verified; existing archive attachments remain accessible.':'Další živé přílohy se nepodařilo ověřit; archivní přílohy zůstávají dostupné.';return html.replace(/<main(?:\s[^>]*)?>/,m=>m+'<p role="status">'+esc(text)+'</p>');}
