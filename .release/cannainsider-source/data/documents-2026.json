@@ -1,1 +1,24 @@
-{"documents":[{"case_ids":["MK-S 6893/2026 SOCNS"],"direction":"internal","document_type":"author_analysis","id":"doc-cz-2026-11-08-mk-6893-2026-socns-prehled-45-cirkvi","institution_id":"CZ-DD","issue_date":"2026-11-08","public":{"pdf":"documents/2026-11-08/2026-11-08-mk-6893-2026-socns-prehled-45-cirkvi.pdf","sha256":"a3bdc8162e4a4b69dd9ea363c931bf6bb0e96b42b24d65e1485707602c3fc12c","source_public_page_count":7,"source_public_size_bytes":375087,"verification_status":"published","approval_receipt":"Authenticated owner approval (2026-12-22), exact original PDF SHA-256 a3bdc8162e4a4b69dd9ea363c931bf6bb0e96b42b24d65e1485707602c3fc12c and approved metadata after successful bound private preflight and individual contextual review, as author analysis."},"reference":"MK-S 6893/2026 SOCNS","relations":[],"source_origin":"internal_upload","submission_side":"unclassified","title_en":"Author’s analysis: overview of 45 churches and religious societies (8 November 2026)","topics":["registrace náboženské společnosti","náboženský pluralismus","Universal Church of Cannabis","autorská analýza"],"user_title":"Autorská analýza: přehled 45 církví a náboženských společností (8. 11. 2026)"}]}
+{
+  "documents": [
+    {
+      "document_type": "state_record",
+      "id": "doc-cz-2026-12-11-uoou-05841-26-12",
+      "institution_id": "CZ-UOOU",
+      "issue_date": "2026-12-11",
+      "public": {
+        "approval_receipt": "Authenticated owner approval (2026-12-22), exact original PDF SHA-256 32b4f601d4ccc3a0dd27e7231e1b35786fd25d870dde268ddf00818a7a02b552 and exact approved public copy note after bound private preflight, individual contextual review, verified signature chain, time stamp and current signed revocation evidence.",
+        "pdf": "documents/2026-12-11/uoou-05841-26-12.pdf",
+        "public_copy_note": "Bitově totožný originál PDF; bez automatické anonymizace nebo přepisu. Kryptografická integrita podpisu ověřena; certifikační řetězec a aktuální stav zneplatnění ověřeny. Datum doručení nezávisle neověřeno.",
+        "sha256": "32b4f601d4ccc3a0dd27e7231e1b35786fd25d870dde268ddf00818a7a02b552",
+        "source_public_page_count": 15,
+        "source_public_size_bytes": 416952,
+        "verification_status": "published"
+      },
+      "reference": "UOOU-05841/26-12",
+      "submission_side": "incoming_from_state_or_public_institution",
+      "submission_side_basis": "deterministic_document_type",
+      "title_en": "Office for Personal Data Protection – decision UOOU-05841/26-12: second annulment of the Supreme Public Prosecutor's Office refusal of information requests",
+      "user_title": "ÚOOÚ – rozhodnutí UOOU-05841/26-12: druhé zrušení odmítnutí informačních žádostí NSZ"
+    }
+  ]
+}
