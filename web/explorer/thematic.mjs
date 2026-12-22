@@ -1,0 +1,51 @@
+// Read-only views of the existing register projections. No duplicate data store.
+export const PATHS={godot:'/zpravy/04082026-010.html',slalom:'/ai-advocate-evidence-lab/data/justice-slalom.json',courts:'/ai-advocate-evidence-lab/data/active-court-dockets.json',index:'/ai-advocate-evidence-lab/data/court-publication-index.json',nsz:'/ai-advocate-evidence-lab/data/nsz-prelitigation-timeline.json'};
+const ORIGIN='https://cannainsider.eu';
+const PREFIX='/ai-advocate-evidence-lab/';
+export const originalLinks={godot:ORIGIN+PATHS.godot,slalom:ORIGIN+PATHS.godot,courts:ORIGIN+'/'};
+const fail=message=>{throw new Error(message)};
+function array(v){if(!Array.isArray(v)||!v.length||v.length>10000)fail('Neúplná projekce');return v;}
+export function safeHref(value,base=ORIGIN+PREFIX){
+ if(typeof value!=='string'||!value.trim()||/[\x00-\x1f\x7f]/.test(value))fail('Neplatný veřejný odkaz');
+ const u=new URL(value,base);if(u.protocol!=='https:'||u.username||u.password)fail('Nepovolený odkaz');return u.href;
+}
+function path(value){const u=new URL(safeHref(value));if(u.hostname!=='cannainsider.eu'&&u.hostname!=='www.cannainsider.eu')return null;return u.pathname.replace(/^\/ai-advocate-evidence-lab\//,'/');}
+function unique(rows,key){if(new Set(rows.map(key)).size!==rows.length)fail('Duplicitní řádek projekce');return rows;}
+function docsById(docs){return new Map(docs.map(x=>[x.id,x]));}
+function requireDoc(byId,id){const d=byId.get(id);if(!d)fail('Listina z projekce chybí v živém registru');return d;}
+export function slalomRows(source,docs){const byId=docsById(docs);return unique(array(source.rows),r=>r.id).map(r=>{
+ const doc=requireDoc(byId,r.document_id);const url=safeHref(r.pdf);
+ if(!doc.url||path(url)!==doc.url||doc.publicSha!==r.pdf_sha256||!r.recipient_id||!r.role)fail('Neshoda listiny/role Slalomu');
+ return {...r,doc,url};
+});}
+export function courtRows(active,publications,nsz,docs){
+ const byId=docsById(docs), dockets=unique(array(active.rows),r=>r.id), groups=unique(array(publications.rows),r=>r.docket_id);
+ if(dockets.length!==groups.length||dockets.some(r=>!groups.some(x=>x.docket_id===r.id)))fail('Neshoda soudních větví');
+ const checkItem=(item,contextAllowed=false)=>{const doc=item.document_id?requireDoc(byId,item.document_id):null;if(!doc&&!contextAllowed)fail('Chybí ID listiny');const href=safeHref(item.href);if(doc&&item.link_kind==='pdf'&&path(href)!==doc.url)fail('Neshodný odkaz listiny');return {...item,doc,href};};
+ const branches=dockets.map(r=>{const x=groups.find(g=>g.docket_id===r.id);for(const id of [...(r.godot_document_ids??[]),...(r.slalom_document_ids??[])])requireDoc(byId,id);return {...r,archive:x.external_archive_url?safeHref(x.external_archive_url):null,groups:array(x.groups).map(g=>({...g,items:(g.items??[]).map(i=>checkItem(i))})),links:[...(r.links??[]),...(r.media_links??[])].map(l=>({...l,href:safeHref(l.href)}))};});
+ return {branches,nszGroups:array(nsz.groups).map(g=>({...g,items:(g.items??[]).map(i=>checkItem(i,true))}))};
+}
+export function godotRows(markup,docs,Parser=globalThis.DOMParser){
+ const byId=docsById(docs), parsed=new Parser().parseFromString(markup,'text/html');
+ const tables=parsed.querySelectorAll('table.state-love-table');if(tables.length!==1)fail('Godot: nepodařilo se určit původní tabulku');
+ const table=tables[0]; const base=safeHref(parsed.querySelector('base[href]')?.getAttribute('href')||PREFIX,ORIGIN+PATHS.godot);
+ if(new URL(base).origin!==ORIGIN)fail('Nepovolená báze Godotu');
+ const registryPdfs=new Set(docs.filter(x=>x.url).map(x=>x.url));
+ const rows=[...table.querySelectorAll('tr[data-state-love-id]')];if(!rows.length||rows.length>10000)fail('Neúplný Godot');
+ return unique(rows.map(tr=>{const id=tr.getAttribute('data-state-love-id'),doc=requireDoc(byId,id),cells=[...tr.querySelectorAll('td')];if(cells.length!==7)fail('Změněná tabulka Godot');return {id,doc,cells:cells.map(td=>({text:td.textContent.trim(),links:[...td.querySelectorAll('a[href]')].map(a=>{const href=safeHref(a.getAttribute('href'),base);if(/\.pdf$/i.test(new URL(href).pathname)&&!registryPdfs.has(path(href)))fail('PDF Godot mimo registr');return {href,label:a.textContent.trim()};})}))};}),r=>r.id);
+}
+async function read(path,format='json'){
+ const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),10000);
+ try{const r=await fetch(path,{credentials:'same-origin',cache:'no-store',redirect:'error',signal:ctrl.signal});if(!r.ok||!(format==='json'?/^application\/json\b/i:/^text\/(?:plain|html)\b/i).test(r.headers.get('content-type')||''))fail('Zdroj není dostupný');const v=await r.text();if(v.length>8_000_000)fail('Příliš velká projekce');return format==='json'?JSON.parse(v):v;}finally{clearTimeout(timer);}
+}
+export async function acquireThematic(mode,docs){if(!docs.length)fail('Registr není ověřen');if(mode==='slalom')return slalomRows(await read(PATHS.slalom),docs);if(mode==='godot')return godotRows(await read(PATHS.godot,'text'),docs);if(mode==='courts')return courtRows(...await Promise.all([PATHS.courts,PATHS.index,PATHS.nsz].map(p=>read(p))),docs);fail('Neznámý pohled');}
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const a=(href,label)=>`<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(label||href)}</a>`;
+const card=(d,label)=>`<button type="button" class="doc-title" data-doc="${esc(d.id)}">${esc(label||d.title)}</button>`;
+const table=(heads,rows)=>`<div class="table-scroll"><table class="table projection-table"><thead><tr>${heads.map(x=>`<th scope="col">${esc(x)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
+export function renderThematic(mode,data){
+ if(mode==='slalom')return `<p>${data.length} řádků podle adresátů; ${new Set(data.map(r=>r.document_id)).size} listin. Jedna listina může mít více rolí.</p>`+table(['Č.','Datum','Adresát / role','Značka','Podání / zdroj'],data.map(r=>`<tr data-projection-id="${esc(r.id)}"><td>${esc(r.number)}</td><td>${esc(r.date||'Neuvedeno')}</td><td>${esc(r.recipient_cs)}<br><small>${esc(r.recipient_id)} · ${esc(r.role)} · ${esc(r.recipient_order)}</small></td><td>${esc(r.reference)}</td><td>${card(r.doc,r.subject_cs)}<br>${a(r.url,'Veřejné PDF')}</td></tr>`));
+ if(mode==='godot')return `<p>${data.length} původních řádků z Godotu; přímé zdrojové odkazy zachovány. Kontext a odkazy nepředstavují novou procesní relaci.</p>`+table(['Č.','Dne','Orgán','č. j./sp. zn.','Co se stalo','Na co orgán reaguje','Námitka / opravný prostředek'],data.map(r=>`<tr data-projection-id="${esc(r.id)}">${r.cells.map((c,i)=>`<td>${esc(c.text)}${i===4?'<br>'+card(r.doc,'Detail listiny'):''}${c.links.map(l=>'<br>'+a(l.href,l.label)).join('')}</td>`).join('')}</tr>`));
+ const rows=g=>g.items.map(i=>`<li data-membership="${esc(i.document_id||i.archive_reference_id||'context')}">${esc(i.date||'Neuvedeno')} · ${esc(i.reference||'Bez značky')} ${i.doc?card(i.doc,i.title_cs||i.doc.title):'<strong>Historický kontext bez ID:</strong> '+esc(i.title_cs)} · ${a(i.href,i.link_kind==='pdf'?'Veřejné PDF':'Původní veřejný odkaz')}</li>`).join('');
+ return `<p>${data.branches.length} soudních větví z existujícího veřejného přehledu. Členství zachováváme, nejde o nové právní hodnocení.</p>`+data.branches.map(r=>`<article class="read-card" data-docket-id="${esc(r.id)}"><h2>${esc(r.reference)}</h2><p>${esc(r.court_cs)}</p><h3>Meritum</h3><p>${esc(r.merit_cs)}</p><h3>Opravné prostředky</h3><p>${esc(r.remedy_cs)}</p><h3>Vyšší instance</h3><p>${esc(r.supreme_cs)}</p><h3>Média a další kontext</h3><p>${esc(r.media_cs)}</p><ul>${r.links.map(l=>`<li>${a(l.href,l.label_cs)}</li>`).join('')}${r.archive?`<li>${a(r.archive,'Původní archiv kauzy')}</li>`:''}</ul>${r.groups.map(g=>`<details data-group="${esc(g.id)}"><summary>${esc(g.label_cs)} (${g.items.length})</summary><ul>${rows(g)}</ul></details>`).join('')}</article>`).join('')+`<article class="read-card"><h2>Předžalobní chronologie NSZ</h2>${data.nszGroups.map(g=>`<details data-nsz-group="${esc(g.id)}"><summary>${esc(g.title_cs)} (${g.items.length})</summary><ul>${rows(g)}</ul></details>`).join('')}</article>`;
+}
