@@ -1,4 +1,43 @@
+// Only these three previously verified canonical registry IDs have broken
+// historical Godot article fragments; point to their live registry detail.
+// The public Explorer still validates its complete canonical registry before
+// opening a document. Other links, chronology, and source URLs stay intact.
+function repairKnownGodotFallbackLinks(root, origin) {
+  const ids = new Set([
+    'doc-cz-dd-2026-08-15-zadost-soucinnost-osz-prostejov',
+    'doc-cz-dd-2026-08-15-seste-doplneni-predzalobni-vyzvy-nsz',
+    'doc-cz-dd-2026-08-15-doplneni-dohledu-vsz-praha-olomouc'
+  ]);
+  const articlePath = '/zpravy/04082026-010.html';
+  for (const link of root.querySelectorAll('a[href]')) {
+    let url;
+    try { url = new URL(link.getAttribute('href'), origin + '/'); }
+    catch { continue; }
+    if (url.origin !== origin || url.pathname !== articlePath || url.search) continue;
+    const id = url.hash.slice(1);
+    if (ids.has(id)) link.setAttribute('href', '/explorer/?view=all#' + id);
+  }
+}
+
 (async () => {
+  // Repair before any network fetch; archived views can be unavailable.
+  repairKnownGodotFallbackLinks(document, location.origin);
+  // The retained offline shell has 197 historical rows, not today's intake.
+  // Never label every recorded document as a decision or count an absent view.
+  for (const counter of document.querySelectorAll('[data-state-document-count]')) {
+    const label=counter.parentElement?.querySelector('span');
+    if (!label) continue;
+    if (counter.textContent.trim()==='197') {
+      label.textContent=document.documentElement.lang==='en'
+        ? 'Historical fallback chronology (197 rows), not the current register.'
+        : 'Historický záložní přehled (197 řádků), nikoli počet listin v živém registru.';
+    } else {
+      label.textContent=document.documentElement.lang==='en'
+        ? 'Records in the displayed Godot chronology, not a count of decisions.'
+        : 'Listiny ve zobrazené chronologii Godot, nikoli počet rozhodnutí.';
+    }
+  }
+
   const isEnglish = document.documentElement.lang === 'en';
   const ensureStylesheet = href => {
     if (document.querySelector(`link[href="${href}"]`)) return;

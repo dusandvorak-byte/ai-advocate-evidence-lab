@@ -1,56 +1,172 @@
 {
-  "base_sha": "c75f86b851d0aa8819f0905e037a8b35e0f1a423",
+  "base_sha": "f0f085ae3b195b24aa8314118e805c8bda24e426",
   "changes": {
     "en.html": {
-      "next_payload_sha256": "96a25eafdfda8f7cae97e5287ba589e24aef11a39522901586a31de4be1afdcc",
-      "next_source_sha256": "2f6236196f6fb71c58d58a5f6b866490b622daa0ce886ac4a152082d15c868a5",
-      "prior_payload_sha256": "72a23cd8ecb99079192173c1e4d611466c800eb404b2f803d3a9449b5c7c9d68",
-      "prior_source_sha256": "a0ec62dd2a7818a09dfa7cc89c95cb835256ad7dc140c844981dad43530597dd"
+      "next_payload_sha256": "714026b80e53007c845745c97731618e4b9df9220713035b36f9eabdee192192",
+      "next_source_sha256": "efd8c2064b96d361ecd20d79cffc5d19381c8891bbd6e47f7b393c674b5d3787",
+      "prior_payload_sha256": "96a25eafdfda8f7cae97e5287ba589e24aef11a39522901586a31de4be1afdcc",
+      "prior_source_sha256": "2f6236196f6fb71c58d58a5f6b866490b622daa0ce886ac4a152082d15c868a5",
+      "splices": [
+        {
+          "new": "<style id=\"ci-global-search-style\">.ci-global-search{box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:end;gap:.45rem;max-width:1160px;margin:.7rem auto;padding:.45rem .8rem;color:inherit}.ci-global-search label{flex:1 1 17rem;min-width:0;font-size:.95rem;font-weight:650}.ci-global-search input[type=search]{box-sizing:border-box;display:block;width:100%;margin-top:.25rem;padding:.65rem .75rem;border:1px solid #878778;background:#fffdf6;color:#111712;font:inherit}.ci-global-search button{padding:.68rem .95rem;border:1px solid #263b2b;background:#263b2b;color:#fff3dd;font:inherit;font-weight:650;cursor:pointer}.ci-global-search input:focus-visible,.ci-global-search button:focus-visible{outline:3px solid #e8ad61;outline-offset:2px}@media(max-width:760px){.ci-global-search input[type=search],.ci-global-search button{min-height:44px}}</style></head>",
+          "old": "</head>"
+        },
+        {
+          "new": "</nav><form id=\"search\" class=\"ci-global-search\" action=\"/explorer/\" method=\"get\" role=\"search\" aria-label=\"Search cases, records and articles\"><input type=\"hidden\" name=\"lang\" value=\"en\"><label>Search cases, records and articles<input type=\"search\" name=\"q\" maxlength=\"200\" placeholder=\"Case number, topic, institution or title\" required></label><button type=\"submit\">Search</button></form>",
+          "old": "</nav>"
+        }
+      ]
     },
     "explorer/app.mjs": {
-      "next_payload_sha256": "6614b9da2e4c3b98313b07b3dc16267ae111d110af082f09a58abf08ccb07139",
-      "next_source_sha256": "6614b9da2e4c3b98313b07b3dc16267ae111d110af082f09a58abf08ccb07139",
-      "prior_payload_sha256": "018a5017cdb873c50cee790de78aecc80a5a830863a9627e5deeeb9b7b33e704",
-      "prior_source_sha256": "018a5017cdb873c50cee790de78aecc80a5a830863a9627e5deeeb9b7b33e704"
+      "next_payload_sha256": "5d006cde287501e523ca39d89513d4442e9fee2a808346cb61bb0ca5153d1ba9",
+      "next_source_sha256": "5d006cde287501e523ca39d89513d4442e9fee2a808346cb61bb0ca5153d1ba9",
+      "prior_payload_sha256": "6614b9da2e4c3b98313b07b3dc16267ae111d110af082f09a58abf08ccb07139",
+      "prior_source_sha256": "6614b9da2e4c3b98313b07b3dc16267ae111d110af082f09a58abf08ccb07139",
+      "splices": []
     },
     "explorer/index.html": {
-      "next_payload_sha256": "06dd3c8ecc3f4bf2f692596fad033624389b97d55f4a4e3f1e574f4bd5f3aa54",
-      "next_source_sha256": "06dd3c8ecc3f4bf2f692596fad033624389b97d55f4a4e3f1e574f4bd5f3aa54",
-      "prior_payload_sha256": "7f9bed8c1038420cf1dec5f00e6f2947de3b453486b8f2bd857e4f8d88e2cc7c",
-      "prior_source_sha256": "7f9bed8c1038420cf1dec5f00e6f2947de3b453486b8f2bd857e4f8d88e2cc7c"
+      "next_payload_sha256": "cbe21302c16b53d64700655acefdae90cd0b749d1f7d61511797e688a0eb4bbc",
+      "next_source_sha256": "cbe21302c16b53d64700655acefdae90cd0b749d1f7d61511797e688a0eb4bbc",
+      "prior_payload_sha256": "06dd3c8ecc3f4bf2f692596fad033624389b97d55f4a4e3f1e574f4bd5f3aa54",
+      "prior_source_sha256": "06dd3c8ecc3f4bf2f692596fad033624389b97d55f4a4e3f1e574f4bd5f3aa54",
+      "splices": []
+    },
+    "explorer/registry.mjs": {
+      "next_payload_sha256": "f47c96ee5b61194fc872dfb10935c07b5b8fe62af14dbac43a4667ee1545b91c",
+      "next_source_sha256": "f47c96ee5b61194fc872dfb10935c07b5b8fe62af14dbac43a4667ee1545b91c",
+      "prior_payload_sha256": "76c38aabc27d88772e4013034dbaa0a2ed28d572b912c95767d1d90c5c21b808",
+      "prior_source_sha256": "76c38aabc27d88772e4013034dbaa0a2ed28d572b912c95767d1d90c5c21b808",
+      "splices": []
+    },
+    "explorer/spisovna.css": {
+      "next_payload_sha256": "1dd768b87a403db0ac24697e013dfea8803e0214369eb8d37b8006d098ed9c2a",
+      "next_source_sha256": "1dd768b87a403db0ac24697e013dfea8803e0214369eb8d37b8006d098ed9c2a",
+      "prior_payload_sha256": "e32bf8270c9bd3c46b48ca041ed7f07731d45e665e7913676ac9b94691193458",
+      "prior_source_sha256": "e32bf8270c9bd3c46b48ca041ed7f07731d45e665e7913676ac9b94691193458",
+      "splices": []
     },
     "explorer/thematic.mjs": {
-      "next_payload_sha256": "4f2c41301465116cd1ed6e59e631fe21c24bb096f8933720aaabc639a9fa5624",
-      "next_source_sha256": "4f2c41301465116cd1ed6e59e631fe21c24bb096f8933720aaabc639a9fa5624",
-      "prior_payload_sha256": "880f1934c077158846f32dfff5503a99ec6cce2066bd180f8c893853c9ed0212",
-      "prior_source_sha256": "880f1934c077158846f32dfff5503a99ec6cce2066bd180f8c893853c9ed0212"
+      "next_payload_sha256": "61b8e25774d464bc07e2aa005021facbcf156acf0907f97f1968057ea251bff8",
+      "next_source_sha256": "61b8e25774d464bc07e2aa005021facbcf156acf0907f97f1968057ea251bff8",
+      "prior_payload_sha256": "4f2c41301465116cd1ed6e59e631fe21c24bb096f8933720aaabc639a9fa5624",
+      "prior_source_sha256": "4f2c41301465116cd1ed6e59e631fe21c24bb096f8933720aaabc639a9fa5624",
+      "splices": []
     },
     "index.html": {
-      "next_payload_sha256": "921d0afbb03deeba7c43ef707c03e617fa1167351f19592c26c29f13bae4dba2",
-      "next_source_sha256": "4d29bddd380539da70456e289807dccf9f74ff0389bd223c1a7a7971c170fe0e",
-      "prior_payload_sha256": "1c85f9503c21ca435c7fc61858f3b42334a5a44b37dbc878d0ea22fa78ac402d",
-      "prior_source_sha256": "3e15e6126ed63320e71d3eb378db50545f5b61cbb76aaa59736dfbb10987b9c9"
+      "next_payload_sha256": "7ab753d16206887fa8e02c2b1915b8a8cb7540b1e8c480ff9fcf63c4baa8bbf3",
+      "next_source_sha256": "aaae0b9723246596f6f074eecf8a98448ea4ad2ac72aa85002b2764e6ffb6a9f",
+      "prior_payload_sha256": "921d0afbb03deeba7c43ef707c03e617fa1167351f19592c26c29f13bae4dba2",
+      "prior_source_sha256": "4d29bddd380539da70456e289807dccf9f74ff0389bd223c1a7a7971c170fe0e",
+      "splices": [
+        {
+          "new": "<style id=\"ci-global-search-style\">.ci-global-search{box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:end;gap:.45rem;max-width:1160px;margin:.7rem auto;padding:.45rem .8rem;color:inherit}.ci-global-search label{flex:1 1 17rem;min-width:0;font-size:.95rem;font-weight:650}.ci-global-search input[type=search]{box-sizing:border-box;display:block;width:100%;margin-top:.25rem;padding:.65rem .75rem;border:1px solid #878778;background:#fffdf6;color:#111712;font:inherit}.ci-global-search button{padding:.68rem .95rem;border:1px solid #263b2b;background:#263b2b;color:#fff3dd;font:inherit;font-weight:650;cursor:pointer}.ci-global-search input:focus-visible,.ci-global-search button:focus-visible{outline:3px solid #e8ad61;outline-offset:2px}@media(max-width:760px){.ci-global-search input[type=search],.ci-global-search button{min-height:44px}}</style></head>",
+          "old": "</head>"
+        },
+        {
+          "new": "</nav><form id=\"vyhledat\" class=\"ci-global-search\" action=\"/explorer/\" method=\"get\" role=\"search\" aria-label=\"Vyhledat kauzy, listiny a články\"><input type=\"hidden\" name=\"lang\" value=\"cs\"><label>Vyhledat kauzy, listiny a články<input type=\"search\" name=\"q\" maxlength=\"200\" placeholder=\"Spisová značka, téma, instituce nebo název\" required></label><button type=\"submit\">Vyhledat</button></form>",
+          "old": "</nav>"
+        }
+      ]
+    },
+    "live-dockets.js": {
+      "next_payload_sha256": "b42894238788fc91d0f3a635053fbcd81230fca3663fc967123178bcc97411fb",
+      "next_source_sha256": "b42894238788fc91d0f3a635053fbcd81230fca3663fc967123178bcc97411fb",
+      "prior_payload_sha256": "f69b52afe3590c91ca96d16c4891b886de6a45ef4a798d816a4b256d9503de67",
+      "prior_source_sha256": "f69b52afe3590c91ca96d16c4891b886de6a45ef4a798d816a4b256d9503de67",
+      "splices": []
     },
     "news/15122026-014.html": {
-      "next_payload_sha256": "2719d35820ef87c494aace05000118fd17efc03c1ea49d63565dca613758c9fd",
-      "next_source_sha256": "113b1f4cc31faba6b03d556576e57ba1a9d2c2999bf700105d7ab19d3ba6449a",
-      "prior_payload_sha256": "a9c508ab703776f111866ad0cfd1748fc927e1e06954301364b460461040dbbe",
-      "prior_source_sha256": "dcb14d79c04b3a937867775e09a80af39ed25628481ef3e72dd9d53bcaa0dff2"
+      "next_payload_sha256": "fc52e44bb05cc13a2c662e237ffd4fa125daadfdd2e079ae2d1574ad0948b75a",
+      "next_source_sha256": "a71059dff64f54e138fc4708d81375651baaed08143a68ba6e791127e75a6aa8",
+      "prior_payload_sha256": "2719d35820ef87c494aace05000118fd17efc03c1ea49d63565dca613758c9fd",
+      "prior_source_sha256": "113b1f4cc31faba6b03d556576e57ba1a9d2c2999bf700105d7ab19d3ba6449a",
+      "splices": [
+        {
+          "new": "<style id=\"ci-global-search-style\">.ci-global-search{box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:end;gap:.45rem;max-width:1160px;margin:.7rem auto;padding:.45rem .8rem;color:inherit}.ci-global-search label{flex:1 1 17rem;min-width:0;font-size:.95rem;font-weight:650}.ci-global-search input[type=search]{box-sizing:border-box;display:block;width:100%;margin-top:.25rem;padding:.65rem .75rem;border:1px solid #878778;background:#fffdf6;color:#111712;font:inherit}.ci-global-search button{padding:.68rem .95rem;border:1px solid #263b2b;background:#263b2b;color:#fff3dd;font:inherit;font-weight:650;cursor:pointer}.ci-global-search input:focus-visible,.ci-global-search button:focus-visible{outline:3px solid #e8ad61;outline-offset:2px}@media(max-width:760px){.ci-global-search input[type=search],.ci-global-search button{min-height:44px}}</style><style id=\"ci-charter-reading-polish\">\n.article-shell .article-header::after{content:none}\n.ci-charter-support{display:inline-flex;align-items:center;gap:.45rem;min-height:44px;padding:.4rem .65rem;border:1px solid currentColor;border-radius:6px;color:#89342e;background:#fff3dd;font-weight:800;font-size:.9rem;line-height:1.2;text-decoration:none}\n.ci-charter-support:visited{color:#89342e}\n.ci-charter-support:hover,.ci-charter-support:focus-visible{color:#fff3dd;background:#89342e;outline:2px solid #89342e;outline-offset:3px}\n.ci-charter-support svg{width:1em;height:1em;flex:none}\n@media screen{\n  .article-shell .article-header>.ci-charter-support{position:absolute;inset-block-start:1rem;inset-inline-end:0}\n  .article-shell .article-header:has(>.ci-charter-support) .kicker{padding-inline-end:9rem}\n  .ci-charter-reading{max-inline-size:68ch;margin:1.1rem auto 0;color:#232926;font:400 clamp(1.0625rem,1rem + .24vw,1.1875rem)/1.66 var(--ci-head,Georgia,serif);overflow-wrap:anywhere}\n  .ci-charter-reading p{margin:0 0 .85em}\n  .ci-charter-reading .ci-source-page{margin:1.35rem 0 .65rem;padding-block-start:.7rem;border-block-start:1px solid #d6dbd3;color:#4b5143;font:700 .79rem/1.45 system-ui,sans-serif}\n  .ci-charter-reading .ci-source-page:first-child{margin-block-start:0;padding:0;border:0}\n  .ci-charter-reading .ci-page-footer{margin:.75rem 0;color:#4b5143;font-size:.84em}\n  .ci-charter-transcript-toggle>summary{display:list-item;cursor:pointer;min-height:44px;padding:.6rem 0;color:#405b58;font:700 .93rem/1.4 system-ui,sans-serif;text-decoration:underline;text-underline-offset:.2em}\n  .ci-charter-transcript-toggle:not([open])>pre{display:none}\n  .ci-charter-transcript-toggle[open]+.ci-charter-reading{display:none}\n  @media(max-width:34rem){\n    .article-shell .article-header>.ci-charter-support{position:static;margin:0 0 .85rem}\n    .article-shell .article-header:has(>.ci-charter-support) .kicker{padding-inline-end:0}\n  }\n}\n@media print{.ci-charter-support,.ci-charter-reading,.ci-charter-transcript-toggle>summary{display:none!important}.ci-charter-transcript-toggle:not([open])>pre{display:block!important;content-visibility:visible!important}}\n</style>\n</head>",
+          "old": "</head>"
+        },
+        {
+          "new": "</nav><form id=\"search\" class=\"ci-global-search\" action=\"/explorer/\" method=\"get\" role=\"search\" aria-label=\"Search cases, records and articles\"><input type=\"hidden\" name=\"lang\" value=\"en\"><label>Search cases, records and articles<input type=\"search\" name=\"q\" maxlength=\"200\" placeholder=\"Case number, topic, institution or title\" required></label><button type=\"submit\">Search</button></form>",
+          "old": "</nav>"
+        },
+        {
+          "new": "<header class=\"article-header\"><a class=\"ci-charter-support\" href=\"/en.html#support\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"currentColor\" d=\"M12 21s-8-4.9-10-10.1C.2 6.2 6.1 2.5 12 8c5.9-5.5 11.8-1.8 10 2.9C20 16.1 12 21 12 21Z\"/></svg>Support us</a>",
+          "old": "<header class=\"article-header\">"
+        },
+        {
+          "new": "<script id=\"ci-charter-reading-enhancement\">\n(() => {\n  const box=document.querySelector('.article-shell .document-transcript'), original=box?.querySelector(':scope > pre');\n  if(!original||original.children.length)return;\n  const en=document.documentElement.lang==='en', raw=original.textContent;\n  const marker=/^\\s*<PARSED TEXT FOR PAGE: ([1-9]|1[0-3]) \\/ 13>\\s*$/;\n  const footer=/^Mgr\\. Dušan Dvořák \\| (?:strana|page) ([1-9]|1[0-3])$/;\n  const reading=document.createElement('div'), toggle=document.createElement('details'), summary=document.createElement('summary');\n  reading.className='ci-charter-reading';\n  toggle.className='ci-charter-transcript-toggle';\n  summary.textContent=en?'View the unchanged transcript':'Zobrazit nezměněný přepis';\n  toggle.append(summary);\n  const added=[], markers=[], footers=[], pending=[];\n  function append(text,className){\n    const p=document.createElement('p');if(className)p.className=className;\n    p.textContent=text;reading.append(p);return p;\n  }\n  function flush(){\n    if(!pending.length)return;\n    const text=pending.splice(0).join(' ');\n    added.push(append(text).textContent);\n  }\n  for(const whole of raw.split(/\\r?\\n/)){\n    const line=whole.trim(), parsed=marker.exec(line), byline=footer.exec(line);\n    if(parsed){\n      flush();markers.push(Number(parsed[1]));\n      append((en?'Source page ':'Strana předlohy ')+parsed[1]+' / 13','ci-source-page');\n    }else if(byline){\n      flush();footers.push(Number(byline[1]));\n      added.push(append(line,'ci-page-footer').textContent);\n    }else if(line){pending.push(line);}\n    else flush();\n  }\n  flush();\n  const normalized=s=>s.replace(/\\s+/gu,' ').trim();\n  const sequence=xs=>xs.length===13&&xs.every((v,i)=>v===i+1);\n  // Never replace a different or malformed extraction. The unaltered transcript remains available.\n  if(!sequence(footers)||(!en&&!sequence(markers))||(en&&markers.length)||\n      normalized(added.join(' '))!==normalized(raw.split(/\\r?\\n/).filter(l=>!marker.test(l)).join(' ')))return;\n  box.insertBefore(toggle,original);\n  toggle.append(original);\n  box.append(reading);\n  window.addEventListener('beforeprint',()=>{toggle.dataset.printWasOpen=String(toggle.open);toggle.open=true;});\n  window.addEventListener('afterprint',()=>{if(toggle.dataset.printWasOpen==='false')toggle.open=false;delete toggle.dataset.printWasOpen;});\n})();\n</script>\n</body>",
+          "old": "</body>"
+        }
+      ]
+    },
+    "news/index.html": {
+      "next_payload_sha256": "403eefc5098e72b93f6506431f5341d39c0d59453cdd56a598380f1eec40c70a",
+      "next_source_sha256": "faef82b278833f49ad0bdec2f03028f583fb9960b4d11fb1c06004e935197c52",
+      "prior_payload_sha256": "6b9f04d4e6519c22acee856151ac6eccd291c4169582f36344e5d1fd5c4a0c1c",
+      "prior_source_sha256": "1531476134ecf0ea9dd6c4236b4de6859de427014fba983fa21605d5252cfbc8",
+      "splices": [
+        {
+          "new": "<style id=\"ci-global-search-style\">.ci-global-search{box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:end;gap:.45rem;max-width:1160px;margin:.7rem auto;padding:.45rem .8rem;color:inherit}.ci-global-search label{flex:1 1 17rem;min-width:0;font-size:.95rem;font-weight:650}.ci-global-search input[type=search]{box-sizing:border-box;display:block;width:100%;margin-top:.25rem;padding:.65rem .75rem;border:1px solid #878778;background:#fffdf6;color:#111712;font:inherit}.ci-global-search button{padding:.68rem .95rem;border:1px solid #263b2b;background:#263b2b;color:#fff3dd;font:inherit;font-weight:650;cursor:pointer}.ci-global-search input:focus-visible,.ci-global-search button:focus-visible{outline:3px solid #e8ad61;outline-offset:2px}@media(max-width:760px){.ci-global-search input[type=search],.ci-global-search button{min-height:44px}}</style></head>",
+          "old": "</head>"
+        },
+        {
+          "new": "</nav><form id=\"search\" class=\"ci-global-search\" action=\"/explorer/\" method=\"get\" role=\"search\" aria-label=\"Search cases, records and articles\"><input type=\"hidden\" name=\"lang\" value=\"en\"><label>Search cases, records and articles<input type=\"search\" name=\"q\" maxlength=\"200\" placeholder=\"Case number, topic, institution or title\" required></label><button type=\"submit\">Search</button></form>",
+          "old": "</nav>"
+        },
+        {
+          "new": "href=\"#search\">Search</a>",
+          "old": "href=\"en.html#search\">Search</a>"
+        }
+      ]
     },
     "zpravy/15122026-014.html": {
-      "next_payload_sha256": "fa25a594c083a6246b66ed5ffe1c10591ad0a2be6348e5e0611746a3d9aa2ff5",
-      "next_source_sha256": "b83583f235df74933a040fe7c63f4d2f37a1b9ccd802264c53773b11090a4320",
-      "prior_payload_sha256": "d3ea2118475232e07c51d91de2e4e216867743353eb983481a7c756a3f9f272d",
-      "prior_source_sha256": "9f7dbb83b74cdabea6557470d30ce8990dfedd8b72d30b1f4beac206bb27f21f"
+      "next_payload_sha256": "2e186053c30efa64e1a29bfc2e5de5a72319316d239b444ec1281b433b998ef2",
+      "next_source_sha256": "1491346fd881a05c6c0ab6bdfbe35eb816e15b34def329c5fc5434f0e02c0d2e",
+      "prior_payload_sha256": "fa25a594c083a6246b66ed5ffe1c10591ad0a2be6348e5e0611746a3d9aa2ff5",
+      "prior_source_sha256": "b83583f235df74933a040fe7c63f4d2f37a1b9ccd802264c53773b11090a4320",
+      "splices": [
+        {
+          "new": "<style id=\"ci-global-search-style\">.ci-global-search{box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:end;gap:.45rem;max-width:1160px;margin:.7rem auto;padding:.45rem .8rem;color:inherit}.ci-global-search label{flex:1 1 17rem;min-width:0;font-size:.95rem;font-weight:650}.ci-global-search input[type=search]{box-sizing:border-box;display:block;width:100%;margin-top:.25rem;padding:.65rem .75rem;border:1px solid #878778;background:#fffdf6;color:#111712;font:inherit}.ci-global-search button{padding:.68rem .95rem;border:1px solid #263b2b;background:#263b2b;color:#fff3dd;font:inherit;font-weight:650;cursor:pointer}.ci-global-search input:focus-visible,.ci-global-search button:focus-visible{outline:3px solid #e8ad61;outline-offset:2px}@media(max-width:760px){.ci-global-search input[type=search],.ci-global-search button{min-height:44px}}</style><style id=\"ci-charter-reading-polish\">\n.article-shell .article-header::after{content:none}\n.ci-charter-support{display:inline-flex;align-items:center;gap:.45rem;min-height:44px;padding:.4rem .65rem;border:1px solid currentColor;border-radius:6px;color:#89342e;background:#fff3dd;font-weight:800;font-size:.9rem;line-height:1.2;text-decoration:none}\n.ci-charter-support:visited{color:#89342e}\n.ci-charter-support:hover,.ci-charter-support:focus-visible{color:#fff3dd;background:#89342e;outline:2px solid #89342e;outline-offset:3px}\n.ci-charter-support svg{width:1em;height:1em;flex:none}\n@media screen{\n  .article-shell .article-header>.ci-charter-support{position:absolute;inset-block-start:1rem;inset-inline-end:0}\n  .article-shell .article-header:has(>.ci-charter-support) .kicker{padding-inline-end:9rem}\n  .ci-charter-reading{max-inline-size:68ch;margin:1.1rem auto 0;color:#232926;font:400 clamp(1.0625rem,1rem + .24vw,1.1875rem)/1.66 var(--ci-head,Georgia,serif);overflow-wrap:anywhere}\n  .ci-charter-reading p{margin:0 0 .85em}\n  .ci-charter-reading .ci-source-page{margin:1.35rem 0 .65rem;padding-block-start:.7rem;border-block-start:1px solid #d6dbd3;color:#4b5143;font:700 .79rem/1.45 system-ui,sans-serif}\n  .ci-charter-reading .ci-source-page:first-child{margin-block-start:0;padding:0;border:0}\n  .ci-charter-reading .ci-page-footer{margin:.75rem 0;color:#4b5143;font-size:.84em}\n  .ci-charter-transcript-toggle>summary{display:list-item;cursor:pointer;min-height:44px;padding:.6rem 0;color:#405b58;font:700 .93rem/1.4 system-ui,sans-serif;text-decoration:underline;text-underline-offset:.2em}\n  .ci-charter-transcript-toggle:not([open])>pre{display:none}\n  .ci-charter-transcript-toggle[open]+.ci-charter-reading{display:none}\n  @media(max-width:34rem){\n    .article-shell .article-header>.ci-charter-support{position:static;margin:0 0 .85rem}\n    .article-shell .article-header:has(>.ci-charter-support) .kicker{padding-inline-end:0}\n  }\n}\n@media print{.ci-charter-support,.ci-charter-reading,.ci-charter-transcript-toggle>summary{display:none!important}.ci-charter-transcript-toggle:not([open])>pre{display:block!important;content-visibility:visible!important}}\n</style>\n</head>",
+          "old": "</head>"
+        },
+        {
+          "new": "</nav><form id=\"vyhledat\" class=\"ci-global-search\" action=\"/explorer/\" method=\"get\" role=\"search\" aria-label=\"Vyhledat kauzy, listiny a články\"><input type=\"hidden\" name=\"lang\" value=\"cs\"><label>Vyhledat kauzy, listiny a články<input type=\"search\" name=\"q\" maxlength=\"200\" placeholder=\"Spisová značka, téma, instituce nebo název\" required></label><button type=\"submit\">Vyhledat</button></form>",
+          "old": "</nav>"
+        },
+        {
+          "new": "<header class=\"article-header\"><a class=\"ci-charter-support\" href=\"/#podpora\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\" focusable=\"false\"><path fill=\"currentColor\" d=\"M12 21s-8-4.9-10-10.1C.2 6.2 6.1 2.5 12 8c5.9-5.5 11.8-1.8 10 2.9C20 16.1 12 21 12 21Z\"/></svg>Podpořte nás</a>",
+          "old": "<header class=\"article-header\">"
+        },
+        {
+          "new": "<script id=\"ci-charter-reading-enhancement\">\n(() => {\n  const box=document.querySelector('.article-shell .document-transcript'), original=box?.querySelector(':scope > pre');\n  if(!original||original.children.length)return;\n  const en=document.documentElement.lang==='en', raw=original.textContent;\n  const marker=/^\\s*<PARSED TEXT FOR PAGE: ([1-9]|1[0-3]) \\/ 13>\\s*$/;\n  const footer=/^Mgr\\. Dušan Dvořák \\| (?:strana|page) ([1-9]|1[0-3])$/;\n  const reading=document.createElement('div'), toggle=document.createElement('details'), summary=document.createElement('summary');\n  reading.className='ci-charter-reading';\n  toggle.className='ci-charter-transcript-toggle';\n  summary.textContent=en?'View the unchanged transcript':'Zobrazit nezměněný přepis';\n  toggle.append(summary);\n  const added=[], markers=[], footers=[], pending=[];\n  function append(text,className){\n    const p=document.createElement('p');if(className)p.className=className;\n    p.textContent=text;reading.append(p);return p;\n  }\n  function flush(){\n    if(!pending.length)return;\n    const text=pending.splice(0).join(' ');\n    added.push(append(text).textContent);\n  }\n  for(const whole of raw.split(/\\r?\\n/)){\n    const line=whole.trim(), parsed=marker.exec(line), byline=footer.exec(line);\n    if(parsed){\n      flush();markers.push(Number(parsed[1]));\n      append((en?'Source page ':'Strana předlohy ')+parsed[1]+' / 13','ci-source-page');\n    }else if(byline){\n      flush();footers.push(Number(byline[1]));\n      added.push(append(line,'ci-page-footer').textContent);\n    }else if(line){pending.push(line);}\n    else flush();\n  }\n  flush();\n  const normalized=s=>s.replace(/\\s+/gu,' ').trim();\n  const sequence=xs=>xs.length===13&&xs.every((v,i)=>v===i+1);\n  // Never replace a different or malformed extraction. The unaltered transcript remains available.\n  if(!sequence(footers)||(!en&&!sequence(markers))||(en&&markers.length)||\n      normalized(added.join(' '))!==normalized(raw.split(/\\r?\\n/).filter(l=>!marker.test(l)).join(' ')))return;\n  box.insertBefore(toggle,original);\n  toggle.append(original);\n  box.append(reading);\n  window.addEventListener('beforeprint',()=>{toggle.dataset.printWasOpen=String(toggle.open);toggle.open=true;});\n  window.addEventListener('afterprint',()=>{if(toggle.dataset.printWasOpen==='false')toggle.open=false;delete toggle.dataset.printWasOpen;});\n})();\n</script>\n</body>",
+          "old": "</body>"
+        }
+      ]
+    },
+    "zpravy/index.html": {
+      "next_payload_sha256": "591b492e836ca415d42d54288e86cae90c78bd86f196682dc761a73fee8e5a62",
+      "next_source_sha256": "2ed4fe0ee78f520e03740afa91f2e5554f8a4e365673b056bc33ce608a5c6533",
+      "prior_payload_sha256": "46f0db0aaa16c6e23176d2ae1e8cbdd03d5399ec782ea6e0f52266a7bf64c626",
+      "prior_source_sha256": "d474011f8e889ebed65d7a19aca55da5cafca132ae3769907ccdba95826106b6",
+      "splices": [
+        {
+          "new": "<style id=\"ci-global-search-style\">.ci-global-search{box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:end;gap:.45rem;max-width:1160px;margin:.7rem auto;padding:.45rem .8rem;color:inherit}.ci-global-search label{flex:1 1 17rem;min-width:0;font-size:.95rem;font-weight:650}.ci-global-search input[type=search]{box-sizing:border-box;display:block;width:100%;margin-top:.25rem;padding:.65rem .75rem;border:1px solid #878778;background:#fffdf6;color:#111712;font:inherit}.ci-global-search button{padding:.68rem .95rem;border:1px solid #263b2b;background:#263b2b;color:#fff3dd;font:inherit;font-weight:650;cursor:pointer}.ci-global-search input:focus-visible,.ci-global-search button:focus-visible{outline:3px solid #e8ad61;outline-offset:2px}@media(max-width:760px){.ci-global-search input[type=search],.ci-global-search button{min-height:44px}}</style></head>",
+          "old": "</head>"
+        },
+        {
+          "new": "</nav><form id=\"vyhledat\" class=\"ci-global-search\" action=\"/explorer/\" method=\"get\" role=\"search\" aria-label=\"Vyhledat kauzy, listiny a články\"><input type=\"hidden\" name=\"lang\" value=\"cs\"><label>Vyhledat kauzy, listiny a články<input type=\"search\" name=\"q\" maxlength=\"200\" placeholder=\"Spisová značka, téma, instituce nebo název\" required></label><button type=\"submit\">Vyhledat</button></form>",
+          "old": "</nav>"
+        }
+      ]
     }
   },
   "explorer_test_change": {
-    "after_sha256": "4992f6821a49e3d2cc9f0a20b3e71461131978409d52a914aa966e4da580be7d",
-    "before_sha256": "4ec71db3f7ed2118025d5e31a5a0e473bb23e3db30c3c2899d3960a3e6c64cd9"
+    "after_sha256": "263151c8b097c4c2886f587e1ae3ec4f0844a481cde4061022cf82c0008b9209",
+    "before_sha256": "4992f6821a49e3d2cc9f0a20b3e71461131978409d52a914aa966e4da580be7d"
   },
-  "prior_receipt_run": 51096753477,
-  "prior_receipt_sha256": "abcd00b666eae3654f56caaf130537568d0ffca5937821be9d05146bcaa61aec",
-  "prior_release_sha": "767319519011c4960c7bce1936799e5ac9ef81c3",
-  "prior_worker_version": "e8c22e5c-a79f-4b8a-bd10-69aee49e06b5",
-  "schema": "explorer-housekeeping-v1"
+  "prior_receipt_run": 51116387076,
+  "prior_receipt_sha256": "54f3de429f709ea0d6b05777eb9aec44bc1e84b56e1456f48c91fa5aa7fe9f06",
+  "prior_release_sha": "684cb3d87f234f177996fb217d6a9b5c3255e62c",
+  "prior_worker_version": "dad44fe4-2bac-48dc-81ff-5e42c9f9e8b7",
+  "schema": "retained-editorial-review-v2"
 }

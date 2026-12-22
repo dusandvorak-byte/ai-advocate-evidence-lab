@@ -32,6 +32,39 @@ export function searchOverview(query,docs,cards,themes,matchingDocs){
  return {cards:matchedCards,themes:matchedThemes,caseIds,documents:matchingDocs};
 }
 const roleLabels=Object.freeze({primary:'Hlavní adresát',copy:'Na vědomí',simultaneous:'Současně',through:'Prostřednictvím'});
+// The live editorial archives are the article search source. Parse only their
+// displayed headings and summaries; never build a second article database or
+// claim full-text search. Keep editions distinct when one archive omits an ID.
+export function parseArticleArchive(markup,lang,Parser=globalThis.DOMParser){
+ if(!['cs','en'].includes(lang)||typeof markup!=='string')fail('Neplatný archiv zpráv');
+ const parsed=new Parser().parseFromString(markup,'text/html'),prefix=lang==='cs'?'zpravy':'news';
+ const archive=parsed.querySelectorAll('.archive-list');if(archive.length!==1)fail('Chybí archiv zpráv');
+ const rows=array([...archive[0].querySelectorAll('article.archive-item')]);
+ return unique(rows.map(row=>{
+  const link=row.querySelector('h2 a[href]'),time=row.querySelector('time[datetime]');
+  if(!link||!time)fail('Neplatný článek archivu');
+  const href=new URL(link.getAttribute('href'),ORIGIN+'/');
+  if(href.protocol!=='https:'||!['cannainsider.eu','www.cannainsider.eu'].includes(href.hostname)||href.username||href.password||href.search||href.hash)fail('Nepovolený odkaz článku');
+  const id=href.pathname.match(new RegExp('^/'+prefix+'/([0-9]{8}-[0-9]{3})\\.html$'))?.[1];const date=time.getAttribute('datetime');
+  if(!id||!/^\d{4}-\d{2}-\d{2}$/.test(date||''))fail('Neplatný identifikátor či datum článku');
+  const title=link.textContent.trim();if(!title||title.length>1000)fail('Neplatný název článku');
+  const paragraphs=[...row.querySelectorAll('p')].map(p=>p.textContent.trim()).filter(Boolean);
+  return {id,lang,date,path:href.pathname,title,summary:paragraphs.join(' ').slice(0,2000)};
+ }),r=>r.id);
+}
+export function searchArticles(query,cs,en,language='cs'){
+ const tokens=normalizeSearch(query).split(/\s+/).filter(Boolean);if(!tokens.length)return [];
+ const merged=new Map();for(const row of [...cs,...en]){
+  const group=merged.get(row.id)??{id:row.id,date:row.date};
+  if(group[row.lang]||group.date!==row.date)fail('Neshoda vydání článku');group[row.lang]=row;merged.set(row.id,group);
+ }
+ return [...merged.values()].filter(g=>tokens.every(t=>normalizeSearch([g.id,g.date,g.cs?.title,g.cs?.summary,g.en?.title,g.en?.summary].join(' ')).includes(t))).sort((a,b)=>b.date.localeCompare(a.date)||a.id.localeCompare(b.id)).map(g=>({...g,selected:g[language]??g.cs??g.en}));
+}
+export async function acquireArticleIndex(){
+ const [cs,en]=await Promise.all([read('/zpravy/index.html','text',true),read('/news/index.html','text',true)]);
+ if(cs.version!==en.version)fail('Archivy článků mají rozdílné verze');
+ return {cs:parseArticleArchive(cs.data,'cs'),en:parseArticleArchive(en.data,'en'),version:cs.version};
+}
 const roles=new Set(Object.keys(roleLabels));
 const exactSet=(a,b)=>a.length===b.length&&new Set(a).size===a.length&&new Set(b).size===b.length&&a.every(x=>b.includes(x));
 function versionCheck(source){if(source?.schema_version!=='1.0'&&source?.schema_version!=='1')fail('Neznámá verze projekce');}
@@ -133,7 +166,12 @@ export function godotRows(markup,docs,Parser=globalThis.DOMParser){
  if(new URL(base).origin!==ORIGIN)fail('Nepovolená báze Godotu');
  const registryPdfs=new Set(docs.filter(x=>x.url).map(x=>x.url));
  const rows=[...table.querySelectorAll('tr[data-state-love-id]')];if(!rows.length||rows.length>10000)fail('Neúplný Godot');
- return unique(rows.map(tr=>{const id=tr.getAttribute('data-state-love-id'),doc=requireDoc(byId,id),cells=[...tr.querySelectorAll('td')];if(cells.length!==7)fail('Změněná tabulka Godot');return {id,doc,cells:cells.map(td=>({text:td.textContent.trim(),links:[...td.querySelectorAll('a[href]')].map(a=>{const href=safeHref(a.getAttribute('href'),base);if(/\.pdf$/i.test(new URL(href).pathname)&&!registryPdfs.has(path(href)))fail('PDF Godot mimo registr');return {href,label:a.textContent.trim()};})}))};}),r=>r.id);
+ const results=unique(rows.map(tr=>{const id=tr.getAttribute('data-state-love-id'),doc=requireDoc(byId,id),cells=[...tr.querySelectorAll('td')];if(cells.length!==7)fail('Změněná tabulka Godot');return {id,doc,cells:cells.map(td=>({text:td.textContent.trim(),links:[...td.querySelectorAll('a[href]')].map(a=>{const href=safeHref(a.getAttribute('href'),base);if(/\.pdf$/i.test(new URL(href).pathname)&&!registryPdfs.has(path(href)))fail('PDF Godot mimo registr');return {href,label:a.textContent.trim()};})}))};}),r=>r.id);
+ const eligible=docs.filter(d=>d.submissionSide==='incoming_from_state_or_public_institution'&&d.date>='2026-05-01'&&['state_record','official_response','court_order'].includes(d.kind));
+ const counts=Object.fromEntries(['state_record','official_response','court_order'].map(k=>[k,eligible.filter(d=>d.kind===k).length]));
+ const complete=exactSet(results.map(r=>r.id),eligible.map(d=>d.id));
+ return Object.assign(results,{registryIncoming:eligible.length,registryCounts:counts,complete});
+
 }
 async function read(path,format='json',versioned=false){
  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),10000);
@@ -172,7 +210,7 @@ const card=(d,label)=>`<button type="button" class="doc-title" data-doc="${esc(d
 const table=(heads,rows)=>`<div class="table-scroll"><table class="table projection-table"><thead><tr>${heads.map(x=>`<th scope="col">${esc(x)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 export function renderThematic(mode,data){
  if(mode==='slalom')return `<p>${data.length} řádků podle adresátů; ${new Set(data.map(r=>r.document_id)).size} různých listin. Jedna listina může mít více adresátů. Datum je datum listiny, nikoli datum zveřejnění ani doklad o odeslání.</p><p>${Number.isSafeInteger(data.pendingCount)?`Čekající záznamy mimo přehled podle zdroje: ${data.pendingCount}. Důvody tato projekce nerozlišuje.`:'Zdroj neuvádí počet nezařazených záznamů; úplnost všech podání nelze potvrdit.'} Role přebíráme ze zdroje: Hlavní adresát · Na vědomí · Současně · Prostřednictvím.</p>`+table(['Č.','Datum listiny','Adresát / role','Značka','Podání / zdroj'],data.map(r=>`<tr data-projection-id="${esc(r.id)}"><td>${esc(r.number)}</td><td>${esc(r.date||'Neuvedeno')}</td><td>${esc(r.recipient_cs||r.recipient_id)}<br><small>${esc(roleLabels[r.role])}</small></td><td>${esc(r.reference)}</td><td>${card(r.doc,r.subject_cs)}<br>${a(r.url,'Veřejné PDF')}</td></tr>`));
- if(mode==='godot')return `<p>${data.length} původních řádků z Godotu; přímé zdrojové odkazy zachovány. Kontext a odkazy nepředstavují novou procesní relaci.</p>`+table(['Č.','Dne','Orgán','č. j./sp. zn.','Co se stalo','Na co orgán reaguje','Námitka / opravný prostředek'],data.map(r=>`<tr data-projection-id="${esc(r.id)}">${r.cells.map((c,i)=>`<td>${esc(c.text)}${i===4?'<br>'+card(r.doc,'Detail listiny'):''}${c.links.map(l=>'<br>'+a(l.href,l.label)).join('')}</td>`).join('')}</tr>`));
+ if(mode==='godot')return `<p>${data.length} řádků načtené Godot chronologie; ${data.complete?'odpovídají ověřenému veřejnému registru.':'úplnost vůči živému registru není potvrzena.'} Přímé zdrojové odkazy zachovány. Kontext a odkazy nepředstavují novou procesní relaci.</p>${data.registryCounts?`<p>Živý registr: ${data.registryIncoming} příchozích listin od 1. 5. 2026 (${data.registryCounts.state_record} státních záznamů, ${data.registryCounts.official_response} úředních odpovědí, ${data.registryCounts.court_order} soudních rozhodnutí); jde o evidované listiny, ne počet rozhodnutí.</p>`:''}`+table(['Č.','Dne','Orgán','č. j./sp. zn.','Co se stalo','Na co orgán reaguje','Námitka / opravný prostředek'],data.map(r=>`<tr data-projection-id="${esc(r.id)}">${r.cells.map((c,i)=>`<td>${esc(c.text)}${i===1&&r.doc.dateContext?'<br><small>'+esc(r.doc.dateContext.label+': '+r.doc.dateContext.date+(r.doc.verifiedIssueDate?' · Datum předlohy: '+r.doc.verifiedIssueDate:'')+' · '+r.doc.dateContext.note)+'</small>':''}${i===4?'<br>'+card(r.doc,'Detail listiny'):''}${c.links.map(l=>'<br>'+a(l.href,l.label)).join('')}</td>`).join('')}</tr>`));
  const rows=g=>g.items.map(i=>`<li data-membership="${esc(i.document_id||i.archive_reference_id||'context')}">${esc(i.date||'Neuvedeno')} · ${esc(i.reference||'Bez značky')} ${i.doc?card(i.doc,i.title_cs||i.doc.title):'<strong>Historický kontext bez ID:</strong> '+esc(i.title_cs)} · ${a(i.href,i.link_kind==='pdf'?'Veřejné PDF':'Původní veřejný odkaz')}</li>`).join('');
  return (data.archivalEdition?`<p><strong>Ověřené archivní vydání: 13 soudních větví, 647 členství (215 různých listin), 39 položek NSZ.</strong> Živý registr při posledním načtení obsahoval ${data.registryCount} záznamů. Archivní členství zahrnují i institucionální souvislosti; nejde o počet aktivních řízení ani o úplnost dnešních spisů. Novější listiny hledej ve Všech listinách a kartách kauz.</p>`:`<p>${data.branches.length} soudních větví z nezávisle ověřeného přehledu. Členství neprokazuje procesní roli.</p>`)+data.branches.map(r=>`<article class="read-card" data-docket-id="${esc(r.id)}"><h2>${esc(r.reference)}</h2><p>${esc(r.court_cs)}</p><h3>Meritum</h3><p>${esc(r.merit_cs)}</p><h3>Opravné prostředky</h3><p>${esc(r.remedy_cs)}</p><h3>Vyšší instance</h3><p>${esc(r.supreme_cs)}</p><h3>Média a další kontext</h3><p>${esc(r.media_cs)}</p><ul>${r.links.map(l=>`<li>${a(l.href,l.label_cs)}</li>`).join('')}${r.archive?`<li>${a(r.archive,'Původní archiv kauzy')}</li>`:''}</ul>${r.groups.map(g=>`<details data-group="${esc(g.id)}"><summary>${esc(g.label_cs)} (${g.items.length})</summary><ul>${rows(g)}</ul></details>`).join('')}</article>`).join('')+`<article class="read-card"><h2>Předžalobní chronologie NSZ – archiv</h2>${data.archivalEdition?'<p>39 položek, z toho 35 veřejných listin a 4 historické kontextové odkazy bez ID listiny.</p>':''}${data.nszGroups.map(g=>`<details data-nsz-group="${esc(g.id)}"><summary>${esc(g.title_cs)} (${g.items.length})</summary><ul>${rows(g)}</ul></details>`).join('')}</article>`;
 }
