@@ -1571,6 +1571,43 @@ class OptimizedHistoricalResumeTests(unittest.TestCase):
             receipt["recovered_head"]=self.auth
             with self.assertRaisesRegex(ValueError,"producer mismatch"):a.sync.receipt_for(10)
 
+class SamePhaseReceiptEvidenceTests(unittest.TestCase):
+    def setUp(self):
+        self.s=a.sync
+        self.auth="1"*40;self.target="2"*40
+        self.run={"path":self.s.DIRECT_PUBLISH,"head_sha":self.auth,"head_branch":"main","run_attempt":1,
+                  "event":"workflow_dispatch","status":"completed","conclusion":"success",
+                  "repository":{"full_name":self.s.REPO},"head_repository":{"full_name":self.s.REPO}}
+        self.record={"authorization_sha":self.auth,"target_sha":self.target,"runtime_version":NEW,
+                     "status":"live_readback_verified","manifest_sha256":"3"*64,"code_commit":self.s.SLALOM_CODE,
+                     "hosts":[{"host":h} for h in self.s.HOSTS]}
+    def test_exact_fresh_root_receipt_and_revision_required(self):
+        raw=lambda *args:json.dumps(self.record).encode()
+        with patch.object(self.s,"api",return_value=self.run),patch.object(self.s,"run_checked",return_value=self.run) as checked,patch.object(self.s,"trusted_artifact",side_effect=raw) as artifact,patch.object(self.s,"direct_revision",return_value=self.target) as revision:
+            evidence=self.s.receipt_for(41,evidence=True)
+            self.assertEqual(self.s.reuse_checked_receipt(41,evidence),self.record)
+            self.assertEqual(checked.call_count,2)
+            self.assertEqual(artifact.call_count,2)
+            self.assertEqual(revision.call_count,2)
+            with self.assertRaisesRegex(ValueError,"exact run"):self.s.reuse_checked_receipt(42,evidence)
+            with self.assertRaisesRegex(ValueError,"exact run"):self.s.reuse_checked_receipt(41,self.record)
+            self.run["run_attempt"]=2
+            with self.assertRaisesRegex(ValueError,"identity changed"):self.s.reuse_checked_receipt(41,evidence)
+            self.run["run_attempt"]=1
+            self.record["runtime_version"]=OLD
+            with self.assertRaisesRegex(ValueError,"bytes changed"):self.s.reuse_checked_receipt(41,evidence)
+            self.record["runtime_version"]=NEW;revision.return_value="4"*40
+            with self.assertRaisesRegex(ValueError,"revision moved"):self.s.reuse_checked_receipt(41,evidence)
+            revision.return_value=self.target;checked.side_effect=ValueError("not a successful trusted main workflow")
+            with self.assertRaisesRegex(ValueError,"not a successful"):self.s.reuse_checked_receipt(41,evidence)
+    def test_direct_inputs_reuses_only_explicit_same_phase_proof_and_fresh_live_snapshot(self):
+        class Stop(Exception):pass
+        snapshot=(NEW,{},{});evidence=object()
+        with patch.object(self.s,"direct_authorization",return_value=({},b"")),patch.object(self.s,"receipt_for") as full,patch.object(self.s,"reuse_checked_receipt",return_value=self.record) as reuse,patch.object(self.s,"live_registry",return_value=snapshot) as live,patch.object(self.s,"resolve_direct_anchor",side_effect=Stop):
+            with self.assertRaises(Stop):self.s.direct_inputs(self.auth,b"",41,receipt_evidence=evidence)
+            reuse.assert_called_once_with(41,evidence);full.assert_not_called();live.assert_called_once_with()
+            with self.assertRaisesRegex(ValueError,"exact run id"):self.s.direct_inputs(self.auth,b"",receipt_evidence=evidence)
+
 class ReconcileActiveTests(unittest.TestCase):
     def setUp(self):
         self.target="a"*40; self.auth="b"*40;self.manifest="c"*64

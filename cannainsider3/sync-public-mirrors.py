@@ -10,7 +10,7 @@ import base64
 import datetime
 import concurrent.futures
 import functools
-from collections import OrderedDict
+from collections import OrderedDict, namedtuple
 import time
 import hashlib
 import importlib.util
@@ -239,12 +239,33 @@ def verified_optimized_history(run_id,attempt_number,producer,attempt,proof):
     return independent,intent
 
 
+# Only issued inside receipt_for after its complete historical trust chain succeeds.
+# Never serialized, never a CLI input, never shared across process/phase boundaries.
+_ReceiptEvidence=namedtuple("_ReceiptEvidence","run_id identity raw")
+
+def receipt_run_identity(run):
+    return tuple(run.get(k) for k in ("path","head_sha","run_attempt","event"))
+
+@timed("github.receipt_reuse")
+def reuse_checked_receipt(run_id,evidence):
+    require(type(evidence) is _ReceiptEvidence and evidence.run_id==run_id,
+            "verified receipt evidence must belong to this exact run")
+    run=run_checked(run_id,evidence.identity[0])
+    require(receipt_run_identity(run)==evidence.identity,"receipt run identity changed within phase")
+    raw=trusted_artifact(run_id,"cannainsider-production-receipt","receipt.json")
+    require(raw==evidence.raw,"receipt bytes changed within phase")
+    receipt=json.loads(raw)
+    if run["path"]==DIRECT_PUBLISH:
+        require(direct_revision(receipt["authorization_sha"])==receipt["target_sha"],"prior public revision moved")
+    return receipt
+
 @timed("github.receipt")
-def receipt_for(run_id):
+def receipt_for(run_id,*,evidence=False):
     run=api("actions/runs/"+str(run_id))
     require(run.get("path") in (READBACK,DIRECT_PUBLISH),"unknown production receipt authority")
     run_checked(run_id,run["path"])
-    r=json.loads(trusted_artifact(run_id,"cannainsider-production-receipt","receipt.json"))
+    receipt_raw=trusted_artifact(run_id,"cannainsider-production-receipt","receipt.json")
+    r=json.loads(receipt_raw)
     require(r.get("status")=="live_readback_verified" and COMMIT.fullmatch(r.get("target_sha","")) and
             [x["host"] for x in r["hosts"]]==list(HOSTS),"invalid prior production receipt")
     if run["path"]==DIRECT_PUBLISH:
@@ -285,12 +306,15 @@ def receipt_for(run_id):
                 require(independent.get("status")=="orphan_verified_inactive_read_only"
                     and independent.get("authorization_sha")==r["authorization_sha"] and independent.get("target_sha")==r["target_sha"]
                     and independent.get("manifest_sha256")==r["manifest_sha256"],"orphan independent proof receipt mismatch")
+                expected_overlay=snapshot_digest(r["editorial_overlay"]) if r.get("editorial_overlay") else None
+                require(independent.get("editorial_overlay_sha256")==expected_overlay,"orphan receipt editorial descriptor differs")
                 if "superseded_version" in proof:
                     require(independent.get("module_sha256")==proof["superseded_module_sha256"]
                         and independent.get("new_version")==proof["superseded_version"]!=r["runtime_version"],
                         "optimized original independent proof mismatch")
                     intent_raw=trusted_artifact(adoption_run_id,"cannainsider-optimized-intent-"+str(adoption_attempt),"optimized-intent.json",16*1024*1024)
                     intent=json.loads(intent_raw)
+                    require(intent.get("editorial_overlay_sha256")==expected_overlay,"optimized receipt editorial descriptor differs")
                     require(digest(intent_raw)==proof["intent_sha256"] and intent.get("status")=="optimized_worker_upload_intent"
                         and intent.get("run_id")==adoption_run_id and intent.get("attempt")==adoption_attempt and intent.get("head")==adoption_run["head_sha"]
                         and intent.get("proof_run")==proof["proof_run"] and intent.get("module_sha256")==proof["module_sha256"]
@@ -306,6 +330,8 @@ def receipt_for(run_id):
             attempt=capsule_contract.validate_attempt(json.loads(b))
             capsule_contract.verify_durable_attempt(b,attempt)
             context=json.loads(trusted_artifact(adoption_run_id,"cannainsider-activation-context-"+suffix,"activation-context.json",16*1024*1024))
+            require(context.get("editorial_overlay")==r.get("editorial_overlay")
+                    and context.get("runtime_module_sha256")==r.get("runtime_module_sha256"),"orphan receipt retained editorial context differs")
             require(context.get("attempt")==attempt and context.get("orphan_proof")==proof and
                     all(attempt[k]==r[k] for k in ("authorization_sha","target_sha","manifest_sha256","capsule_sha256","source_sha"))
                     and attempt["new_version"]==r["runtime_version"],"orphan receipt differs from durable adopted attempt")
@@ -324,7 +350,7 @@ def receipt_for(run_id):
             capsule_contract.verify_durable_attempt(b,attempt)
             require(all(attempt[k]==r[k] for k in ("authorization_sha","target_sha","manifest_sha256","capsule_sha256","source_sha"))
                     and attempt["new_version"]==r["runtime_version"],"recovered receipt differs from original attempt")
-    return r
+    return _ReceiptEvidence(run_id,receipt_run_identity(run),receipt_raw) if evidence else r
 def snapshot_digest(reg):
     return digest(json.dumps(reg,ensure_ascii=False,sort_keys=True,separators=(",",":")).encode())
 
@@ -951,10 +977,14 @@ def direct_plan(cap,previous,source_registry,canonical,unified):
     return "prepared",target
 
 @timed("github.direct_inputs")
-def direct_inputs(auth,raw_capsule,receipt_run=None,*,recovery_snapshot=None,recovery_head=None,validated_snapshot=None):
+def direct_inputs(auth,raw_capsule,receipt_run=None,*,recovery_snapshot=None,recovery_head=None,validated_snapshot=None,receipt_evidence=None):
     recovery_head=recovery_head or dispatch_recovery_head(auth)
     cap,auth_bytes=direct_authorization(auth,raw_capsule,recovery_head=recovery_head)
-    rr,receipt=(receipt_run,receipt_for(receipt_run)) if receipt_run else latest_receipt(include_direct=True, expected_target=cap["prior_release_sha"])
+    if receipt_evidence is not None:
+        require(receipt_run is not None,"receipt evidence requires exact run id")
+        rr,receipt=receipt_run,reuse_checked_receipt(receipt_run,receipt_evidence)
+    else:
+        rr,receipt=(receipt_run,receipt_for(receipt_run)) if receipt_run else latest_receipt(include_direct=True, expected_target=cap["prior_release_sha"])
     require(validated_snapshot is None or recovery_snapshot is None,
             "validated live snapshot must not be used as recovery state")
     # Callers may reuse the full, freshly verified same-phase snapshot; they
@@ -1138,7 +1168,9 @@ def main():
         capsule_bytes=args.capsule.read_bytes()
         capsule,authorization_bytes=direct_authorization(args.authorization_ref,capsule_bytes,
                                                          recovery_head=dispatch_recovery_head(args.authorization_ref))
-        rr,receipt=args.receipt_run,receipt_for(args.receipt_run)
+        rr=args.receipt_run
+        receipt_evidence=receipt_for(rr,evidence=True) if not args.verify_staged_r2 else None
+        receipt=json.loads(receipt_evidence.raw) if receipt_evidence is not None else receipt_for(rr)
         live_version,live_c,live_u=live_registry()
         receipt=resolve_direct_anchor(receipt,live_version,live_c,live_u)
         manifest_bytes=prior_manifest_bytes(rr,receipt,args.prior_manifest_ref)
@@ -1171,7 +1203,7 @@ def main():
     require(COMMIT.fullmatch(source) and read("web/.source-commit").decode().strip()==source,"source identity mismatch")
     if args.direct_capsule:
         cap,checked_rr,checked_receipt,status,expected_target,base,entries,_=direct_inputs(
-            args.authorization_ref,capsule_bytes,rr,validated_snapshot=(live_version,live_c,live_u))
+            args.authorization_ref,capsule_bytes,rr,validated_snapshot=(live_version,live_c,live_u),receipt_evidence=receipt_evidence)
         require(status in ("prepared","web_only") and checked_receipt==receipt and checked_rr==rr and cap==capsule,"direct plan changed")
         if status=="prepared":
             verify_direct_revision(args.authorization_ref,commit,receipt["target_sha"],base,entries)
