@@ -108,7 +108,9 @@ jobs:
         run: python3 test/publisher_interrupted_recovery.test.py
       - name: Test metadata-only dry-run and immutable proof gate
         if: github.event_name == 'pull_request' || inputs.operation == 'recipient_metadata_only'
-        run: python3 test/test_recipient_workflow_proof.py
+        run: |
+          python3 test/test_recipient_workflow_proof.py
+          python3 -m unittest discover -s cannainsider3 -p 'test_recipient*.py'
       - name: Test production Worker bundler without credentials
         if: github.event_name == 'pull_request' || github.ref == 'refs/heads/publisher/cloud-ci'
         shell: bash
