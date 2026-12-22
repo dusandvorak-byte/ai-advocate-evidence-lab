@@ -102,7 +102,7 @@ jobs:
                   return False
           # One exact protected bootstrap for non-PDF successor tooling only.
           EDITORIAL_BOOTSTRAP_BASE = "1af696f47fa3a234ebc7dbfa8b266f890ce45b2a"
-          EDITORIAL_BOOTSTRAP_DELTA = "081d728b663abaaff7d886adf359e5ee276244142d0e31dab530f0717d60af24"
+          EDITORIAL_BOOTSTRAP_DELTA = "19e1d4eb05e742ddd407e6e437453cc4589d50b89542642f21c1853fca274a91"
           editorial_bootstrap_pin = rb'(?m)^          EDITORIAL_BOOTSTRAP_DELTA = "[0-9a-f]{64}"$'
           editorial_bootstrap_zero = b'          EDITORIAL_BOOTSTRAP_DELTA = "' + b'0'*64 + b'"'
 
@@ -181,6 +181,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 2
           ref: ${{ github.sha }}
           persist-credentials: false
       - name: Verify the exact 15 asset projection against both anchored snapshots

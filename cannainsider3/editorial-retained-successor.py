@@ -113,6 +113,15 @@ def read_blob(repo,ref,path,*,optional=False):
     require(re.fullmatch(rb"100644 blob [a-f0-9]{40}\t"+re.escape(path.encode())+b"\x00",entry),
             "successor path not exact regular blob "+path)
     return git(repo,"show",ref+":"+path)
+def verify_first_parent(repo,before,after):
+    require(matches(COMMIT,before) and matches(COMMIT,after) and before!=after,
+            "invalid exact successor source range")
+    require(git(repo,"cat-file","-t",after)==b"commit\n","successor target must be an exact Git commit")
+    commit=git(repo,"cat-file","-p",after).split(b"\n\n",1)[0]
+    parents=[line[7:] for line in commit.splitlines() if line.startswith(b"parent ")]
+    require(parents and parents[0]==before.encode(),"successor must be the immediate first child of the reviewed base")
+
+
 def verify_source_delta(repo,before,after):
     require(matches(COMMIT,before) and matches(COMMIT,after) and before!=after,
             "invalid exact successor source range")
@@ -123,8 +132,8 @@ def verify_source_delta(repo,before,after):
         require(len(d)==len(pairs),"duplicate successor intent key")
         return d
     intent=check_intent(json.loads(raw,object_pairs_hook=unique_pairs))
-    require(intent["base_sha"]==before and git(repo,"merge-base",before,after).decode().strip()==before,
-            "successor base not exact")
+    require(intent["base_sha"]==before,"successor base not exact")
+    verify_first_parent(repo,before,after)
     changed=git(repo,"diff","--name-only","--no-renames","-z",before,after).split(b"\0")[:-1]
     expected={INTENT}|{prefix+p for prefix in ("web/",PIN) for p in intent["changes"]}
     tc=intent["explorer_test_change"]

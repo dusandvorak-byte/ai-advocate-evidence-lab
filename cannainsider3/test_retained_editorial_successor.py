@@ -44,13 +44,26 @@ class SuccessorTests(unittest.TestCase):
             after=commit()
             self.assertTrue(s.approved_push(root,before,after))
             self.assertFalse(s.approved_push(root,"c"*40,after))
+            # Raw parent metadata is authoritative even in a depth-one clone
+            # before the one missing object has been fetched.
+            shallow=root/"shallow"
+            self.git(root,"clone","--depth=1",root.as_uri(),str(shallow))
+            s.verify_first_parent(shallow,before,after)
+            self.assertFalse(s.approved_push(shallow,before,after))
+            depth_two=root/"depth-two"
+            self.git(root,"clone","--depth=2",root.as_uri(),str(depth_two))
+            self.assertTrue(s.approved_push(depth_two,before,after))
+            def amend():
+                self.git(root,"add","-A","--",":(exclude)shallow",":(exclude)depth-two")
+                self.git(root,"commit","--amend","--no-edit")
+                return self.git(root,"rev-parse","HEAD").decode().strip()
             for path in ("web/documents/unknown.pdf","web/data/documents-2026.json","project-memory/registry-source.json","test/other.test.mjs"):
-                write(path,b"tamper");self.assertFalse(s.approved_push(root,before,commit()))
-                (root/path).unlink();commit()
-            write(s.EXPLORER_TEST,b"wrong test");self.assertFalse(s.approved_push(root,before,commit()))
-            write(s.EXPLORER_TEST,b"next test");commit()
-            write(s.PIN+"index.html",b"tamper");self.assertFalse(s.approved_push(root,before,commit()))
-            write(s.PIN+"index.html",b"new",True);self.assertFalse(s.approved_push(root,before,commit()))
+                write(path,b"tamper");self.assertFalse(s.approved_push(root,before,amend()))
+                (root/path).unlink();amend()
+            write(s.EXPLORER_TEST,b"wrong test");self.assertFalse(s.approved_push(root,before,amend()))
+            write(s.EXPLORER_TEST,b"next test");amend()
+            write(s.PIN+"index.html",b"tamper");self.assertFalse(s.approved_push(root,before,amend()))
+            write(s.PIN+"index.html",b"new",True);self.assertFalse(s.approved_push(root,before,amend()))
     def test_projection_pins_exact_predecessor_and_unchanged_files(self):
         from unittest.mock import patch
         old={x:("old "+x).encode() for x in p.PATHS}
