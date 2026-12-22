@@ -203,6 +203,49 @@ class RecipientActivationTests(unittest.TestCase):
                 else:self.assertEqual(activation.recover_recipient_prepared(**options),expected)
                 self.assertEqual(log,calls)
 
+    def test_propagation_wait_only_for_known_workers_and_exact_revision_snapshot(self):
+        old="657d7d32-e61e-456c-9a05-000000000000"
+        new="dad44fe4-2bac-48dc-81ff-5e42c9f9e8b7"
+        anchors={old:("7"*40,"7"*64),new:("6"*40,"a"*64)}
+        previous={"version":old,"scope":"d1-authoritative","runtime_revision":"7"*40,"runtime_snapshot_sha256":"7"*64}
+        target={"version":new,"scope":"d1-authoritative","runtime_revision":"6"*40,"runtime_snapshot_sha256":"a"*64}
+        observations=iter([((old,new,old),previous),((new,new,new),{**target,"runtime_revision":"7"*40,"runtime_snapshot_sha256":"7"*64}),((new,new,new),target)])
+        guards=[]; sleeps=[]
+        def attempt():
+            versions,body=next(observations)
+            activation.recipient_verify_propagation_sample("apex",new,versions,body,anchors)
+            return "verified"
+        result=activation.recipient_wait_for_propagation(attempt,lambda:guards.append(True),clock=lambda:0,sleep=sleeps.append)
+        self.assertEqual((result,sleeps,len(guards)),("verified",[2,3],4))
+        for versions,body in (((new,"foreign",new),target),((new,new,new),{**target,"runtime_snapshot_sha256":"0"*64}),
+                              ((new,new,new),{**target,"version":old}),((new,new,new),{**target,"scope":"other"})):
+            with self.assertRaisesRegex(ValueError,"foreign"):
+                activation.recipient_wait_for_propagation(
+                    lambda:activation.recipient_verify_propagation_sample("www",new,versions,body,anchors),
+                    lambda:self.fail("foreign state must not be retried"),clock=lambda:0,sleep=lambda _:None)
+        with self.assertRaisesRegex(ValueError,"deadline expired"):
+            activation.recipient_wait_for_propagation(
+                lambda:activation.recipient_verify_propagation_sample("www",new,(old,old,old),previous,anchors),
+                lambda:None,tries=3,clock=lambda:0,sleep=lambda _:None)
+
+    def test_html_retry_classification_is_exact_and_success_still_checks_bytes(self):
+        from unittest.mock import patch
+        class Reply:
+            status=200
+            def __init__(self,version):self.headers={"X-CannaInsider-Version":version}
+            def __enter__(self):return self
+            def __exit__(self,*_):return None
+            def geturl(self):return "https://cannainsider.eu/snapshot/en.html"
+            def read(self,_):return b"exact fixture bytes"
+        for actual,exception in (("old",activation.RecipientPropagationPending),("foreign",ValueError)):
+            with patch.object(activation.sync,"open_public_get",return_value=Reply(actual)):
+                with self.assertRaises(exception) as error:
+                    activation.read_public("https://cannainsider.eu","/snapshot/en.html","new",recipient_peer="old")
+                if actual=="foreign":self.assertNotIsInstance(error.exception,activation.RecipientPropagationPending)
+        with patch.object(activation.sync,"open_public_get",return_value=Reply("new")):
+            self.assertEqual(activation.read_public("https://cannainsider.eu","/snapshot/en.html","new",recipient_peer="old")[0],
+                             b"exact fixture bytes")
+
     def test_exact_pointer_cas_and_rollback(self):
         a=self.fx
         c,s=a.f.canonical.decode(),a.f.slalom.decode()

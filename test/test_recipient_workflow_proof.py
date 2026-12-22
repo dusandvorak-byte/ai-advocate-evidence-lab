@@ -103,10 +103,12 @@ class WorkflowProof(unittest.TestCase):
 
 
 class RecipientRecovery(unittest.TestCase):
-    def execute(self, *, change=None, op="recover", original=None, dry_run=None, proof_change=None):
+    def execute(self, *, change=None, op="recover", original=None, dry_run=None, proof_change=None, prepared=False, nonrecipient=False):
         auth='a'*40; source='b'*40; old='c'*40; target='d'*40; ref='e'*40
         worker='12345678-4321-4321-4321-123456789012'
         capsule=json.dumps(dict(recipient_corrections=[{}],source_sha=source,prior_release_sha=old,prior_worker_version=worker)).encode()
+        if nonrecipient:
+            capsule=json.dumps(dict(documents=[{}],source_sha=source)).encode()
         attempt=json.dumps(dict(target_sha=target,authorization_sha=auth,source_sha=source,prior_release_sha=old,
                             prior_version=worker,capsule_sha256=sha(capsule),manifest_sha256='1'*64)).encode()
         context=dict(mode='recipient_metadata_only',status='recipient_inactive_prepared',run_id=123,run_attempt=2,
@@ -127,6 +129,7 @@ class RecipientRecovery(unittest.TestCase):
                      dry_run_zip_sha256=sha(b),dry_run_inner_sha256=sha(inner))
         if proof_change:binding.update(proof_change)
         old_run=dict(status='completed',event='workflow_dispatch',id=123,run_attempt=2)
+        old_run['conclusion']='failure'
         if original:old_run.update(original)
         proof_run=dict(status='completed',event='workflow_dispatch',id=456,run_attempt=1,conclusion='success',
                        head_sha=auth,head_branch='main',path='.github/workflows/cannainsider-publish.yml',
@@ -157,7 +160,7 @@ class RecipientRecovery(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             out=Path(td)/'out'
             (Path(td)/'capsule.json').write_bytes(capsule)
-            env=dict(RECOVERY_OPERATION=op,ORIGINAL_RUN='123',ORIGINAL_ATTEMPT='2',AUTH_SHA=auth,RUNNER_TEMP=td,
+            env=dict(RECIPIENT_RESUME_PREPARED='true' if prepared else 'false',RECOVERY_OPERATION=op,ORIGINAL_RUN='123',ORIGINAL_ATTEMPT='2',AUTH_SHA=auth,RUNNER_TEMP=td,
                      GITHUB_OUTPUT=str(out))
             with patch.dict(os.environ,env,clear=True),patch('importlib.util.spec_from_file_location',return_value=spec),patch('importlib.util.module_from_spec',return_value=fake):
                 with self.assertRaises(SystemExit) as exc:
@@ -174,6 +177,22 @@ class RecipientRecovery(unittest.TestCase):
                      dict(change={'attempt_sha256':'0'*64}),dict(dry_run={'prior_snapshot_sha256':'0'*64}),
                      dict(proof_change={'dry_run_inner_sha256':'0'*64}),dict(proof_change={'dry_run_zip_sha256':'0'*64})]:
             with self.subTest(case=case),self.assertRaises(ValueError):self.execute(**case)
+
+    def test_prepared_resume_output_only_for_exact_failed_recipient_apply(self):
+        self.assertIn('recipient_resume_prepared=true',self.execute(prepared=True))
+        self.assertNotIn('recipient_resume_prepared=',self.execute())
+        for case in [dict(nonrecipient=True),dict(op='resume'),dict(op='reconcile_active'),
+                     dict(op='publish'),dict(original={'conclusion':'success'}),
+                     dict(original={'status':'in_progress'}),dict(original={'conclusion':'skipped'}),
+                     dict(original={'run_attempt':1})]:
+            with self.subTest(case=case),self.assertRaises(ValueError):self.execute(prepared=True,**case)
+
+    def test_dispatch_adds_flag_only_after_protected_prepare(self):
+        s=W.split('  recover-production:',1)[1]
+        self.assertIn('VERIFIED_RECIPIENT_RESUME_PREPARED: ${{ steps.prepare.outputs.recipient_resume_prepared }}',s)
+        self.assertIn('test "$RECOVERY_OPERATION" = recover\n            test "$VERIFIED_RECIPIENT_RESUME_PREPARED" = true\n            resume_args=(--recipient-resume-prepared)',s)
+        self.assertIn('|| "$RECIPIENT_RESUME_PREPARED" == true ]]; then test "$status" = published',s)
+        self.assertIn("if: inputs.recipient_resume_prepared && inputs.operation != 'recover'",W)
 
     def test_recovery_binds_apply_proof_before_first_write(self):
         self.assertLess(W.index('Retain sealed apply binding before any provider write'),W.index('Prepare exact metadata-only Worker'))
