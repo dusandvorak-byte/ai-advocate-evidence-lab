@@ -299,6 +299,117 @@ body[data-ci-home-motion="off"]:not(.church-site) > .ci-v7-edition-lead .lead-ca
   body:not(.church-site)>.nav>a{width:auto;min-width:0;max-width:none;min-height:44px;padding:.42rem .25rem;overflow-wrap:normal;word-break:normal;hyphens:none;white-space:normal;text-align:center;line-height:1.18}
   body:not(.church-site)>.nav>a:focus-visible{outline:2px solid #fff3dd;outline-offset:-3px}
 }
+/* Approved newspaper layout; style existing homepage content only. */
+body:not(.church-site){
+ --ci-ed-sheet:#f4eee0;--ci-ed-forest:#253c2c;--ci-ed-ink:#17241b;--ci-ed-rule:#bfb49d;
+ background:#e4e0d5;color:var(--ci-ed-ink)
+}
+body:not(.church-site)>:is(.topline,.masthead,.nav,.ci-global-search,.ci-v7-now,.ci-v7-edition-lead,.ci-v9-workbench,.ci-ed-news,main,footer){
+ width:min(1320px,calc(100% - 32px));max-width:1320px;box-sizing:border-box;margin-inline:auto
+}
+body:not(.church-site)>:is(.topline,.masthead,.nav,.ci-global-search){width:min(1320px,calc(100% - 32px))!important;max-width:1320px!important}
+body:not(.church-site)>:is(.topline,.masthead,.nav,.ci-global-search,.ci-v7-now,.ci-v7-edition-lead,.ci-v9-workbench,.ci-ed-news,main,footer){
+ --ci-ed-pad:clamp(12px,3vw,42px)
+}
+body:not(.church-site)>.topline{padding-inline:var(--ci-ed-pad);background:#1f3325}
+body:not(.church-site)>.masthead{padding:1.55rem var(--ci-ed-pad) 1.4rem;background:linear-gradient(115deg,#fbf7ec,#eee6d4);border-color:#253c2c}
+body:not(.church-site)>.masthead>.brand{grid-template-columns:clamp(34px,6.35vw,82px) minmax(0,1fr)}
+body:not(.church-site)>.masthead>.brand>.ci-brand-mark{max-width:82px}
+body:not(.church-site)>.nav{padding-inline:var(--ci-ed-pad)}
+body:not(.church-site)>.nav a[aria-current=page]{box-shadow:inset 0 -3px #cf6972}
+body:not(.church-site)>.ci-global-search{margin-block:0;padding:1rem var(--ci-ed-pad) .75rem;background:var(--ci-ed-sheet)}
+body:not(.church-site)>.ci-global-search input[type=search]{background:#fffcf3;border:1px solid var(--ci-ed-rule);color:var(--ci-ed-ink)}
+body:not(.church-site)>.ci-global-search button{background:var(--ci-ed-forest);color:#fff3dd;border-color:var(--ci-ed-forest);box-shadow:2px 3px #d2c8b3}
+body:not(.church-site)>.ci-v7-now{margin-block:0;padding:.2rem var(--ci-ed-pad);background:var(--ci-ed-sheet);border-color:var(--ci-ed-rule)}
+body:not(.church-site)>.ci-v7-now a{text-decoration:underline;text-underline-offset:.2em}
+body:not(.church-site)>.ci-v7-edition-lead{margin-block:0;background:var(--ci-ed-sheet);padding:1.5rem var(--ci-ed-pad) 2.25rem}
+body:not(.church-site)>.ci-v7-edition-lead>.ci-v7-lead-rubric{margin:.25rem 0 .45rem}
+body:not(.church-site)>.ci-v7-edition-lead .lead-card{grid-template-columns:minmax(0,1.55fr) minmax(0,.9fr);column-gap:clamp(1rem,3.8vw,3rem);align-items:center;padding:0}
+body:not(.church-site)>.ci-v7-edition-lead .lead-card h1{max-width:19ch;font:800 clamp(42px,4.35vw,66px)/1.035 Georgia,serif;letter-spacing:-.055em;overflow-wrap:normal}
+body:not(.church-site)>.ci-v7-edition-lead .lead-card .standfirst{max-width:64ch;font-size:clamp(16px,1.35vw,20px)}
+body:not(.church-site)>.ci-v7-edition-lead .lead-card figure{margin:.35rem 0 0;padding:.6rem}
+body:not(.church-site)>.ci-v7-edition-lead .lead-card figcaption{text-align:right}
+body:not(.church-site)>.ci-v9-workbench{
+ display:grid;grid-template-columns:minmax(0,1fr);gap:1.25rem;margin-block:0;padding:0 var(--ci-ed-pad) 1.4rem;background:var(--ci-ed-sheet)
+}
+.ci-v9-workbench>.ci-story{
+ display:grid;grid-template-columns:minmax(0,1.04fr) minmax(0,1fr);grid-template-rows:auto auto;
+ gap:.85rem clamp(1.2rem,4vw,3.25rem);padding:clamp(1.35rem,3vw,2.4rem);
+ border:0;border-top:5px solid #a72434;background:radial-gradient(ellipse at 94% 8%,#364b35,#18281e 73%);box-shadow:0 12px 28px #17291c28
+}
+.ci-v9-workbench .ci-story-grid{display:contents}
+.ci-v9-workbench .ci-story-copy{grid-column:1;grid-row:1;min-width:0}
+.ci-v9-workbench .ci-story-copy h2{max-width:15ch;font:800 clamp(34px,4.2vw,58px)/1.04 Georgia,serif;letter-spacing:-.05em}
+.ci-v9-workbench .ci-story-deck{font-size:clamp(15px,1.55vw,18px)}
+.ci-v9-workbench .ci-story-papers{grid-column:2;grid-row:1 / 3;align-self:center;gap:clamp(.65rem,1.45vw,1.1rem);padding:.4rem 0}
+.ci-v9-workbench .ci-story-papers>div{min-height:clamp(8.5rem,15vw,12rem);padding:clamp(.65rem,1.6vw,1.4rem);rotate:-2.7deg;box-shadow:5px 7px #111b14,11px 16px 20px #0005;background:repeating-linear-gradient(0deg,#635e3a06 0 1px,transparent 1px 5px),#f6efdb}
+.ci-v9-workbench .ci-story-papers>div+div{rotate:2.7deg;background:repeating-linear-gradient(0deg,#635e3a06 0 1px,transparent 1px 5px),#e8e7d2}
+.ci-v9-workbench .ci-story-papers p{margin-block:.85rem .1rem;font:800 clamp(19px,2.15vw,34px)/1.1 Georgia,serif;letter-spacing:-.025em}
+.ci-v9-workbench .ci-story-compare{grid-column:1;grid-row:2;margin:0}
+.ci-v9-workbench .ci-story-compare[open]{grid-column:1/-1;grid-row:3}
+.ci-v9-workbench .ci-story-compare summary{width:fit-content;padding:.55rem .85rem;box-shadow:3px 4px #a72434}
+.ci-v9-workbench>.ci-spisovna{
+ display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.8rem clamp(.8rem,2vw,1.6rem);
+ background:#fffaf0;border:1px solid var(--ci-ed-rule);border-inline-start:5px solid #253c2c;padding:clamp(.85rem,2vw,1.45rem)
+}
+.ci-v9-workbench>.ci-spisovna:has(.ci-ed-registry-count){grid-template-columns:minmax(0,1fr) minmax(110px,.32fr) minmax(150px,.48fr)}
+.ci-v9-workbench .ci-spisovna h2{font-size:clamp(32px,3vw,41px)}
+.ci-v9-workbench .ci-spisovna-actions{align-items:flex-start}
+.ci-ed-registry-count{box-sizing:border-box;text-align:center;border-inline-start:1px solid var(--ci-ed-rule);padding-inline:.6rem;color:#253c2c}
+.ci-ed-registry-count b{display:block;font:800 clamp(32px,3vw,43px)/1.02 Georgia,serif;letter-spacing:-.05em}
+.ci-ed-registry-count span{display:block;margin-top:.25rem;font:750 .68rem/1.35 Arial,sans-serif;letter-spacing:.07em;text-transform:uppercase}
+body:not(.church-site)>.ci-ed-news{background:var(--ci-ed-sheet);padding:0 var(--ci-ed-pad) 1.2rem}
+body:not(.church-site) .shared-news-feed{
+ box-sizing:border-box;width:100%;margin:0;padding:clamp(1rem,2.5vw,2rem);background:linear-gradient(145deg,#191f1a,#111713);
+ border:0;color:#fff7e6;box-shadow:0 9px 20px #222d1c30
+}
+body:not(.church-site) .shared-news-feed .news-section-head{padding-bottom:.65rem;margin-bottom:0;border-bottom:3px solid #efdcca;position:relative}
+body:not(.church-site) .shared-news-feed .news-section-head::after{content:"";position:absolute;inset:auto auto -3px 0;width:min(144px,32%);height:3px;background:#a72434}
+body:not(.church-site) .shared-news-feed .news-section-head h2{font:800 clamp(27px,2.7vw,37px)/1.08 Georgia,serif;color:#fff7e6}
+body:not(.church-site) .shared-news-feed .news-section-head a{color:#fff3dd;text-decoration:underline;text-underline-offset:3px}
+body:not(.church-site) .shared-news-feed .news-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:0}
+body:not(.church-site) .shared-news-feed .news-card{background:transparent;box-shadow:none;border:0;border-inline-end:1px solid #acbaa03b;border-block-end:1px solid #acbaa03b;min-width:0;padding:clamp(.75rem,1.45vw,1.3rem)}
+body:not(.church-site) .shared-news-feed .news-card:nth-child(3n){border-inline-end:0}
+body:not(.church-site) .shared-news-feed .news-card:nth-child(3n+1){padding-inline-start:0}
+body:not(.church-site) .shared-news-feed .news-card:last-child{border-block-end:0}
+body:not(.church-site) .shared-news-feed .news-card .kicker{color:#f18a91;font-size:.72rem;letter-spacing:.08em}
+body:not(.church-site) .shared-news-feed .news-card h2{font:800 clamp(22px,2vw,29px)/1.13 Georgia,serif;letter-spacing:-.025em}
+body:not(.church-site) .shared-news-feed .news-card :is(h2,h2 a){color:#fff7e8}
+body:not(.church-site) .shared-news-feed .news-card p:not(.kicker){color:#e3ddcf}
+body:not(.church-site)>main{padding:0 var(--ci-ed-pad) 2rem;background:var(--ci-ed-sheet)}
+body:not(.church-site) .capabilities-panel{margin:0 0 clamp(1.35rem,3vw,2.35rem);background:#fffaf1;border:1px solid #817866;border-block-start:5px solid #a72434}
+body:not(.church-site) .capabilities-panel>details>summary{min-height:64px;background:#fffaf1;color:#17241b;padding:clamp(.75rem,1.5vw,1.4rem)}
+body:not(.church-site) .capabilities-panel>details>summary:focus-visible{outline:2px solid #89342e;outline-offset:-4px}
+body:not(.church-site) .capabilities-panel .capabilities-summary b{color:#17241b}
+body:not(.church-site) .capabilities-panel .capabilities-summary span{color:#465141}
+body:not(.church-site) :is(#podpora,#support).support-panel{margin-block:0;padding:clamp(1rem,3.8vw,2.8rem);border-top-color:#a72434}
+body:not(.church-site)>footer{margin-block:0;padding:clamp(1.1rem,2.8vw,2.25rem) max(var(--ci-ed-pad),140px) clamp(1.1rem,2.8vw,2.25rem) var(--ci-ed-pad);background:#151715;color:#fff3dd;border:0}
+body:not(.church-site)>footer :is(.brand b,p,a){color:#fff3dd}
+body:not(.church-site)>footer .brand span{color:#f18a91}
+body:not(.church-site)>footer a:focus-visible{outline:2px solid #fff3dd;outline-offset:3px}
+@media(max-width:700px){
+ body:not(.church-site)>:is(.topline,.masthead,.nav,.ci-global-search,.ci-v7-now,.ci-v7-edition-lead,.ci-v9-workbench,.ci-ed-news,main,footer){width:min(1320px,calc(100% - 20px));--ci-ed-pad:12px}
+ body:not(.church-site)>:is(.topline,.masthead,.nav,.ci-global-search){width:min(1320px,calc(100% - 20px))!important}
+ body:not(.church-site)>.topline{padding-inline:.46rem}
+ body:not(.church-site)>.masthead{padding:.95rem .6rem .8rem}
+ body:not(.church-site)>.nav{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;grid-auto-flow:row;gap:0;padding:0;align-items:stretch}
+ body:not(.church-site)>.nav>a{min-width:0;min-height:44px;width:auto;max-width:none;white-space:normal;overflow-wrap:normal;word-break:normal;hyphens:none;text-align:center;padding:.5rem .3rem}
+ body:not(.church-site)>footer{padding:1.15rem var(--ci-ed-pad) 108px}
+ body:not(.church-site)>footer::after{top:auto;right:auto;left:var(--ci-ed-pad);bottom:18px;width:72px;height:72px}
+ body:not(.church-site)>.ci-v7-now{padding-inline:var(--ci-ed-pad)}
+ body:not(.church-site)>.ci-v7-edition-lead{padding-block:.8rem 1.4rem}
+ body:not(.church-site)>.ci-v7-edition-lead .lead-card{grid-template-columns:minmax(0,1fr);grid-template-areas:"story" "comic";row-gap:1rem}
+ body:not(.church-site)>.ci-v7-edition-lead .lead-card h1{font-size:clamp(30px,8.6vw,48px)}
+ body:not(.church-site)>.ci-v9-workbench{gap:1rem}
+ .ci-v9-workbench>.ci-story{grid-template-columns:minmax(0,1fr);grid-template-rows:auto;gap:.8rem;padding:1rem}
+ .ci-v9-workbench .ci-story-copy,.ci-v9-workbench .ci-story-papers,.ci-v9-workbench .ci-story-compare,.ci-v9-workbench .ci-story-compare[open]{grid-area:auto}
+ .ci-v9-workbench .ci-story-papers>div,.ci-v9-workbench .ci-story-papers>div+div{rotate:none;min-height:7.75rem}
+ .ci-v9-workbench>.ci-spisovna,.ci-v9-workbench>.ci-spisovna:has(.ci-ed-registry-count){grid-template-columns:minmax(0,1fr) auto;gap:.75rem}
+ .ci-v9-workbench .ci-spisovna-actions{grid-column:1/-1;align-items:stretch}
+ .ci-ed-registry-count{padding-inline:.4rem}
+ body:not(.church-site) .shared-news-feed .news-grid{grid-template-columns:minmax(0,1fr)}
+ body:not(.church-site) .shared-news-feed .news-card{border-inline-end:0;padding:.85rem 0}
+}
 </style>
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA5NiA5NiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsbGVkYnk9InRpdGxlIj4KPHRpdGxlIGlkPSJ0aXRsZSI+Q2FubmFJbnNpZGVyIOKAkyBwZcSNZcWlIGTFr2thesWvIGEgc3ByYXZlZGxub3N0aTwvdGl0bGU+CjxjaXJjbGUgY3g9IjQ4IiBjeT0iNDgiIHI9IjQ0IiBmaWxsPSIjMjUzYzJjIi8+CjxjaXJjbGUgY3g9IjQ4IiBjeT0iNDgiIHI9IjQwLjQiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2Y0ZWZlNCIgc3Ryb2tlLXdpZHRoPSIxIiBvcGFjaXR5PSIuOCIvPgo8ZyBmaWxsPSIjZjRlZmU0Ij4KICA8IS0tIE9uZSBzZXZlbi1ibGFkZWQgbGVhZiwgZ3Jvd24gb3V0IG9mIHRoZSBwaWxsYXIgb2YganVzdGljZS4gLS0+CiAgPHBhdGggZD0iTTQ4IDEzQzQzIDIwIDQxIDI5IDQ0IDM4TDQ4IDQ2IDUyIDM4QzU1IDI5IDUzIDIwIDQ4IDEzWiIvPgogIDxwYXRoIGQ9Ik00NyA0NUMzNiA0MSAzMCAzMyAyOSAyMSAzOCAyNSA0MyAzNCA0NyA0NVoiLz4KICA8cGF0aCBkPSJNNDkgNDVDNjAgNDEgNjYgMzMgNjcgMjEgNTggMjUgNTMgMzQgNDkgNDVaIi8+CiAgPHBhdGggZD0iTTQ2IDQ2QzM0IDQ2IDI0IDQwIDIwIDMxIDMyIDMxIDQwIDM3IDQ2IDQ2WiIvPgogIDxwYXRoIGQ9Ik01MCA0NkM2MiA0NiA3MiA0MCA3NiAzMSA2NCAzMSA1NiAzNyA1MCA0NloiLz4KICA8cGF0aCBkPSJNNDYgNDhDMzcgNTIgMjkgNTEgMjQgNDUgMzQgNDMgNDAgNDUgNDYgNDhaIi8+CiAgPHBhdGggZD0iTTUwIDQ4QzU5IDUyIDY3IDUxIDcyIDQ1IDYyIDQzIDU2IDQ1IDUwIDQ4WiIvPgo8L2c+CjxwYXRoIGQ9Ik00OCA0M3YzMk0xOSA1NGMxMSAwIDE4LTMuNSAyOS0zLjVTNjYgNTQgNzcgNTRNMzcgNzhoMjIiIHN0cm9rZT0iI2Y0ZWZlNCIgZmlsbD0ibm9uZSIgc3Ryb2tlLXdpZHRoPSIzLjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPgo8Y2lyY2xlIGN4PSI0OCIgY3k9IjUwLjUiIHI9IjQuMyIgZmlsbD0iI2FkMzU0MSIgc3Ryb2tlPSIjZjRlZmU0IiBzdHJva2Utd2lkdGg9IjEuNiIvPgo8ZyBmaWxsPSJub25lIiBzdHJva2U9IiNmNGVmZTQiIHN0cm9rZS13aWR0aD0iMS44IiBzdHJva2UtbGluZWpvaW49InJvdW5kIj48cGF0aCBkPSJtMTkgNTQtOC41IDE0aDE3TDE5IDU0Wm01OCAwLTguNSAxNGgxN0w3NyA1NFoiLz48L2c+CjxwYXRoIGZpbGw9IiNmNGVmZTQiIGQ9Ik05IDY4aDIwYy0xLjYgNS4yLTUuMyA4LTEwIDhzLTguNC0yLjgtMTAtOFptNTggMGgyMGMtMS42IDUuMi01LjMgOC0xMCA4cy04LjQtMi44LTEwLThaIi8+Cjwvc3ZnPgo=">
 </head><body><header class="topline"><span data-current-date>17 DECEMBER 2026</span><span>INTERNATIONAL EVIDENCE MEMORY · CZECHIA</span><details class="language-menu"><summary>🌐 Language</summary><div><a href="index.html" lang="cs">Čeština</a><a href="en.html" lang="en" aria-current="page">English</a><span>More languages will use the same canonical source</span></div></details></header><header class="masthead"><a class="brand" href="en.html"><img class="ci-brand-mark" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA5NiA5NiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsbGVkYnk9InRpdGxlIj4KPHRpdGxlIGlkPSJ0aXRsZSI+Q2FubmFJbnNpZGVyIOKAkyBwZcSNZcWlIGTFr2thesWvIGEgc3ByYXZlZGxub3N0aTwvdGl0bGU+CjxjaXJjbGUgY3g9IjQ4IiBjeT0iNDgiIHI9IjQ0IiBmaWxsPSIjMjUzYzJjIi8+CjxjaXJjbGUgY3g9IjQ4IiBjeT0iNDgiIHI9IjQwLjQiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2Y0ZWZlNCIgc3Ryb2tlLXdpZHRoPSIxIiBvcGFjaXR5PSIuOCIvPgo8ZyBmaWxsPSIjZjRlZmU0Ij4KICA8IS0tIE9uZSBzZXZlbi1ibGFkZWQgbGVhZiwgZ3Jvd24gb3V0IG9mIHRoZSBwaWxsYXIgb2YganVzdGljZS4gLS0+CiAgPHBhdGggZD0iTTQ4IDEzQzQzIDIwIDQxIDI5IDQ0IDM4TDQ4IDQ2IDUyIDM4QzU1IDI5IDUzIDIwIDQ4IDEzWiIvPgogIDxwYXRoIGQ9Ik00NyA0NUMzNiA0MSAzMCAzMyAyOSAyMSAzOCAyNSA0MyAzNCA0NyA0NVoiLz4KICA8cGF0aCBkPSJNNDkgNDVDNjAgNDEgNjYgMzMgNjcgMjEgNTggMjUgNTMgMzQgNDkgNDVaIi8+CiAgPHBhdGggZD0iTTQ2IDQ2QzM0IDQ2IDI0IDQwIDIwIDMxIDMyIDMxIDQwIDM3IDQ2IDQ2WiIvPgogIDxwYXRoIGQ9Ik01MCA0NkM2MiA0NiA3MiA0MCA3NiAzMSA2NCAzMSA1NiAzNyA1MCA0NloiLz4KICA8cGF0aCBkPSJNNDYgNDhDMzcgNTIgMjkgNTEgMjQgNDUgMzQgNDMgNDAgNDUgNDYgNDhaIi8+CiAgPHBhdGggZD0iTTUwIDQ4QzU5IDUyIDY3IDUxIDcyIDQ1IDYyIDQzIDU2IDQ1IDUwIDQ4WiIvPgo8L2c+CjxwYXRoIGQ9Ik00OCA0M3YzMk0xOSA1NGMxMSAwIDE4LTMuNSAyOS0zLjVTNjYgNTQgNzcgNTRNMzcgNzhoMjIiIHN0cm9rZT0iI2Y0ZWZlNCIgZmlsbD0ibm9uZSIgc3Ryb2tlLXdpZHRoPSIzLjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPgo8Y2lyY2xlIGN4PSI0OCIgY3k9IjUwLjUiIHI9IjQuMyIgZmlsbD0iI2FkMzU0MSIgc3Ryb2tlPSIjZjRlZmU0IiBzdHJva2Utd2lkdGg9IjEuNiIvPgo8ZyBmaWxsPSJub25lIiBzdHJva2U9IiNmNGVmZTQiIHN0cm9rZS13aWR0aD0iMS44IiBzdHJva2UtbGluZWpvaW49InJvdW5kIj48cGF0aCBkPSJtMTkgNTQtOC41IDE0aDE3TDE5IDU0Wm01OCAwLTguNSAxNGgxN0w3NyA1NFoiLz48L2c+CjxwYXRoIGZpbGw9IiNmNGVmZTQiIGQ9Ik05IDY4aDIwYy0xLjYgNS4yLTUuMyA4LTEwIDhzLTguNC0yLjgtMTAtOFptNTggMGgyMGMtMS42IDUuMi01LjMgOC0xMCA4cy04LjQtMi44LTEwLThaIi8+Cjwvc3ZnPgo=" alt="" aria-hidden="true" width="96" height="96"><b>CannaInsider<i class="ci-v7-brand-suffix">.EU</i></b><span>INTERNATIONAL EVIDENCE REPORTER</span></a><div class="brand-promise"><p>Will there be a cannabis amnesty?</p><a class="ci-v9-support-heart" href="#support" aria-label="Support us"><img class="ci-v7-heart" src="/assets/votruba/heart-red-grayscale.png" width="1136" height="1384" loading="eager" decoding="async" fetchpriority="low" alt="Illustration by Jiří Votruba"></a><a class="home-support-link" href="#support"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 21s-8-4.9-10-10.1C.2 6.2 6.1 2.5 12 8c5.9-5.5 11.8-1.8 10 2.9C20 16.1 12 21 12 21Z"/></svg>Support us</a></div></header><nav class="nav" aria-label="Main sections"><a href="/en.html" aria-current="page">Home</a><a data-nav-current-article href="news/15122026-014.html">Latest report</a><a href="news/index.html">News archive</a><a href="/explorer/?lang=en">Spisovna</a><a href="https://cannainsider.eu/chronology/?lang=en">Chronology</a><a href="#support">Support</a></nav><form id="search" class="ci-global-search" action="/explorer/" method="get" role="search" aria-label="Search cases, records and articles"><input type="hidden" name="lang" value="en"><label>Search cases, records and articles<input type="search" name="q" maxlength="200" placeholder="Case number, topic, institution or title" required></label><button type="submit">Search</button></form>
@@ -419,6 +530,26 @@ Access to medical cannabis and a shift away from its criminalisation, head of th
   }
   button.addEventListener('click',()=>{enabled=!enabled;try{localStorage.setItem(key,enabled?'on':'off')}catch{}paint()});
   pref.addEventListener?.('change',paint);paint();
+})();
+/* Place the existing news section after the archive gateway; no duplicate, no new feed. */
+(() => {
+  const layouts=document.querySelectorAll('body > .ci-v9-workbench');
+  const feeds=document.querySelectorAll('body > main > section.shared-news-feed');
+  if(layouts.length!==1||feeds.length!==1)return;
+  const [workbench]=layouts,[feed]=feeds;
+  const edition=document.createElement('div');edition.className='ci-ed-news';
+  workbench.after(edition);edition.append(feed);
+  // Only mirror the current hydrated evidence total, not the static fallback totals.
+  const en=document.documentElement.lang==='en';
+  const stats=[...document.querySelectorAll('#latest-records > header > p:not([class])')];
+  const total=stats.length===1&&stats[0].textContent.trim().match(en
+    ?/^([1-9][0-9]{0,6}) recorded documents \u00b7 [0-9]+ state and public-institution records in Godot \u00b7/
+    :/^([1-9][0-9]{0,6}) evidovan\u00fdch listin \u00b7 [0-9]+ listin st\u00e1tu a ve\u0159ejn\u00fdch instituc\u00ed v Godotu \u00b7/);
+  const target=workbench.querySelector('.ci-spisovna-actions');
+  if(!total||!target)return;
+  const badge=document.createElement('div'),value=document.createElement('b'),label=document.createElement('span');
+  badge.className='ci-ed-registry-count';value.textContent=total[1];
+  label.textContent=en?'Documents in the registry':'Listin v registru';badge.append(value,label);target.before(badge);
 })();
 /* Use existing rendered feed and existing latest article destination; no additional fetch. */
 window.addEventListener('DOMContentLoaded',()=>{
