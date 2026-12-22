@@ -781,6 +781,48 @@ def original_orphan_run(run_id,attempt_number,authorization,head):
     return original_head,failed["started_at"],failed["completed_at"]
 
 
+def verify_provider_worker_module(details,version,expected_digest,*,expected_bundle=None):
+    """GET returns actual module bytes; its content_sha256 field is optional.
+
+    Cloudflare's documented GET Worker Version response includes name,
+    content_type and content_base64. Do not confuse Terraform's optional
+    computed digest with a required provider response field. The independent
+    exact decoded-byte digest remains mandatory and proof also compares bytes.
+    """
+    require(sync.SHA.fullmatch(expected_digest or ""),"invalid expected Worker module digest")
+    modules=details.get("modules")
+    require(details.get("id")==version and details.get("main_module")=="worker.mjs"
+            and isinstance(modules,list) and len(modules)==1 and isinstance(modules[0],dict),
+            "orphan exact single Worker module unavailable")
+    module=modules[0];encoded=module.get("content_base64");decoded=None
+    if isinstance(encoded,str):
+        try:decoded=base64.b64decode(encoded,validate=True)
+        except (ValueError,UnicodeError):pass
+    actual=sha(decoded) if decoded is not None else None
+    provider=module.get("content_sha256")
+    # Only bounded metadata and recognized hash values are emitted. Never
+    # include provider response, raw module bytes, base64, or arbitrary values.
+    known={"name","content_type","content_base64","content_file","content_sha256"}
+    diag={"module_fields":sorted(known&module.keys()),"unknown_field_count":len(module.keys()-known),
+          "name_exact":module.get("name")=="worker.mjs","mime_exact":module.get("content_type")=="application/javascript+module",
+          "name_type":type(module.get("name")).__name__,"mime_type":type(module.get("content_type")).__name__,
+          "base64_type":type(encoded).__name__,"base64_valid":decoded is not None,
+          "decoded_size":len(decoded) if decoded is not None else None,
+          "expected_sha256":expected_digest,"decoded_sha256":actual,
+          "provider_sha256_present":"content_sha256" in module,
+          "provider_sha256":provider if isinstance(provider,str) and sync.SHA.fullmatch(provider) else None,
+          "provider_digest_type":type(provider).__name__}
+    print("Worker module identity "+json.dumps(diag,separators=(",",":")),flush=True)
+    require(diag["name_exact"] and diag["mime_exact"] and decoded is not None,
+            "orphan Worker bundle identity differs: module name, MIME or base64")
+    require("content_sha256" not in module or provider==expected_digest,
+            "orphan Worker bundle identity differs: supplied provider digest")
+    require(actual==expected_digest,"orphan actual module bytes differ: decoded SHA-256")
+    if expected_bundle is not None:
+        require(decoded==expected_bundle,"orphan actual module bytes differ: exact byte comparison")
+    return actual
+
+
 def verify_orphan_candidate(anchor,active,latest,metadata,details,configuration,config,expected_bindings,bundle,tag,guard,window):
     """GET-only recovery. A familiar tag is never proof of uploaded bytes."""
     def bound(new):
@@ -799,14 +841,7 @@ def verify_orphan_candidate(anchor,active,latest,metadata,details,configuration,
             and uploaded.get("number")==old["number"]+1,"orphan is not sole immediate successor")
     def stamp(value):return datetime.datetime.fromisoformat(value.replace("Z","+00:00"))
     require(stamp(window[0])<=stamp(uploaded["created_on"])<=stamp(window[1]),"orphan creation outside original failed step")
-    modules=uploaded.get("modules")
-    require(uploaded.get("main_module")=="worker.mjs" and isinstance(modules,list) and len(modules)==1,
-            "orphan exact single Worker module unavailable")
-    module=modules[0];digest=sha(bundle)
-    require(module.get("name")=="worker.mjs" and module.get("content_type")=="application/javascript+module"
-            and module.get("content_sha256")==digest and isinstance(module.get("content_base64"),str),
-            "orphan Worker bundle identity differs")
-    require(base64.b64decode(module["content_base64"],validate=True)==bundle,"orphan actual module bytes differ")
+    verify_provider_worker_module(uploaded,new,sha(bundle),expected_bundle=bundle)
     for v in (anchor,new):
         current,bindings=configuration(v)
         require(current==config,"orphan Worker configuration changed")
@@ -1838,11 +1873,7 @@ def cloud_ci_plan(args):
             require(new_cfg==cfg,"candidate asset routing or resource IDs changed")
             if orphan:
                 detailed=cf_read(account,token,api_prefix+"/versions/"+new+"?include=modules")
-                modules=detailed.get("modules")
-                require(detailed.get("id")==new and detailed.get("main_module")=="worker.mjs" and isinstance(modules,list) and len(modules)==1
-                        and modules[0].get("name")=="worker.mjs" and modules[0].get("content_sha256")==proof["module_sha256"]
-                        and sha(base64.b64decode(modules[0]["content_base64"],validate=True))==proof["module_sha256"],
-                        "orphan immutable module proof changed")
+                verify_provider_worker_module(detailed,new,proof["module_sha256"])
 
             sync.capsule_contract.verify_bindings(load(args.expected_bindings),new_bindings)
             if args.resume:
