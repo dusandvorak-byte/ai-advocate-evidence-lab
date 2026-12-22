@@ -16,7 +16,7 @@
     "inspector_path": "skills/publish-evidence/scripts/private_pdf_preflight.py",
     "runtime_wrapper_sha256": "22fa5cf42fa69c7b1995c11e963e5e16f560ffaf38fb75aa31ff1b6685a93854",
     "bound_receipt_verifier_sha256": "566d59e229cebe1ea189d1066b7c6be3b015801877194ba8b49f1b52181908e7",
-    "skill_sha256": "27ff3e2d77df4fd444912449de978474d4217d5a43e6355a3f3e276753f3fb7d"
+    "skill_sha256": "051a0474c2548863032fbcab40eda49070fb6800841c53178599d33e64b1fb07"
   },
   "trust_boundary": "Authenticated owner-scoped ChatGPT plugin and Drive/GitHub connectors. Obtain the actual plugin identity and exact source bytes from its authenticated source reader, and this binding from the actual current main. Hashes bind identity, not transport. User-provided JSON, an inspector receipt, or a test fixture alone is not authority.",
   "prepare": "Private exact-revision intake, actual owner-only isolated Linux bound preflight using exact installed pins, all-page text/image/metadata/context review, per-document signature/URI and third-party privacy gate, duplicate checks, exact owner authorization and public metadata. Uncertain or unsupported documents stay private. No automatic rewriting, legacy HMAC, VONS or second inspector. Technical receipt does not imply privacy review or authorization.",
