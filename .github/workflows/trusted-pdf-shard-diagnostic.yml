@@ -15,6 +15,11 @@ on:
         description: 'Verified production receipt workflow run ID, required for retained editorial'
         type: string
         required: false
+  pull_request:
+    branches: [main]
+    paths:
+      - 'test/spisovna-thematic.test.mjs'
+      - 'web/explorer/**'
   push:
     branches: [main]
     paths-ignore:
@@ -95,13 +100,78 @@ jobs:
                   return hashlib.sha256(json.dumps(rows,ensure_ascii=True,separators=(",",":")).encode()).hexdigest()==EDITORIAL_DELTA
               except (subprocess.SubprocessError,ValueError,IndexError):
                   return False
+          # One exact protected bootstrap for non-PDF successor tooling only.
+          EDITORIAL_BOOTSTRAP_BASE = "1af696f47fa3a234ebc7dbfa8b266f890ce45b2a"
+          EDITORIAL_BOOTSTRAP_DELTA = "19e1d4eb05e742ddd407e6e437453cc4589d50b89542642f21c1853fca274a91"
+          editorial_bootstrap_pin = rb'(?m)^          EDITORIAL_BOOTSTRAP_DELTA = "[0-9a-f]{64}"$'
+          editorial_bootstrap_zero = b'          EDITORIAL_BOOTSTRAP_DELTA = "' + b'0'*64 + b'"'
+
+          def exact_retained_editorial_bootstrap(before, after):
+              if before!=EDITORIAL_BOOTSTRAP_BASE or not re.fullmatch(r"[a-f0-9]{40}",after):
+                  return False
+              def git(*args):
+                  return subprocess.check_output(["git",*args],stderr=subprocess.DEVNULL,timeout=10)
+              try:
+                  git("merge-base","--is-ancestor",before,after)
+                  changed=git("diff","--name-only","--no-renames","-z",before,after).split(b"\0")[:-1]
+                  expected=('.github/workflows/trusted-pdf-shard-diagnostic.yml', 'cannainsider3/activate-public-mirror.py', 'cannainsider3/editorial-retained-successor.py', 'cannainsider3/prepare-retained-editorial-audit.py', 'cannainsider3/test_activate_public_mirror.py', 'cannainsider3/test_retained_editorial_successor.py', 'scripts/add-interpelace-380-links.mjs', 'scripts/add-original-pdf-links-2026-11-02.mjs', 'scripts/validate-interpelace-380.mjs')
+                  if len(changed)!=len(expected) or set(changed)!={p.encode() for p in expected}:
+                      return False
+                  rows=[]
+                  for path in sorted(expected):
+                      entry=git("ls-tree","-z",after,"--",path)
+                      if not re.fullmatch(rb"100644 blob [a-f0-9]{40}\t"+re.escape(path.encode())+b"\0",entry):
+                          return False
+                      payload=git("show",after+":"+path)
+                      if path==EDITORIAL_WORKFLOW:
+                          payload,count=re.subn(editorial_bootstrap_pin,editorial_bootstrap_zero,payload)
+                          if count!=1:return False
+                      rows.append([path,hashlib.sha256(payload).hexdigest()])
+                  return hashlib.sha256(json.dumps(rows,ensure_ascii=True,separators=(",",":")).encode()).hexdigest()==EDITORIAL_BOOTSTRAP_DELTA
+              except (subprocess.SubprocessError,ValueError,IndexError):
+                  return False
           before,after=os.environ.get("BEFORE",""),os.environ["AFTER"]
+          # This branch can only skip a legacy audit, never mint a release
+          # artifact; the existing protected manual job verifies the prior
+          # receipt, both public origins, and the complete 15-blob artifact.
+          successor_push=False
+          if os.environ["GITHUB_EVENT_NAME"]=="push":
+              from pathlib import Path
+              # Never execute a proposed successor router to decide if that
+              # same push bypasses legacy preparation. Use the protected parent.
+              if re.fullmatch(r"[a-f0-9]{40}",before):
+                  try:
+                      trusted=subprocess.check_output(["git","show",before+":cannainsider3/editorial-retained-successor.py"],
+                                                      stderr=subprocess.DEVNULL,timeout=10)
+                      namespace={}
+                      exec(compile(trusted,"protected-before-editorial-successor","exec"),namespace)
+                      successor_push=namespace["approved_push"](Path("."),before,after)
+                  except (subprocess.SubprocessError,ValueError,KeyError):
+                      pass
           skip = (os.environ["GITHUB_EVENT_NAME"] == "push"
-                  and (exact_retained_editorial_push(before,after) or cloud_only_push(before,after)))
+                  and (exact_retained_editorial_push(before,after) or exact_retained_editorial_bootstrap(before,after) or successor_push or cloud_only_push(before,after)))
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
               out.write("audit_required=" + ("false" if skip else "true") + "\n")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write("editorial_successor=" + ("true" if successor_push else "false") + "\n")
           print("Reviewed non-PDF source change; no legacy audit or audit artifact." if skip else "Legacy audit required.")
           PY
+
+      - name: Verify the exact Explorer successor UI regression
+        if: steps.classify.outputs.editorial_successor == 'true'
+        run: node --test test/spisovna-thematic.test.mjs
+
+  explorer-ui-contract:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node --test test/spisovna-thematic.test.mjs
 
   retained-editorial:
     needs: route
@@ -111,6 +181,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 2
           ref: ${{ github.sha }}
           persist-credentials: false
       - name: Verify the exact 15 asset projection against both anchored snapshots
@@ -121,7 +192,8 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$PRIOR_RECEIPT" =~ ^[1-9][0-9]*$ ]]
-          (cd cannainsider3 && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -q test_retained_editorial)
+          (cd cannainsider3 && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -q test_retained_editorial test_retained_editorial_successor)
+          if [[ -f .release/cannainsider-web-successor.json ]]; then node --test test/spisovna-thematic.test.mjs; fi
           python3 cannainsider3/prepare-retained-editorial-audit.py --prior-receipt-run "$PRIOR_RECEIPT" --output "$RUNNER_TEMP/editorial-payload.zip" --proof "$RUNNER_TEMP/editorial-proof.json"
       - name: Retain the protected editorial artifact (no activation)
         uses: actions/upload-artifact@v4

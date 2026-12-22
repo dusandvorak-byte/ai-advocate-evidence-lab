@@ -215,6 +215,21 @@ class ShallowOriginalProducerTests(unittest.TestCase):
             self.assertEqual(git.call_count,1)
 
 
+class EditorialLiveSuccessorGuardTests(unittest.TestCase):
+    def test_charter_live_removed_new_style_fails_after_strict_snapshot(self):
+        host=a.sync.HOSTS[0];p="/news/15122026-014.html"
+        style=b'<style id="ci-charter-journal">\n.document-transcript pre{font-size:1.05rem}\n</style>\n'
+        live=b"<head><style>.x{color:#111}</style></head><article><pre>authored</pre></article>"
+        raw=live.replace(b"</head>",style+b"</head>")
+        pairs={(host,"/snapshot"+p):a.sha(raw)}
+        for h in a.sync.HOSTS:
+            for path in a.EDITORIAL_ASSET_PATHS:pairs.setdefault((h,"/snapshot/"+path),a.sha(raw))
+        with patch.object(a,"read_public",side_effect=[(raw,{}),(live,{})]) as read:
+            with self.assertRaisesRegex(ValueError,"live Charter typography differs"):
+                a.verify_web_readback(pairs,NEW,web={"paths":list(a.EDITORIAL_ASSET_PATHS)})
+        self.assertEqual(read.call_count,2)
+
+
 class EditorialStaticMismatchDiagnosticsTests(unittest.TestCase):
     def assert_probe_error(self,alias_matches):
         host=a.sync.HOSTS[0]
