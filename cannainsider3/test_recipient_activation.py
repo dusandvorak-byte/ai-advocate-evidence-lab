@@ -203,48 +203,45 @@ class RecipientActivationTests(unittest.TestCase):
                 else:self.assertEqual(activation.recover_recipient_prepared(**options),expected)
                 self.assertEqual(log,calls)
 
-    def test_propagation_wait_only_for_known_workers_and_exact_revision_snapshot(self):
-        old="657d7d32-e61e-456c-9a05-000000000000"
-        new="dad44fe4-2bac-48dc-81ff-5e42c9f9e8b7"
-        anchors={old:("7"*40,"7"*64),new:("6"*40,"a"*64)}
-        previous={"version":old,"scope":"d1-authoritative","runtime_revision":"7"*40,"runtime_snapshot_sha256":"7"*64}
-        target={"version":new,"scope":"d1-authoritative","runtime_revision":"6"*40,"runtime_snapshot_sha256":"a"*64}
-        observations=iter([((old,new,old),previous),((new,new,new),{**target,"runtime_revision":"7"*40,"runtime_snapshot_sha256":"7"*64}),((new,new,new),target)])
-        guards=[]; sleeps=[]
-        def attempt():
-            versions,body=next(observations)
-            activation.recipient_verify_propagation_sample("apex",new,versions,body,anchors)
-            return "verified"
-        result=activation.recipient_wait_for_propagation(attempt,lambda:guards.append(True),clock=lambda:0,sleep=sleeps.append)
-        self.assertEqual((result,sleeps,len(guards)),("verified",[2,3],4))
-        for versions,body in (((new,"foreign",new),target),((new,new,new),{**target,"runtime_snapshot_sha256":"0"*64}),
-                              ((new,new,new),{**target,"version":old}),((new,new,new),{**target,"scope":"other"})):
-            with self.assertRaisesRegex(ValueError,"foreign"):
-                activation.recipient_wait_for_propagation(
-                    lambda:activation.recipient_verify_propagation_sample("www",new,versions,body,anchors),
-                    lambda:self.fail("foreign state must not be retried"),clock=lambda:0,sleep=lambda _:None)
-        with self.assertRaisesRegex(ValueError,"deadline expired"):
-            activation.recipient_wait_for_propagation(
-                lambda:activation.recipient_verify_propagation_sample("www",new,(old,old,old),previous,anchors),
-                lambda:None,tries=3,clock=lambda:0,sleep=lambda _:None)
-
-    def test_html_retry_classification_is_exact_and_success_still_checks_bytes(self):
+    def test_web_only_resume_tolerates_only_peer_serving_same_d1_snapshot(self):
         from unittest.mock import patch
-        class Reply:
-            status=200
-            def __init__(self,version):self.headers={"X-CannaInsider-Version":version}
-            def __enter__(self):return self
-            def __exit__(self,*_):return None
-            def geturl(self):return "https://cannainsider.eu/snapshot/en.html"
-            def read(self,_):return b"exact fixture bytes"
-        for actual,exception in (("old",activation.RecipientPropagationPending),("foreign",ValueError)):
-            with patch.object(activation.sync,"open_public_get",return_value=Reply(actual)):
-                with self.assertRaises(exception) as error:
-                    activation.read_public("https://cannainsider.eu","/snapshot/en.html","new",recipient_peer="old")
-                if actual=="foreign":self.assertNotIsInstance(error.exception,activation.RecipientPropagationPending)
-        with patch.object(activation.sync,"open_public_get",return_value=Reply("new")):
-            self.assertEqual(activation.read_public("https://cannainsider.eu","/snapshot/en.html","new",recipient_peer="old")[0],
-                             b"exact fixture bytes")
+        old,new="old","new"; revision="7"*40; snap="a"*64; host="https://www.cannainsider.eu"
+        previous={"version":old,"scope":"d1-authoritative","runtime_revision":revision,"runtime_snapshot_sha256":snap}
+        successor={**previous,"version":new}
+        reads=[(tx.encode(previous),old),(tx.encode(successor),new)]
+        reads=iter(reads)
+        with patch.object(activation,"read_recipient_public",side_effect=lambda *_:next(reads)):
+            checks=[]
+            body,headers=activation.recipient_wait_for_propagation(
+                lambda:activation.read_web_activation_pair(host,"/api/release",new,old,new,revision,snap),
+                lambda:checks.append("provider-and-pointer"),sleep=lambda _:None,clock=lambda:0)
+            self.assertEqual(headers["X-CannaInsider-Version"],new)
+            self.assertEqual(json.loads(body),successor)
+            self.assertEqual(len(checks),2)
+        for release,version in ((previous,"third"),({**previous,"runtime_snapshot_sha256":"b"*64},old),
+                                ({**previous,"runtime_revision":"8"*40},old),({**previous,"scope":"mixed"},old)):
+            with patch.object(activation,"read_recipient_public",return_value=(tx.encode(release),version)):
+                with self.assertRaisesRegex(ValueError,"foreign"):
+                    activation.recipient_wait_for_propagation(
+                        lambda:activation.read_web_activation_pair(host,"/api/release",new,old,new,revision,snap),
+                        lambda:self.fail("foreign identity cannot be retried"),sleep=lambda _:None,clock=lambda:0)
+        self.assertEqual(activation.verified_web_activation_pointer([{"revision":revision,"snapshot_sha256":snap}],revision),snap)
+        with self.assertRaisesRegex(ValueError,"revision/snapshot mismatch"):
+            activation.verified_web_activation_pointer([{"revision":revision,"snapshot_sha256":"b"*64}],revision,snap)
+
+    def test_fresh_web_only_propagation_rejects_append_or_manifest_changes(self):
+        revision="a"*40
+        cap={"web_assets":{"paths":["index.html"]},"documents":[],"prior_release_sha":revision}
+        receipt={"status":"no_append_delta","added":[],"pending_activation":[],"deferred":[],"r2_readback":[]}
+        baseline=b'{"documents":[{"id":"retained","object_key":"fixed"}]}'
+        args=(cap,[],receipt,revision,revision,b'{"documents": [{"id":"retained", "object_key":"fixed"}]}',baseline)
+        activation.require_exact_web_only_baseline(*args)
+        for pos,bad in ((0,{**cap,"documents":[{"id":"entered"}]}),(1,[{"id":"entered"}]),
+                        (2,{**receipt,"r2_readback":[{"id":"anything"}]}),(3,"b"*40),
+                        (5,b'{"documents":[{"id":"retained","object_key":"different"}]}')):
+            changed=list(args); changed[pos]=bad
+            with self.assertRaisesRegex(ValueError,"changed document"):
+                activation.require_exact_web_only_baseline(*changed)
 
     def test_exact_pointer_cas_and_rollback(self):
         a=self.fx
