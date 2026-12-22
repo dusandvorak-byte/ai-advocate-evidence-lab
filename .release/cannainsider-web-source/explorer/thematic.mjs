@@ -1,5 +1,5 @@
 // Read-only views of the existing register projections. No duplicate data store.
-export const PATHS={godot:'/zpravy/04082026-010.html',slalom:'/ai-advocate-evidence-lab/data/justice-slalom.json',courts:'/ai-advocate-evidence-lab/data/active-court-dockets.json',index:'/ai-advocate-evidence-lab/data/court-publication-index.json',nsz:'/ai-advocate-evidence-lab/data/nsz-prelitigation-timeline.json'};
+export const PATHS={godot:'/zpravy/04082026-010.html',slalom:'/ai-advocate-evidence-lab/data/justice-slalom.json',courts:'/data/active-court-dockets.json',index:'/data/court-publication-index.json',nsz:'/data/nsz-prelitigation-timeline.json'};
 const ORIGIN='https://cannainsider.eu';
 const PREFIX='/ai-advocate-evidence-lab/';
 export const originalLinks={godot:ORIGIN+PATHS.godot,slalom:ORIGIN+PATHS.godot,courts:ORIGIN+'/'};
@@ -13,7 +13,26 @@ function path(value){const u=new URL(safeHref(value));if(u.hostname!=='cannainsi
 function unique(rows,key){if(new Set(rows.map(key)).size!==rows.length)fail('Duplicitní řádek projekce');return rows;}
 function docsById(docs){return new Map(docs.map(x=>[x.id,x]));}
 function requireDoc(byId,id){const d=byId.get(id);if(!d)fail('Listina z projekce chybí v živém registru');return d;}
-const roles=new Set(['primary','copy','simultaneous','through']);
+// Case-home search projects the already loaded registry and reviewed card
+// metadata. It adds no registry, no synthetic case records and no inference.
+export function normalizeSearch(value){
+ // A small deterministic institution-word normalization, not guessed legal
+ // relationships or approximate identifiers: Czech grammatical cases only.
+ return String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/\bministerstv(?:o|a|u|em)\b/g,'ministerstv').replace(/\bsoud(?:u|em)\b/g,'soud').replace(/\bpolici(?:e|i)\b/g,'polici');
+}
+export function searchOverview(query,docs,cards,themes,matchingDocs){
+ const tokens=normalizeSearch(query).split(/\s+/).filter(Boolean);if(!tokens.length)return {cards:[],themes:[],caseIds:[],documents:[]};
+ const matches=value=>tokens.every(t=>normalizeSearch(value).includes(t));
+ const hitIds=new Set(matchingDocs.map(d=>d.id));const hitCases=new Set(matchingDocs.flatMap(d=>d.caseIds??[]));
+ const matchedCards=cards.flatMap(c=>{const own=matches([c.title,c.reference,c.about,c.type,c.authority].join(' '));const linked=(c.exactCaseId&&hitCases.has(c.exactCaseId))||c.groups.some(g=>g.steps.some(([id])=>hitIds.has(id)));return own||linked?[{...c,matchReason:own?'název, značka nebo popis přehledu':'souvisí s nalezenou listinou',directMatch:own}]:[];}).sort((a,b)=>Number(b.directMatch)-Number(a.directMatch));
+ const mapped=new Set(matchedCards.map(c=>c.exactCaseId).filter(Boolean));
+ const matchedThemes=themes.filter(t=>matches([t.name,t.desc,t.question].join(' '))||matchingDocs.some(d=>d.caseId===t.id)).map(t=>({id:t.id,name:t.name,count:docs.filter(d=>d.caseId===t.id).length}));
+ const cases=new Set(docs.flatMap(d=>d.caseIds??[]));
+ const caseIds=[...cases].filter(id=>!mapped.has(id)&&(hitCases.has(id)||matches(id))).sort((a,b)=>a.localeCompare(b,'cs')).map(id=>({id,count:docs.filter(d=>d.caseIds?.includes(id)).length}));
+ return {cards:matchedCards,themes:matchedThemes,caseIds,documents:matchingDocs};
+}
+const roleLabels=Object.freeze({primary:'Hlavní adresát',copy:'Na vědomí',simultaneous:'Současně',through:'Prostřednictvím'});
+const roles=new Set(Object.keys(roleLabels));
 const exactSet=(a,b)=>a.length===b.length&&new Set(a).size===a.length&&new Set(b).size===b.length&&a.every(x=>b.includes(x));
 function versionCheck(source){if(source?.schema_version!=='1.0'&&source?.schema_version!=='1')fail('Neznámá verze projekce');}
 function nonnegative(n){return Number.isSafeInteger(n)&&n>=0;}
@@ -38,13 +57,15 @@ export function parseSlalomIndex(markup,Parser=globalThis.DOMParser){
 }
 export function slalomRows(source,docs,originalRows){versionCheck(source);const byId=docsById(docs),rows=unique(array(source.rows),r=>r.id);
  if(!nonnegative(source.filings)||new Set(rows.map(r=>r.document_id)).size!==source.filings)fail('Neshoda počtu podání');
+ const pending=Object.hasOwn(source,'projection_pending_count')?source.projection_pending_count:null;
+ if(pending!==null&&(!nonnegative(pending)||pending>docs.length))fail('Neshoda počtu čekajících záznamů Slalomu');
  if(!exactSet(rows.map(slalomKey),array(originalRows).map(slalomKey)))fail('Neshoda s původním Slalomem');
  const recipientOrders=new Map();unique(rows,r=>JSON.stringify([r.document_id,r.recipient_id,r.role,r.recipient_order]));
  const projected=rows.map(r=>{const doc=requireDoc(byId,r.document_id),url=safeHref(r.pdf);
-  if(!doc.url||path(url)!==doc.url||doc.publicSha!==r.pdf_sha256||!r.recipient_id||!roles.has(r.role)||!nonnegative(r.recipient_order))fail('Neshoda listiny/role Slalomu');
+  if(!doc.url||path(url)!==doc.url||doc.publicSha!==r.pdf_sha256||r.date!==doc.date||!r.recipient_id||!roles.has(r.role)||!nonnegative(r.recipient_order))fail('Neshoda listiny/role Slalomu');
   if(!recipientOrders.has(r.document_id))recipientOrders.set(r.document_id,[]);recipientOrders.get(r.document_id).push(r.recipient_order);
   return {...r,doc,url};
- });for(const orders of recipientOrders.values())if(orders.toSorted((a,b)=>a-b).some((n,i)=>n!==i))fail('Neúplné nebo duplicitní pořadí adresátů');return projected;
+ });for(const orders of recipientOrders.values())if(orders.toSorted((a,b)=>a-b).some((n,i)=>n!==i))fail('Neúplné nebo duplicitní pořadí adresátů');Object.defineProperty(projected,'pendingCount',{value:pending});return projected;
 }
 // Counters declared by the very feed being checked are not independent evidence.
 // Compare exact identities against a separately acquired authoritative projection
@@ -76,13 +97,28 @@ export function assertMembershipParity(candidate,reference,kind){
  if(!keys||!reference)throw new ProjectionCompletenessUnverified();
  if(!exactSet(keys(candidate),keys(reference)))fail('Neshoda přesných členství s nezávislým soupisem.');
 }
+// Exact independent R3 reconstruction: Git 64243beeffac6e29ce42d2bd9798c7aa118ae2c8,
+// 91 source blobs, 410 source documents. These are provenance pins for a
+// historical edition, not hashes copied from the candidate feed or a new registry.
+const AUDITED_EDITION=Object.freeze({
+ [PATHS.courts]:Object.freeze({size:44614,sha256:'dabc894cdab83babde5e4b499abc651688338f3d562ed6727c93e35b412d74ab'}),
+ [PATHS.index]:Object.freeze({size:269101,sha256:'2862b16aca3054bdd654877352ede4c92c123d65345f2cb1db6b0813913ff093'}),
+ [PATHS.nsz]:Object.freeze({size:27365,sha256:'6f863bc834e8a5f4c2821dafb562a792887af7593c4ef940ff0979c9ba9e5af1'})
+});
+const VERSION=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+export async function auditedEditionJSON(path,bytes){
+ const expected=AUDITED_EDITION[path];if(!expected||!(bytes instanceof Uint8Array)||bytes.byteLength!==expected.size)throw new ProjectionCompletenessUnverified();
+ const actual=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+ if(actual!==expected.sha256)throw new ProjectionCompletenessUnverified();
+ return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+}
 export function courtRows(active,publications,nsz,docs,reference){
- // A trusted caller may supply independently sourced same-edition evidence.
- // No such source is currently served to the browser. The ordinary entry point
- // must not render unchecked membership counts as a complete view.
  if(!reference?.court||!reference?.nsz)throw new ProjectionCompletenessUnverified();
  assertMembershipParity(publications,reference.court,'courts');
  assertMembershipParity(nsz,reference.nsz,'nsz');
+ return checkedCourtRows(active,publications,nsz,docs);
+}
+function checkedCourtRows(active,publications,nsz,docs){
  versionCheck(active);versionCheck(publications);versionCheck(nsz);
  const byId=docsById(docs), dockets=unique(array(active.rows),r=>r.id), groups=unique(array(publications.rows),r=>r.docket_id);
  if(dockets.length!==groups.length||dockets.some(r=>!groups.some(x=>x.docket_id===r.id)))fail('Neshoda soudních větví');
@@ -99,18 +135,44 @@ export function godotRows(markup,docs,Parser=globalThis.DOMParser){
  const rows=[...table.querySelectorAll('tr[data-state-love-id]')];if(!rows.length||rows.length>10000)fail('Neúplný Godot');
  return unique(rows.map(tr=>{const id=tr.getAttribute('data-state-love-id'),doc=requireDoc(byId,id),cells=[...tr.querySelectorAll('td')];if(cells.length!==7)fail('Změněná tabulka Godot');return {id,doc,cells:cells.map(td=>({text:td.textContent.trim(),links:[...td.querySelectorAll('a[href]')].map(a=>{const href=safeHref(a.getAttribute('href'),base);if(/\.pdf$/i.test(new URL(href).pathname)&&!registryPdfs.has(path(href)))fail('PDF Godot mimo registr');return {href,label:a.textContent.trim()};})}))};}),r=>r.id);
 }
-async function read(path,format='json'){
+async function read(path,format='json',versioned=false){
  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),10000);
- try{const r=await fetch(path,{credentials:'same-origin',cache:'no-store',redirect:'error',signal:ctrl.signal});if(!r.ok||!(format==='json'?/^application\/json\b/i:/^text\/(?:plain|html)\b/i).test(r.headers.get('content-type')||''))fail('Zdroj není dostupný');const v=await r.text();if(v.length>8_000_000)fail('Příliš velká projekce');return format==='json'?JSON.parse(v):v;}finally{clearTimeout(timer);}
+ try{const r=await fetch(path,{credentials:'same-origin',cache:'no-store',redirect:'error',signal:ctrl.signal});if(!r.ok||!(format==='json'?/^application\/json\b/i:/^text\/(?:plain|html)\b/i).test(r.headers.get('content-type')||''))fail('Zdroj není dostupný');const v=await r.text();if(v.length>8_000_000)fail('Příliš velká projekce');const data=format==='json'?JSON.parse(v):v;if(!versioned)return data;const version=r.headers.get('x-cannainsider-version');if(!VERSION.test(version||''))fail('Chybí ověřená verze zdroje');return {data,version};}finally{clearTimeout(timer);}
 }
-export async function acquireThematic(mode,docs){if(!docs.length)fail('Registr není ověřen');if(mode==='slalom'){const [source,original]=await Promise.all([read(PATHS.slalom),read(PATHS.godot,'text')]);return slalomRows(source,docs,parseSlalomIndex(original));}if(mode==='godot')return godotRows(await read(PATHS.godot,'text'),docs);if(mode==='courts')throw new ProjectionCompletenessUnverified();fail('Neznámý pohled');}
+async function readAudited(path){
+ const expected=AUDITED_EDITION[path];if(!expected)throw new ProjectionCompletenessUnverified();
+ const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),10000);
+ try{
+  const r=await fetch(path,{credentials:'same-origin',cache:'no-store',redirect:'error',signal:ctrl.signal});const version=r.headers.get('x-cannainsider-version');
+  if(!r.ok||!/^application\/json\b/i.test(r.headers.get('content-type')||'')||!VERSION.test(version||''))throw new ProjectionCompletenessUnverified();
+  const contentLength=r.headers.get('content-length');if(contentLength!==null&&Number(contentLength)>expected.size)throw new ProjectionCompletenessUnverified();
+  const reader=r.body.getReader(),bytes=new Uint8Array(expected.size);let size=0;
+  try{for(;;){const {done,value}=await reader.read();if(done)break;if(size+value.byteLength>expected.size)throw new ProjectionCompletenessUnverified();bytes.set(value,size);size+=value.byteLength;}}finally{await reader.cancel().catch(()=>{});}
+  if(size!==expected.size)throw new ProjectionCompletenessUnverified();
+  return {version,data:await auditedEditionJSON(path,bytes)};
+ }finally{clearTimeout(timer);}
+}
+export async function acquireThematic(mode,docs){
+ if(!docs.length)fail('Registr není ověřen');
+ if(mode==='slalom'){const [source,original]=await Promise.all([read(PATHS.slalom,'json',true),read(PATHS.godot,'text',true)]);if(source.version!==original.version)fail('Slalom a původní přehled mají rozdílné verze');return slalomRows(source.data,docs,parseSlalomIndex(original.data));}
+ if(mode==='godot')return godotRows(await read(PATHS.godot,'text'),docs);
+ if(mode==='courts'){
+  const [active,court,nsz]=await Promise.all([PATHS.courts,PATHS.index,PATHS.nsz].map(readAudited));
+  if(active.version!==court.version||active.version!==nsz.version)throw new ProjectionCompletenessUnverified();
+  const result=checkedCourtRows(active.data,court.data,nsz.data,docs);
+  const courtItems=result.branches.flatMap(b=>b.groups.flatMap(g=>g.items)),nszItems=result.nszGroups.flatMap(g=>g.items);
+  if(result.branches.length!==13||courtItems.length!==647||new Set(courtItems.map(i=>i.document_id)).size!==215||nszItems.length!==39||nszItems.filter(i=>i.doc).length!==35||nszItems.filter(i=>!i.doc).length!==4)throw new ProjectionCompletenessUnverified();
+  return {...result,archivalEdition:true,registryCount:docs.length};
+ }
+ fail('Neznámý pohled');
+}
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const a=(href,label)=>`<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(label||href)}</a>`;
 const card=(d,label)=>`<button type="button" class="doc-title" data-doc="${esc(d.id)}">${esc(label||d.title)}</button>`;
 const table=(heads,rows)=>`<div class="table-scroll"><table class="table projection-table"><thead><tr>${heads.map(x=>`<th scope="col">${esc(x)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 export function renderThematic(mode,data){
- if(mode==='slalom')return `<p>${data.length} řádků podle adresátů; ${new Set(data.map(r=>r.document_id)).size} listin. Jedna listina může mít více rolí.</p>`+table(['Č.','Datum','Adresát / role','Značka','Podání / zdroj'],data.map(r=>`<tr data-projection-id="${esc(r.id)}"><td>${esc(r.number)}</td><td>${esc(r.date||'Neuvedeno')}</td><td>${esc(r.recipient_cs)}<br><small>${esc(r.recipient_id)} · ${esc(r.role)} · ${esc(r.recipient_order)}</small></td><td>${esc(r.reference)}</td><td>${card(r.doc,r.subject_cs)}<br>${a(r.url,'Veřejné PDF')}</td></tr>`));
+ if(mode==='slalom')return `<p>${data.length} řádků podle adresátů; ${new Set(data.map(r=>r.document_id)).size} různých listin. Jedna listina může mít více adresátů. Datum je datum listiny, nikoli datum zveřejnění ani doklad o odeslání.</p><p>${Number.isSafeInteger(data.pendingCount)?`Čekající záznamy mimo přehled podle zdroje: ${data.pendingCount}. Důvody tato projekce nerozlišuje.`:'Zdroj neuvádí počet nezařazených záznamů; úplnost všech podání nelze potvrdit.'} Role přebíráme ze zdroje: Hlavní adresát · Na vědomí · Současně · Prostřednictvím.</p>`+table(['Č.','Datum listiny','Adresát / role','Značka','Podání / zdroj'],data.map(r=>`<tr data-projection-id="${esc(r.id)}"><td>${esc(r.number)}</td><td>${esc(r.date||'Neuvedeno')}</td><td>${esc(r.recipient_cs||r.recipient_id)}<br><small>${esc(roleLabels[r.role])}</small></td><td>${esc(r.reference)}</td><td>${card(r.doc,r.subject_cs)}<br>${a(r.url,'Veřejné PDF')}</td></tr>`));
  if(mode==='godot')return `<p>${data.length} původních řádků z Godotu; přímé zdrojové odkazy zachovány. Kontext a odkazy nepředstavují novou procesní relaci.</p>`+table(['Č.','Dne','Orgán','č. j./sp. zn.','Co se stalo','Na co orgán reaguje','Námitka / opravný prostředek'],data.map(r=>`<tr data-projection-id="${esc(r.id)}">${r.cells.map((c,i)=>`<td>${esc(c.text)}${i===4?'<br>'+card(r.doc,'Detail listiny'):''}${c.links.map(l=>'<br>'+a(l.href,l.label)).join('')}</td>`).join('')}</tr>`));
  const rows=g=>g.items.map(i=>`<li data-membership="${esc(i.document_id||i.archive_reference_id||'context')}">${esc(i.date||'Neuvedeno')} · ${esc(i.reference||'Bez značky')} ${i.doc?card(i.doc,i.title_cs||i.doc.title):'<strong>Historický kontext bez ID:</strong> '+esc(i.title_cs)} · ${a(i.href,i.link_kind==='pdf'?'Veřejné PDF':'Původní veřejný odkaz')}</li>`).join('');
- return `<p>${data.branches.length} soudních větví z existujícího veřejného přehledu. Členství zachováváme, nejde o nové právní hodnocení.</p>`+data.branches.map(r=>`<article class="read-card" data-docket-id="${esc(r.id)}"><h2>${esc(r.reference)}</h2><p>${esc(r.court_cs)}</p><h3>Meritum</h3><p>${esc(r.merit_cs)}</p><h3>Opravné prostředky</h3><p>${esc(r.remedy_cs)}</p><h3>Vyšší instance</h3><p>${esc(r.supreme_cs)}</p><h3>Média a další kontext</h3><p>${esc(r.media_cs)}</p><ul>${r.links.map(l=>`<li>${a(l.href,l.label_cs)}</li>`).join('')}${r.archive?`<li>${a(r.archive,'Původní archiv kauzy')}</li>`:''}</ul>${r.groups.map(g=>`<details data-group="${esc(g.id)}"><summary>${esc(g.label_cs)} (${g.items.length})</summary><ul>${rows(g)}</ul></details>`).join('')}</article>`).join('')+`<article class="read-card"><h2>Předžalobní chronologie NSZ</h2>${data.nszGroups.map(g=>`<details data-nsz-group="${esc(g.id)}"><summary>${esc(g.title_cs)} (${g.items.length})</summary><ul>${rows(g)}</ul></details>`).join('')}</article>`;
+ return (data.archivalEdition?`<p><strong>Ověřené archivní vydání: 13 soudních větví, 647 členství (215 různých listin), 39 položek NSZ.</strong> Živý registr při posledním načtení obsahoval ${data.registryCount} záznamů. Archivní členství zahrnují i institucionální souvislosti; nejde o počet aktivních řízení ani o úplnost dnešních spisů. Novější listiny hledej ve Všech listinách a kartách kauz.</p>`:`<p>${data.branches.length} soudních větví z nezávisle ověřeného přehledu. Členství neprokazuje procesní roli.</p>`)+data.branches.map(r=>`<article class="read-card" data-docket-id="${esc(r.id)}"><h2>${esc(r.reference)}</h2><p>${esc(r.court_cs)}</p><h3>Meritum</h3><p>${esc(r.merit_cs)}</p><h3>Opravné prostředky</h3><p>${esc(r.remedy_cs)}</p><h3>Vyšší instance</h3><p>${esc(r.supreme_cs)}</p><h3>Média a další kontext</h3><p>${esc(r.media_cs)}</p><ul>${r.links.map(l=>`<li>${a(l.href,l.label_cs)}</li>`).join('')}${r.archive?`<li>${a(r.archive,'Původní archiv kauzy')}</li>`:''}</ul>${r.groups.map(g=>`<details data-group="${esc(g.id)}"><summary>${esc(g.label_cs)} (${g.items.length})</summary><ul>${rows(g)}</ul></details>`).join('')}</article>`).join('')+`<article class="read-card"><h2>Předžalobní chronologie NSZ – archiv</h2>${data.archivalEdition?'<p>39 položek, z toho 35 veřejných listin a 4 historické kontextové odkazy bez ID listiny.</p>':''}${data.nszGroups.map(g=>`<details data-nsz-group="${esc(g.id)}"><summary>${esc(g.title_cs)} (${g.items.length})</summary><ul>${rows(g)}</ul></details>`).join('')}</article>`;
 }
