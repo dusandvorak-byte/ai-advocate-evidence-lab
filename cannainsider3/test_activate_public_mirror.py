@@ -1202,6 +1202,42 @@ class OrphanRecoveryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,"actual module bytes"):self.verify()
         self.details[NEW].pop("modules")
         with self.assertRaisesRegex(ValueError,"single Worker"):self.verify()
+    def test_documented_get_response_digest_absent_or_present_exact(self):
+        module=self.details[NEW]["modules"][0]
+        self.assertEqual(self.verify(),NEW)
+        del module["content_sha256"]
+        self.assertEqual(self.verify(),NEW)
+        self.assertEqual(a.verify_provider_worker_module(self.details[NEW],NEW,a.sha(self.body)),a.sha(self.body))
+        for bad in (None,"","0"*64):
+            module["content_sha256"]=bad
+            with self.assertRaisesRegex(ValueError,"supplied provider digest"):self.verify()
+        del module["content_sha256"]
+        module["content_base64"]=a.base64.b64encode(b"valid but different").decode()
+        with self.assertRaisesRegex(ValueError,"decoded SHA-256"):self.verify()
+    def test_wrong_name_mime_or_invalid_base64_never_accepted(self):
+        module=self.details[NEW]["modules"][0]
+        for key,value in (("name","wrong.mjs"),("content_type","application/javascript"),("content_base64","secret!notbase64"),("content_base64",None)):
+            original=module[key];module[key]=value
+            with self.assertRaisesRegex(ValueError,"module name, MIME or base64"):self.verify()
+            module[key]=original
+    def test_proof_checks_exact_bytes_even_if_digest_function_collision(self):
+        detail=self.details[NEW];module=detail["modules"][0]
+        module.pop("content_sha256")
+        module["content_base64"]=a.base64.b64encode(b"different bytes").decode()
+        expected=a.sha(self.body)
+        with patch.object(a,"sha",return_value=expected):
+            with self.assertRaisesRegex(ValueError,"exact byte comparison"):
+                a.verify_provider_worker_module(detail,NEW,expected,expected_bundle=self.body)
+    def test_diagnostics_do_not_log_raw_module_or_arbitrary_fields(self):
+        import contextlib
+        output=io.StringIO();detail=self.details[NEW];module=detail["modules"][0]
+        secret="private-token-marker";module["content_base64"]=a.base64.b64encode(secret.encode()).decode()
+        module["content_sha256"]=secret;module["name"]=secret;module[secret]=secret
+        with contextlib.redirect_stdout(output):
+            with self.assertRaises(ValueError):self.verify()
+        logged=output.getvalue()
+        self.assertNotIn(secret,logged);self.assertNotIn(module["content_base64"],logged)
+        self.assertIn(a.sha(secret.encode()),logged);self.assertIn(a.sha(self.body),logged)
     def test_foreign_latest_or_active_and_nonadjacent_version_rejected(self):
         self.details[NEW]["number"]=8
         with self.assertRaisesRegex(ValueError,"immediate successor"):self.verify()
