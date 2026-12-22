@@ -24,6 +24,9 @@ on:
       orphan_proof_run:
         description: Successful independent read-only orphan proof run (adoption only)
         required: false
+      preflight_resume_run:
+        description: Previous failed read-only public endpoint checkpoint run (optional)
+        required: false
   push:
     branches: [main, 'publisher/cloud-ci']
     paths:
@@ -225,6 +228,7 @@ jobs:
       ORIGINAL_RUN: ${{ inputs.recovery_run }}
       ORIGINAL_ATTEMPT: ${{ inputs.recovery_attempt }}
       ORPHAN_PROOF_RUN: ${{ inputs.orphan_proof_run }}
+      PREFLIGHT_RESUME_RUN: ${{ inputs.preflight_resume_run }}
       PUBLISH_OPERATION: ${{ inputs.operation }}
     outputs:
       status: ${{ steps.plan.outputs.status }}
@@ -263,7 +267,10 @@ jobs:
           spec=importlib.util.spec_from_file_location("activation","cannainsider3/activate-public-mirror.py")
           a=importlib.util.module_from_spec(spec);spec.loader.exec_module(a)
           proof=a.read_orphan_proof(int(os.environ["ORPHAN_PROOF_RUN"]),os.environ["AUTH_SHA"],int(os.environ["ORIGINAL_RUN"]),int(os.environ["ORIGINAL_ATTEMPT"]),os.environ["GITHUB_SHA"])
-          a.sync.capture_public_preflight(proof)
+          resume=os.environ.get("PREFLIGHT_RESUME_RUN","")
+          a.require(not resume or (resume.isascii() and resume.isdecimal() and int(resume)>0),"invalid public checkpoint resume run")
+          snapshot=a.sync.capture_public_preflight(proof,int(resume) if resume else None)
+          a.require(snapshot is not None,"public preflight partial; resume from retained authenticated route checkpoint")
           PYCODE
             export CANNAINSIDER_PUBLIC_PREFLIGHT=true
             export CANNAINSIDER_PUBLIC_PREFLIGHT_SHA256="$(sha256sum "$RUNNER_TEMP/public-preflight.json" | awk '{print $1}')"
@@ -277,6 +284,14 @@ jobs:
             echo 'nothing_new: exact document already live; no new release, R2 write or Worker version.' >> "$GITHUB_STEP_SUMMARY"
           fi
 
+      - name: Retain public endpoint checkpoint even on partial failure
+        if: always() && (inputs.operation == 'orphan' || inputs.operation == 'orphan_optimized')
+        uses: actions/upload-artifact@v4
+        with:
+          name: cannainsider-public-preflight-checkpoint-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/public-preflight-checkpoint.json
+          if-no-files-found: warn
+          retention-days: 90
       - name: Persist full same-transaction public preflight
         if: inputs.operation == 'orphan' || inputs.operation == 'orphan_optimized'
         uses: actions/upload-artifact@v4

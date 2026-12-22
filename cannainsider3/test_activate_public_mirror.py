@@ -1381,7 +1381,7 @@ class OptimizedOrphanTests(unittest.TestCase):
         self.assertEqual(len(calls),1)
     def test_public_preflight_reuse_requires_exact_run_identity_bytes_and_fresh_both_anchors(self):
         d=doc("foo");canonical=reg(d);unified=uni(d);unified["documents"][0]["issue_date"]=d["issue_date"]
-        proof={"prior_worker_version":OLD,"prior_release_sha":"a"*40,"snapshot_sha256":"b"*64}
+        proof={"authorization_sha":"d"*40,"prior_worker_version":OLD,"prior_release_sha":"a"*40,"snapshot_sha256":"b"*64}
         release={"version":OLD,"runtime_revision":"a"*40,"runtime_snapshot_sha256":"b"*64,"scope":"d1-authoritative"}
         with tempfile.TemporaryDirectory() as root:
             env={"GITHUB_ACTIONS":"true","GITHUB_EVENT_NAME":"workflow_dispatch","GITHUB_REPOSITORY":a.REPO,
@@ -1391,7 +1391,9 @@ class OptimizedOrphanTests(unittest.TestCase):
             calls=[]
             def read(host,path):
                 calls.append((host,path));return (release if path=="/api/release" else canonical if path=="/data/documents-2026.json" else unified,OLD)
-            with patch.dict(a.os.environ,env,clear=True),patch.object(a.sync,"read_host",side_effect=read):
+            def read_raw(host,path):
+                value,version=read(host,path);return json.dumps(value).encode(),version
+            with patch.dict(a.os.environ,env,clear=True),patch.object(a.sync,"read_host_raw",side_effect=read_raw),patch.object(a.sync,"read_host",side_effect=read):
                 rec=a.sync.capture_public_preflight(proof);path=pathlib.Path(root)/"public-preflight.json"
                 self.assertEqual(sum(p!="/api/release" for h,p in calls),4)
                 a.os.environ["CANNAINSIDER_PUBLIC_PREFLIGHT"]="true";a.os.environ["CANNAINSIDER_PUBLIC_PREFLIGHT_SHA256"]=a.sha(path.read_bytes())
@@ -1416,5 +1418,85 @@ class OptimizedOrphanTests(unittest.TestCase):
         record["module_sha256"]=sha
         with patch.dict(a.os.environ,env),patch.object(a.sync,"trusted_artifact",return_value=json.dumps(record).encode()):
             with self.assertRaisesRegex(ValueError,"intent identity"):a.read_optimized_intent(12,1,"b"*40)
+
+class PublicEndpointCheckpointTests(unittest.TestCase):
+    def setUp(self):
+        d=doc("foo");self.c=reg(d);self.u=uni(d);self.u["documents"][0]["issue_date"]=d["issue_date"]
+        self.proof={"authorization_sha":"d"*40,"prior_worker_version":OLD,"prior_release_sha":"a"*40,"snapshot_sha256":"b"*64}
+        self.rel={"version":OLD,"runtime_revision":"a"*40,"runtime_snapshot_sha256":"b"*64,"scope":"d1-authoritative"}
+        self.env={"GITHUB_ACTIONS":"true","GITHUB_EVENT_NAME":"workflow_dispatch","GITHUB_REPOSITORY":a.REPO,
+            "GITHUB_REF":"refs/heads/main","GITHUB_JOB":"verify-release","GITHUB_RUN_ID":"12","GITHUB_RUN_ATTEMPT":"1",
+            "GITHUB_SHA":"c"*40,"AUTH_SHA":"d"*40,"ORPHAN_PROOF_RUN":"11","CANNAINSIDER_ORPHAN_PUBLIC_READ":"true"}
+        self.calls=[]
+    def read(self,host,path):
+        self.calls.append((host,path))
+        return json.dumps(self.rel if path=="/api/release" else self.c if path=="/data/documents-2026.json" else self.u).encode(),OLD
+    def failure(self,host,path):return a.sync.urllib.error.HTTPError(host+path,503,"fixture",{},io.BytesIO(b""))
+    def test_partial_then_resume_only_missing_actual_endpoint(self):
+        missing=(a.sync.HOSTS[1],"/api/registry")
+        with tempfile.TemporaryDirectory() as first,tempfile.TemporaryDirectory() as second:
+            def read1(host,path):
+                if (host,path)==missing:
+                    self.calls.append((host,path));raise self.failure(host,path)
+                return self.read(host,path)
+            with patch.dict(a.os.environ,{**self.env,"RUNNER_TEMP":first},clear=True),patch.object(a.sync,"read_host_raw",side_effect=read1):
+                self.assertIsNone(a.sync.capture_public_preflight(self.proof))
+                saved=json.loads((pathlib.Path(first)/"public-preflight-checkpoint.json").read_bytes())
+                self.assertEqual(saved["status"],"partial");self.assertEqual(len(saved["routes"]),5)
+                self.assertEqual(len([p for h,p in self.calls if p!="/api/release"]),4)
+                rows=a.sync.validate_checkpoint(saved,a.sync.checkpoint_identity(self.proof))
+            self.calls.clear()
+            with patch.dict(a.os.environ,{**self.env,"RUNNER_TEMP":second,"GITHUB_RUN_ID":"13"},clear=True),patch.object(a.sync,"trusted_preflight_checkpoint",return_value=rows),patch.object(a.sync,"read_host_raw",side_effect=self.read):
+                full=a.sync.capture_public_preflight(self.proof,12)
+                self.assertEqual(full["canonical"],self.c);self.assertEqual(full["unified"],self.u)
+                self.assertEqual([k for k in self.calls if k[1]!="/api/release"],[missing])
+                saved2=json.loads((pathlib.Path(second)/"public-preflight-checkpoint.json").read_bytes())
+                self.assertEqual(saved2["status"],"complete");self.assertEqual(len(saved2["routes"]),6)
+                retained=[r for r in saved2["routes"] if r["path"]!="/api/release" and (r["host"],r["path"])!=missing]
+                self.assertTrue(all(r["source_run"]==12 for r in retained))
+    def test_transient_release_failure_preserves_prior_exact_rows_without_heavy_reads(self):
+        with tempfile.TemporaryDirectory() as first,tempfile.TemporaryDirectory() as second:
+            with patch.dict(a.os.environ,{**self.env,"RUNNER_TEMP":first},clear=True),patch.object(a.sync,"read_host_raw",side_effect=self.read):
+                full=a.sync.capture_public_preflight(self.proof);saved=json.loads((pathlib.Path(first)/"public-preflight-checkpoint.json").read_bytes())
+                rows=a.sync.validate_checkpoint(saved,a.sync.checkpoint_identity(self.proof));self.assertEqual(len(rows),6)
+            self.calls.clear()
+            def fail_release(host,path):
+                self.calls.append((host,path))
+                if host==a.sync.HOSTS[0]:raise self.failure(host,path)
+                return json.dumps(self.rel).encode(),OLD
+            with patch.dict(a.os.environ,{**self.env,"RUNNER_TEMP":second,"GITHUB_RUN_ID":"13"},clear=True),patch.object(a.sync,"trusted_preflight_checkpoint",return_value=rows),patch.object(a.sync,"read_host_raw",side_effect=fail_release):
+                self.assertIsNone(a.sync.capture_public_preflight(self.proof,12))
+                saved2=json.loads((pathlib.Path(second)/"public-preflight-checkpoint.json").read_bytes())
+                self.assertEqual(saved2["status"],"partial");self.assertEqual(len(saved2["routes"]),6)
+                self.assertTrue(all(p=="/api/release" for h,p in self.calls))
+    def test_wrong_version_and_hash_invalidate_no_fallback(self):
+        with tempfile.TemporaryDirectory() as root:
+            with patch.dict(a.os.environ,{**self.env,"RUNNER_TEMP":root},clear=True),patch.object(a.sync,"read_host_raw",return_value=(json.dumps(self.rel).encode(),FOREIGN)):
+                with self.assertRaisesRegex(ValueError,"endpoint identity"):a.sync.capture_public_preflight(self.proof)
+                saved=json.loads((pathlib.Path(root)/"public-preflight-checkpoint.json").read_bytes())
+                self.assertEqual(saved["status"],"invalid")
+                with self.assertRaisesRegex(ValueError,"prior identity differs or invalid"):a.sync.validate_checkpoint(saved,a.sync.checkpoint_identity(self.proof))
+        with tempfile.TemporaryDirectory() as root:
+            with patch.dict(a.os.environ,{**self.env,"RUNNER_TEMP":root},clear=True),patch.object(a.sync,"read_host_raw",side_effect=self.read):
+                a.sync.capture_public_preflight(self.proof)
+                saved=json.loads((pathlib.Path(root)/"public-preflight-checkpoint.json").read_bytes());saved["routes"][0]["body_sha256"]="0"*64
+                with self.assertRaisesRegex(ValueError,"byte digest mismatch"):a.sync.validate_checkpoint(saved,a.sync.checkpoint_identity(self.proof))
+    def test_prior_source_producer_has_no_writes_and_exact_trusted_artifact(self):
+        with tempfile.TemporaryDirectory() as root:
+            with patch.dict(a.os.environ,{**self.env,"RUNNER_TEMP":root},clear=True),patch.object(a.sync,"read_host_raw",side_effect=self.read):
+                a.sync.capture_public_preflight(self.proof)
+                checkpoint=(pathlib.Path(root)/"public-preflight-checkpoint.json").read_bytes();identity=a.sync.checkpoint_identity(self.proof)
+            run={"path":a.sync.DIRECT_PUBLISH,"head_branch":"main","event":"workflow_dispatch","status":"completed","conclusion":"failure",
+                "repository":{"full_name":a.REPO},"head_repository":{"full_name":a.REPO},"head_sha":"c"*40,"run_attempt":1}
+            jobs=[{"name":"verify-release","conclusion":"failure","steps":[{"name":"Verify exact authorized append without write credentials","conclusion":"failure"},{"name":"Retain public endpoint checkpoint even on partial failure","conclusion":"success"}]},
+                  *[{"name":n,"conclusion":"skipped"} for n in ("create-public-revision","production","final-readback")]]
+            def api(path):
+                if path.startswith("compare/"):return {"status":"identical"}
+                if path.endswith("/jobs?per_page=100"):return {"total_count":len(jobs),"jobs":jobs}
+                return run
+            with patch.dict(a.os.environ,{**self.env,"GITHUB_RUN_ID":"13"},clear=True),patch.object(a.sync,"api",side_effect=api),patch.object(a.sync,"raw",return_value=b"same auth"),patch.object(a.sync,"trusted_artifact",return_value=checkpoint):
+                self.assertEqual(len(a.sync.trusted_preflight_checkpoint(12,identity,"c"*40)),6)
+                jobs[2]["conclusion"]="success"
+                with self.assertRaisesRegex(ValueError,"write boundary"):a.sync.trusted_preflight_checkpoint(12,identity,"c"*40)
 
 if __name__=="__main__":unittest.main()
