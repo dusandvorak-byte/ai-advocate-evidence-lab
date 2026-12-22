@@ -164,7 +164,7 @@ def public_readback_mismatch(path,url,expected,response):
 
 
 @sync.timed("http.public_endpoint")
-def read_public(host,path,version):
+def read_public(host,path,version,*,recipient_peer=None):
     url=host+path
     req=urllib.request.Request(url,headers={"Cache-Control":"no-cache","User-Agent":"CannaInsider-public-sync-readback/1.0"})
     # Request the exact archive representation. Never strip or rewrite returned bytes.
@@ -172,6 +172,9 @@ def read_public(host,path,version):
         req.add_header("Accept","application/octet-stream")
     with sync.open_public_get(req,timeout=30) as r:
         if not (r.status==200 and r.geturl()==url and r.headers.get("X-CannaInsider-Version")==version):
+            actual=r.headers.get("X-CannaInsider-Version")
+            if recipient_peer and recipient_peer!=version and actual==recipient_peer and r.status==200 and r.geturl()==url:
+                raise RecipientPropagationPending(host+path)
             diagnostic=public_readback_mismatch(path,url,version,r)
             diagnostic["host"]=host
             print("PUBLIC_READBACK_MISMATCH "+json.dumps(diagnostic,sort_keys=True),file=sys.stderr,flush=True)
@@ -1731,19 +1734,20 @@ def editorial_target_probes(descriptor):
     return {(h,"/snapshot/"+p):descriptor["files"][p]["sha256"] for h in sync.HOSTS for p in editorial_payload.PATHS}
 
 
-def editorial_readback(probes,version,descriptor):
+def editorial_readback(probes,version,descriptor,*,read=None):
+    read=read_public if read is None else read
     require(probes==editorial_target_probes(descriptor),"retained editorial probe inventory differs")
-    verify_web_readback(probes,version,web={"paths":list(editorial_payload.PATHS)})
+    verify_web_readback(probes,version,web={"paths":list(editorial_payload.PATHS)},read=read)
     for (host,path),digest in probes.items():
         alias="/snapshot/web/"+path.removeprefix("/snapshot/")
-        response,headers=read_public(host,alias,version)
+        response,headers=read(host,alias,version)
         size=descriptor["files"][path.removeprefix("/snapshot/")]["size"]
         if sha(response)!=digest:
             raise exact_web_asset_mismatch("retained editorial historical alias differs",host,alias,response,
                                            headers,digest,size)
         if alias.endswith("/explorer/index.html"):
             require(headers.get("Content-Type","").split(";",1)[0].strip().lower()=="text/html","invalid Explorer historical MIME")
-            b,live_headers=read_public(host,"/web/explorer/",version)
+            b,live_headers=read(host,"/web/explorer/",version)
             require(live_headers.get("Content-Type","").split(";",1)[0].strip().lower()=="text/html",
                     "Explorer historical directory alias has invalid MIME "+host+"/web/explorer/")
             verify_live_explorer_html(host,"/web/explorer/",response,b,live_headers)
@@ -1964,8 +1968,9 @@ def editorial_successor_live_validator():
     out=importlib.util.module_from_spec(spec);spec.loader.exec_module(out);return out
 
 
-def verify_web_readback(probes,version,*,web):
+def verify_web_readback(probes,version,*,web,read=None):
     """Check exact archived bytes and user-facing projections separately."""
+    read=read_public if read is None else read
     declared=set(web["paths"])
     editorial=bool(declared & EDITORIAL_DISTINCT_PATHS)
     if editorial:require(declared==EDITORIAL_ASSET_PATHS,"incomplete authorized editorial asset scope")
@@ -1974,12 +1979,12 @@ def verify_web_readback(probes,version,*,web):
             "readback probes differ from authorized host and path scope")
     for (host,path),digest in probes.items():
         require(path.startswith("/snapshot/"),"invalid exact web readback path")
-        raw,snapshot_headers=read_public(host,path,version)
+        raw,snapshot_headers=read(host,path,version)
         if sha(raw)!=digest:
             raise exact_web_asset_mismatch("audited static asset readback mismatch",host,path,raw,
                                            snapshot_headers,digest,None)
         public=path.removeprefix("/snapshot")
-        live,live_headers=read_public(host,public,version)
+        live,live_headers=read(host,public,version)
         if editorial and public in ("/index.html","/en.html"):
             require(verified_editorial_section(raw,public)==verified_editorial_section(live,public),
                     "live editorial content differs from audited snapshot "+public)
@@ -1990,7 +1995,7 @@ def verify_web_readback(probes,version,*,web):
                       else {"application/javascript","text/javascript"} if public.endswith(".mjs") else set())
             require(mime in expected,"invalid Explorer MIME "+public)
             if public=="/explorer/index.html":
-                alias,alias_headers=read_public(host,"/explorer/",version)
+                alias,alias_headers=read(host,"/explorer/",version)
                 require(alias_headers.get("Content-Type","").split(";",1)[0].strip().lower()=="text/html",
                         "Explorer directory alias has invalid MIME "+host+"/explorer/")
                 if editorial:
@@ -2756,19 +2761,27 @@ def recipient_switch_with_verified_inputs(args,ctx,cap,candidate,corrected,snaps
         require(v in (old,new),"recipient deploy outside exact attempt")
         cli(["node",args.wrangler.resolve(),"versions","deploy",v+"@100","--yes","--name",WORKER],
             cwd=args.checkout.resolve(),env=env.copy())
+    anchors={old:(ctx["prior_revision"],ctx["prior_snapshot_sha256"]),new:(target,snapshot)}
+    def scoped_read(host,path,version):
+        return read_public(host,path,version,recipient_peer=(old if version==new else new))
     def observe(version):
         output={}
         for host in sync.HOSTS:
             (release,rv),(registry,uv),(canonical,cv)=[read_recipient_public(host,path) for path in RECIPIENT_PUBLIC_PATHS[:3]]
-            require(rv==uv==cv==version,"mixed recipient readback Worker versions")
-            slalom=json.loads(read_public(host,"/data/justice-slalom.json",version)[0],object_pairs_hook=contract.unique)
-            output[host]=(version,json.loads(release,object_pairs_hook=contract.unique),registry,canonical,slalom)
+            release=json.loads(release,object_pairs_hook=contract.unique)
+            recipient_verify_propagation_sample(host,version,(rv,uv,cv),release,anchors)
+            slalom=json.loads(scoped_read(host,"/data/justice-slalom.json",version)[0],object_pairs_hook=contract.unique)
+            output[host]=(version,release,registry,canonical,slalom)
         return output
+    def permit_read_only_retry(worker,row):
+        guard()
+        require(active()==worker and latest()==new and pointer()==row,
+                "recipient provider/pointer changed while waiting for readback")
     overlay=state["editorial_overlay"]
     probes=editorial_target_probes(overlay)
-    def readback():
+    def read_new():
         observed=observe(new)
-        editorial_readback(probes,new,overlay)
+        editorial_readback(probes,new,overlay,read=scoped_read)
         result=recipient_activation_readback(cap,ctx,corrected,snapshot,state["prior_slalom"],observed,
                                              new,state["runtime_module_sha256"],html_parity=True)
         require(active()==latest()==new and pointer()==staged,"recipient successor changed during readback")
@@ -2776,15 +2789,20 @@ def recipient_switch_with_verified_inputs(args,ctx,cap,candidate,corrected,snaps
                 "authorization_sha":auth,"capsule_sha256":sha(raw),"manifest_sha256":sha(candidate),
                 "code_commit":state["code_commit"],"editorial_overlay":overlay,"verified_at":datetime.datetime.now(datetime.timezone.utc).isoformat(),
                 "hosts":[{"host":h,"registry_count":ctx["prior_document_count"],"verified_documents":0} for h in sync.HOSTS]}
-    def rollback_readback():
+    def readback():
+        return recipient_wait_for_propagation(read_new,lambda:permit_read_only_retry(new,staged))
+    def read_old():
         for h,(_v,release,registry,canonical,slalom) in observe(old).items():
             require(release.get("version")==old and release.get("scope")=="d1-authoritative"
                  and release.get("runtime_revision")==ctx["prior_revision"]
                  and release.get("runtime_snapshot_sha256")==ctx["prior_snapshot_sha256"]
                  and sha(registry)==ctx["registry_sha256"] and canonical.decode()==ctx["prior_public_canonical_json"]
                  and slalom==state["prior_slalom"],"recipient rollback live readback mismatch "+h)
-        editorial_readback(probes,old,overlay)
+        editorial_readback(probes,old,overlay,read=scoped_read)
+    def rollback_readback():
+        return recipient_wait_for_propagation(read_old,lambda:permit_read_only_retry(old,previous))
     if recovering and staged is None:
+        require(not args.recipient_resume_prepared,"recipient explicit resume requires the exact staged D1 row")
         verify_providers()
         require(active()==old and pointer()==previous,"missing staged row in mixed recipient recovery")
         rollback_readback()
@@ -2792,6 +2810,14 @@ def recipient_switch_with_verified_inputs(args,ctx,cap,candidate,corrected,snaps
         print(json.dumps({"status":"previous_version_verified","mode":"recipient_metadata_only"}))
         return
     switch=recover_recipient_prepared if recovering else commit_recipient_prepared
+    if recovering and args.recipient_resume_prepared:
+        require(active()==old and latest()==new and pointer()==previous,
+                "recipient explicit resume requires exact staged inactive attempt on verified prior pair")
+        rollback_readback()
+        verify_providers()
+        require(active()==old and latest()==new and pointer()==previous,
+                "recipient predecessor changed after resume verification")
+        switch=commit_recipient_prepared
     result=switch(prior_worker=old,target_worker=new,prior=previous,target=staged,
         active=active,latest=latest,pointer=pointer,query=d1,deploy=deploy,guard=verify_providers,readback=readback,
         rollback_readback=rollback_readback)
@@ -2806,6 +2832,35 @@ def recipient_switch_with_verified_inputs(args,ctx,cap,candidate,corrected,snaps
     recipient_persist_once(args.final_receipt,(json.dumps(result,separators=(",",":"))+"\n").encode())
     print(json.dumps({"status":"published" if recovering else result["status"],"mode":result["mode"],"target_sha":target,
                       "changed_metadata_records":result["changed_metadata_records"]},separators=(",",":")))
+
+
+class RecipientPropagationPending(ValueError):
+    """Only an already authenticated member of the exact old/new pair is stale."""
+
+
+def recipient_verify_propagation_sample(host,wanted,versions,release,anchors):
+    require(len(versions)==3 and set(versions)<=set(anchors) and wanted in anchors,
+            "foreign recipient Worker readback: "+host)
+    rv=versions[0]
+    require(release.get("version")==rv and release.get("scope")=="d1-authoritative"
+            and (release.get("runtime_revision"),release.get("runtime_snapshot_sha256")) in anchors.values(),
+            "foreign recipient revision/snapshot readback: "+host)
+    if any(v!=wanted for v in versions) or (release["runtime_revision"],release["runtime_snapshot_sha256"])!=anchors[wanted]:
+        raise RecipientPropagationPending(host+"/api/release")
+
+
+def recipient_wait_for_propagation(readback,guard,*,tries=12,seconds=75,clock=time.monotonic,sleep=time.sleep):
+    """Retry reads only on known stale old/new identity, not HTTP/hash/schema errors."""
+    deadline=clock()+seconds
+    for attempt in range(tries):
+        try:return readback()
+        except RecipientPropagationPending as pending:
+            remaining=deadline-clock()
+            if attempt+1==tries or remaining<=0:
+                raise ValueError("recipient known-version propagation deadline expired: "+str(pending)) from pending
+            guard()
+            sleep(min(2+attempt,8,remaining))
+            guard()
 
 
 def recipient_stage_summary(ctx,cap,snapshot):
@@ -2907,6 +2962,8 @@ def recover_recipient_context_cli(args):
     require(producer.get("head_sha")==auth and producer.get("event")=="workflow_dispatch"
             and producer.get("conclusion") in ("success","failure","cancelled","timed_out"),
             "recipient recovery is not the exact original terminal dispatch")
+    require(not args.recipient_resume_prepared or producer["conclusion"] in ("failure","cancelled","timed_out"),
+            "explicit recipient resume only accepts a terminal failed/interrupted original attempt")
     contract=sync.capsule_contract
     attempt_raw=trusted_attempt(run,number,auth)
     attempt=contract.validate_attempt(json.loads(attempt_raw,object_pairs_hook=contract.unique))
@@ -3917,6 +3974,7 @@ def main():
     p.add_argument("--recipient-context",type=Path)
     p.add_argument("--recipient-context-sha256")
     p.add_argument("--recipient-stage",type=Path)
+    p.add_argument("--recipient-resume-prepared",action="store_true")
     p.add_argument("--context-output",type=Path)
     p.add_argument("--attempt-run",type=int)
     p.add_argument("--attempt-number",type=int)
@@ -3926,8 +3984,10 @@ def main():
     if args.capture_recipient_context:return capture_recipient_context_cli(args)
     if args.recipient_context and args.prepare_version:return prepare_recipient_context_cli(args)
     if args.recipient_context and args.activate_prepared:return activate_recipient_context_cli(args)
-    if args.recover and args.capsule and json.loads(args.capsule.read_bytes(),object_pairs_hook=sync.capsule_contract.unique).get("recipient_corrections"):
-        return recover_recipient_context_cli(args)
+    recipient_recovery=bool(args.recover and args.capsule and json.loads(
+        args.capsule.read_bytes(),object_pairs_hook=sync.capsule_contract.unique).get("recipient_corrections"))
+    require(not args.recipient_resume_prepared or recipient_recovery,"explicit resume requires protected recipient recovery")
+    if recipient_recovery:return recover_recipient_context_cli(args)
     if args.orphan_proof_output:return prove_orphan(args)
     require(bool(args.orphan_run)==bool(args.orphan_attempt),"orphan run and attempt must be paired")
     require(not args.resume or (args.cloud_ci and args.recover and args.resume_anchor),"resume requires cloud recovery and anchor")

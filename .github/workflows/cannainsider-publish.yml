@@ -32,6 +32,10 @@ on:
         description: Create or reuse the immutable Git candidate and verify read-only against production
         type: boolean
         default: false
+      recipient_resume_prepared:
+        description: Recover an exact failed recipient apply using its existing inactive Worker and staged D1 row only
+        type: boolean
+        default: false
       recipient_apply:
         description: Request a separate live apply after an exact successful recipient dry-run
         type: boolean
@@ -91,6 +95,9 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - name: Reject recipient prepared resume outside explicit recovery
+        if: inputs.recipient_resume_prepared && inputs.operation != 'recover'
+        run: exit 1
       - name: Test capsule and cold-start reconciliation
         working-directory: ops/release-pipeline
         run: python3 -m unittest -v test_publisher_capsule
@@ -107,7 +114,7 @@ jobs:
       - name: Test interrupted Worker and D1 recovery
         run: python3 test/publisher_interrupted_recovery.test.py
       - name: Test metadata-only dry-run and immutable proof gate
-        if: github.event_name == 'pull_request' || inputs.operation == 'recipient_metadata_only'
+        if: github.event_name == 'pull_request' || inputs.operation == 'recipient_metadata_only' || inputs.recipient_resume_prepared
         run: |
           python3 test/test_recipient_workflow_proof.py
           python3 -m unittest discover -s cannainsider3 -p 'test_recipient*.py'
@@ -973,6 +980,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       AUTH_SHA: ${{ inputs.authorization_sha || github.sha }}
       RECOVERY_OPERATION: ${{ inputs.operation }}
+      RECIPIENT_RESUME_PREPARED: ${{ inputs.recipient_resume_prepared || false }}
       ORIGINAL_RUN: ${{ inputs.recovery_run }}
       ORIGINAL_ATTEMPT: ${{ inputs.recovery_attempt }}
       PRIOR_MANIFEST_SHA: ${{ vars.CANNAINSIDER_PRIOR_MANIFEST_SHA || '0cc6a6b56df70d70a0f21c39a02911bedf6917fd' }}
@@ -1013,9 +1021,13 @@ jobs:
           import importlib.util, os
           spec=importlib.util.spec_from_file_location("activation","cannainsider3/activate-public-mirror.py")
           a=importlib.util.module_from_spec(spec);spec.loader.exec_module(a)
-          if "recipient_corrections" in a.load(os.environ["RUNNER_TEMP"]+"/capsule.json"):
+          recipient = "recipient_corrections" in a.load(os.environ["RUNNER_TEMP"]+"/capsule.json")
+          env=os.environ
+          prepared=env.get("RECIPIENT_RESUME_PREPARED")=="true"
+          a.require(not prepared or (recipient and env["RECOVERY_OPERATION"]=="recover"),
+                    "prepared recipient resumption requires the explicit recover operation and a recipient capsule")
+          if recipient:
               import hashlib,io,json,pathlib,zipfile
-              env=os.environ
               a.require(env["RECOVERY_OPERATION"]=="recover","recipient recovery only supports exact recover")
               s=a.sync; contract=s.capsule_contract
               h=lambda raw:hashlib.sha256(raw).hexdigest()
@@ -1024,6 +1036,8 @@ jobs:
               a.require(original.get("status")=="completed" and original.get("event")=="workflow_dispatch"
                         and original.get("id")==run and original.get("run_attempt")==attempt_no,
                         "original recipient apply attempt is not complete and exact")
+              a.require(not prepared or original.get("conclusion") in ("failure","cancelled","timed_out"),
+                        "prepared recipient resumption requires a terminal failed apply")
               attempt_raw=a.trusted_attempt(run,attempt_no,auth)
               attempt=contract.validate_attempt(json.loads(attempt_raw,object_pairs_hook=contract.unique))
               context_raw=s.trusted_artifact(run,a.recovery_context_name(run,attempt_no),"activation-context.json",16*1024*1024)
@@ -1084,7 +1098,9 @@ jobs:
               a.require(set(dry)==set(dry_expected)|{"manifest_sha256","registry_sha256","prior_runtime_module_sha256"}
                         and all(dry[k]==v for k,v in dry_expected.items()) and dry["manifest_sha256"]==attempt["manifest_sha256"],
                         "recipient recovery original dry-run proof differs")
-              with open(env["GITHUB_OUTPUT"],"a") as out:out.write("target="+target+"\nprior="+prior+"\n")
+              with open(env["GITHUB_OUTPUT"],"a") as out:
+                  out.write("target="+target+"\nprior="+prior+"\n")
+                  if prepared:out.write("recipient_resume_prepared=true\n")
               raise SystemExit(0)
           producer,(attempt,context,_,_,_)=a.read_authorized_recovery_context(int(os.environ["ORIGINAL_RUN"]),int(os.environ["ORIGINAL_ATTEMPT"]),os.environ["AUTH_SHA"],os.environ["GITHUB_SHA"])
           a.sync.direct_guard(os.environ["AUTH_SHA"],attempt["target_sha"],recovery_head=os.environ["GITHUB_SHA"])
@@ -1119,6 +1135,7 @@ jobs:
         id: recovery
         env:
           PUBLIC_SHA: ${{ steps.prepare.outputs.target }}
+          VERIFIED_RECIPIENT_RESUME_PREPARED: ${{ steps.prepare.outputs.recipient_resume_prepared }}
           PRIOR_MANIFEST_SHA: ${{ steps.prepare.outputs.prior }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_D1_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_API_TOKEN }}
@@ -1135,10 +1152,17 @@ jobs:
           elif [[ "$RECOVERY_OPERATION" == reconcile_active ]]; then
             resume_args=(--reconcile-active)
           fi
+          if [[ "$RECIPIENT_RESUME_PREPARED" == true ]]; then
+            test "$RECOVERY_OPERATION" = recover
+            test "$VERIFIED_RECIPIENT_RESUME_PREPARED" = true
+            resume_args=(--recipient-resume-prepared)
+          else
+            test -z "$VERIFIED_RECIPIENT_RESUME_PREPARED"
+          fi
           python3 cannainsider3/activate-public-mirror.py --cloud-ci --direct-capsule --recover "${resume_args[@]}" --sync-dir "$RUNNER_TEMP/recovered" --capsule "$RUNNER_TEMP/capsule.json" --authorization-ref "$AUTH_SHA" --prior-manifest-ref "$PRIOR_MANIFEST_SHA" --expected-public-revision "$PUBLIC_SHA" --checkout "$GITHUB_WORKSPACE" --config cannainsider3/wrangler.production.json --expected-bindings cannainsider3/production-bindings.json --wrangler "$RUNNER_TEMP/wrangler/node_modules/wrangler/bin/wrangler.js" --attempt-run "$ORIGINAL_RUN" --attempt-number "$ORIGINAL_ATTEMPT" --final-receipt "$RUNNER_TEMP/final/receipt.json" > "$RUNNER_TEMP/recovery-result.json"
           status="$(jq -er .status "$RUNNER_TEMP/recovery-result.json")"
           [[ "$status" == published || "$status" == previous_version_verified || "$status" == deployment_failed_rolled_back ]]
-          if [[ "$RECOVERY_OPERATION" == resume || "$RECOVERY_OPERATION" == reconcile_active ]]; then test "$status" = published; fi
+          if [[ "$RECOVERY_OPERATION" == resume || "$RECOVERY_OPERATION" == reconcile_active || "$RECIPIENT_RESUME_PREPARED" == true ]]; then test "$status" = published; fi
           export CLOUDFLARE_API_TOKEN="$CLOUDFLARE_D1_API_TOKEN"
           wrangler="$RUNNER_TEMP/wrangler/node_modules/wrangler/bin/wrangler.js"
           if [[ "$status" == published ]]; then
