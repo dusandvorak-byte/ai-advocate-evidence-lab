@@ -8,7 +8,10 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shlex
 import subprocess
+import sys
+import sysconfig
 import tarfile
 import urllib.parse
 import urllib.request
@@ -108,6 +111,20 @@ def build(inputs, work, out, pins):
     venv.EnvBuilder(with_pip=True).create(envdir)
     bin_dir = envdir / "bin"
     pybin = bin_dir / "python"
+    # pipcl resolves python-config next to the venv interpreter. A venv does
+    # not install it. Invoke the pinned base interpreter's tool at its real
+    # path so that it computes the base include prefix, not the venv prefix.
+    base_config = (Path(sys.base_exec_prefix) / "bin"
+                   / f"python{sys.version_info.major}.{sys.version_info.minor}-config")
+    header = Path(sysconfig.get_path("include")) / "Python.h"
+    if not base_config.is_file() or not os.access(base_config, os.X_OK) or not header.is_file():
+        raise RuntimeError("Pinned builder is missing matching CPython build tools")
+    config = bin_dir / "python-config"
+    config.write_text(f'#!/bin/sh\nexec {shlex.quote(str(base_config))} "$@"\n', encoding="utf-8")
+    config.chmod(0o700)
+    includes = subprocess.check_output([config, "--includes"], text=True).split()
+    if "-I" + str(header.parent) not in includes:
+        raise RuntimeError("CPython builder tool did not report the pinned headers")
     home = work / "home"
     home.mkdir(mode=0o700)
     env = {
