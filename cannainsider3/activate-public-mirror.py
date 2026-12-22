@@ -1487,6 +1487,105 @@ def failed_319_preview_probe(origin):
         except ValueError:pass
     return {"live_en":live,"snapshot_en":raw,"snapshot_verified":exact,"live_editorial_section_verified":same}
 
+EXPLORER_RUM_ZONE="3e7705027de76b25b7e94bab3127cf75"
+EXPLORER_RUM_HOSTS=("cannainsider.eu","www.cannainsider.eu")
+
+def classify_public_rum_beacon(raw,ray):
+    """Classify the public automatic beacon without disclosing markup or token."""
+    tags=[m for m in re.finditer(rb"<script\b[^>]*>[^<]*</script\s*>",raw,re.I)
+          if re.search(rb"""\bsrc\s*=\s*['"]https://static\.cloudflareinsights\.com/beacon\.min\.js(?:[/?#][^'"\s]*)?['"]""",
+                       m.group().split(b">",1)[0],re.I)]
+    if not tags:return {"status":"not_seen"}
+    if len(tags)!=1:return {"status":"ambiguous_multiple_beacons","count":len(tags)}
+    match=tags[0];tag=match.group();tail=raw.lower().rfind(b"</body>")
+    ray_prefix=ray.split("-",1)[0].encode("ascii") if re.fullmatch(r"[a-fA-F0-9]{12,24}-[A-Z]{3}",ray or "") else b""
+    return {"status":"cloudflare_rum_beacon","size":len(tag),"sha256":sha(tag),"offset":match.start(),
+            "before_body_close":tail>=match.end() and not raw[match.end():tail].strip(),
+            "data_cf_beacon":b"data-cf-beacon" in tag.lower(),"contains_ray_prefix":bool(ray_prefix and ray_prefix in tag)}
+
+def capture_explorer_rum_scope(account,zone,audit_token,publisher_token):
+    if not re.fullmatch(r"[0-9a-f]{32}",account or "") or zone!=EXPLORER_RUM_ZONE:
+        return {"status":"unverified_exact_configured_zone"}
+    site_url="/accounts/"+account+"/rum/site_info/list"
+    zone_url="/zones/"+zone+"/rulesets/phases/http_config_settings/entrypoint"
+    opener=urllib.request.build_opener(sync.R2NoRedirect())
+    def cloud_get(path):
+        seen=set()
+        for token in (audit_token,publisher_token):
+            if not token or token in seen or any(c.isspace() for c in token):continue
+            seen.add(token)
+            url="https://api.cloudflare.com/client/v4"+path
+            req=urllib.request.Request(url,method="GET",headers={"Authorization":"Bearer "+token,"Accept":"application/json"})
+            try:
+                with opener.open(req,timeout=12) as res:
+                    if res.status!=200 or res.geturl()!=url:return "unverified_response",None
+                    payload=res.read(1024*1024+1)
+            except urllib.error.HTTPError as error:
+                status=error.code;error.close()
+                if status in (401,403):continue
+                return "http_"+str(status),None
+            except (urllib.error.URLError,TimeoutError):
+                return "unverified_transport",None
+            try:d=json.loads(payload) if len(payload)<=1024*1024 else {}
+            except ValueError:return "unverified_envelope",None
+            if not isinstance(d,dict) or d.get("success") is not True or d.get("errors"):
+                return "unverified_envelope",None
+            result=d.get("result")
+            info=d.get("result_info") or {}
+            if isinstance(result,list) and isinstance(info,dict) and type(info.get("total_count")) is int and info["total_count"]>len(result):
+                return "unverified_incomplete_results",None
+            return "readable",result
+        return "permission_unverified_or_denied",None
+    cfg_status,config=cloud_get(zone_url)
+    rum_status,sites=cloud_get(site_url)
+    result={"site_scope_status":rum_status,"configuration_scope_status":cfg_status}
+    if sites is not None:
+        if not isinstance(sites,list):result["site_status"]="unverified_shape"
+        else:
+            selected=[x for x in sites if isinstance(x,dict) and isinstance(x.get("ruleset"),dict)
+                      and x["ruleset"].get("zone_tag")==zone]
+            if not selected:result["site_status"]="no_exact_zone_site_reported"
+            elif len(selected)!=1:result["site_status"]="unverified_ambiguous_zone_sites"
+            else:
+                site=selected[0];rs=site["ruleset"]
+                result["site_status"]="exact_zone_site"
+                result["auto_install"]=site.get("auto_install") if type(site.get("auto_install")) is bool else None
+                result["rum_ruleset_enabled"]=rs.get("enabled") if type(rs.get("enabled")) is bool else None
+                ident=rs.get("id","")
+                if isinstance(ident,str) and (UUID.fullmatch(ident) or re.fullmatch(r"[0-9a-f]{32}",ident)):
+                    status,extra=cloud_get("/accounts/"+account+"/rum/v2/"+ident+"/rules")
+                    result["rum_rules_scope_status"]=status
+                    if isinstance(extra,dict) and isinstance(extra.get("rules"),list):
+                        result["exact_public_host_rule_counts"]={h:sum(isinstance(r,dict) and r.get("host")==h
+                            for r in extra["rules"]) for h in EXPLORER_RUM_HOSTS}
+    if isinstance(config,dict) and config.get("phase")=="http_config_settings" and isinstance(config.get("rules"),list):
+        result["configured_disable_rum_values"]=[r["action_parameters"]["disable_rum"] for r in config["rules"]
+            if isinstance(r,dict) and r.get("enabled") is not False and r.get("action")=="set_config"
+            and isinstance(r.get("action_parameters"),dict) and type(r["action_parameters"].get("disable_rum")) is bool]
+        result["configuration_expressions_evaluated"]=False
+    elif config==[]:
+        result["configuration_entrypoint_reported_empty"]=True
+
+    result["public_baseline"]={}
+    for host in EXPLORER_RUM_HOSTS:
+        url="https://"+host+"/en.html"
+        req=urllib.request.Request(url,method="GET",headers={"Cache-Control":"no-cache",
+            "User-Agent":"CannaInsider-public-sync-readback/1.0"})
+        try:
+            with opener.open(req,timeout=12) as response:
+                diag=public_readback_mismatch("/en.html",url,FAILED_319_OLD,response)
+                if diag["status"]==200 and diag["final_url_exact"] and diag["actual_version"]==FAILED_319_OLD:
+                    raw=response.read(2*1024*1024+1)
+                    diag["beacon"]=classify_public_rum_beacon(raw,diag["cf_ray"]) if len(raw)<=2*1024*1024 else {"status":"unverified_large_response"}
+                else:diag["beacon"]={"status":"unverified_response_identity"}
+        except urllib.error.HTTPError as error:
+            status=error.code;error.close();diag={"status":status,"beacon":{"status":"unverified_http_response"}}
+        except (urllib.error.URLError,TimeoutError):
+            diag={"beacon":{"status":"unverified_transport"}}
+        result["public_baseline"][host]=diag
+    return result
+
+
 def capture_failed_editorial_319():
     require(os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_EVENT_NAME")=="workflow_dispatch"
             and os.environ.get("GITHUB_REF")=="refs/heads/main" and os.environ.get("GITHUB_REPOSITORY")==REPO,
@@ -1523,6 +1622,8 @@ def capture_failed_editorial_319():
         # Neither absence nor an unverified response grants write permission.
         r2_status="unverified_blocked"
     report["r2_comparator_status"]=r2_status
+    report["explorer_rum_scope"]=capture_explorer_rum_scope(account,os.environ.get("CANNAINSIDER_ZONE_ID"),
+                                       os.environ.get("CLOUDFLARE_AUDIT_API_TOKEN"),token)
     guard()
     print("FAILED_319_GET_ONLY "+json.dumps(report,sort_keys=True),flush=True)
 

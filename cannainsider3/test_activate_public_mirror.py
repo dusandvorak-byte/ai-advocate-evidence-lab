@@ -159,6 +159,7 @@ class Failed319ProbeTests(unittest.TestCase):
                 stack.enter_context(patch.object(a,"verify_provider_worker_module"))
                 stack.enter_context(patch.object(a,"failed_319_preview_origin",return_value="https://exact.test"))
                 stack.enter_context(patch.object(a,"failed_319_preview_probe",return_value={"live_en":{"status":200}}))
+                stack.enter_context(patch.object(a,"capture_explorer_rum_scope",return_value={"site_scope_status":"readable"}))
                 reads_r2=stack.enter_context(patch.object(a.sync,"r2_read",side_effect=[effect]))
                 out=io.StringIO();stack.enter_context(redirect_stdout(out))
                 a.capture_failed_editorial_319()
@@ -260,6 +261,45 @@ class EditorialStaticMismatchDiagnosticsTests(unittest.TestCase):
         self.assert_probe_error(True)
     def test_exact_alias_comparison_diagnostic_keeps_reference_identity(self):
         self.assert_probe_error(False)
+
+class ExplorerRumScopeTests(unittest.TestCase):
+    def test_exact_beacon_size_position_hash_not_markup_or_token(self):
+        tag=b'<script defer src="https://static.cloudflareinsights.com/beacon.min.js/v123" data-cf-beacon="TOKEN"> </script>'
+        body=b"<body>"+tag+b"</body>"
+        d=a.classify_public_rum_beacon(body,None)
+        self.assertEqual((d["status"],d["size"],d["offset"],d["sha256"]),
+                         ("cloudflare_rum_beacon",len(tag),6,a.sha(tag)))
+        self.assertTrue(d["before_body_close"])
+        self.assertNotIn("TOKEN",json.dumps(d))
+        self.assertEqual(a.classify_public_rum_beacon(b"just text",None),{"status":"not_seen"})
+        self.assertEqual(a.classify_public_rum_beacon(body+tag,None)["status"],"ambiguous_multiple_beacons")
+    def test_scope_empty_denied_and_multiple_never_reads_arbitrary_ruleset(self):
+        from types import SimpleNamespace
+        from contextlib import nullcontext
+        exact={"auto_install":True,"site_token":"SECRET","ruleset":{"zone_tag":a.EXPLORER_RUM_ZONE,"id":"a"*32,"enabled":True}}
+        for outcome,want in (([],"no_exact_zone_site_reported"),([exact,exact],"unverified_ambiguous_zone_sites"),(None,None)):
+            calls=[]
+            def opener(req,timeout):
+                url=req.full_url;calls.append(req)
+                if "/rum/site_info/" in url and outcome is None:
+                    raise a.urllib.error.HTTPError(url,403,"blocked",{},io.BytesIO(b"private"))
+                if url.startswith("https://api.cloudflare.com/"):
+                    payload=json.dumps({"success":True,"result":outcome if "/rum/site_info/" in url else []}).encode()
+                    return nullcontext(SimpleNamespace(status=200,geturl=lambda:url,read=lambda _:payload))
+                return nullcontext(SimpleNamespace(status=200,geturl=lambda:url,read=lambda _:b"<body></body>",
+                                                   headers={"X-CannaInsider-Version":a.FAILED_319_OLD}))
+            with patch.object(a.urllib.request,"build_opener",return_value=SimpleNamespace(open=opener)):
+                result=a.capture_explorer_rum_scope("a"*32,a.EXPLORER_RUM_ZONE,"audit","publish")
+            self.assertEqual(result.get("site_status"),want)
+            self.assertNotIn("SECRET",json.dumps(result))
+            self.assertNotIn("private",json.dumps(result))
+            self.assertFalse(any("/rum/v2/" in r.full_url for r in calls))
+            self.assertTrue(all(r.get_method()=="GET" for r in calls))
+            self.assertTrue(all(not r.has_header("Authorization") for r in calls if "api.cloudflare.com/" not in r.full_url))
+            rum_calls=[r.get_header("Authorization") for r in calls if "/rum/site_info/" in r.full_url]
+            self.assertEqual(rum_calls,["Bearer audit","Bearer publish"] if outcome is None else ["Bearer audit"])
+            if outcome is None:self.assertEqual(result["site_scope_status"],"permission_unverified_or_denied")
+
 
 class VerifiedSnapshotReuseTests(unittest.TestCase):
     def test_provider_capture_reuses_snapshot_but_reads_fresh_exact_state(self):
