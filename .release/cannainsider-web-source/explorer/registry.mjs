@@ -90,11 +90,17 @@ export function project(api,canonical,institutionSource=null){
     const coveringLetter=!date&&timelineDate==='2026-12-09'&&timelineDateBasis==='dated covering letter MSP-898/2026-OP-OSV/16, not issue or receipt date';
     // This exact public transcription preserves the source date printed in the
     // underlying RŘ KÚ 54/2021; the 2026 registry fields record police evidence.
+    const methodologyHash='e48f9ef213cc03f3151cf5cf863d6a79e4d510e2d039e3d8aa5b792df7ec2c14';
+    const dateProof=m.issue_date_evidence;
+    const typedMethodology=date==='2021-11-11'&&timelineDate===receivedDate
+      &&timelineDateBasis==='recorded_received_date_and_covering_police_reply_not_issue_date'
+      &&dateProof?.basis==='verified_public_text_transcription_not_original'&&dateProof?.page===1
+      &&dateProof?.quote==='ze dne 11. listopadu 2021,'&&dateProof?.pdf_sha256===methodologyHash;
     const datedMethodology=id==='doc-cz-pcr-krpt-2026-08-20-rr-ku-54-2021'
-      &&date==='2026-08-20'&&receivedDate===date&&m.public?.sha256==='e48f9ef213cc03f3151cf5cf863d6a79e4d510e2d039e3d8aa5b792df7ec2c14'
+      &&(date==='2026-08-20'||typedMethodology)&&receivedDate==='2026-08-20'&&m.public?.sha256===methodologyHash
       &&m.public?.verification_status==='generated_public_copy_from_verified_text; not_byte_identical_original';
     const verifiedIssueDate=datedMethodology?'2021-11-11':null;
-    const dateContext=datedMethodology?{date,label:'Datum evidence policejní odpovědi',note:'20. srpna 2026 je datum evidence, nikoli datum původního rozkazu. Veřejné PDF je ověřený textový přepis, nikoli originál ani faksimile.'}:policeBatch?{date,label:'Datum dávky policejní odpovědi',note:'Samostatné datum vydání přílohy nedoloženo.'}:pdfCreation?{date,label:'Datum vytvoření PDF',note:'Datum podpisu nebo odeslání nedoloženo.'}:coveringLetter?{date:timelineDate,label:'Datum průvodní listiny MSp',note:'Datum vydání ani doručení přílohy nedoloženo.'}:null;
+    const dateContext=datedMethodology?{date:receivedDate,label:'Datum evidence policejní odpovědi',note:'20. srpna 2026 je datum evidence, nikoli datum původního rozkazu. Veřejné PDF je ověřený textový přepis, nikoli originál ani faksimile.'}:policeBatch?{date,label:'Datum dávky policejní odpovědi',note:'Samostatné datum vydání přílohy nedoloženo.'}:pdfCreation?{date,label:'Datum vytvoření PDF',note:'Datum podpisu nebo odeslání nedoloženo.'}:coveringLetter?{date:timelineDate,label:'Datum průvodní listiny MSp',note:'Datum vydání ani doručení přílohy nedoloženo.'}:null;
 
     requireValue(date===verifiedDate(r.issue_date),'Issue date mismatch');
     const reference=text(m.reference,250);

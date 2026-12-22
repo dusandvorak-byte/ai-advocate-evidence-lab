@@ -224,8 +224,119 @@ const viewByPage={documents:'all',casefiles:'casefiles',cases:'cases',articles:'
 const pageByView=Object.fromEntries(Object.entries(viewByPage).map(([k,v])=>[v,k]));
 function putLocation(hash,replace=false){const url=new URL(location.href);url.searchParams.set('view',viewByPage[page]);url.hash=hash;if(url.href!==location.href)history[replace?'replaceState':'pushState'](null,'',url);}
 function replaceHash(hash){putLocation(hash,true);}
+/* V4 workbench: reorganize the exact already-rendered, audited archive DOM.
+   No new data source, endpoints, trust checks, or inferred relationships. */
+function courtWorkbench(rows){
+ const branches=[...rows.querySelectorAll(':scope > [data-docket-id]')];
+ const nsz=rows.querySelector(':scope > article:not([data-docket-id])');
+ if(!branches.length||!nsz||!nsz.querySelector('[data-nsz-group]'))return;
+ const label=(cs,en)=>searchText(cs,en), el=(tag,cls,name)=>{
+  const n=document.createElement(tag);if(cls)n.className=cls;if(name)n.textContent=name;return n;
+ };
+ const ids=[...branches.map(x=>x.dataset.docketId),'nsz'];
+ const archive=[...branches,nsz];
+ // Verify the exact existing presentation boundaries before changing anything.
+ if(archive.some((node,i)=>!node.querySelector(':scope > h2')||!node.querySelector(':scope > details')
+     ||(i<branches.length&&!node.querySelector(':scope > ul'))))return;
+ const wrap=el('div','court-workbench'), rail=el('div','court-controls'), picker=el('div','court-picker');
+ const search=el('input'); search.type='search';search.placeholder=label('Spisová značka, soud nebo téma','Case reference, court or topic');
+ search.setAttribute('aria-label',search.placeholder);
+ const type=el('select');type.setAttribute('aria-label',label('Druh archivní větve','Archive branch type'));
+ for(const [key,name] of [['all',label('Všechny větve','All branches')],['courts',label('Soudní větve','Court branches')],['nsz',label('Předžalobní NSZ','Pre-litigation archive')]]){
+  const option=el('option','',name);option.value=key;type.append(option);
+ }
+ rail.append(search,type);
+ picker.setAttribute('role','group');picker.setAttribute('aria-label',label('Archivní větve','Archive branches'));
+ const status=el('p','court-choice-status');status.setAttribute('role','status');
+ const grid=el('div','court-grid'), detail=el('div','court-detail'), cap=el('h2','court-detail-title');
+ const tabs=el('div','court-tabs');tabs.setAttribute('role','tablist');tabs.setAttribute('aria-label',label('Části archivní větve','Archive branch sections'));
+ const names=[label('O čem je případ','Overview'),label('Listiny','Records'),label('Časová osa','Timeline'),label('Další zdroje','Other sources')];
+ const buttons=names.map((name,i)=>{
+  const b=el('button','',name);b.type='button';b.id='court-tab-'+i;b.setAttribute('role','tab');b.setAttribute('aria-controls','court-panel-'+i);tabs.append(b);return b;
+ });
+ const panels=names.map((_,i)=>{
+  const p=el('section','court-panel');p.id='court-panel-'+i;p.setAttribute('role','tabpanel');p.setAttribute('aria-labelledby',buttons[i].id);p.tabIndex=0;return p;
+ });
+ detail.append(cap,tabs,...panels);grid.append(picker,detail);wrap.append(rail,status,grid);
+ const prepared=archive.map((node,i)=>{
+  const heading=node.querySelector(':scope > h2'), original=node.querySelector(':scope > ul');
+  const docs=[...node.querySelectorAll(':scope > details')];
+  const overview=[...node.children].filter(x=>x!==heading&&x!==original&&!docs.includes(x));
+  const hay=normalizeSearch([heading.textContent,...overview.map(x=>x.textContent)].join(' '));
+  const list=docs.flatMap(group=>[...group.querySelectorAll('li[data-membership]')]);
+  const date=x=>/^\d{4}-\d{2}-\d{2}(?=\s)/.exec(x.firstChild?.textContent?.trim()||'')?.[0]||'';
+  const timeline=[...list].sort((a,b)=>{const x=date(a),y=date(b);return x===y?0:!x?1:!y?-1:x.localeCompare(y)});
+  return {id:ids[i],title:heading.textContent,overview,docs,timeline,original,hay};
+ });
+ let shown=null, tab=0;
+ function setTab(i,focus=false){
+  tab=i;buttons.forEach((b,j)=>{b.setAttribute('aria-selected',String(j===i));b.tabIndex=j===i?0:-1;panels[j].hidden=j!==i;});
+  if(focus)buttons[i].focus();
+ }
+ buttons.forEach((b,i)=>{
+  b.addEventListener('click',()=>setTab(i,true));
+  b.addEventListener('keydown',e=>{
+   const keys={ArrowLeft:(i+3)%4,ArrowRight:(i+1)%4,Home:0,End:3};
+   if(Object.hasOwn(keys,e.key)){e.preventDefault();setTab(keys[e.key],true);}
+  });
+ });
+ const choices=prepared.map(model=>{
+  const b=el('button','court-choice',model.title);b.type='button';b.setAttribute('aria-controls','court-panel-0');
+  b.addEventListener('click',()=>select(model,true));picker.append(b);return b;
+ });
+ function select(model,push){
+  if(!model||shown===model)return;
+  shown=model;cap.textContent=model.title;
+  choices.forEach((b,i)=>{if(prepared[i]===model)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current');});
+  panels[0].replaceChildren(...model.overview);panels[1].replaceChildren(...model.docs);
+  panels[2].replaceChildren();panels[2].dataset.timelineReady='0';
+  if(model.original)panels[3].replaceChildren(model.original);
+  else panels[3].replaceChildren(el('p','',label('Další archivní odkazy jsou v části Listiny.','Additional archive links are in Records.')));
+  setTab(0);
+  if(push){
+   const u=new URL(location.href);u.searchParams.set('case',model.id);
+   if(u.href!==location.href)history.pushState(null,'',u);
+   cap.tabIndex=-1;cap.focus({preventScroll:true});if(matchMedia('(max-width:760px)').matches)cap.scrollIntoView({block:'nearest'});
+  }
+ }
+ function filter(){
+  const qs=normalizeSearch(search.value).split(/\s+/).filter(Boolean);
+  let count=0;choices.forEach((b,i)=>{
+   const m=prepared[i], ok=(type.value==='all'||(type.value==='nsz')===(m.id==='nsz'))&&qs.every(q=>m.hay.includes(q));
+   b.hidden=!ok;if(ok)count++;
+  });
+  status.textContent=label('Zobrazené větve: ','Matching branches: ')+count;
+ }
+ search.addEventListener('input',filter);type.addEventListener('change',filter);
+ function fillTimeline(){
+  if(!shown||panels[2].dataset.timelineReady==='1')return;
+  const note=el('p','court-timeline-note',label('Pořadí podle data v archivním soupisu; nejde o procesní vazby, datum doručení ani aktuální stav.','Ordered by the archive date, not procedural links, service dates or current status.'));
+  const list=el('ol');
+  for(const item of shown.timeline)list.append(item.cloneNode(true));
+  panels[2].replaceChildren(note,list);panels[2].dataset.timelineReady='1';
+ }
+ buttons[2].addEventListener('focus',fillTimeline);buttons[2].addEventListener('click',fillTimeline);
+ const requested=new URL(location.href).searchParams.get('case');
+ // Replace only the article presentation, retaining archive verification/status and counts.
+ archive.forEach(x=>x.remove());rows.append(wrap);
+ select(prepared.find(m=>m.id===requested)||prepared[0],false);filter();
+}
+const explorerMotion=(()=>{
+ const pref=window.matchMedia('(prefers-reduced-motion: reduce)'), key='ci-explorer-motion';
+ let enabled=true;try{enabled=localStorage.getItem(key)!=='off'}catch{}
+ const host=document.querySelector('.main .topline');
+ if(!host)return;
+ const button=document.createElement('button');button.type='button';button.className='btn explorer-motion';host.append(button);
+ const apply=()=>{
+  const active=enabled&&!pref.matches;document.body.classList.toggle('explorer-motion-on',active);
+  button.setAttribute('aria-pressed',String(active));button.disabled=pref.matches;
+  button.textContent=pref.matches?searchText('Pohyb: omezen nastavením zařízení','Motion: reduced by device setting'):active?searchText('Pohyb: zapnutý','Motion: on'):searchText('Pohyb: vypnutý','Motion: off');
+ };
+ button.addEventListener('click',()=>{enabled=!enabled;try{localStorage.setItem(key,enabled?'on':'off')}catch{}apply()});
+ pref.addEventListener?.('change',apply);apply();
+})();
 let projectionTicket=0;
-async function openProjection(p){const ticket=++projectionTicket,status=$(p+'Status'),rows=$(p+'Rows');rows.replaceChildren();status.textContent='Načítám a ověřuji živý zdroj…';try{const data=await acquireThematic(p,DOCS);if(ticket!==projectionTicket||page!==p)return;rows.innerHTML=renderThematic(p,data);status.textContent=p==='slalom'?'Zobrazené řádky se shodují s původním veřejným přehledem. Nejde o potvrzení úplnosti všech podání ani doručení.':p==='courts'?'Ověřené archivní vydání načteno. Všechny identifikátory listin a evidované PDF cesty odpovídají načtenému živému registru; úplnost současných soudních spisů netvrdíme.':'Živý zdroj načten. Úplnost proti nezávislému publikačnímu soupisu neověřena; původní přehled zůstává dostupný.';}catch(error){if(ticket!==projectionTicket||page!==p)return;rows.replaceChildren();status.textContent=error?.code==='PROJECTION_COMPLETENESS_UNVERIFIED'?'Archivní zdroj se neshoduje s nezávisle ověřeným vydáním nebo není dostupný. Neověřenou verzi nezobrazujeme. Otevři původní přehled výše.':'Zdroj se nepodařilo načíst nebo nesouhlasí s registrem. Úplný pohled tu nyní není dostupný. Otevři původní přehled výše.';}}
+async function openProjection(p){const ticket=++projectionTicket,status=$(p+'Status'),rows=$(p+'Rows');rows.replaceChildren();status.textContent='Načítám a ověřuji živý zdroj…';try{const data=await acquireThematic(p,DOCS);if(ticket!==projectionTicket||page!==p)return;rows.innerHTML=renderThematic(p,data);if(p==='courts')courtWorkbench(rows);status.textContent=p==='slalom'?'Zobrazené řádky se shodují s původním veřejným přehledem. Nejde o potvrzení úplnosti všech podání ani doručení.':p==='courts'?'Ověřené archivní vydání načteno. Všechny identifikátory listin a evidované PDF cesty odpovídají načtenému živému registru; úplnost současných soudních spisů netvrdíme.':'Živý zdroj načten. Úplnost proti nezávislému publikačnímu soupisu neověřena; původní přehled zůstává dostupný.';}catch(error){if(ticket!==projectionTicket||page!==p)return;rows.replaceChildren();status.textContent=error?.code==='PROJECTION_COMPLETENESS_UNVERIFIED'?'Archivní zdroj se neshoduje s nezávisle ověřeným vydáním nebo není dostupný. Neověřenou verzi nezobrazujeme. Otevři původní přehled výše.':'Zdroj se nepodařilo načíst nebo nesouhlasí s registrem. Úplný pohled tu nyní není dostupný. Otevři původní přehled výše.';}}
 
 function openReview(key){
  if(!cards.some(x=>x.key===key))return;

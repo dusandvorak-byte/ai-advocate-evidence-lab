@@ -167,7 +167,7 @@ export function godotRows(markup,docs,Parser=globalThis.DOMParser){
  const registryPdfs=new Set(docs.filter(x=>x.url).map(x=>x.url));
  const rows=[...table.querySelectorAll('tr[data-state-love-id]')];if(!rows.length||rows.length>10000)fail('Neúplný Godot');
  const results=unique(rows.map(tr=>{const id=tr.getAttribute('data-state-love-id'),doc=requireDoc(byId,id),cells=[...tr.querySelectorAll('td')];if(cells.length!==7)fail('Změněná tabulka Godot');return {id,doc,cells:cells.map(td=>({text:td.textContent.trim(),links:[...td.querySelectorAll('a[href]')].map(a=>{const href=safeHref(a.getAttribute('href'),base);if(/\.pdf$/i.test(new URL(href).pathname)&&!registryPdfs.has(path(href)))fail('PDF Godot mimo registr');return {href,label:a.textContent.trim()};})}))};}),r=>r.id);
- const eligible=docs.filter(d=>d.submissionSide==='incoming_from_state_or_public_institution'&&d.date>='2026-05-01'&&['state_record','official_response','court_order'].includes(d.kind));
+ const eligible=docs.filter(d=>d.submissionSide==='incoming_from_state_or_public_institution'&&(d.verifiedIssueDate&&d.dateContext?.date?d.dateContext.date:d.date)>='2026-05-01'&&['state_record','official_response','court_order'].includes(d.kind));
  const counts=Object.fromEntries(['state_record','official_response','court_order'].map(k=>[k,eligible.filter(d=>d.kind===k).length]));
  const complete=exactSet(results.map(r=>r.id),eligible.map(d=>d.id));
  return Object.assign(results,{registryIncoming:eligible.length,registryCounts:counts,complete});
