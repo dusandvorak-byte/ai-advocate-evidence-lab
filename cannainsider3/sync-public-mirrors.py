@@ -320,15 +320,22 @@ def open_public_get(req, *, timeout):
                   file=sys.stderr,flush=True)
             time.sleep(attempt+1)
 
+PUBLIC_PREFLIGHT_PATHS=("/api/release","/data/documents-2026.json","/api/registry")
+
 @timed("http.registry_endpoint")
-def read_host(host,path):
+def read_host_raw(host,path):
+    require(host in HOSTS and path in PUBLIC_PREFLIGHT_PATHS,"public registry route outside exact allowlist")
     url=host+path
     req=urllib.request.Request(url,headers={"Cache-Control":"no-cache","User-Agent":"CannaInsider-public-sync-readback/1.0"})
     with open_public_get(req,timeout=45) as r:
         require(r.status==200 and r.geturl()==url,"live registry URL/status mismatch")
         b=r.read(8*1024*1024+1)
-        require(len(b)<=8*1024*1024,"registry too large")
-        return json.loads(b),r.headers.get("X-CannaInsider-Version")
+        require(0<len(b)<=8*1024*1024,"registry too large or empty")
+        return b,r.headers.get("X-CannaInsider-Version")
+
+def read_host(host,path):
+    b,v=read_host_raw(host,path)
+    return json.loads(b),v
 def verify_public_preflight_identity(record):
     require(os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_EVENT_NAME")=="workflow_dispatch"
         and os.environ.get("GITHUB_REPOSITORY")==REPO and os.environ.get("GITHUB_REF")=="refs/heads/main"
@@ -359,19 +366,183 @@ def verify_public_preflight_anchor(record):
     return record["version"],record["canonical"],record["unified"]
 
 
-def capture_public_preflight(proof):
-    require(os.environ.get("GITHUB_JOB")=="verify-release" and not os.environ.get("CANNAINSIDER_PUBLIC_PREFLIGHT"),
-            "full public preflight captured once in verify-release")
-    version,c,u=live_registry()
-    record={"status":"full_public_preflight_verified","run_id":int(os.environ["GITHUB_RUN_ID"]),
-        "attempt":int(os.environ["GITHUB_RUN_ATTEMPT"]),"head":os.environ["GITHUB_SHA"],
-        "authorization_sha":os.environ["AUTH_SHA"],"proof_run":int(os.environ["ORPHAN_PROOF_RUN"]),
-        "version":version,"revision":proof["prior_release_sha"],"snapshot_sha256":proof["snapshot_sha256"],"canonical":c,"unified":u}
-    require(version==proof["prior_worker_version"],"public preflight disagrees with durable orphan proof")
-    verify_public_preflight_identity(record);verify_public_preflight_anchor(record)
-    path=Path(os.environ["RUNNER_TEMP"])/"public-preflight.json"
-    with path.open("x",encoding="utf-8") as f:json.dump(record,f,separators=(",",":"))
-    return record
+def checkpoint_identity(proof):
+    require(os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_EVENT_NAME")=="workflow_dispatch"
+        and os.environ.get("GITHUB_REPOSITORY")==REPO and os.environ.get("GITHUB_REF")=="refs/heads/main"
+        and os.environ.get("GITHUB_JOB")=="verify-release"
+        and os.environ.get("CANNAINSIDER_ORPHAN_PUBLIC_READ")=="true"
+        and not os.environ.get("CANNAINSIDER_PUBLIC_PREFLIGHT"),"public checkpoint outside protected preflight")
+    auth=os.environ["AUTH_SHA"];head=os.environ["GITHUB_SHA"];proof_run=int(os.environ["ORPHAN_PROOF_RUN"])
+    require(COMMIT.fullmatch(auth) and COMMIT.fullmatch(head) and proof_run>0
+        and proof["authorization_sha"]==auth and COMMIT.fullmatch(proof["prior_release_sha"])
+        and SHA.fullmatch(proof["snapshot_sha256"]) and isinstance(proof["prior_worker_version"],str),
+        "public checkpoint orphan proof identity")
+    return {"authorization_sha":auth,"proof_run":proof_run,"version":proof["prior_worker_version"],
+        "revision":proof["prior_release_sha"],"snapshot_sha256":proof["snapshot_sha256"]}
+
+
+def checkpoint_route_identity(row,identity):
+    require(isinstance(row,dict) and set(row)=={"host","path","version","body_sha256","body_base64","size","source_run","source_attempt","source_head"}
+        and row["host"] in HOSTS and row["path"] in PUBLIC_PREFLIGHT_PATHS and row["version"]==identity["version"]
+        and type(row["source_run"]) is int and row["source_run"]>0
+        and type(row["source_attempt"]) is int and row["source_attempt"]>0
+        and COMMIT.fullmatch(row["source_head"]) and isinstance(row["body_base64"],str)
+        and type(row["size"]) is int and 0<row["size"]<=8*1024*1024 and SHA.fullmatch(row["body_sha256"]),
+        "public checkpoint endpoint identity")
+    raw=base64.b64decode(row["body_base64"],validate=True)
+    require(len(raw)==row["size"] and digest(raw)==row["body_sha256"],"public checkpoint endpoint byte digest mismatch")
+    value=json.loads(raw)
+    require(isinstance(value,dict),"public checkpoint endpoint JSON shape")
+    if row["path"]=="/api/release":
+        require(value.get("version")==identity["version"] and value.get("runtime_revision")==identity["revision"]
+            and value.get("runtime_snapshot_sha256")==identity["snapshot_sha256"]
+            and value.get("scope")=="d1-authoritative","public checkpoint release anchor changed")
+    else:
+        ids=by_id(value)
+        if row["path"]=="/api/registry":
+            require(value["counts"]["total"]==len(ids),"public checkpoint unified count mismatch")
+    return value
+
+
+def validate_checkpoint(record,identity):
+    require(isinstance(record,dict) and set(record)==set(identity)|{"schema","status","run_id","attempt","head","routes","failures"}
+        and record["schema"]==1 and record["status"] in ("partial","complete")
+        and all(record[k]==v for k,v in identity.items()) and type(record["run_id"]) is int and record["run_id"]>0
+        and type(record["attempt"]) is int and record["attempt"]>0 and COMMIT.fullmatch(record["head"])
+        and isinstance(record["routes"],list) and isinstance(record["failures"],list),
+        "public checkpoint prior identity differs or invalid")
+    rows={}
+    for row in record["routes"]:
+        checkpoint_route_identity(row,identity)
+        key=(row["host"],row["path"])
+        require(key not in rows,"duplicate checkpoint endpoint")
+        rows[key]=row
+    if record["status"]=="complete":
+        require(set(rows)=={(h,p) for h in HOSTS for p in PUBLIC_PREFLIGHT_PATHS},"incomplete purported full checkpoint")
+    return rows
+
+
+def trusted_preflight_checkpoint(run_id,identity,head):
+    """Only non-writing, completed trusted main preflight workflow artifacts."""
+    require(type(run_id) is int and run_id>0 and run_id!=int(os.environ["GITHUB_RUN_ID"]),"invalid prior public checkpoint workflow")
+    def source_run(number):
+        run=api("actions/runs/"+str(number))
+        require(run.get("path")==DIRECT_PUBLISH and run.get("head_branch")=="main"
+            and run.get("event")=="workflow_dispatch" and run.get("status")=="completed" and run.get("conclusion")=="failure"
+            and run.get("repository",{}).get("full_name")==REPO and run.get("head_repository",{}).get("full_name")==REPO
+            and COMMIT.fullmatch(run.get("head_sha","")) and type(run.get("run_attempt")) is int
+            and api("compare/"+run["head_sha"]+"..."+head).get("status") in ("identical","ahead"),
+            "prior public checkpoint not failed trusted main workflow")
+        require(raw(AUTH_PATH,run["head_sha"])==raw(AUTH_PATH,identity["authorization_sha"])
+            and raw(CAPSULE_PATH,run["head_sha"])==raw(CAPSULE_PATH,identity["authorization_sha"]),
+            "prior public checkpoint original authorization changed")
+        jobs=api("actions/runs/"+str(number)+"/attempts/"+str(run["run_attempt"])+"/jobs?per_page=100")
+        require(jobs.get("total_count",101)<=100 and len(jobs.get("jobs",[]))==jobs.get("total_count"),
+                "prior public checkpoint jobs enumeration incomplete")
+        pre=[j for j in jobs["jobs"] if j.get("name")=="verify-release"]
+        downstream=[j for j in jobs["jobs"] if j.get("name") in ("create-public-revision","production","final-readback")]
+        require(len(pre)==1 and pre[0].get("conclusion")=="failure"
+            and {j.get("name") for j in downstream}=={"create-public-revision","production","final-readback"}
+            and all(j.get("conclusion")=="skipped" for j in downstream)
+            and not any(j.get("name") in ("recover-production","capture-config","prove-orphan") and j.get("conclusion")!="skipped" for j in jobs["jobs"]),
+            "prior checkpoint workflow could have crossed write boundary")
+        steps={step.get("name"):step.get("conclusion") for step in pre[0].get("steps",[])}
+        require(steps.get("Verify exact authorized append without write credentials")=="failure"
+            and steps.get("Retain public endpoint checkpoint even on partial failure")=="success",
+            "prior public checkpoint not retained by failing read-only step")
+        return run
+    cache={}
+    def checkpoint_for(number):
+        if number not in cache:
+            run=source_run(number);attempt=run["run_attempt"]
+            data=trusted_artifact(number,"cannainsider-public-preflight-checkpoint-"+str(attempt),
+                                  "public-preflight-checkpoint.json",64*1024*1024)
+            record=json.loads(data)
+            require(record.get("run_id")==number and record.get("attempt")==attempt and record.get("head")==run["head_sha"],
+                    "prior public checkpoint producer identity")
+            cache[number]=(record,validate_checkpoint(record,identity))
+        return cache[number]
+    record,rows=checkpoint_for(run_id)
+    # Verify each inherited byte record against its original authenticated
+    # producer artifact, rather than trusting a transitive copy by itself.
+    for key,row in rows.items():
+        producer,source=checkpoint_for(row["source_run"])
+        require(producer["head"]==row["source_head"] and producer["attempt"]==row["source_attempt"]
+            and source.get(key)==row,"checkpoint inherited endpoint differs from original artifact")
+    return rows
+
+
+def capture_public_preflight(proof,resume_run=None):
+    identity=checkpoint_identity(proof)
+    run_id=int(os.environ["GITHUB_RUN_ID"]);attempt=int(os.environ["GITHUB_RUN_ATTEMPT"]);head=os.environ["GITHUB_SHA"]
+    rows=trusted_preflight_checkpoint(resume_run,identity,head) if resume_run else {}
+    record={**identity,"schema":1,"status":"partial","run_id":run_id,"attempt":attempt,"head":head,"routes":[],"failures":[]}
+    checkpoint=Path(os.environ["RUNNER_TEMP"])/"public-preflight-checkpoint.json"
+    require(not checkpoint.exists(),"public checkpoint already exists for this run")
+    def save():
+        record["routes"]=[rows[k] for k in sorted(rows)]
+        tmp=checkpoint.with_suffix(".tmp")
+        with tmp.open("w",encoding="utf-8") as f:json.dump(record,f,separators=(",",":"))
+        os.replace(tmp,checkpoint)
+    def failed(host,path,error):
+        record["failures"].append({"host":host,"path":path,"http_status":error.code})
+        error.close();save()
+    def read_route(host,path):
+        raw,version=read_host_raw(host,path)
+        row={"host":host,"path":path,"version":version,"body_sha256":digest(raw),
+            "body_base64":base64.b64encode(raw).decode(),"size":len(raw),"source_run":run_id,
+            "source_attempt":attempt,"source_head":head}
+        checkpoint_route_identity(row,identity)
+        return row
+    def guard_both():
+        for host in HOSTS:
+            read_route(host,"/api/release")
+    def transient(error):
+        return isinstance(error,urllib.error.HTTPError) and error.code in (502,503,504)
+    # Persist inherited exact evidence before attempting any fresh release read.
+    save()
+    try:
+        anchored=True
+        for host in HOSTS:
+            try:rows[(host,"/api/release")]=read_route(host,"/api/release");save()
+            except urllib.error.HTTPError as error:
+                if not transient(error):raise
+                anchored=False;failed(host,"/api/release",error)
+        if anchored:
+            for host in HOSTS:
+                for path in PUBLIC_PREFLIGHT_PATHS[1:]:
+                    if (host,path) in rows:continue
+                    try:
+                        guard_both()
+                        row=read_route(host,path)
+                        guard_both()
+                        rows[(host,path)]=row;save()
+                    except urllib.error.HTTPError as error:
+                        if not transient(error):raise
+                        failed(host,path,error)
+        if not anchored or set(rows)!={(h,p) for h in HOSTS for p in PUBLIC_PREFLIGHT_PATHS}:
+            print("Public preflight partial: "+str(len(rows))+"/6 exact routes retained",flush=True)
+            return None
+        try:guard_both()
+        except urllib.error.HTTPError as error:
+            if not transient(error):raise
+            failed("both-hosts","/api/release",error);return None
+        # The six real provider responses must agree as in the original full
+        # preflight. There is no D1-generated or synthetic public fallback.
+        values={key:checkpoint_route_identity(row,identity) for key,row in rows.items()}
+        for path in PUBLIC_PREFLIGHT_PATHS:
+            require(values[HOSTS[0],path]==values[HOSTS[1],path],"public checkpoint apex/www disagree: "+path)
+        complete={"status":"full_public_preflight_verified","run_id":run_id,"attempt":attempt,"head":head,**identity,
+            "canonical":values[HOSTS[0],"/data/documents-2026.json"],"unified":values[HOSTS[0],"/api/registry"]}
+        verify_public_preflight_identity(complete)
+        path=Path(os.environ["RUNNER_TEMP"])/"public-preflight.json"
+        with path.open("x",encoding="utf-8") as f:json.dump(complete,f,separators=(",",":"))
+        record["status"]="complete";save()
+        return complete
+    except Exception:
+        # Integrity/version/auth failures are not transient; invalidate the
+        # checkpoint so no subsequent run can use it as a recovery source.
+        record["status"]="invalid";save();raise
 
 
 def materialize_public_preflight():
