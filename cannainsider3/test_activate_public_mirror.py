@@ -1102,6 +1102,7 @@ class R2AbsenceTests(unittest.TestCase):
                         with self.assertRaises(ValueError):a.sync.r2_object_absent("legacy-public-mirror/"+"b"*64+".pdf")
 
 class PerformanceRegressionTests(unittest.TestCase):
+    @patch.dict(a.os.environ,{"CANNAINSIDER_ORPHAN_PUBLIC_READ":"false"})
     def test_live_registry_parallel_reads_are_fresh_and_fail_closed(self):
         import threading
         s=a.sync; x=doc("x")
@@ -1120,6 +1121,20 @@ class PerformanceRegressionTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"runtime version changed"):
                 s.live_registry()
             self.assertEqual(reader.call_count,6)
+
+    @patch.dict(a.os.environ,{"CANNAINSIDER_ORPHAN_PUBLIC_READ":"true"})
+    def test_orphan_live_registry_serial_reads_still_check_all_six_and_fail_closed(self):
+        s=a.sync; x=doc("x"); paths=("/api/release","/data/documents-2026.json","/api/registry")
+        expected=[(host,path) for host in s.HOSTS for path in paths]
+        def read(host,path,drift=False):
+            version=NEW if drift and host==s.HOSTS[1] and path=="/api/registry" else OLD
+            return ({"/api/release":{"version":OLD},"/data/documents-2026.json":reg(x),"/api/registry":uni(x)}[path],version)
+        with patch.object(s,"read_host",side_effect=read) as reader:
+            self.assertEqual(s.live_registry(),(OLD,reg(x),uni(x)))
+            self.assertEqual([call.args for call in reader.call_args_list],expected)
+        with patch.object(s,"read_host",side_effect=lambda host,path:read(host,path,True)) as reader:
+            with self.assertRaisesRegex(ValueError,"runtime version changed"):s.live_registry()
+            self.assertEqual([call.args for call in reader.call_args_list],expected)
 
     def test_verified_blob_alias_cache_checks_descriptor_and_rejects_bad_bytes(self):
         import base64
