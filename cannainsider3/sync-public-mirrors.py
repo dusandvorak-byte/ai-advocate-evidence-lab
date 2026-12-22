@@ -184,6 +184,61 @@ def trusted_artifact(run_id,name,filename,limit=1048576):
         require(z.namelist()==[filename] and z.getinfo(filename).file_size<=limit,"receipt archive shape")
         return z.read(filename)
 
+def trusted_recovery_producer(run_id,attempt_number,authorization,head):
+    """The protected workflow producer commit and owner authorization are distinct."""
+    require(type(run_id) is int and run_id>0 and type(attempt_number) is int and attempt_number>0
+        and COMMIT.fullmatch(authorization) and COMMIT.fullmatch(head),"invalid recovery producer identity")
+    run=api("actions/runs/"+str(run_id));producer=run.get("head_sha","")
+    require(run.get("path")==DIRECT_PUBLISH and run.get("head_branch")=="main"
+        and run.get("repository",{}).get("full_name")==REPO and run.get("head_repository",{}).get("full_name")==REPO
+        and run.get("status")=="completed" and run.get("event") in ("push","workflow_dispatch")
+        and run.get("run_attempt",0)>=attempt_number and COMMIT.fullmatch(producer)
+        and api("compare/"+producer+"..."+head).get("status") in ("identical","ahead"),
+        "recovery attempt producer not trusted protected main")
+    if producer!=authorization:
+        require(run.get("event")=="workflow_dispatch" and run.get("run_attempt")==attempt_number
+            and api("compare/"+authorization+"..."+producer).get("status") in ("identical","ahead")
+            and raw(AUTH_PATH,producer)==raw(AUTH_PATH,authorization)
+            and raw(CAPSULE_PATH,producer)==raw(CAPSULE_PATH,authorization),
+            "recovery producer original authorization or capsule differs")
+    return run
+
+
+def verified_optimized_history(run_id,attempt_number,producer,attempt,proof):
+    """Immutable optimized upload intent + returned UUID acknowledgment."""
+    require(isinstance(proof,dict) and set(proof)=={"run","attempt","head","module_sha256","proof_run",
+        "superseded_version","superseded_module_sha256","intent_sha256"},"optimized historical proof shape")
+    protected=run_checked(proof["proof_run"],DIRECT_PUBLISH)
+    require(protected.get("event")=="workflow_dispatch","optimized independent proof workflow")
+    independent=json.loads(trusted_artifact(proof["proof_run"],"cannainsider-orphan-proof","orphan-proof.json"))
+    require(independent.get("status")=="orphan_verified_inactive_read_only"
+        and independent.get("original_run")==proof["run"] and independent.get("original_attempt")==proof["attempt"]
+        and independent.get("original_head")==proof["head"] and independent.get("authorization_sha")==attempt["authorization_sha"]
+        and independent.get("target_sha")==attempt["target_sha"] and independent.get("manifest_sha256")==attempt["manifest_sha256"]
+        and independent.get("capsule_sha256")==attempt["capsule_sha256"] and independent.get("config_sha256")==attempt["config_sha256"]
+        and independent.get("prior_worker_version")==attempt["prior_version"]
+        and independent.get("new_version")==proof["superseded_version"]!=attempt["new_version"]
+        and independent.get("module_sha256")==proof["superseded_module_sha256"]!=proof["module_sha256"],
+        "optimized historical independent proof mismatch")
+    intent_raw=trusted_artifact(run_id,"cannainsider-optimized-intent-"+str(attempt_number),"optimized-intent.json",16*1024*1024)
+    intent=json.loads(intent_raw)
+    require(digest(intent_raw)==proof["intent_sha256"] and intent.get("status")=="optimized_worker_upload_intent"
+        and intent.get("run_id")==run_id and intent.get("attempt")==attempt_number and intent.get("head")==producer
+        and intent.get("proof_run")==proof["proof_run"] and intent.get("module_sha256")==proof["module_sha256"]
+        and intent.get("superseded_version")==proof["superseded_version"] and intent.get("superseded_module_sha256")==proof["superseded_module_sha256"]
+        and intent.get("authorization_sha")==attempt["authorization_sha"] and intent.get("target_sha")==attempt["target_sha"]
+        and intent.get("prior_worker_version")==attempt["prior_version"] and intent.get("config_sha256")==attempt["config_sha256"]
+        and intent.get("capsule_sha256")==attempt["capsule_sha256"] and intent.get("manifest_sha256")==attempt["manifest_sha256"]
+        and intent.get("snapshot_sha256")==independent["snapshot_sha256"],"optimized historical intent mismatch")
+    ack=json.loads(trusted_artifact(run_id,"cannainsider-optimized-upload-ack-"+str(attempt_number),"optimized-upload-ack.json"))
+    require(ack=={"status":"provider_upload_acknowledged_unverified","run_id":run_id,"attempt":attempt_number,
+        "head":producer,"authorization_sha":attempt["authorization_sha"],"target_sha":attempt["target_sha"],
+        "prior_worker_version":attempt["prior_version"],"superseded_version":proof["superseded_version"],
+        "new_version":attempt["new_version"],"intent_sha256":proof["intent_sha256"],"expected_module_sha256":proof["module_sha256"],
+        "manifest_sha256":attempt["manifest_sha256"]},"optimized historical upload acknowledgement mismatch")
+    return independent,intent
+
+
 @timed("github.receipt")
 def receipt_for(run_id):
     run=api("actions/runs/"+str(run_id))
@@ -199,11 +254,21 @@ def receipt_for(run_id):
                 and direct_revision(r["authorization_sha"])==r["target_sha"],"invalid direct publisher receipt")
         if r["authorization_sha"]!=run.get("head_sha") and "orphan_proof" in r:
             proof=r["orphan_proof"];adoption_attempt=r.get("orphan_adoption_attempt")
+            historical="recovered_run" in r
+            if historical:
+                require(type(r.get("recovered_run")) is int and type(r.get("recovered_attempt")) is int
+                        and r["recovered_attempt"]==adoption_attempt and "superseded_version" in proof,
+                        "optimized historical recovery receipt identity")
+                adoption_run_id=r["recovered_run"]
+                adoption_run=trusted_recovery_producer(adoption_run_id,adoption_attempt,r["authorization_sha"],run["head_sha"])
+                require(r.get("recovered_head")==adoption_run["head_sha"] and adoption_run.get("conclusion")=="failure",
+                        "optimized historical recovery producer mismatch")
+            else:adoption_run_id=run_id;adoption_run=run
             require(run.get("event")=="workflow_dispatch" and r.get("recovery_head")==run.get("head_sha")
                     and isinstance(proof,dict) and set(proof) in ({"run","attempt","head","module_sha256"},{"run","attempt","head","module_sha256","proof_run"},{"run","attempt","head","module_sha256","proof_run","superseded_version","superseded_module_sha256","intent_sha256"})
                     and type(proof["run"]) is int and type(proof["attempt"]) is int
                     and COMMIT.fullmatch(proof["head"]) and SHA.fullmatch(proof["module_sha256"])
-                    and type(adoption_attempt) is int and adoption_attempt==run.get("run_attempt"),
+                    and type(adoption_attempt) is int and adoption_attempt==adoption_run.get("run_attempt"),
                     "invalid orphan recovery receipt")
             original=api("actions/runs/"+str(proof["run"]))
             require(original.get("path")==DIRECT_PUBLISH and original.get("head_branch")=="main"
@@ -224,10 +289,10 @@ def receipt_for(run_id):
                     require(independent.get("module_sha256")==proof["superseded_module_sha256"]
                         and independent.get("new_version")==proof["superseded_version"]!=r["runtime_version"],
                         "optimized original independent proof mismatch")
-                    intent_raw=trusted_artifact(run_id,"cannainsider-optimized-intent-"+str(adoption_attempt),"optimized-intent.json",16*1024*1024)
+                    intent_raw=trusted_artifact(adoption_run_id,"cannainsider-optimized-intent-"+str(adoption_attempt),"optimized-intent.json",16*1024*1024)
                     intent=json.loads(intent_raw)
                     require(digest(intent_raw)==proof["intent_sha256"] and intent.get("status")=="optimized_worker_upload_intent"
-                        and intent.get("run_id")==run_id and intent.get("attempt")==adoption_attempt and intent.get("head")==run["head_sha"]
+                        and intent.get("run_id")==adoption_run_id and intent.get("attempt")==adoption_attempt and intent.get("head")==adoption_run["head_sha"]
                         and intent.get("proof_run")==proof["proof_run"] and intent.get("module_sha256")==proof["module_sha256"]
                         and intent.get("superseded_version")==proof["superseded_version"] and intent.get("superseded_module_sha256")==proof["superseded_module_sha256"]
                         and intent.get("authorization_sha")==r["authorization_sha"] and intent.get("target_sha")==r["target_sha"]
@@ -236,22 +301,22 @@ def receipt_for(run_id):
                 else:
                     require(independent.get("module_sha256")==proof["module_sha256"] and independent.get("new_version")==r["runtime_version"],
                         "orphan independent proof receipt mismatch")
-            suffix=str(run_id)+"-"+str(adoption_attempt)
-            b=trusted_artifact(run_id,"cannainsider-activation-attempt-"+suffix,"activation-attempt.json")
+            suffix=str(adoption_run_id)+"-"+str(adoption_attempt)
+            b=trusted_artifact(adoption_run_id,"cannainsider-activation-attempt-"+suffix,"activation-attempt.json")
             attempt=capsule_contract.validate_attempt(json.loads(b))
             capsule_contract.verify_durable_attempt(b,attempt)
-            context=json.loads(trusted_artifact(run_id,"cannainsider-activation-context-"+suffix,"activation-context.json",16*1024*1024))
+            context=json.loads(trusted_artifact(adoption_run_id,"cannainsider-activation-context-"+suffix,"activation-context.json",16*1024*1024))
             require(context.get("attempt")==attempt and context.get("orphan_proof")==proof and
                     all(attempt[k]==r[k] for k in ("authorization_sha","target_sha","manifest_sha256","capsule_sha256","source_sha"))
                     and attempt["new_version"]==r["runtime_version"],"orphan receipt differs from durable adopted attempt")
+            if historical:
+                verified_optimized_history(adoption_run_id,adoption_attempt,adoption_run["head_sha"],attempt,proof)
         elif r["authorization_sha"]!=run.get("head_sha"):
             require(run.get("event")=="workflow_dispatch" and r.get("recovery_head")==run.get("head_sha")
                     and type(r.get("recovered_run")) is int and type(r.get("recovered_attempt")) is int,
                     "invalid historical recovery receipt")
-            original=api("actions/runs/"+str(r["recovered_run"]))
-            require(original.get("path")==DIRECT_PUBLISH and original.get("head_branch")=="main"
-                    and original.get("repository",{}).get("full_name")==REPO and original.get("head_repository",{}).get("full_name")==REPO
-                    and original.get("head_sha")==r["authorization_sha"] and original.get("status")=="completed",
+            original=trusted_recovery_producer(r["recovered_run"],r["recovered_attempt"],r["authorization_sha"],run["head_sha"])
+            require(original.get("head_sha")==r.get("recovered_head",r["authorization_sha"]),
                     "recovered receipt original run identity")
             name="cannainsider-activation-attempt-"+str(r["recovered_run"])+"-"+str(r["recovered_attempt"])
             b=trusted_artifact(r["recovered_run"],name,"activation-attempt.json")

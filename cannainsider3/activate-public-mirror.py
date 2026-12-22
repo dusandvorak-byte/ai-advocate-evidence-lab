@@ -1606,6 +1606,48 @@ def read_recovery_context(run_id,attempt_number,head,*,require_terminal=True):
     require(len(target_probes)==len(context["target_assets"]) and all(sync.SHA.fullmatch(v) for v in target_probes.values()),"target asset probe identity")
     return attempt,context,candidate,probes,target_probes
 
+def read_authorized_recovery_context(run_id,attempt_number,authorization,head):
+    original=sync.trusted_recovery_producer(run_id,attempt_number,authorization,head)
+    producer=original["head_sha"]
+    recovery=read_recovery_context(run_id,attempt_number,producer)
+    attempt=recovery[0]
+    require(attempt["authorization_sha"]==authorization
+        and attempt["capsule_sha256"]==sha(sync.raw(sync.CAPSULE_PATH,authorization)),
+        "durable attempt differs from exact original owner authorization")
+    return producer,recovery
+
+
+def verify_optimized_resume_source(run_id,attempt_number,authorization,producer,head,attempt,context):
+    """Only a durably prepared, already staged optimized transaction."""
+    proof=context["orphan_proof"]
+    original=sync.trusted_recovery_producer(run_id,attempt_number,authorization,head)
+    require(original.get("head_sha")==producer and original.get("run_attempt")==attempt_number
+        and original.get("conclusion")=="failure","optimized resume requires exact failed producer")
+    jobs=sync.api("actions/runs/"+str(run_id)+"/attempts/"+str(attempt_number)+"/jobs?per_page=100")
+    require(jobs.get("total_count",101)<=100 and len(jobs.get("jobs",[]))==jobs.get("total_count"),"optimized resume jobs enumeration incomplete")
+    production=[j for j in jobs["jobs"] if j.get("name")=="production"]
+    require(len(production)==1 and production[0].get("conclusion")=="failure","optimized original production step not failed")
+    steps={step.get("name"):step.get("conclusion") for step in production[0].get("steps",[])}
+    require(all(steps.get(n)=="success" for n in (
+        "Upload single reviewed optimized successor of authenticated inactive Worker",
+        "Retain unverified optimized version upload acknowledgment even on failure",
+        "Persist optimized Worker exact upload intent BEFORE new version POST",
+        "Persist activation attempt BEFORE switching traffic","Persist pre-switch public recovery context",
+        "Capture D1 rollback anchor before authority switch","Persist D1 rollback anchor BEFORE authority switch",
+        "Stage canonical metadata and relations in D1"))
+        and steps.get("Activate prepared version and verify production, or roll back")=="failure"
+        and steps.get("Persist final production receipt")=="skipped",
+        "optimized resume original durable staging boundary unavailable")
+    require(sync.raw(sync.AUTH_PATH,head)==sync.raw(sync.AUTH_PATH,authorization)
+        and sync.raw(sync.CAPSULE_PATH,head)==sync.raw(sync.CAPSULE_PATH,authorization),"optimized resume original approval changed")
+    independent=read_orphan_proof(proof["proof_run"],authorization,proof["run"],proof["attempt"],head)
+    checked,intent=sync.verified_optimized_history(run_id,attempt_number,producer,attempt,proof)
+    require(independent==checked and intent.get("slalom")==context.get("slalom")
+        and intent.get("probes")==context.get("assets") and independent.get("r2_readback")==context["sync_receipt"].get("r2_readback"),
+        "optimized resume durable context differs from original intent")
+    return independent
+
+
 def web_resume_record(capsule,attempt,receipt,mode,delta,probes):
     web=capsule["web_assets"]
     require(not capsule["documents"] and mode=="nothing_new" and not delta
@@ -1688,6 +1730,8 @@ def cloud_ci_plan(args):
     require(sync.api("compare/"+args.authorization_ref+"..."+head)["status"] in ("identical","ahead"),
             "capsule authorization not on protected main ancestry")
     recovering=args.recover
+    optimized_resume=False
+    producer_head=head
     orphan=bool(args.orphan_run)
     optimized=bool(getattr(args,"optimized_bundle",None))
     require(not optimized or (orphan and os.environ.get("PUBLISH_OPERATION")=="orphan_optimized"),"optimized supersede requires explicit workflow mode")
@@ -1715,7 +1759,13 @@ def cloud_ci_plan(args):
     if recovering:
         require(args.direct_capsule and args.attempt_run and args.attempt_number and args.final_receipt and not args.final_receipt.exists(),"exact original attempt and new receipt output required")
         require(os.environ.get("GITHUB_EVENT_NAME")=="workflow_dispatch","recovery requires protected manual invocation")
-        recovered_attempt,context,recovered_candidate,recovered_probes,recovered_target_probes=read_recovery_context(args.attempt_run,args.attempt_number,args.authorization_ref)
+        producer_head,recovered=read_authorized_recovery_context(args.attempt_run,args.attempt_number,args.authorization_ref,head)
+        recovered_attempt,context,recovered_candidate,recovered_probes,recovered_target_probes=recovered
+        optimized_resume=bool(context.get("orphan_proof",{}).get("superseded_version"))
+        if optimized_resume:
+            require(args.resume,"optimized durable transaction requires exact resume mode")
+            independent_resume=verify_optimized_resume_source(args.attempt_run,args.attempt_number,args.authorization_ref,
+                producer_head,head,recovered_attempt,context)
         receipt=context["sync_receipt"]
         require(not args.sync_dir.exists(),"recovery output directory must be new")
     else:receipt=load(args.sync_dir/"sync-receipt.json")
@@ -1748,6 +1798,13 @@ def cloud_ci_plan(args):
         require(snap==snapshot_record["snapshot_sha256"]==independent_proof["snapshot_sha256"] and d1_c==c==snapshot_record["canonical"]
                 and u==snapshot_record["unified"] and snapshot_record["revision"]==prior_receipt["target_sha"]
                 and snapshot_record["version"]==independent_proof["prior_worker_version"],"durable full public snapshot differs from authenticated D1")
+    if optimized_resume:
+        def check_resume_d1(sql):
+            return cf_d1_query(os.environ.get("CLOUDFLARE_ACCOUNT_ID"),os.environ.get("CLOUDFLARE_D1_API_TOKEN"),cfg["d1_databases"][0]["database_id"],sql)
+        snap,d1_c,_=orphan_snapshot_for_manifest(check_resume_d1,prior_receipt)
+        require(snap==independent_resume["snapshot_sha256"] and d1_c==c and independent_resume["prior_release_sha"]==prior_receipt["target_sha"],
+                "optimized resume durable prior D1 snapshot differs")
+        verify_orphan_public_anchor(recovered_attempt["prior_version"],independent_resume)
     env=dict(os.environ,WRANGLER_SEND_METRICS="false")
     env.pop("CLOUDFLARE_D1_API_TOKEN",None)
     # Read/deploy commands address the existing Worker by name. Do not feed
@@ -1902,6 +1959,8 @@ def cloud_ci_plan(args):
                 require(persisted==attempt and persisted_candidate==candidate and context["sync_receipt"]==receipt
                         and context["canonical"]==c and context["unified"]==u,"persisted context does not match live pre-switch state")
             new=attempt["new_version"]
+            if optimized_resume:
+                proof=context["orphan_proof"]
             if orphan:
                 proof=context.get("orphan_proof",{})
                 require(proof.get("run")==args.orphan_run and proof.get("attempt")==args.orphan_attempt
@@ -1931,10 +1990,10 @@ def cloud_ci_plan(args):
             routes=cf_read(account,token,"/zones/"+zone_id+"/workers/routes")
             new_cfg,new_bindings=sanitize_live_config(worker_details,new_details,routes,new)
             require(new_cfg==cfg,"candidate asset routing or resource IDs changed")
-            if orphan:
+            if orphan or optimized_resume:
                 detailed=cf_read(account,token,api_prefix+"/versions/"+new+"?include=modules")
                 verify_provider_worker_module(detailed,new,proof["module_sha256"])
-                if optimized:
+                if optimized or optimized_resume:
                     old_details=cf_read(account,token,api_prefix+"/versions/"+proof["superseded_version"]+"?include=modules")
                     verify_provider_worker_module(old_details,proof["superseded_version"],proof["superseded_module_sha256"])
                     require(detailed.get("number")==old_details.get("number")+1,"optimized version not sole successor")
@@ -2057,9 +2116,9 @@ def cloud_ci_plan(args):
                         deploy(v)
                     web_guard()
                     result=activate_durable_attempt(expected,args.attempt_run,args.attempt_number,
-                        args.authorization_ref,active_version,web_deploy,readback,rollback_readback,source_guard)
+                        producer_head,active_version,web_deploy,readback,rollback_readback,source_guard)
                     require(active_version()==new,"web activation not retained")
-                    result={**result,"recovery_head":head,"recovered_run":args.attempt_run,"recovered_attempt":args.attempt_number}
+                    result={**result,"recovery_head":head,"recovered_run":args.attempt_run,"recovered_attempt":args.attempt_number,"recovered_head":producer_head}
                     args.sync_dir.mkdir()
                     (args.sync_dir/"legacy-public-mirror.json").write_bytes(candidate)
                 elif args.resume or (args.activate_prepared and not recovering and not web_only):
@@ -2067,8 +2126,17 @@ def cloud_ci_plan(args):
                     # before any D1 mutation. A foreign or mixed state fails closed.
                     source_guard()
                     require(active_version()==anchor and latest_version()==new,"production changed before resume")
-                    rollback_readback(anchor)
-                    current_slalom=capture_live_slalom(anchor)
+                    if optimized_resume:
+                        # #303 already verified the full prior public registry and
+                        # both public Slalom surfaces before staging. Retain its
+                        # exact context; fresh prior immutable D1 identity and
+                        # static asset checks are sufficient BEFORE switch.
+                        verify_orphan_public_anchor(anchor,independent_resume)
+                        check_assets(anchor)
+                        current_slalom=context["slalom"]
+                    else:
+                        rollback_readback(anchor)
+                        current_slalom=capture_live_slalom(anchor)
                     require("slalom" not in context or context["slalom"]==current_slalom,"prior Slalom snapshot changed")
                     context={**context,"slalom":current_slalom}
                     d1cfg=args.checkout.resolve()/"cannainsider3/wrangler.d1.json"
@@ -2092,7 +2160,7 @@ def cloud_ci_plan(args):
                     artifacts=sync.api("actions/runs/"+str(args.attempt_run)+"/artifacts?per_page=100")
                     require(artifacts.get("total_count",101)<=100,"original anchor enumeration incomplete")
                     found=[x for x in artifacts["artifacts"] if x.get("name")==original_name]
-                    require(args.resume or len(found)==1,"missing durable D1 rollback anchor")
+                    require((args.resume and not optimized_resume) or len(found)==1,"missing durable D1 rollback anchor")
                     if found:
                         raw_prior=sync.trusted_artifact(args.attempt_run,original_name,"prior-d1-revision").decode()
                         require(raw_prior==(prior or ""),"original D1 rollback anchor differs from live")
@@ -2102,9 +2170,17 @@ def cloud_ci_plan(args):
                     plan=json.loads(cli([sys.executable,args.checkout.resolve()/"cannainsider3/d1-runtime-state.py",
                          "--repo",args.checkout.resolve(),"--revision",target,"--authorization",args.authorization_ref,
                          "--manifest-sha256",sha(candidate),"--output",sql,"--stage-only",
-                         "--activation-context",context_file,*(["--replace-unpublished"] if args.resume else [])],cwd=args.checkout.resolve(),env=env))
+                         "--activation-context",context_file,*(["--replace-unpublished"] if args.resume and not optimized_resume else [])],cwd=args.checkout.resolve(),env=env))
                     anchor_record={"attempt":expected,"prior_d1":prior,"slalom_sha256":sync.snapshot_digest(current_slalom),
                                    "snapshot_sha256":plan["snapshot_sha256"]}
+                    def verify_staged_target():
+                        rows=query("SELECT authorization_sha,manifest_sha256,snapshot_sha256,document_count FROM runtime_release WHERE revision='"+target+"'")
+                        require(rows==[{"authorization_sha":args.authorization_ref,"manifest_sha256":sha(candidate),
+                            "snapshot_sha256":plan["snapshot_sha256"],"document_count":plan["document_count"]}],
+                            "D1 staged snapshot differs from original transaction")
+                    if optimized_resume:
+                        require(pointer()==prior,"optimized resume D1 pointer already moved")
+                        verify_staged_target()
                     if args.resume:
                         require(args.resume_anchor,"resume D1 anchor output required")
                         if args.resume_check:
@@ -2118,17 +2194,15 @@ def cloud_ci_plan(args):
                         source_guard()
                         require(active_version()==anchor and latest_version()==new,"production changed before resume write")
                     resume_guard()
-                    if args.resume:d1("--yes","--file",sql)
-                    rows=query("SELECT authorization_sha,manifest_sha256,snapshot_sha256,document_count FROM runtime_release WHERE revision='"+target+"'")
-                    require(rows==[{"authorization_sha":args.authorization_ref,"manifest_sha256":sha(candidate),
-                            "snapshot_sha256":plan["snapshot_sha256"],"document_count":plan["document_count"]}],
-                            "D1 staged snapshot differs from original transaction")
+                    if args.resume and not optimized_resume:d1("--yes","--file",sql)
+                    verify_staged_target()
                     def restore_pointer():
                         return restore_interrupted_pointer(
                             query,active_version,prior,target,anchor)
                     def resume_deploy(v):
                         if v==new:
                             resume_guard()
+                            if optimized_resume:verify_orphan_public_anchor(anchor,independent_resume)
                             require(pointer()==prior,"D1 pointer changed before activation")
                             query(resume_pointer_sql(prior,target))
                             require(pointer()==target,"D1 switch not verified")
@@ -2144,7 +2218,7 @@ def cloud_ci_plan(args):
                     try:
                         # Reuse the same durable activation and final public readback.
                         result=activate_durable_attempt(expected,args.attempt_run,args.attempt_number,
-                            args.authorization_ref,active_version,resume_deploy,readback,resume_rollback,source_guard)
+                            producer_head,active_version,resume_deploy,readback,resume_rollback,source_guard)
                     except Exception:
                         if active_version()==anchor:
                             restore_pointer()
@@ -2155,7 +2229,7 @@ def cloud_ci_plan(args):
                         raise
                     require(pointer()==target and active_version()==new,"final resume authority mismatch")
                     if args.resume:
-                        result={**result,"recovery_head":head,"recovered_run":args.attempt_run,"recovered_attempt":args.attempt_number}
+                        result={**result,"recovery_head":head,"recovered_run":args.attempt_run,"recovered_attempt":args.attempt_number,"recovered_head":producer_head}
                         args.sync_dir.mkdir()
                         (args.sync_dir/"legacy-public-mirror.json").write_bytes(candidate)
                 elif recovering:
@@ -2314,16 +2388,16 @@ def cloud_ci_plan(args):
                             except Exception as e:last=e;time.sleep(5)
                         raise ValueError("rollback readback not confirmed") from last
                     status=activate_durable_attempt(expected,args.attempt_run,args.attempt_number,
-                        args.authorization_ref,active_version,deploy,checked_readback,checked_rollback,source_guard,recovery=True)
+                        producer_head,active_version,deploy,checked_readback,checked_rollback,source_guard,recovery=True)
                     if status!="published":
                         print(json.dumps({"status":status,"runtime_version":anchor}));return
-                    result={**recovered,"recovery_head":head,"recovered_run":args.attempt_run,"recovered_attempt":args.attempt_number}
+                    result={**recovered,"recovery_head":head,"recovered_run":args.attempt_run,"recovered_attempt":args.attempt_number,"recovered_head":producer_head}
                     args.sync_dir.mkdir()
                     (args.sync_dir/"legacy-public-mirror.json").write_bytes(candidate)
                 else:
                     result=activate_durable_attempt(expected,args.attempt_run,args.attempt_number,
                         os.environ.get("GITHUB_SHA",""),active_version,deploy,readback,rollback_readback,source_guard)
-                if orphan:
+                if orphan or optimized_resume:
                     result={**result,"recovery_head":head,"orphan_proof":proof,"orphan_adoption_attempt":args.attempt_number}
                 require(isinstance(result,dict) and result.get("status")=="live_readback_verified",
                         "final production receipt not verified")
