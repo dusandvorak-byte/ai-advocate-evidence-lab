@@ -7,6 +7,14 @@ on:
         description: 'Explicit emergency full reconstruction (never automatic)'
         type: boolean
         default: false
+      retained_editorial:
+        description: 'Audit exact 15-path retained editorial projection only (no PDFs or publication)'
+        type: boolean
+        default: false
+      prior_production_receipt:
+        description: 'Verified production receipt workflow run ID, required for retained editorial'
+        type: string
+        required: false
   push:
     branches: [main]
     paths-ignore:
@@ -47,21 +55,86 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
           AFTER: ${{ github.sha }}
+          RETAINED_EDITORIAL: ${{ inputs.retained_editorial || false }}
+          FULL_RECOVERY: ${{ inputs.recovery || false }}
         run: |
           python3 - <<'PY'
           import os, sys
+          if os.environ.get("RETAINED_EDITORIAL")=="true" and os.environ.get("FULL_RECOVERY")=="true":
+              raise SystemExit("retained editorial cannot run together with historical full reconstruction")
           sys.path.insert(0, "scripts")
           from routine_publication import cloud_only_push
+          import hashlib, json, re, subprocess
+          EDITORIAL_BASE = "389855fe122d914b9802391c51b8fbc3c4c155de"
+          EDITORIAL_WORKFLOW = ".github/workflows/trusted-pdf-shard-diagnostic.yml"
+          EDITORIAL_DELTA = "0d455a4ad6a4157969bd73ac12c91f190640a59c8cdd2e2e746cd7cadebf9d87"
+          editorial_pin = rb'(?m)^          EDITORIAL_DELTA = "[0-9a-f]{64}"$'
+          editorial_pin_zero = b'          EDITORIAL_DELTA = "' + b'0'*64 + b'"'
+
+          def exact_retained_editorial_push(before, after):
+              # One reviewed source push only. No path prefix exemption and no artifact.
+              if before != EDITORIAL_BASE or not re.fullmatch(r"[a-f0-9]{40}",after):
+                  return False
+              def git(*args):
+                  return subprocess.check_output(["git",*args],stderr=subprocess.DEVNULL,timeout=10)
+              try:
+                  git("merge-base","--is-ancestor",before,after)
+                  changed=git("diff","--name-only","--no-renames","-z",before,after).split(b"\0")[:-1]
+                  if len(changed)!=28 or EDITORIAL_WORKFLOW.encode() not in changed:
+                      return False
+                  rows=[]
+                  for path in sorted(p.decode("utf-8") for p in changed):
+                      entry=git("ls-tree","-z",after,"--",path)
+                      if not entry.startswith(b"100644 blob ") or entry.split(b"\t",1)[1]!=path.encode()+b"\0":
+                          return False
+                      payload=git("show",after+":"+path)
+                      if path==EDITORIAL_WORKFLOW:
+                          payload,count=re.subn(editorial_pin,editorial_pin_zero,payload)
+                          if count!=1:return False
+                      rows.append([path,hashlib.sha256(payload).hexdigest()])
+                  return hashlib.sha256(json.dumps(rows,ensure_ascii=True,separators=(",",":")).encode()).hexdigest()==EDITORIAL_DELTA
+              except (subprocess.SubprocessError,ValueError,IndexError):
+                  return False
+          before,after=os.environ.get("BEFORE",""),os.environ["AFTER"]
           skip = (os.environ["GITHUB_EVENT_NAME"] == "push"
-                  and cloud_only_push(os.environ.get("BEFORE",""), os.environ["AFTER"]))
+                  and (exact_retained_editorial_push(before,after) or cloud_only_push(before,after)))
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
               out.write("audit_required=" + ("false" if skip else "true") + "\n")
-          print("Cloud-only code; no legacy audit or audit artifact." if skip else "Legacy audit required.")
+          print("Reviewed non-PDF source change; no legacy audit or audit artifact." if skip else "Legacy audit required.")
           PY
 
+  retained-editorial:
+    needs: route
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.retained_editorial && !inputs.recovery
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify the exact 15 asset projection against both anchored snapshots
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRIOR_RECEIPT: ${{ inputs.prior_production_receipt }}
+        run: |
+          set -euo pipefail
+          [[ "$PRIOR_RECEIPT" =~ ^[1-9][0-9]*$ ]]
+          (cd cannainsider3 && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -q test_retained_editorial)
+          python3 cannainsider3/prepare-retained-editorial-audit.py --prior-receipt-run "$PRIOR_RECEIPT" --output "$RUNNER_TEMP/editorial-payload.zip" --proof "$RUNNER_TEMP/editorial-proof.json"
+      - name: Retain the protected editorial artifact (no activation)
+        uses: actions/upload-artifact@v4
+        with:
+          name: trusted-public-tree-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/editorial-payload.zip
+            ${{ runner.temp }}/editorial-proof.json
+          if-no-files-found: error
+          retention-days: 3
   audit:
     needs: route
-    if: github.ref == 'refs/heads/main' && needs.route.outputs.audit_required == 'true'
+    if: github.ref == 'refs/heads/main' && needs.route.outputs.audit_required == 'true' && !(github.event_name == 'workflow_dispatch' && inputs.retained_editorial)
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     steps:

@@ -27,6 +27,8 @@ import uuid
 HERE=Path(__file__).resolve().parent
 spec=importlib.util.spec_from_file_location("public_sync",HERE/"sync-public-mirrors.py")
 sync=importlib.util.module_from_spec(spec);spec.loader.exec_module(sync)
+ep_spec=importlib.util.spec_from_file_location("editorial_payload",HERE/"editorial-retained-payload.py")
+editorial_payload=importlib.util.module_from_spec(ep_spec);ep_spec.loader.exec_module(editorial_payload)
 REPO=sync.REPO
 MANIFEST=sync.MANIFEST
 WORKER="cannainsider-3-production"
@@ -909,8 +911,9 @@ def read_orphan_proof(run_id,authorization,original_run,original_attempt,head):
     require(jobs.get("total_count",101)<=100 and len([j for j in jobs["jobs"] if j.get("name")=="prove-orphan"
         and j.get("conclusion")=="success"])==1,"orphan read-only proof job not successful")
     proof=json.loads(sync.trusted_artifact(run_id,"cannainsider-orphan-proof","orphan-proof.json"))
-    require(set(proof)=={"status","original_run","original_attempt","original_head","authorization_sha","target_sha",
+    require(set(proof)-{"editorial_overlay_sha256"}=={"status","original_run","original_attempt","original_head","authorization_sha","target_sha",
           "prior_worker_version","new_version","prior_release_sha","snapshot_sha256","manifest_sha256","module_sha256","capsule_sha256","config_sha256","prior_receipt_run","r2_readback"}
+        and ("editorial_overlay_sha256" not in proof or sync.SHA.fullmatch(proof["editorial_overlay_sha256"] or ""))
         and proof["status"]=="orphan_verified_inactive_read_only" and proof["original_run"]==original_run
         and proof["original_attempt"]==original_attempt and proof["authorization_sha"]==authorization
         and all(sync.COMMIT.fullmatch(proof[k]) for k in ("original_head","authorization_sha","target_sha","prior_release_sha"))
@@ -983,7 +986,8 @@ def prove_orphan(args):
         require(data.startswith(b"%PDF-") and data==sync.git_blob("web/"+d["pdf"],tree),"orphan PDF source aliases differ")
         payload[d["sha256"]]=data
     retained=sync.verify_existing_objects(added+pending,payload)
-    bundle=build_original_worker(args.checkout.resolve(),args.wrangler.resolve(),cfg,candidate,prior["code_commit"],original_head)
+    overlay,editorial_data=verified_orphan_editorial(prior,anchor,active,lambda v:details(v,True))
+    bundle=build_original_worker(args.checkout.resolve(),args.wrangler.resolve(),cfg,candidate,prior["code_commit"],original_head,editorial_module=editorial_data)
     new=verify_orphan_candidate(anchor,active,latest,lambda v:wr("versions","view",v,"--json"),lambda v:details(v,v!=anchor),
           configuration,cfg,expected,bundle,version_tag(candidate),guard,(start,finish))
     guard()
@@ -991,11 +995,12 @@ def prove_orphan(args):
        "original_head":original_head,"authorization_sha":auth,"target_sha":target,"prior_worker_version":anchor,"new_version":new,
        "prior_release_sha":prior["target_sha"],"snapshot_sha256":snapshot,"manifest_sha256":sha(candidate),"module_sha256":sha(bundle),
        "capsule_sha256":sha(raw),"config_sha256":sha(args.config.read_bytes()),"prior_receipt_run":rr,"r2_readback":retained}
+    if overlay:proof["editorial_overlay_sha256"]=sync.snapshot_digest(overlay)
     with args.orphan_proof_output.open("x",encoding="utf-8") as f:json.dump(proof,f,separators=(",",":"))
     print(proof["status"],proof["new_version"],proof["module_sha256"])
 
 
-def build_original_worker(repo,wrangler,cfg,candidate,code_commit,original_head):
+def build_original_worker(repo,wrangler,cfg,candidate,code_commit,original_head,*,editorial_module=None):
     """The old protected implementation owns overlays; never reconstruct from new main."""
     with tempfile.TemporaryDirectory(prefix="canna-original-orphan-") as directory:
         work=Path(directory)/"original"
@@ -1009,7 +1014,8 @@ def build_original_worker(repo,wrangler,cfg,candidate,code_commit,original_head)
                  (HERE/"production-bindings.json").read_bytes(),"orphan configuration files changed")
             spec=importlib.util.spec_from_file_location("original_activation",work/"cannainsider3/activate-public-mirror.py")
             original=importlib.util.module_from_spec(spec);spec.loader.exec_module(original)
-            return original.build_keep_assets_bundle(repo,wrangler,cfg,candidate,code_commit)
+            kw={"editorial_module":editorial_module} if editorial_module is not None else {}
+            return original.build_keep_assets_bundle(repo,wrangler,cfg,candidate,code_commit,**kw)
         finally:cli(["git","-C",repo,"worktree","remove","--force",work])
 
 def upload_keep_assets(anchor,active,latest,metadata,upload,config,expected_bindings,bundle,tag,guard):
@@ -1073,9 +1079,10 @@ def read_optimized_intent(run_id,attempt_number,head):
             and head==os.environ.get("GITHUB_SHA"),"optimized intent must belong to same protected transaction")
     raw=sync.trusted_artifact(run_id,"cannainsider-optimized-intent-"+str(attempt_number),"optimized-intent.json",16*1024*1024)
     record=json.loads(raw)
-    require(set(record)=={"status","run_id","attempt","head","proof_run","authorization_sha","prior_worker_version",
+    require(set(record)-{"editorial_overlay_sha256"}=={"status","run_id","attempt","head","proof_run","authorization_sha","prior_worker_version",
             "superseded_version","superseded_module_sha256","target_sha","manifest_sha256","config_sha256","capsule_sha256",
             "module_sha256","snapshot_sha256","probes","slalom"}
+        and ("editorial_overlay_sha256" not in record or sync.SHA.fullmatch(record["editorial_overlay_sha256"] or ""))
         and record["status"]=="optimized_worker_upload_intent" and record["run_id"]==run_id
         and record["attempt"]==attempt_number and record["head"]==head
         and all(sync.SHA.fullmatch(record[k]) for k in ("superseded_module_sha256","manifest_sha256","config_sha256","capsule_sha256","module_sha256","snapshot_sha256"))
@@ -1316,7 +1323,7 @@ def install_live_thematic_views(work, code_commit):
     return THEMATIC_MODULES
 
 @sync.timed("worker.build")
-def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_CODE):
+def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_CODE,*,editorial_module=None):
     """Build only the proven runtime plus the new manifest, never the asset tree."""
     require(code_commit in (BOOT_CODE,sync.SLALOM_CODE),"unapproved runtime source")
     origin=cli(["git","-C",repo,"remote","get-url","origin"]).decode().strip()
@@ -1360,7 +1367,10 @@ def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_
             # Wrangler is used exclusively as the local bundler. No asset
             # settings, provider credentials or binding values are needed.
             build=work/"cannainsider3/wrangler.code-only.json"
-            build.write_text(json.dumps({"name":WORKER,"main":"versioned-preview-worker.mjs",
+            entry="versioned-preview-worker.mjs"
+            if editorial_module is not None:
+                entry=install_editorial_entry(work/"cannainsider3",editorial_module)
+            build.write_text(json.dumps({"name":WORKER,"main":entry,
                                          "compatibility_date":cfg["compatibility_date"],
                                          "compatibility_flags":cfg.get("compatibility_flags",[])}))
             dest=out/"bundle"
@@ -1370,6 +1380,140 @@ def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_
             return read_single_worker_bundle(dest)
         finally:
             cli(["git","-C",repo,"worktree","remove","--force",work])
+
+def install_editorial_entry(work,contents):
+    require(type(contents) is bytes and 0<len(contents)<=3*1024*1024,"invalid generated editorial module")
+    paths={"editorial-projection-data.mjs":contents,
+           "editorial-retained-assets.mjs":(HERE/"editorial-retained-assets.mjs").read_bytes(),
+           "versioned-editorial-worker.mjs":b"""import app from './versioned-preview-worker.mjs';
+import {makeEditorialProjection,withEditorialAssets} from './editorial-retained-assets.mjs';
+import {editorialManifest,editorialFiles} from './editorial-projection-data.mjs';
+let exact;
+export default {fetch(request,env,ctx){
+ exact??=makeEditorialProjection(editorialManifest,editorialFiles).then(p=>withEditorialAssets(app,p));
+ return exact.then(handler=>handler.fetch(request,env,ctx));
+}};
+"""}
+    for path,b in paths.items():
+        with (work/path).open("xb") as f:f.write(b)
+    return "versioned-editorial-worker.mjs"
+
+
+def retained_editorial_scope(capsule):
+    web=capsule.get("web_assets")
+    return bool(web and not capsule.get("documents") and set(web["paths"])==set(editorial_payload.PATHS))
+
+def require_retained_editorial_scope(capsule):
+    web=capsule.get("web_assets")
+    if web and EDITORIAL_DISTINCT_PATHS.intersection(web["paths"]):
+        require(retained_editorial_scope(capsule),"editorial assets may not enter the broad/full or document upload path")
+
+
+def editorial_provider_digest(prior):
+    digest=prior.get("runtime_module_sha256") or (prior.get("orphan_proof") or {}).get("module_sha256")
+    require(sync.SHA.fullmatch(digest or ""),"retained editorial needs independently authenticated prior Worker module identity")
+    return digest
+
+
+def predecessor_editorial_digest(prior,run_id,head,rebuild):
+    if prior.get("runtime_module_sha256") or (prior.get("orphan_proof") or {}).get("module_sha256"):
+        return editorial_provider_digest(prior)
+    # First adoption on a normal direct receipt may predate module fields.
+    # Rebuild only the code from the authenticated producer, never static assets.
+    run=sync.run_checked(run_id,sync.DIRECT_PUBLISH)
+    producer=prior.get("recovered_head") or run["head_sha"]
+    require(sync.COMMIT.fullmatch(producer) and sync.api("compare/"+producer+"..."+head).get("status") in ("identical","ahead"),
+            "editorial prior code producer not retained on protected main")
+    rebuilt=rebuild(producer)
+    require(type(rebuilt) is bytes and rebuilt,"independent prior Worker code reconstruction unavailable")
+    return sha(rebuilt)
+
+
+def read_editorial_overlay(web,artifact,prior_version,prior_release,prior_run,git_reader=git_file):
+    raw=sync.api("actions/artifacts/"+str(artifact["id"])+"/zip",raw=True)
+    require(0<len(raw)<=8*1024*1024 and sha(raw)==web["artifact_sha256"],"protected editorial ZIP digest differs")
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        require(len(z.namelist())==2 and set(z.namelist())=={"editorial-payload.zip","editorial-proof.json"}
+                and 0<z.getinfo("editorial-payload.zip").file_size<=5*1024*1024
+                and 0<z.getinfo("editorial-proof.json").file_size<=4096,"protected editorial ZIP has unexpected contents")
+        inner=z.read("editorial-payload.zip")
+        proof=json.loads(z.read("editorial-proof.json"))
+    source=web["source_sha"]
+    require(proof=={"source_sha":source,"prior_worker_version":prior_version,"prior_release_sha":prior_release,
+                    "prior_receipt_run":prior_run,"payload_sha256":sha(inner)},
+            "protected editorial proof does not bind the exact production anchor")
+    manifest,files=editorial_payload.verify_artifact(inner,source,sha(inner),web["paths"])
+    descriptor={"design_source_sha":source,"payload_source_sha":source,"audit_run":web["audit_run"],
+                "artifact_sha256":web["artifact_sha256"],"files":{}}
+    for path in editorial_payload.PATHS:
+        b=git_reader(editorial_payload.GIT_PREFIX+path,source)
+        require(files[path].encode("utf-8")==b,"protected editorial bytes differ from immutable Git payload")
+        oid=hashlib.sha1(b"blob "+str(len(b)).encode("ascii")+b"\0"+b).hexdigest()
+        descriptor["files"][path]={**manifest[path],"git_blob":oid}
+    return descriptor,editorial_payload.payload_module(source,manifest,files)
+
+
+def prepare_retained_editorial_version(prior,anchor,active,latest,details,build,upload,reader,*,first=None,prior_digest=None):
+    """Reuse the one strict code-only uploader; never supply an assets directory."""
+    require(active()==latest()==anchor,"retained assets require exact active/latest before build")
+    prior_module=prior_digest() if prior_digest is not None else editorial_provider_digest(prior)
+    old_details=details(anchor)
+    verify_provider_worker_module(old_details,anchor,prior_module)
+    if first is not None:
+        descriptor,data=first()
+    else:
+        descriptor=prior.get("editorial_overlay")
+        data=editorial_payload.retain_overlay_from_verified_receipt(prior,anchor,prior_module,active(),latest(),reader)
+    require(descriptor is not None and type(data) is bytes and data,"missing retained editorial continuation")
+    bundle=build(data)
+    probes=editorial_target_probes(descriptor)
+    require(active()==latest()==anchor,"retained assets changed during build")
+    new=upload(bundle)
+    new_details=details(new)
+    verify_provider_worker_module(new_details,new,sha(bundle),expected_bundle=bundle)
+    old_assets=old_details.get("assets") or {}
+    new_assets=new_details.get("assets") or {}
+    old_inventory=old_assets.get("asset_manifest_sha256")
+    new_inventory=new_assets.get("asset_manifest_sha256")
+    # Optional provider digest is useful only as an equality canary. Never
+    # guess the provider serialization or recreate an asset inventory from it.
+    if old_inventory is not None or new_inventory is not None:
+        require(sync.SHA.fullmatch(old_inventory or "") and old_inventory==new_inventory,
+                "provider retained asset manifest identity changed")
+    return new,descriptor,bundle,probes
+
+
+def verified_orphan_editorial(prior,anchor,active,details,reader=git_file):
+    """Prove the old active module before loading immutable bytes; caller must also prove sole inactive successor."""
+    descriptor=prior.get("editorial_overlay")
+    if descriptor is None:return None,None
+    require(active()==anchor,"orphan editorial active version changed")
+    digest=editorial_provider_digest(prior)
+    verify_provider_worker_module(details(anchor),anchor,digest)
+    return descriptor,editorial_payload.immutable_overlay_from_verified_receipt(prior,anchor,digest,reader)
+
+
+def editorial_proof_digest(record,descriptor):
+    expected=sync.snapshot_digest(descriptor) if descriptor else None
+    require(record.get("editorial_overlay_sha256")==expected,"durable orphan editorial identity differs")
+
+
+def editorial_target_probes(descriptor):
+    return {(h,"/snapshot/"+p):descriptor["files"][p]["sha256"] for h in sync.HOSTS for p in editorial_payload.PATHS}
+
+
+def editorial_readback(probes,version,descriptor):
+    require(probes==editorial_target_probes(descriptor),"retained editorial probe inventory differs")
+    verify_web_readback(probes,version,web={"paths":list(editorial_payload.PATHS)})
+    for (host,path),digest in probes.items():
+        alias="/snapshot/web/"+path.removeprefix("/snapshot/")
+        response,headers=read_public(host,alias,version)
+        require(sha(response)==digest,"retained editorial historical alias differs "+alias)
+        if alias.endswith("/explorer/index.html"):
+            require(headers.get("Content-Type","").split(";",1)[0].strip().lower()=="text/html","invalid Explorer historical MIME")
+            b,live_headers=read_public(host,"/web/explorer/",version)
+            require(sha(b)==digest and live_headers.get("Content-Type","").split(";",1)[0].strip().lower()=="text/html","Explorer historical directory alias differs")
+
 
 WEB_ASSET_EXACT = {"index.html","en.html","news-feed.js","kc/index.html"}
 WEB_ASSET_PREFIXES = ("zpravy/","news/")
@@ -1654,7 +1798,9 @@ def read_recovery_context(run_id,attempt_number,head,*,require_terminal=True):
     sync.capsule_contract.verify_durable_attempt(raw,attempt)
     context=json.loads(sync.trusted_artifact(run_id,recovery_context_name(run_id,attempt_number),"activation-context.json",16*1024*1024))
     required={"attempt","sync_receipt","manifest_base64","canonical","unified","assets","target_assets"}
-    require(set(context) in (required,required|{"slalom"},required|{"slalom","orphan_proof"}) and context["attempt"]==attempt,
+    editorial_keys={"editorial_overlay","runtime_module_sha256"}
+    require(set(context) in (required,required|{"slalom"},required|{"slalom","orphan_proof"},
+                             required|{"slalom"}|editorial_keys,required|{"slalom","orphan_proof"}|editorial_keys) and context["attempt"]==attempt,
             "recovery context differs from authenticated attempt")
     candidate=base64.b64decode(context["manifest_base64"],validate=True)
     require(sha(candidate)==attempt["manifest_sha256"],"recovery manifest identity")
@@ -1701,6 +1847,8 @@ def verify_optimized_resume_source(run_id,attempt_number,authorization,producer,
         and sync.raw(sync.CAPSULE_PATH,head)==sync.raw(sync.CAPSULE_PATH,authorization),"optimized resume original approval changed")
     independent=read_orphan_proof(proof["proof_run"],authorization,proof["run"],proof["attempt"],head)
     checked,intent=sync.verified_optimized_history(run_id,attempt_number,producer,attempt,proof)
+    editorial_proof_digest(independent,context.get("editorial_overlay"))
+    editorial_proof_digest(intent,context.get("editorial_overlay"))
     require(independent==checked and intent.get("slalom")==context.get("slalom")
         and intent.get("probes")==context.get("assets") and independent.get("r2_readback")==context["sync_receipt"].get("r2_readback"),
         "optimized resume durable context differs from original intent")
@@ -1871,7 +2019,10 @@ def cloud_ci_plan(args):
         else:require(sync.branch("gh-pages")==target and sync.branch(sync.STAGING)==args.expected_staging,"public source moved")
     release_guard()
     require(receipt["source_gh_pages_commit"]==target and receipt["source_main_commit"]==capsule["source_sha"],"public source moved")
-    prior_receipt=sync.receipt_for(receipt["prior_receipt_run"])
+    # Normal direct phases reuse only their own fresh fully verified receipt.
+    # Recovery and orphan modes retain their independent full chain checks.
+    receipt_evidence=sync.receipt_for(receipt["prior_receipt_run"],evidence=True) if args.direct_capsule and not recovering and not orphan else None
+    prior_receipt=json.loads(receipt_evidence.raw) if receipt_evidence is not None else sync.receipt_for(receipt["prior_receipt_run"])
     if recovering:
         c,u=context["canonical"],context["unified"]
     else:
@@ -1941,6 +2092,12 @@ def cloud_ci_plan(args):
     read=(lambda rel:sync.git_blob(rel,tree)) if args.direct_capsule else (lambda rel:sync.public_blob(rel,target,tree))
     source=read(".source-commit").decode().strip()
     web_only=bool(args.direct_capsule and not capsule["documents"] and capsule.get("web_assets"))
+    require_retained_editorial_scope(capsule)
+    retained_web=web_only and retained_editorial_scope(capsule)
+    previous_editorial=prior_receipt.get("editorial_overlay")
+    require(not (previous_editorial and web_only and not retained_web),"legacy full-tree web release cannot replace retained editorial assets")
+    require(not (retained_web and (orphan or optimized or optimized_resume or reconcile_active)),
+            "orphan modes require an exact document append, not an editorial release")
     require(sync.COMMIT.fullmatch(source) and read("web/.source-commit").decode().strip()==source,
             "source aliases differ")
     if args.direct_capsule:
@@ -1950,7 +2107,7 @@ def cloud_ci_plan(args):
     b=read("data/documents-2026.json")
     require(b==read("web/data/documents-2026.json"),"registry aliases differ")
     if args.direct_capsule:
-        cap,rr,checked,status,expected,base,entries,_=sync.direct_inputs(args.authorization_ref,args.capsule.read_bytes(),receipt["prior_receipt_run"],recovery_snapshot=(anchor,c,u) if recovering else None,recovery_head=recovery_head,validated_snapshot=None if recovering else (version,c,u))
+        cap,rr,checked,status,expected,base,entries,_=sync.direct_inputs(args.authorization_ref,args.capsule.read_bytes(),receipt["prior_receipt_run"],recovery_snapshot=(anchor,c,u) if recovering else None,recovery_head=recovery_head,validated_snapshot=None if recovering else (version,c,u),receipt_evidence=receipt_evidence)
         require(cap==capsule and checked==prior_receipt and status in ("prepared","web_only") and expected==json.loads(b),
                 "direct revision differs from authorized plan")
         if status=="prepared":
@@ -2030,6 +2187,14 @@ def cloud_ci_plan(args):
         account=os.environ.get("CLOUDFLARE_ACCOUNT_ID")
         token=os.environ.get("CLOUDFLARE_API_TOKEN")
         require(re.fullmatch(r"[a-f0-9]{32}",account or "") and token,"missing production environment authorization")
+        def editorial_prior_digest():
+            return predecessor_editorial_digest(prior_receipt,receipt["prior_receipt_run"],head,
+                lambda producer:build_original_worker(args.checkout.resolve(),args.wrangler.resolve(),
+                    cfg,prior_bytes,code_commit,producer))
+        def editorial_details(version):
+            worker_id=os.environ.get("CANNAINSIDER_WORKER_ID")
+            require(re.fullmatch(r"[a-f0-9]{32}",worker_id or ""),"missing editorial provider Worker identity")
+            return cf_read(account,token,"/accounts/"+account+"/workers/workers/"+worker_id+"/versions/"+version+"?include=modules")
         def active_version():return parse_active(wr("deployments","status","--json"))
         def latest_version():
             rows=cf_version_api(account,token,"GET","?per_page=1").get("items",[])
@@ -2068,6 +2233,20 @@ def cloud_ci_plan(args):
                        args.capsule.read_bytes(),candidate,config.read_bytes(),new)
             require(attempt==expected and (recovering and not args.resume or latest_version()==new) and active_version()==expected_active,
                     "prepared version does not match exact expected transaction")
+            next_editorial=context.get("editorial_overlay")
+            require(bool(next_editorial)==bool(retained_web or previous_editorial),"durable editorial continuation proof missing or unexpected")
+            if next_editorial:
+                if retained_web:
+                    web=capsule["web_assets"]
+                    require(next_editorial["design_source_sha"]==next_editorial["payload_source_sha"]==web["source_sha"]
+                            and next_editorial["audit_run"]==web["audit_run"] and next_editorial["artifact_sha256"]==web["artifact_sha256"],
+                            "durable retained editorial source differs from exact capsule")
+                else:require(next_editorial==previous_editorial,"document append/recovery changed retained editorial proof")
+                verify_provider_worker_module(editorial_details(anchor),anchor,editorial_prior_digest())
+                verify_provider_worker_module(editorial_details(new),new,context["runtime_module_sha256"])
+                if "orphan_proof" in context:
+                    require(context["runtime_module_sha256"]==context["orphan_proof"]["module_sha256"],"orphan context Worker module differs")
+                require(recovered_target_probes==editorial_target_probes(next_editorial),"durable retained editorial target probes differ")
             uploaded=wr("versions","view",new,"--json")
             require(uploaded.get("id")==new and
                     uploaded.get("annotations",{}).get("workers/tag")==version_tag(candidate),
@@ -2106,7 +2285,9 @@ def cloud_ci_plan(args):
                 target_probes=recovered_target_probes
                 if not recovering:require(all(sha(read_public(h,p,anchor)[0])==value for (h,p),value in probes.items()),"static assets changed before switch")
                 def check_assets(version,new_side=False):
-                    if new_side and capsule.get("web_assets"):
+                    if new_side and next_editorial:
+                        editorial_readback(target_probes,version,next_editorial)
+                    elif new_side and capsule.get("web_assets"):
                         verify_web_readback(target_probes,version,web=capsule["web_assets"])
                     else:
                         require(all(sha(read_public(host,p,version)[0])==value
@@ -2164,6 +2345,9 @@ def cloud_ci_plan(args):
                         lambda host:json.loads(read_public(host,"/api/release",new)[0]),readback,target,new,
                         args.authorization_ref,sha(candidate),plan)
                     result={**result,"recovery_head":head,"recovered_run":args.attempt_run,"recovered_attempt":args.attempt_number,"recovered_head":producer_head,"orphan_proof":proof,"orphan_adoption_attempt":args.attempt_number}
+                    if next_editorial:
+                        editorial_readback(recovered_target_probes,new,next_editorial)
+                        result={**result,"editorial_overlay":next_editorial,"runtime_module_sha256":context["runtime_module_sha256"]}
                     args.sync_dir.mkdir()
                     (args.sync_dir/"legacy-public-mirror.json").write_bytes(candidate)
                     with args.final_receipt.open("x",encoding="utf-8") as stream:json.dump(result,stream,indent=2)
@@ -2516,6 +2700,8 @@ def cloud_ci_plan(args):
                     result={**result,"recovery_head":head,"orphan_proof":proof,"orphan_adoption_attempt":args.attempt_number}
                 require(isinstance(result,dict) and result.get("status")=="live_readback_verified",
                         "final production receipt not verified")
+                if next_editorial:
+                    result={**result,"editorial_overlay":next_editorial,"runtime_module_sha256":context["runtime_module_sha256"]}
                 with args.final_receipt.open("x",encoding="utf-8") as stream:
                     json.dump(result,stream,indent=2)
                 print(json.dumps({"status":"published","target_sha":target,"runtime_version":new}))
@@ -2563,6 +2749,9 @@ def cloud_ci_plan(args):
             api_prefix="/accounts/"+account+"/workers/workers/"+worker_id
             details=lambda v,modules:cf_read(account,token,api_prefix+"/versions/"+v+("?include=modules" if modules else ""))
             metadata=lambda v:wr("versions","view",v,"--json")
+            next_editorial,editorial_data=verified_orphan_editorial(prior_receipt,anchor,active_version,lambda v:details(v,True))
+            editorial_proof_digest(independent_proof,next_editorial)
+            if next_editorial:target_probes=editorial_target_probes(next_editorial)
             if optimized:
                 old=independent_proof["new_version"]
                 def check_old():return verify_proven_inactive(anchor,independent_proof,active_version,latest_version,metadata,details,
@@ -2571,7 +2760,7 @@ def cloud_ci_plan(args):
                 new=old
                 old_digest=independent_proof["module_sha256"]
             else:
-                bundle=build_original_worker(args.checkout.resolve(),args.wrangler.resolve(),cfg,candidate,code_commit,original_head)
+                bundle=build_original_worker(args.checkout.resolve(),args.wrangler.resolve(),cfg,candidate,code_commit,original_head,editorial_module=editorial_data)
                 new=verify_orphan_candidate(anchor,active_version,latest_version,metadata,
                     lambda v:details(v,v!=anchor),configuration,cfg,expected_bindings,bundle,version_tag(candidate),guard,(start,finish))
                 old_digest=sha(bundle)
@@ -2594,8 +2783,9 @@ def cloud_ci_plan(args):
                     "target_sha":target,"manifest_sha256":sha(candidate),"config_sha256":sha(config.read_bytes()),
                     "capsule_sha256":sha(args.capsule.read_bytes()),"snapshot_sha256":independent_proof["snapshot_sha256"],
                     "probes":[{"host":h,"path":p,"sha256":v} for (h,p),v in sorted(probes.items())],"slalom":slalom}
+                if next_editorial:identity["editorial_overlay_sha256"]=sync.snapshot_digest(next_editorial)
                 if args.optimized_intent_output:
-                    bundle=build_keep_assets_bundle(args.checkout.resolve(),args.wrangler.resolve(),cfg,candidate,code_commit)
+                    bundle=build_keep_assets_bundle(args.checkout.resolve(),args.wrangler.resolve(),cfg,candidate,code_commit,editorial_module=editorial_data)
                     require(sha(bundle)!=old_digest,"optimized build did not change original Worker")
                     identity["module_sha256"]=sha(bundle)
                     guard();check_old()
@@ -2622,6 +2812,15 @@ def cloud_ci_plan(args):
                 verify_provider_worker_module(details(old,True),old,old_digest)
                 require(active_version()==anchor and latest_version()==new,"optimized uploaded state changed")
 
+        elif retained_web or previous_editorial:
+            new,next_editorial,bundle,target_probes=prepare_retained_editorial_version(
+                prior_receipt,anchor,active_version,latest_version,editorial_details,
+                lambda data:build_keep_assets_bundle(args.checkout.resolve(),args.wrangler.resolve(),
+                    cfg,candidate,code_commit,editorial_module=data),
+                strict_upload,git_file,
+                first=(lambda:read_editorial_overlay(web_anchor,web_artifact,anchor,prior_receipt["target_sha"],
+                                                    receipt["prior_receipt_run"])) if retained_web else None,
+                prior_digest=editorial_prior_digest)
         elif asset_mode=="approved-web-change":
             new,target_probes=upload_audited_web_assets(args,cfg,web_anchor,web_artifact,version_tag(candidate),guard,
                                                          candidate,code_commit,strict_upload)
@@ -2636,13 +2835,16 @@ def cloud_ci_plan(args):
         with args.context_output.open("x",encoding="utf-8") as stream:
             context=make_recovery_context(attempt,receipt,candidate,c,u,probes,target_probes)
             context["slalom"]=slalom
+            if retained_web or previous_editorial:
+                context["editorial_overlay"]=next_editorial
+                context["runtime_module_sha256"]=sha(bundle)
             if orphan:context["orphan_proof"]={"run":args.orphan_run,"attempt":args.orphan_attempt,"head":original_head,"module_sha256":sha(bundle),"proof_run":args.orphan_proof_run}
             if optimized:context["orphan_proof"].update({"superseded_version":old,"superseded_module_sha256":old_digest,"intent_sha256":sha(intent_raw)})
             json.dump(context,stream,separators=(",",":"))
         guard()
         require(active_version()==anchor and latest_version()==new,"provider changed after durable preparation")
         print(json.dumps({"status":"inactive_version_prepared","prior_version":anchor,
-                          "new_version":new,"target_sha":target,"keep_assets":asset_mode=="document-only"}))
+                          "new_version":new,"target_sha":target,"keep_assets":asset_mode=="document-only" or retained_web}))
         return
     print(json.dumps({"status":"cloud_ci_preflight_verified","prior_version":anchor,
                       "target_sha":target,"manifest_sha256":sha(candidate),
