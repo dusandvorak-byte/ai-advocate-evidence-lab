@@ -89,6 +89,7 @@ READBACK=".github/workflows/cannainsider-production-readback.yml"
 PUBLISH=".github/workflows/publish-gh-pages-branch.yml"
 DIRECT_PUBLISH=".github/workflows/cannainsider-publish.yml"
 SOURCE_PREFIX=".release/cannainsider-source/"
+RECIPIENT_SOURCE_PATH=SOURCE_PREFIX+"recipient-corrections.json"
 AUTH_PATH=".release/cannainsider-capsule-authorization.json"
 CAPSULE_PATH=".release/cannainsider-public-capsule.json"
 BOOT_CODE="6beea3b53c3d5a697f1fbe1114af5644a50e2221"
@@ -878,13 +879,18 @@ def git_object_sha(data):
     return hashlib.sha1(b"blob "+str(len(data)).encode()+b"\x00"+data).hexdigest()
 
 @timed("github.authorization")
-def direct_authorization(auth,raw_capsule,*,recovery_head=None):
+def direct_authorization(auth,raw_capsule,*,recovery_head=None,recipient_git_plan=False):
     require(COMMIT.fullmatch(auth) and branch("main")== (recovery_head or auth),"authorization is not current protected main")
     if recovery_head:
         require(COMMIT.fullmatch(recovery_head) and api("compare/"+auth+"..."+recovery_head)["status"] in ("identical","ahead"),"original authorization not retained on protected main")
     auth_bytes=raw(AUTH_PATH,auth)
     require(raw(CAPSULE_PATH,auth)==raw_capsule,"capsule differs from exact main authorization")
     cap=capsule_contract.verify_capsule(raw_capsule,auth_bytes)
+    recipient_mode="recipient_corrections" in cap
+    require(not recipient_mode or recipient_git_plan,
+            "recipient metadata transaction not wired; no writes permitted")
+    require(not recipient_git_plan or (recipient_mode and recovery_head is None),
+            "not a current-head recipient correction Git plan")
     source=cap["source_sha"]
     auth_commit=api("git/commits/"+auth)
     parents=[p["sha"] for p in auth_commit["parents"]]
@@ -904,10 +910,21 @@ def direct_authorization(auth,raw_capsule,*,recovery_head=None):
         src=api("git/commits/"+source)
         require(len(src["parents"])==1,"source handoff must be one isolated commit")
         changes=api("compare/"+src["parents"][0]["sha"]+"..."+source)
-        require(changes.get("status")=="ahead" and changes.get("total_commits")==1 and
-                0<len(changes["files"])<=101 and
-                all(f["filename"].startswith(SOURCE_PREFIX) and f["status"] in ("added","modified","removed")
-                    for f in changes["files"]),"source handoff changes unrelated paths")
+        if recipient_mode:
+            require(changes.get("status")=="ahead" and changes.get("total_commits")==1
+                    and len(changes["files"])==1 and changes["files"][0]["filename"]==RECIPIENT_SOURCE_PATH
+                    and changes["files"][0]["status"] in ("added","modified"),
+                    "recipient source commit changes anything but its exact correction inventory")
+            source_inventory=capsule_contract.parse(raw(RECIPIENT_SOURCE_PATH,source))
+            require(set(source_inventory)=={"schema_version","recipient_corrections"}
+                    and type(source_inventory["schema_version"]) is int and source_inventory["schema_version"]==1
+                    and source_inventory["recipient_corrections"]==cap["recipient_corrections"],
+                    "recipient Git source rows differ from exact protected capsule")
+        else:
+            require(changes.get("status")=="ahead" and changes.get("total_commits")==1 and
+                    0<len(changes["files"])<=101 and
+                    all(f["filename"].startswith(SOURCE_PREFIX) and f["status"] in ("added","modified","removed")
+                        for f in changes["files"]),"source handoff changes unrelated paths")
     return cap,auth_bytes
 
 def dispatch_recovery_head(auth):
@@ -1089,10 +1106,22 @@ def make_direct_revision(auth,raw_capsule,receipt_run,create=False):
             "only trusted main may create public revision")
     prior=receipt["target_sha"]
     require(branch("main")==auth and live_registry()[0]==receipt["runtime_version"],"release anchor moved")
+    return {**report,"status":"revision_ready",
+            "target_sha":write_exact_public_revision(auth,prior,base,entries,new_blobs,
+                lambda: require(branch("main")==auth and live_registry()[0]==receipt["runtime_version"],
+                                "release anchor changed before public ref"))}
+
+
+def write_exact_public_revision(auth,prior,base,entries,new_blobs,guard,verify=None):
+    """Existing immutable Git writer, shared by document and recipient revisions."""
+    if verify is None:
+        verify=lambda target: verify_direct_revision(auth,target,prior,base,entries)
+    guard()
     existing=direct_revision(auth)
     if existing:
-        verify_direct_revision(auth,existing,prior,base,entries)
-        return {**report,"status":"revision_ready","target_sha":existing}
+        verify(existing)
+        guard()
+        return existing
     for blob,data in new_blobs.items():
         result=write_api("git/blobs",{"encoding":"base64","content":base64.b64encode(data).decode()})
         require(result.get("sha")==blob,"new public Git blob identity")
@@ -1100,17 +1129,129 @@ def make_direct_revision(auth,raw_capsule,receipt_run,create=False):
     tree=write_api("git/trees",{"base_tree":base_sha,"tree":[
         {"path":p,"mode":"100644","type":"blob","sha":h} for p,h in sorted(entries.items())]})
     require(COMMIT.fullmatch(tree.get("sha","")),"public tree identity")
-    commit=write_api("git/commits",{"message":"CannaInsider exact public capsule "+auth,
-        "tree":tree["sha"],"parents":[prior]})
+    message="CannaInsider exact public capsule "+auth
+    commit=write_api("git/commits",{"message":message,"tree":tree["sha"],"parents":[prior]})
     new=commit.get("sha","")
     require(COMMIT.fullmatch(new),"public commit identity")
+    commit=api("git/commits/"+new)
+    require([p["sha"] for p in commit["parents"]]==[prior] and commit.get("message")==message
+            and commit.get("tree",{}).get("sha")==tree["sha"],"unexpected public commit readback")
     verify_revision_tree(base,release_tree(new),entries)
-    require(branch("main")==auth and live_registry()[0]==receipt["runtime_version"] and
-            direct_revision(auth) is None,"release anchor changed before public ref")
+    guard()
+    require(direct_revision(auth) is None,"immutable public ref appeared before creation")
     ref=write_api("git/refs",{"ref":direct_ref(auth),"sha":new})
     require(ref.get("ref")==direct_ref(auth) and ref["object"]["sha"]==new,"immutable public ref identity")
-    verify_direct_revision(auth,new,prior,base,entries)
-    return {**report,"status":"revision_ready","target_sha":new}
+    verify(new)
+    guard()
+    return new
+
+
+def recipient_git_live_anchor(cap, receipt, read=None):
+    """Protected metadata Git plan anchor; D1 provider authentication is a later gate."""
+    read=read if read is not None else read_host_raw
+    expected_version=cap["prior_worker_version"]; expected_revision=cap["prior_release_sha"]
+    require(receipt.get("status")=="live_readback_verified"
+            and receipt.get("runtime_version")==expected_version
+            and receipt.get("target_sha")==expected_revision
+            and SHA.fullmatch(receipt.get("runtime_module_sha256") or "")
+            and [row.get("host") for row in receipt.get("hosts",[])]==list(HOSTS),
+            "recipient plan prior receipt differs from exact protected predecessor")
+    public_registry=None; release_snapshot=None
+    for host in HOSTS:
+        release,rv=read(host,"/api/release")
+        reg,uv=read(host,"/api/registry")
+        final,fv=read(host,"/api/release")
+        require(rv==uv==fv==expected_version and release==final,
+                "recipient plan public release moved or edge versions differ")
+        state=json.loads(release,object_pairs_hook=capsule_contract.unique)
+        snap=state.get("runtime_snapshot_sha256")
+        require(state.get("scope")=="d1-authoritative" and state.get("version")==expected_version
+                and state.get("runtime_revision")==expected_revision and SHA.fullmatch(snap or "")
+                and (release_snapshot is None or snap==release_snapshot)
+                and (public_registry is None or reg==public_registry),
+                "recipient plan public hosts disagree or D1 release anchor differs")
+        if "runtime_snapshot_sha256" in receipt:
+            require(receipt["runtime_snapshot_sha256"]==snap,"recipient plan prior receipt snapshot differs")
+        release_snapshot=snap; public_registry=reg
+    public=json.loads(public_registry,object_pairs_hook=capsule_contract.unique)
+    require(all(row.get("registry_count")==len(by_id(public)) for row in receipt["hosts"]),
+            "recipient plan live count differs from prior receipt")
+    return {"runtime_version":expected_version,"runtime_revision":expected_revision,
+            "runtime_snapshot_sha256":release_snapshot,"registry_sha256":digest(public_registry)},public
+
+
+def recipient_git_entries(cap, predecessor_tree, public_registry):
+    """Read only four pinned JSON blobs. Generate one canonical blob and exactly two aliases."""
+    def aliases(paths):
+        require(all(predecessor_tree.get(p,{}).get("type")=="blob"
+                    and predecessor_tree[p].get("mode")=="100644" for p in paths),
+                "recipient Git prior aliases must be regular tracked blobs")
+        left,right=(git_blob(p,predecessor_tree) for p in paths)
+        require(left==right,"recipient Git prior aliases differ")
+        return json.loads(left,object_pairs_hook=capsule_contract.unique)
+    p=("data/documents-2026.json","web/data/documents-2026.json")
+    prior=aliases(p)
+    institutions=aliases(("data/institutions.json","web/data/institutions.json"))["institutions"]
+    ids=[r["id"] for r in institutions]
+    require(all(isinstance(id,str) and id for id in ids) and len(ids)==len(set(ids)),
+            "recipient Git institution dictionary has invalid identifiers")
+    public=by_id(public_registry)
+    require(set(public)==set(by_id(prior)),"recipient Git predecessor differs from public document inventory")
+    for patch in cap["recipient_corrections"]:
+        current=public.get(patch["id"],{})
+        require(current.get("pdf")==patch["pdf"] and current.get("sha256")==patch["sha256"]
+                and current.get("issue_date")==patch["issue_date"],
+                "recipient Git planned row differs from exact live PDF identity")
+    target=capsule_contract.recipient_corrected_registry(cap,prior,set(ids))
+    payload=(json.dumps(target,ensure_ascii=False,indent=2)+"\n").encode()
+    oid=git_object_sha(payload)
+    return dict.fromkeys(p,oid),{oid:payload}
+
+
+def plan_recipient_git_revision(auth,capsule_bytes,receipt_run):
+    """Read-only plan. Existing writer remains fenced until protected workflow wiring."""
+    cap,_=direct_authorization(auth,capsule_bytes,recipient_git_plan=True)
+    require("recipient_corrections" in cap and type(receipt_run) is int and receipt_run>0,
+            "exact recipient capsule and prior production receipt run required")
+    receipt=receipt_for(receipt_run)
+    live,public=recipient_git_live_anchor(cap,receipt)
+    tree=release_tree(live["runtime_revision"])
+    entries,objects=recipient_git_entries(cap,tree,public)
+    report={"status":"recipient_metadata_only","prior_receipt_run":receipt_run,
+            "source_sha":cap["source_sha"],"capsule_sha256":digest(capsule_bytes),
+            "prior_runtime_module_sha256":receipt["runtime_module_sha256"],
+            "changed_metadata_records":len(cap["recipient_corrections"]),
+            "changed_documents":0,"r2_writes":0,**live}
+    return report,tree,entries,objects
+
+
+def make_recipient_git_revision(auth,capsule_bytes,receipt_run,*,create=False,publication_run=None):
+    if not create:
+        return plan_recipient_git_revision(auth,capsule_bytes,receipt_run)
+    require(type(publication_run) is int and publication_run>0
+            and os.environ.get("GITHUB_RUN_ID")==str(publication_run)
+            and os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_REF")=="refs/heads/main"
+            and os.environ.get("GITHUB_REPOSITORY")==REPO and os.environ.get("GITHUB_SHA")==auth
+            and os.environ.get("GITHUB_EVENT_NAME") in ("push","workflow_dispatch")
+            and os.environ.get("CANNAINSIDER_RECIPIENT_GIT_WRITE")=="true",
+            "recipient Git creation requires the protected main writer; otherwise no writes")
+    report,base,entries,blobs=plan_recipient_git_revision(auth,capsule_bytes,receipt_run)
+    prior=report["runtime_revision"]
+    def guard():
+        cap,_=direct_authorization(auth,capsule_bytes,recipient_git_plan=True)
+        receipt=receipt_for(receipt_run)
+        state,_=recipient_git_live_anchor(cap,receipt)
+        require((receipt.get("runtime_module_sha256")==report["prior_runtime_module_sha256"])
+                and all(report.get(k)==v for k,v in state.items()) and branch("main")==auth,
+                "recipient Git authorization or serving predecessor moved")
+    def verify(target):
+        verify_direct_revision(auth,target,prior,base,entries)
+        tree=release_tree(target)
+        require(all(git_blob(path,tree)==blobs[oid] for path,oid in entries.items()),
+                "recipient Git alias byte readback differs")
+    target=write_exact_public_revision(auth,prior,base,entries,blobs,guard,verify)
+    return {**report,"status":"revision_ready","release_mode":"recipient_metadata_only","target_sha":target}
+
 
 def prior_manifest_bytes(rr,receipt,ref):
     if receipt.get("manifest_sha256"):
@@ -1135,6 +1276,7 @@ def main():
     parser.add_argument("--direct-capsule",action="store_true")
     parser.add_argument("--plan-revision",action="store_true")
     parser.add_argument("--create-revision",action="store_true")
+    parser.add_argument("--recipient-metadata-only",action="store_true")
     parser.add_argument("--receipt-run",type=int)
     parser.add_argument("--capsule",type=Path)
     parser.add_argument("--authorization-ref")
@@ -1147,11 +1289,20 @@ def main():
             and os.environ.get("GITHUB_ACTIONS")=="true" and os.environ.get("GITHUB_EVENT_NAME")=="workflow_dispatch"
             and os.environ.get("GITHUB_REF")=="refs/heads/main" and os.environ.get("GITHUB_REPOSITORY")==REPO
             and os.environ.get("CANNAINSIDER_MANUAL_AUTH")=="true"),"retained R2 verification requires trusted manual recovery")
+    require(not args.recipient_metadata_only or (args.plan_revision != args.create_revision and not args.verify_staged_r2),
+            "recipient metadata Git flag requires exactly one Git revision operation")
     commit=args.expected_gh_pages;staging=args.expected_staging
     if args.plan_revision or args.create_revision:
         require(args.direct_capsule and args.capsule and args.authorization_ref and not args.stage_r2 and
                 not(args.plan_revision and args.create_revision),"invalid revision operation")
-        print(json.dumps(make_direct_revision(args.authorization_ref,args.capsule.read_bytes(),args.receipt_run,args.create_revision)))
+        capsule_bytes=args.capsule.read_bytes()
+        if args.recipient_metadata_only:
+            result=make_recipient_git_revision(args.authorization_ref,capsule_bytes,args.receipt_run,
+                   create=args.create_revision,publication_run=args.publication_run)
+            if args.plan_revision:result=result[0]
+        else:
+            result=make_direct_revision(args.authorization_ref,capsule_bytes,args.receipt_run,args.create_revision)
+        print(json.dumps(result))
         return
     require(isinstance(commit,str) and COMMIT.fullmatch(commit) and args.publication_run and args.output,"missing exact sync target")
     if args.direct_capsule:

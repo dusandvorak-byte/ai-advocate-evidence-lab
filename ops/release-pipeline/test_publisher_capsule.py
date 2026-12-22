@@ -148,5 +148,55 @@ class CapsuleTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             p.attempt_bytes({**attempt,"new_version":OLD})
 
+class RecipientCorrectionTests(unittest.TestCase):
+    def setUp(self):
+        self.cap={**CAP,"documents":[],"recipient_corrections":[{
+            "id":DOC["id"],"issue_date":"2026-12-13","pdf":"/"+DOC["pdf"],"sha256":DOC["sha256"],
+            "recipient":{"institution_id":"CZ-CAK","role":"primary","reference":"10.01-000800/26-0014"}
+        }]}
+        self.filing={**row(DOC),"document_type":"user_submission",
+                     "submission_side":"outgoing_from_user_or_alliance","issue_date":"2026-12-13"}
+        self.prior=reg(self.filing)
+        self.target=reg({**self.filing,"justice_slalom":{"recipients":[self.cap["recipient_corrections"][0]["recipient"]]}})
+
+    def test_exact_metadata_capsule_and_existing_append_separation(self):
+        raw=encoded(self.cap)
+        self.assertEqual(p.verify_capsule(raw,auth(raw)),self.cap)
+        self.assertEqual(p.verify_recipient_correction(self.cap,self.prior,self.target,{"CZ-CAK"}),"recipient_metadata_only")
+        with self.assertRaises(ValueError):
+            p.verify_append(self.cap,self.prior,self.target)
+        for bad in ({**self.cap,"documents":[DOC]}, {**self.cap,"web_assets":{}},
+                    {**self.cap,"recipient_corrections":[]},
+                    {**self.cap,"recipient_corrections":self.cap["recipient_corrections"]*2}):
+            b=encoded(bad)
+            with self.assertRaises(ValueError):
+                p.verify_capsule(b,auth(b))
+
+    def test_only_one_known_primary_and_pinned_date_path_hash(self):
+        import copy
+        for field,value in (("role","through"),("institution_id","CZ-MSP"),("reference","bad\nreference")):
+            cap=copy.deepcopy(self.cap);cap["recipient_corrections"][0]["recipient"][field]=value
+            with self.assertRaises(ValueError):
+                p.verify_recipient_correction(cap,self.prior,self.target,{"CZ-CAK"})
+        for field,value in (("issue_date","2026-02-31"),("pdf","/documents/../new.pdf"),("sha256","1"*64)):
+            cap=copy.deepcopy(self.cap);cap["recipient_corrections"][0][field]=value
+            with self.assertRaises(ValueError):
+                p.verify_recipient_correction(cap,self.prior,self.target,{"CZ-CAK"})
+
+    def test_exact_fields_only_and_no_recipient_overwrite(self):
+        import copy
+        for field,value in (("title_en","changed"),("institution_id","CZ-MSP"),("issue_date","2026-01-03")):
+            t=copy.deepcopy(self.target);t["documents"][0][field]=value
+            with self.assertRaises(ValueError):
+                p.verify_recipient_correction(self.cap,self.prior,t,{"CZ-CAK"})
+        bad=copy.deepcopy(self.target);bad["documents"][0]["public"]["sha256"]="c"*64
+        with self.assertRaises(ValueError):
+            p.verify_recipient_correction(self.cap,self.prior,bad,{"CZ-CAK"})
+        with self.assertRaises(ValueError):
+            p.verify_recipient_correction(self.cap,self.target,self.target,{"CZ-CAK"})
+        with self.assertRaises(ValueError):
+            p.verify_recipient_correction(self.cap,self.prior,{"documents":self.target["documents"],"extra":1},{"CZ-CAK"})
+
+
 if __name__=="__main__":
     unittest.main()
