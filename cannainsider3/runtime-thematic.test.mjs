@@ -49,3 +49,22 @@ test('all allowlisted live routes follow the selected D1 snapshot, one read and 
  }}
  assert(sqls.every(q=>q.startsWith('SELECT ')));
 });
+
+
+test('registry reads use exact D1 membership and immutable transport, never download historical PDFs',{skip:!existsSync(new URL('./unified-preview-worker.mjs',import.meta.url))},async()=>{
+ const {default:worker}=await import('./unified-preview-worker.mjs');
+ const {mirrors}=await import('./legacy-public-mirror.mjs');
+ const {default:baseline}=await import('./archive-registry-baseline.json',{with:{type:'json'}});
+ const archiveIds=new Set(baseline.documents.map(d=>d.id));
+ const mirror=mirrors.find(m=>!archiveIds.has(m.canonical.id));assert(mirror,'verified mirror fixture required');
+ const exact={...mirror.canonical,publication_origin:'legacy_verified_publication'};
+ let docs=[exact],gets=0;
+ const env={PUBLIC_PDF:{get:async()=>{gets++;return null;}},DB:{prepare(q){return{all:async()=>({results:q.includes('runtime_pointer')?[{revision:'a'.repeat(40),snapshot_sha256:'b'.repeat(64),canonical_json:JSON.stringify(registry(docs)),slalom_json:JSON.stringify({rows:[]}),document_count:docs.length}]:[]})};}},ASSETS:{fetch:async()=>Response.json({institutions:[institution]})}};
+ const get=p=>worker.fetch(new Request('https://sandbox.test'+p),env);
+ for(const path of ['/api/registry','/data/documents-2026.json','/web/data/documents-2026.json']){
+   const response=await get(path);assert.equal(response.status,200,path);const result=await response.json();assert.equal(result.documents.length,1);assert.equal(result.documents[0].id,exact.id);assert.equal(gets,0,path);
+ }
+ assert.equal((await get(mirror.path)).status,503);assert.equal(gets,1);
+ docs=[{...exact,public:{...exact.public,sha256:'0'.repeat(64)}}];assert.equal((await get('/api/registry')).status,503);assert.equal(gets,1);
+ docs=[{...exact,id:'doc-no-transport-fixture'}];assert.equal((await get('/api/registry')).status,503);assert.equal(gets,1);
+});
