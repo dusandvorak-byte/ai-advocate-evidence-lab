@@ -18405,6 +18405,66 @@
         "verification_status": "published",
         "approval_receipt": "Authenticated owner approval (2026-12-22), exact original PDF SHA-256 67d7aa908dffa4d69e17b1fd9b52802980232a1a4e6722cd5b00e02a1727ba75 and exact bilingual public metadata after successful bound private preflight and contextual review; authorized as owner-authored document without independent dispatch claim."
       }
+    },
+    {
+      "document_type": "user_submission",
+      "id": "doc-cz-2026-12-03-cak-odpoved-vyzva-stiznost-0014",
+      "institution_id": "CZ-CAK",
+      "issue_date": "2026-12-03",
+      "public": {
+        "pdf": "documents/2026-12-03/cak-odpoved-vyzva-stiznost-0014.pdf",
+        "public_copy_note": "Bitově totožný originál PDF; bez automatické anonymizace nebo přepisu. Datované autorské podání; odeslání ani doručení není nezávisle doloženo.",
+        "sha256": "2f4605ba61108b56daa3aaec184c08f2232cbb9b00c636cdb49674ed143b7d14",
+        "source_public_page_count": 7,
+        "source_public_size_bytes": 985249,
+        "verification_status": "published",
+        "approval_receipt": "Authenticated owner approval (2026-12-22), exact original PDF SHA-256 2f4605ba61108b56daa3aaec184c08f2232cbb9b00c636cdb49674ed143b7d14 and exact bilingual public metadata after successful bound private preflight and contextual review; authorized as owner-authored document without independent dispatch claim."
+      },
+      "reference": "10.01-000800/26-0014",
+      "submission_side": "outgoing_from_user_or_alliance",
+      "submission_side_basis": "owner_authored_document",
+      "title_en": "Response to the Czech Bar Association’s request, complaint regarding its handling to date and urgent request for a decision",
+      "user_title": "Odpověď na výzvu ČAK, stížnost na dosavadní postup a naléhavá žádost o rozhodnutí"
+    },
+    {
+      "document_type": "user_submission",
+      "id": "doc-cz-2026-11-15-ks-brno-dukazni-dodatek-obhajoba",
+      "institution_id": "CZ-KS-BRN",
+      "issue_date": "2026-11-15",
+      "public": {
+        "pdf": "documents/2026-11-15/ks-brno-dukazni-dodatek-obhajoba.pdf",
+        "public_copy_note": "Bitově totožný originál PDF; bez automatické anonymizace nebo přepisu. Datované autorské podání; odeslání ani doručení není nezávisle doloženo.",
+        "sha256": "209bfb312acd548d90e1d08203a73f63d8d7865be710a7b3af60e4d7cd8ae03d",
+        "source_public_page_count": 8,
+        "source_public_size_bytes": 243981,
+        "verification_status": "published",
+        "approval_receipt": "Authenticated owner approval (2026-12-22), exact original PDF SHA-256 209bfb312acd548d90e1d08203a73f63d8d7865be710a7b3af60e4d7cd8ae03d and exact bilingual public metadata after successful bound private preflight and contextual review; authorized as owner-authored document without independent dispatch claim."
+      },
+      "reference": "15 Nt 3104/2026-341; 15 Nt 3106/2026-337; St 11/2026",
+      "submission_side": "outgoing_from_user_or_alliance",
+      "submission_side_basis": "owner_authored_document",
+      "title_en": "Joint evidentiary supplement to complaints concerning free legal defence",
+      "user_title": "Společný důkazní dodatek ke stížnostem ve věci bezplatné obhajoby"
+    },
+    {
+      "document_type": "user_submission",
+      "id": "doc-cz-2026-11-14-cak-doplneni-ctyri-odmitnuti",
+      "institution_id": "CZ-CAK",
+      "issue_date": "2026-11-14",
+      "public": {
+        "pdf": "documents/2026-11-14/cak-doplneni-ctyri-odmitnuti.pdf",
+        "public_copy_note": "Bitově totožný originál PDF; bez automatické anonymizace nebo přepisu. Datované autorské podání; odeslání ani doručení není nezávisle doloženo.",
+        "sha256": "f09af419fe291254843617a6e2d1bcf3bd2fbcb8e8a362c5127b3eef81c54139",
+        "source_public_page_count": 4,
+        "source_public_size_bytes": 182842,
+        "verification_status": "published",
+        "approval_receipt": "Authenticated owner approval (2026-12-22), exact original PDF SHA-256 f09af419fe291254843617a6e2d1bcf3bd2fbcb8e8a362c5127b3eef81c54139 and exact bilingual public metadata after successful bound private preflight and contextual review; authorized as owner-authored document without independent dispatch claim."
+      },
+      "reference": "10.01-000800/26-0009",
+      "submission_side": "outgoing_from_user_or_alliance",
+      "submission_side_basis": "owner_authored_document",
+      "title_en": "Supplement to application for appointment of a lawyer and evidence of four refusals of legal services",
+      "user_title": "Doplnění žádosti o určení advokáta a doložení čtyř odmítnutí právních služeb"
     }
   ],
   "reconciliation": {
