@@ -1656,7 +1656,15 @@
         }
       ],
       "submission_side": "outgoing_from_user_or_alliance",
-      "submission_side_basis": "explicit_batch_classification"
+      "submission_side_basis": "explicit_batch_classification",
+      "justice_slalom": {
+        "recipients": [
+          {
+            "institution_id": "CZ-MS-PHA",
+            "role": "primary"
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-dd-2026-08-10-stiznost-necinnost-msp",
@@ -2346,7 +2354,15 @@
       ],
       "submission_side": "outgoing_from_user_or_alliance",
       "submission_side_basis": "explicit_document_authorship",
-      "evidence_note": "Podání žádá podle § 97 zákona o Policii ČR o nadřízený a nestranný přezkum způsobu vyřízení podání a oddělení této otázky od pozdější stížnosti na nečinnost."
+      "evidence_note": "Podání žádá podle § 97 zákona o Policii ČR o nadřízený a nestranný přezkum způsobu vyřízení podání a oddělení této otázky od pozdější stížnosti na nečinnost.",
+      "justice_slalom": {
+        "recipients": [
+          {
+            "institution_id": "CZ-PCR-PP",
+            "role": "primary"
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-dd-2026-08-15-podnet-gibs",
@@ -2767,7 +2783,15 @@
       "submission_side": "outgoing_from_user_or_alliance",
       "submission_side_basis": "explicit_document_authorship",
       "evidence_note": "Anglická výzva žádá EUDA o výkon jejích vlastních úkolů podle nařízení (EU) 2023/1322 v oblasti vědecké kvality, srovnatelnosti a harmonizace analytických metod; nežádá zásah do pravomoci českých soudů.",
-      "language": "en"
+      "language": "en",
+      "justice_slalom": {
+        "recipients": [
+          {
+            "institution_id": "EU-EUDA",
+            "role": "primary"
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-citc-2026-08-07-formalni-vyzva-euda-cl-265-sfeu-cs",
@@ -10704,7 +10728,15 @@
       ],
       "submission_side": "outgoing_from_user_or_alliance",
       "submission_side_basis": "explicit_document_authorship",
-      "evidence_note": "Podání EKK je datováno 2. 10. 2026, je určeno Okresnímu soudu v Prostějově do obou řízení o obnově 15 Nt 3104/2026 a 15 Nt 3106/2026 a vztahuje se k veřejným zasedáním 12. a 13. 10. 2026. Žádá posouzení procesního postavení dotčených právnických osob, případné uznání EKK jako společného zmocněnce a subsidiárně provedení podání a aktualizované Důkazní chronologie jako listinných důkazů. Nahrané PDF neobsahuje samostatný důkaz o okamžiku doručení soudu, proto received_date zůstává null. Na základě výslovného redakčního pokynu autora ze dne 4. 10. 2026 se toto podání nezobrazuje v modulu Justiční slalom; zůstává evidováno v důkazní paměti a příslušných procesních vazbách."
+      "evidence_note": "Podání EKK je datováno 2. 10. 2026, je určeno Okresnímu soudu v Prostějově do obou řízení o obnově 15 Nt 3104/2026 a 15 Nt 3106/2026 a vztahuje se k veřejným zasedáním 12. a 13. 10. 2026. Žádá posouzení procesního postavení dotčených právnických osob, případné uznání EKK jako společného zmocněnce a subsidiárně provedení podání a aktualizované Důkazní chronologie jako listinných důkazů. Nahrané PDF neobsahuje samostatný důkaz o okamžiku doručení soudu, proto received_date zůstává null. Na základě výslovného redakčního pokynu autora ze dne 4. 10. 2026 se toto podání nezobrazuje v modulu Justiční slalom; zůstává evidováno v důkazní paměti a příslušných procesních vazbách.",
+      "justice_slalom": {
+        "recipients": [
+          {
+            "institution_id": "CZ-OS-PRO",
+            "role": "primary"
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-ekk-2026-10-02-dukazni-chronologie-kjl-2008-2026",
@@ -17718,6 +17750,14 @@
         "verification_status": "published",
         "approval_receipt": "https://github.com/dusandvorak-byte/ai-advocate-evidence-lab/issues/293#issuecomment-7757288807",
         "public_copy_note": "Redigovaná veřejná kopie; nejde o bitově totožný originál. Ochrana identifikace třetích osob."
+      },
+      "justice_slalom": {
+        "recipients": [
+          {
+            "institution_id": "CZ-MSP",
+            "role": "primary"
+          }
+        ]
       }
     },
     {
@@ -17999,6 +18039,14 @@
         "verification_status": "published",
         "approval_receipt": "Authenticated owner approval (2026-12-19), exact public PDF SHA-256 452baecae1ee4a05648113c7b8423e1e987a64f91391ae070aa98ae090ab34b6; authorized clean copy after successful preflight, reconfirmed identity 2026-12-20.",
         "public_copy_note": "Veřejná kopie listiny bez vložené přílohy C2PA; viditelný obsah nezměněn."
+      },
+      "justice_slalom": {
+        "recipients": [
+          {
+            "institution_id": "CZ-MSP",
+            "role": "primary"
+          }
+        ]
       }
     },
     {
@@ -18075,6 +18123,15 @@
         "public_copy_note": "Statická veřejná kopie, text a vzhled stran zachovány. Odeslání není nezávisle doloženo.",
         "verification_status": "published",
         "approval_receipt": "Authenticated owner approval (2026-12-20), exact public PDF SHA-256 d069e10370f62367dbd3cde73fb73fb6b4478cb9cf97204844b6144c88023844 and exact bilingual public metadata after successful preflight; owner confirmed dispatch."
+      },
+      "justice_slalom": {
+        "recipients": [
+          {
+            "institution_id": "CZ-MK",
+            "reference": "MK 67010/2026 POD",
+            "role": "primary"
+          }
+        ]
       }
     },
     {
@@ -18094,6 +18151,14 @@
         "public_copy_note": "Statická veřejná kopie, text a vzhled stran zachovány. Odeslání není nezávisle doloženo.",
         "verification_status": "published",
         "approval_receipt": "Authenticated owner approval (2026-12-20), exact public PDF SHA-256 34ced864d6b7bb8a116de2c980654e04072af3a2f218e5dd7c0abf3e926f0272 and exact bilingual public metadata after successful preflight; owner confirmed dispatch."
+      },
+      "justice_slalom": {
+        "recipients": [
+          {
+            "institution_id": "CZ-MK",
+            "role": "primary"
+          }
+        ]
       }
     },
     {
@@ -18113,6 +18178,14 @@
         "public_copy_note": "Statická veřejná kopie, text a vzhled stran zachovány. Odeslání není nezávisle doloženo.",
         "verification_status": "published",
         "approval_receipt": "Authenticated owner approval (2026-12-20), exact public PDF SHA-256 9336d36269aef305afede3768d161e6b61c3b856a16e692f9689b602f504ffe4 and exact bilingual public metadata after successful preflight; owner confirmed dispatch."
+      },
+      "justice_slalom": {
+        "recipients": [
+          {
+            "institution_id": "CZ-MK",
+            "role": "primary"
+          }
+        ]
       }
     },
     {
@@ -18132,6 +18205,14 @@
         "public_copy_note": "Redigovaná statická veřejná kopie; originál zachován. Odeslání není nezávisle doloženo.",
         "verification_status": "published",
         "approval_receipt": "Authenticated owner approval (2026-12-20), exact public PDF SHA-256 b97852b47eb0a192aa78dfc7f7d38cee6a170c3904f6ed98524957df04a13641 and exact bilingual public metadata after successful preflight; authorized as owner-authored document without independent dispatch claim."
+      },
+      "justice_slalom": {
+        "recipients": [
+          {
+            "institution_id": "CZ-MS-PHA",
+            "role": "primary"
+          }
+        ]
       }
     },
     {
@@ -18151,6 +18232,14 @@
         "public_copy_note": "Statická veřejná kopie, text a vzhled stran zachovány. Odeslání není nezávisle doloženo.",
         "verification_status": "published",
         "approval_receipt": "Authenticated owner approval (2026-12-20), exact public PDF SHA-256 ba80c3bef95f0575b5c62d85470fdc1f909daa1dfd81c9794579e6eec03f92b0 and exact bilingual public metadata after successful preflight; authorized as owner-authored document without independent dispatch claim."
+      },
+      "justice_slalom": {
+        "recipients": [
+          {
+            "institution_id": "CZ-MSP",
+            "role": "primary"
+          }
+        ]
       }
     },
     {
@@ -18170,6 +18259,14 @@
         "public_copy_note": "Statická veřejná kopie, text a vzhled stran zachovány. Odeslání není nezávisle doloženo.",
         "verification_status": "published",
         "approval_receipt": "Authenticated owner approval (2026-12-20), exact public PDF SHA-256 fbf7a7a140a696922115661849d734095893b3c53eff565dece48684370a6419 and exact bilingual public metadata after successful preflight; authorized as owner-authored document without independent dispatch claim."
+      },
+      "justice_slalom": {
+        "recipients": [
+          {
+            "institution_id": "CZ-MSP",
+            "role": "primary"
+          }
+        ]
       }
     },
     {
@@ -18189,6 +18286,14 @@
         "public_copy_note": "Statická veřejná kopie, text a vzhled stran zachovány. Odeslání není nezávisle doloženo.",
         "verification_status": "published",
         "approval_receipt": "Authenticated owner approval (2026-12-20), exact public PDF SHA-256 6657b06a80e4ad6c22011ba3acff87d1009b0bdbccbdf13f1b5dbc75bc7ccb88 and exact bilingual public metadata after successful preflight; authorized as owner-authored document without independent dispatch claim."
+      },
+      "justice_slalom": {
+        "recipients": [
+          {
+            "institution_id": "CZ-MSP",
+            "role": "primary"
+          }
+        ]
       }
     },
     {
@@ -18208,6 +18313,14 @@
         "public_copy_note": "Redigovaná statická veřejná kopie; originál zachován. Odeslání není nezávisle doloženo.",
         "verification_status": "published",
         "approval_receipt": "Authenticated owner approval (2026-12-20), exact public PDF SHA-256 c01ac6de36ecbbea7aa6f638b507641a4233626e4a477b84e5c1e48251bf9b7f and exact bilingual public metadata after successful preflight; authorized as owner-authored document without independent dispatch claim."
+      },
+      "justice_slalom": {
+        "recipients": [
+          {
+            "institution_id": "CZ-NSS",
+            "role": "primary"
+          }
+        ]
       }
     },
     {
@@ -18246,6 +18359,14 @@
         "public_copy_note": "Statická veřejná kopie, text a vzhled stran zachovány. Odeslání není nezávisle doloženo.",
         "verification_status": "published",
         "approval_receipt": "Authenticated owner approval (2026-12-20), exact public PDF SHA-256 272c2f770b8d4e6bb320b6fbf79c8803744f581d02d1f17abacb0b5f0de898c6 and exact bilingual public metadata after successful preflight; authorized as owner-authored document without independent dispatch claim."
+      },
+      "justice_slalom": {
+        "recipients": [
+          {
+            "institution_id": "CZ-MK",
+            "role": "primary"
+          }
+        ]
       }
     },
     {
@@ -18265,6 +18386,14 @@
         "public_copy_note": "Statická veřejná kopie, text a vzhled stran zachovány. Odeslání není nezávisle doloženo.",
         "verification_status": "published",
         "approval_receipt": "Authenticated owner approval (2026-12-20), exact public PDF SHA-256 6a5bf8c33fd988124331e6ce0c8727cae88f3b31b8d5b4b385186bf9c1d6a863 and exact bilingual public metadata after successful preflight; authorized as owner-authored document without independent dispatch claim."
+      },
+      "justice_slalom": {
+        "recipients": [
+          {
+            "institution_id": "CZ-MS-PHA",
+            "role": "primary"
+          }
+        ]
       }
     },
     {
@@ -18304,6 +18433,14 @@
         "public_copy_note": "Bitově totožný originál PDF; bez automatické anonymizace nebo přepisu. Datované autorské podání; odeslání ani doručení není nezávisle doloženo.",
         "verification_status": "published",
         "approval_receipt": "Authenticated owner approval (2026-12-22), exact original PDF SHA-256 5e9f01487de576774e17af0407ca299de2c2f826ea2f95420aee1f24f0420639 and exact bilingual public metadata after successful bound private preflight and contextual review; authorized as owner-authored document without independent dispatch claim."
+      },
+      "justice_slalom": {
+        "recipients": [
+          {
+            "institution_id": "CZ-CAK",
+            "role": "primary"
+          }
+        ]
       }
     },
     {
@@ -18324,6 +18461,14 @@
         "public_copy_note": "Bitově totožný originál PDF; bez automatické anonymizace nebo přepisu. Datované autorské podání; odeslání ani doručení není nezávisle doloženo.",
         "verification_status": "published",
         "approval_receipt": "Authenticated owner approval (2026-12-22), exact original PDF SHA-256 536625f0acfb87e53c219277bb386ab29ac6bf9686d0e3eed6a93e03d1f66b8c and exact bilingual public metadata after successful bound private preflight and contextual review; authorized as owner-authored document without independent dispatch claim."
+      },
+      "justice_slalom": {
+        "recipients": [
+          {
+            "institution_id": "CZ-CAK",
+            "role": "primary"
+          }
+        ]
       }
     },
     {
@@ -18404,6 +18549,14 @@
         "public_copy_note": "Bitově totožný originál PDF; bez automatické anonymizace nebo přepisu. Datované autorské podání; odeslání ani doručení není nezávisle doloženo. Uvedené další přílohy nejsou součástí tohoto PDF.",
         "verification_status": "published",
         "approval_receipt": "Authenticated owner approval (2026-12-22), exact original PDF SHA-256 67d7aa908dffa4d69e17b1fd9b52802980232a1a4e6722cd5b00e02a1727ba75 and exact bilingual public metadata after successful bound private preflight and contextual review; authorized as owner-authored document without independent dispatch claim."
+      },
+      "justice_slalom": {
+        "recipients": [
+          {
+            "institution_id": "CZ-PCR-KRPT",
+            "role": "primary"
+          }
+        ]
       }
     },
     {
@@ -18424,7 +18577,16 @@
       "submission_side": "outgoing_from_user_or_alliance",
       "submission_side_basis": "owner_authored_document",
       "title_en": "Response to the Czech Bar Association’s request, complaint regarding its handling to date and urgent request for a decision",
-      "user_title": "Odpověď na výzvu ČAK, stížnost na dosavadní postup a naléhavá žádost o rozhodnutí"
+      "user_title": "Odpověď na výzvu ČAK, stížnost na dosavadní postup a naléhavá žádost o rozhodnutí",
+      "justice_slalom": {
+        "recipients": [
+          {
+            "institution_id": "CZ-CAK",
+            "reference": "10.01-000800/26-0014",
+            "role": "primary"
+          }
+        ]
+      }
     },
     {
       "document_type": "user_submission",
@@ -18444,7 +18606,15 @@
       "submission_side": "outgoing_from_user_or_alliance",
       "submission_side_basis": "owner_authored_document",
       "title_en": "Joint evidentiary supplement to complaints concerning free legal defence",
-      "user_title": "Společný důkazní dodatek ke stížnostem ve věci bezplatné obhajoby"
+      "user_title": "Společný důkazní dodatek ke stížnostem ve věci bezplatné obhajoby",
+      "justice_slalom": {
+        "recipients": [
+          {
+            "institution_id": "CZ-KS-BRN",
+            "role": "primary"
+          }
+        ]
+      }
     },
     {
       "document_type": "user_submission",
@@ -18464,7 +18634,15 @@
       "submission_side": "outgoing_from_user_or_alliance",
       "submission_side_basis": "owner_authored_document",
       "title_en": "Supplement to application for appointment of a lawyer and evidence of four refusals of legal services",
-      "user_title": "Doplnění žádosti o určení advokáta a doložení čtyř odmítnutí právních služeb"
+      "user_title": "Doplnění žádosti o určení advokáta a doložení čtyř odmítnutí právních služeb",
+      "justice_slalom": {
+        "recipients": [
+          {
+            "institution_id": "CZ-CAK",
+            "role": "primary"
+          }
+        ]
+      }
     },
     {
       "annex_index": 1,
