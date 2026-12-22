@@ -2,7 +2,7 @@ import {CURATED} from './curated-labels.mjs';
 const ID=/^[a-zA-Z0-9_-]{1,200}$/;
 const CASE_ID=/^[^\x00-\x1f\x7f]{1,250}$/u;
 const DATE=/^\d{4}-\d{2}-\d{2}$/;
-const TYPES=new Set(['state_record','user_submission','state_record_attachment','appeal','official_response','user_submission_attachment','court_order','alliance_submission','private_institution_reply']);
+const TYPES=new Set(['state_record','user_submission','state_record_attachment','appeal','official_response','user_submission_attachment','court_order','alliance_submission','private_institution_reply','author_analysis']);
 const LABELS=new Map(CURATED.map(d=>[d.id,d]));
 const WORKER_VERSION=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const LINK_TYPES=new Set(['priloha_k','reakce_na','navazuje_na']);
