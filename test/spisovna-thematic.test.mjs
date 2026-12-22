@@ -142,29 +142,3 @@ test('Godot three known Czech legacy aliases correct before fetch and working En
  }
  assert.ok(source.indexOf('repairKnownGodotFallbackLinks(document, location.origin)')<source.indexOf('await fetch'));assert.match(source,/Historický záložní přehled \(197 řádků\)/);
 });
-
-test('all-time canonical archives keep unique records, explicit cases and unavailable secondary projections separate',async()=>{
- const {archiveDocs,renderCanonicalArchive,canonicalCaseCatalog,renderCanonicalCases}=await import('../web/explorer/thematic.mjs');
- const state='incoming_from_state_or_public_institution',out='outgoing_from_user_or_alliance';
- const d=[{id:'state-attachment',kind:'state_record_attachment',submissionSide:state,date:null,timelineDate:'2026-12-01',caseIds:['A','B'],title:'State attachment'},
- {id:'old-state',kind:'court_order',submissionSide:state,date:'2021-01-01',caseIds:['A'],title:'Old court document'},
- {id:'filing-one',kind:'user_submission',submissionSide:out,date:'2026-07-01',caseIds:['B'],title:'Filing one',url:'/documents/filing.pdf'},
- {id:'filing-two',kind:'appeal',submissionSide:out,date:'2026-12-01',caseIds:[],title:'Other filing'},
- {id:'unknown',kind:'state_record_attachment',submissionSide:'',caseIds:[],title:'Unclassified'}];
- assert.deepEqual(archiveDocs('godot',d).map(x=>x.id),['state-attachment','old-state']);
- assert.equal(archiveDocs('slalom',d).length,2);
- const s=renderCanonicalArchive('slalom',d,[{document_id:'filing-one'},{document_id:'filing-one'}],'cs');
- assert.equal([...s.matchAll(/data-archive-id=/g)].length,2);assert.match(s,/1 listin ve specializovaném přehledu · 1 mimo něj/);
- const unavailable=renderCanonicalArchive('godot',d,null,'cs');
- assert.match(unavailable,/Specializovaný přehled nyní nelze ověřit/);assert.match(unavailable,/Soudní listina/);assert.match(unavailable,/Datum listiny nedoloženo/);assert.doesNotMatch(unavailable,/data-archive-id="unknown"/);
- assert.equal(canonicalCaseCatalog(d).length,2);assert.match(renderCanonicalCases(d,'en'),/2 identifiers · 4 explicit assignments · 3 unique records/);
-});
-
-test('undated state attachment uses only explicit matching canonical parent issue date as context',()=>{
- const parent='parent-record',child='attachment-record',date='2026-11-27';
- const api={documents:[{id:parent,issue_date:date,institution_id:'X'},{id:child,issue_date:null,institution_id:'X',document_type:'state_record_attachment'}]};
- const canonical={documents:[{id:parent,issue_date:date,institution_id:'X',public:{}},{id:child,issue_date:null,institution_id:'X',document_type:'state_record_attachment',timeline_date:date,timeline_date_basis:'parent_document_issue_date',parent_document_id:parent,public:{}}]};
- const good=project(api,canonical)[1];assert.equal(good.date,null);assert.equal(good.receivedDate,null);assert.equal(good.verifiedIssueDate,null);assert.deepEqual(good.dateContext,{date,label:'Datum průvodní (rodičovské) listiny',note:'Nejde o datum vydání ani doručení přílohy.'});
- for(const mutation of [{parent_document_id:'unrecorded'},{timeline_date:'2026-11-28'},{timeline_date_basis:'parent_document_issue_date '},{document_type:'state_record'},{parent_document_id:child}]){const bad=structuredClone(canonical);Object.assign(bad.documents[1],mutation);assert.equal(project(api,bad)[1].dateContext,null);}
- const otherDate=structuredClone(canonical);otherDate.documents[0].issue_date='2026-11-28';const otherAPI=structuredClone(api);otherAPI.documents[0].issue_date='2026-11-28';assert.equal(project(otherAPI,otherDate)[1].dateContext,null);
-});

@@ -88,12 +88,6 @@ export function project(api,canonical,institutionSource=null){
     const policeBatch=/^doc-cz-pcr-ku-2026-11-04-rr-ku-54-2021-priloha-[2-5]$/.test(id)&&date==='2026-11-04'&&[2,3,4,5].includes(m.annex_index)&&m.evidence_note==='Datum označuje dávku policejní odpovědi, nikoli samostatné datum vydání přílohy. Nezávislý produkční audit dosud nepotvrzen.';
     const pdfCreation=id==='doc-cz-dd-charta-77-50-let-pote'&&date==='2026-12-15'&&timelineDate===date&&timelineDateBasis==='Datum vytvoření PDF podle metadat (15. 12. 2026); datum podpisu nebo odeslání není v listině výslovně uvedeno. Výroční setkání 6. 1. 2027 je předmětem dopisu.';
     const coveringLetter=!date&&timelineDate==='2026-12-09'&&timelineDateBasis==='dated covering letter MSP-898/2026-OP-OSV/16, not issue or receipt date';
-    // An undated attachment can carry its recorded parent's issue date as
-    // context only. A matching explicit parent identity and source date are
-    // required; no missing attachment issue/receipt date is synthesized.
-    const parent=typeof m.parent_document_id==='string'&&m.parent_document_id!==id?b.get(m.parent_document_id):null;
-    const parentContext=!date&&timelineDate&&r.document_type==='state_record_attachment'&&m.document_type==='state_record_attachment'
-      &&m.timeline_date_basis==='parent_document_issue_date'&&parent?.issue_date===timelineDate;
     // This exact public transcription preserves the source date printed in the
     // underlying RŘ KÚ 54/2021; the 2026 registry fields record police evidence.
     const methodologyHash='e48f9ef213cc03f3151cf5cf863d6a79e4d510e2d039e3d8aa5b792df7ec2c14';
@@ -106,7 +100,7 @@ export function project(api,canonical,institutionSource=null){
       &&(date==='2026-08-20'||typedMethodology)&&receivedDate==='2026-08-20'&&m.public?.sha256===methodologyHash
       &&m.public?.verification_status==='generated_public_copy_from_verified_text; not_byte_identical_original';
     const verifiedIssueDate=datedMethodology?'2021-11-11':null;
-    const dateContext=datedMethodology?{date:receivedDate,label:'Datum evidence policejní odpovědi',note:'20. srpna 2026 je datum evidence, nikoli datum původního rozkazu. Veřejné PDF je ověřený textový přepis, nikoli originál ani faksimile.'}:policeBatch?{date,label:'Datum dávky policejní odpovědi',note:'Samostatné datum vydání přílohy nedoloženo.'}:pdfCreation?{date,label:'Datum vytvoření PDF',note:'Datum podpisu nebo odeslání nedoloženo.'}:coveringLetter?{date:timelineDate,label:'Datum průvodní listiny MSp',note:'Datum vydání ani doručení přílohy nedoloženo.'}:parentContext?{date:timelineDate,label:'Datum průvodní (rodičovské) listiny',note:'Nejde o datum vydání ani doručení přílohy.'}:null;
+    const dateContext=datedMethodology?{date:receivedDate,label:'Datum evidence policejní odpovědi',note:'20. srpna 2026 je datum evidence, nikoli datum původního rozkazu. Veřejné PDF je ověřený textový přepis, nikoli originál ani faksimile.'}:policeBatch?{date,label:'Datum dávky policejní odpovědi',note:'Samostatné datum vydání přílohy nedoloženo.'}:pdfCreation?{date,label:'Datum vytvoření PDF',note:'Datum podpisu nebo odeslání nedoloženo.'}:coveringLetter?{date:timelineDate,label:'Datum průvodní listiny MSp',note:'Datum vydání ani doručení přílohy nedoloženo.'}:null;
 
     requireValue(date===verifiedDate(r.issue_date),'Issue date mismatch');
     const reference=text(m.reference,250);
