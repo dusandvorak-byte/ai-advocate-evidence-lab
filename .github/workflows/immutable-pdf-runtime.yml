@@ -1,10 +1,10 @@
 name: Build one immutable PDF runtime
 on:
   pull_request:
-    paths: ['ops/pdf-runtime/**', 'ops/release-pipeline/*pdf_preflight.py', 'ops/release-pipeline/private-pdf-policy*.json', 'test/test_*runtime_binding.py', 'test/test_pdf_structure_backend.py', '.github/workflows/immutable-pdf-runtime.yml']
+    paths: ['ops/pdf-runtime/**', 'ops/release-pipeline/*pdf_preflight.py', 'ops/release-pipeline/private-pdf-policy*.json', 'test/test_*runtime_binding.py', 'test/test_pdf_structure_backend.py', 'ops/release-pipeline/compare_public_inspector.py', 'ops/release-pipeline/rehearse_inspector_ci.py', 'ops/release-pipeline/verified_runtime_reuse.py', 'test/test_verified_runtime_reuse.py', 'test/publication_redaction.test.py', '.github/workflows/immutable-pdf-runtime.yml']
   push:
     branches: [main]
-    paths: ['ops/pdf-runtime/**', 'ops/release-pipeline/*pdf_preflight.py', 'ops/release-pipeline/private-pdf-policy*.json', 'test/test_*runtime_binding.py', 'test/test_pdf_structure_backend.py', '.github/workflows/immutable-pdf-runtime.yml']
+    paths: ['ops/pdf-runtime/**', 'ops/release-pipeline/*pdf_preflight.py', 'ops/release-pipeline/private-pdf-policy*.json', 'test/test_*runtime_binding.py', 'test/test_pdf_structure_backend.py', 'ops/release-pipeline/compare_public_inspector.py', 'ops/release-pipeline/rehearse_inspector_ci.py', 'ops/release-pipeline/verified_runtime_reuse.py', 'test/test_verified_runtime_reuse.py', 'test/publication_redaction.test.py', '.github/workflows/immutable-pdf-runtime.yml']
   workflow_dispatch:
     inputs:
       expected_main_sha:
@@ -16,10 +16,42 @@ on:
         required: true
         type: boolean
         default: false
+      verified_run_id:
+        description: Prior completed main CI run with successful build and verify (required for release)
+        required: false
+        type: string
 permissions:
   contents: read
 jobs:
+  scope:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      mode: ${{ steps.scope.outputs.mode }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test release reuse and fail-closed input selection
+        run: python3 test/test_verified_runtime_reuse.py
+      - name: Select runtime work (transport-only changes do not rebuild)
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          PUBLISH: ${{ inputs.publish_runtime }}
+          VERIFIED_RUN_ID: ${{ inputs.verified_run_id }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT" == workflow_dispatch && "$PUBLISH" == true ]]; then
+            [[ "$VERIFIED_RUN_ID" =~ ^[1-9][0-9]*$ ]] || { echo "::error::Select a prior successful main build and verify run; release never rebuilds."; exit 1; }
+            echo "mode=reuse" >> "$GITHUB_OUTPUT"
+          else
+            python3 ops/release-pipeline/verified_runtime_reuse.py --base "$BASE" --target "$GITHUB_SHA"
+          fi
   build:
+    needs: scope
+    if: needs.scope.outputs.mode == 'build'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     outputs:
@@ -186,10 +218,11 @@ jobs:
           retention-days: 7
 
   publish_image:
-    needs: verify
+    needs: scope
     # Merge/PR tests cannot write a runtime package. An owner-approved exact
     # main SHA and an explicit manual dispatch must agree before the write job.
     if: >-
+      needs.scope.outputs.mode == 'reuse' &&
       github.event_name == 'workflow_dispatch' &&
       github.ref == 'refs/heads/main' &&
       github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' &&
@@ -202,11 +235,21 @@ jobs:
     permissions:
       contents: read
       packages: write
+      actions: read
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v4
         with:
-          name: isolated-inspector-candidate
-          path: ${{ runner.temp }}/runtime-export
+          persist-credentials: false
+      - name: Retrieve exact previously verified main candidate
+        id: reuse
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERIFIED_RUN_ID: ${{ inputs.verified_run_id }}
+        run: |
+          set -euo pipefail
+          python3 ops/release-pipeline/verified_runtime_reuse.py \
+            --reuse-run "$VERIFIED_RUN_ID" --target "$GITHUB_SHA" \
+            --output "$RUNNER_TEMP/runtime-export"
       # GHCR returned unknown blob twice during concurrent docker push, after
       # successfully accepting different subsets of the identical image's layers.
       # Change runner transport only: the candidate and all digest gates stay pinned.
@@ -227,8 +270,8 @@ jobs:
       - name: Publish exactly verified parser image by digest
         env:
           GH_TOKEN: ${{ github.token }}
-          EXPECTED_ARCHIVE: ${{ needs.verify.outputs.candidate_archive_sha }}
-          EXPECTED_IMAGE: ${{ needs.verify.outputs.candidate_image_id }}
+          EXPECTED_ARCHIVE: ${{ steps.reuse.outputs.archive_sha }}
+          EXPECTED_IMAGE: ${{ steps.reuse.outputs.image_id }}
         run: |
           set -euo pipefail
           archive="$RUNNER_TEMP/runtime-export/runtime.tar.gz"
@@ -262,3 +305,4 @@ jobs:
           docker pull "$digest"
           test "$(docker image inspect "$digest" --format '{{.Id}}')" = "$EXPECTED_IMAGE"
           printf 'Verified immutable parser image: %s\n' "$digest" | tee -a "$GITHUB_STEP_SUMMARY"
+
