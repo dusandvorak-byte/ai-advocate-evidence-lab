@@ -69,6 +69,15 @@ body:not(.church-site) .topline{background:#161b17;color:#fff3dd;border-bottom:3
 }
 @media print{.ci-charter-support,.ci-charter-reading,.ci-charter-transcript-toggle>summary{display:none!important}.ci-charter-transcript-toggle:not([open])>pre{display:block!important;content-visibility:visible!important}}
 </style>
+<style id="ci-charter-scroll-position">
+/* Optional, decorative vertical scroll-position cue; no source or script changes. */
+@supports (animation-timeline:scroll(root block)){
+  @media screen and (prefers-reduced-motion:no-preference){
+    html::before{content:"";position:fixed;inset:0 0 auto;z-index:90;height:3px;background:#a72434;pointer-events:none;transform-origin:left center;animation:ci-charter-scroll-position linear both;animation-timeline:scroll(root block)}
+    @keyframes ci-charter-scroll-position{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+  }
+}
+</style>
 </head>
 <body><header class="topline"><span>15. PROSINCE 2026</span><span>CANNAINSIDER.EU NEWS · PRÁVĚ TEĎ</span></header>
 <header class="masthead"><a class="brand" href="index.html"><b>CannaInsider.EU</b><span>REPORTÉR DŮKAZŮ</span></a></header>
