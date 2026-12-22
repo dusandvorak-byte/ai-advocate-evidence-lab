@@ -58,37 +58,25 @@ function repairKnownGodotFallbackLinks(root, origin) {
       : 'Reportér důkazů kartelu, korupce a zločinů státu ve věci konopí';
   }
 
-  const registryUrl = '/ai-advocate-evidence-lab/data/active-court-dockets.json';
-  let courtRegistry;
-  try {
-    const response = await fetch(registryUrl, { cache: 'no-store' });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    courtRegistry = await response.json();
-  } catch (error) {
-    console.error('ACTIVE_COURTS_REGISTRY_FAILED', error);
-    return;
-  }
-  if (!Array.isArray(courtRegistry.rows) || courtRegistry.rows.length === 0) return;
-  let nszTimeline = null;
-  if (courtRegistry.rows.some(item => item.timeline_asset)) {
-    try {
-      const timelineResponse = await fetch('/ai-advocate-evidence-lab/data/nsz-prelitigation-timeline.json', {cache:'no-store'});
-      if (!timelineResponse.ok) throw new Error(`HTTP ${timelineResponse.status}`);
-      nszTimeline = await timelineResponse.json();
-    } catch (error) {
-      console.error('NSZ_PRELITIGATION_TIMELINE_FAILED',error);
-    }
-  }
-
-  const publicationRows = new Map();
-  try {
-    const indexResponse = await fetch('/ai-advocate-evidence-lab/data/court-publication-index.json', {cache:'no-store'});
-    if(!indexResponse.ok)throw new Error('HTTP '+indexResponse.status);
-    const publicationIndex=await indexResponse.json();
-    for(const item of publicationIndex.rows||[])publicationRows.set(item.docket_id,item);
-  } catch(error) {
-    console.error('COURT_PUBLICATION_INDEX_FAILED',error);
-  }
+  // These are the exact same public modules as Spisovna: no second dataset.
+  const language = isEnglish ? 'en' : 'cs';
+  const explorer = key => '/explorer/?view='+key+'&lang='+language;
+  let authoritative;
+  const sharedSources = () => authoritative ??= Promise.all([
+    import('/explorer/registry.mjs'), import('/explorer/thematic.mjs')
+  ]).then(async ([registry, thematic]) => ({docs: await registry.acquire(), thematic})).catch(error => {
+    authoritative = undefined;
+    throw error;
+  });
+  const readerLink = key => {
+    const link = document.createElement('a');
+    link.href=explorer(key);
+    link.textContent=isEnglish?'Open the matching view in the Evidence Explorer →':'Otevřít stejný pohled ve Spisovně →';
+    return link;
+  };
+  const courtTitle = isEnglish
+    ? 'Courts and pre-litigation proceedings · verified archive'
+    : 'Soudní a předžalobní řízení · ověřený archiv';
 
   const fallbackDockets = document.getElementById('live-dockets');
   document.querySelector('.nav .nav-courts')?.remove();
@@ -117,24 +105,47 @@ function repairKnownGodotFallbackLinks(root, origin) {
   courtDetails.id = 'active-court-proceedings';
   courtDetails.className = 'home-rollup justice-slalom court-docket-panel docket-controlled';
   const courtSummary = document.createElement('summary');
-  courtSummary.innerHTML = summaryMarkup(isEnglish ? 'Active court proceedings since 1 May 2026' : 'Aktivní soudní řízení od 1. května 2026');
+  courtSummary.innerHTML = summaryMarkup(courtTitle);
   courtDetails.append(courtSummary);
 
   const courtBody = document.createElement('div');
   courtBody.className = 'justice-slalom-body active-courts-body';
   const intro = document.createElement('p');
   intro.className = 'justice-slalom-intro';
-  intro.textContent = isEnglish
-    ? `${courtRegistry.rows.length} court and explicitly identified pre-litigation branches · cross-checked between Godot, Justice Slalom and the case registry.`
-    : `${courtRegistry.rows.length} soudních a výslovně označených předžalobních větví · stav se křížově hlídá mezi Godotem, Justičním slalomem a registrem kauz.`;
-  courtBody.append(intro);
-
+  intro.append(readerLink('courts'));
+  const scope = document.createElement('p');
+  scope.className = 'justice-slalom-intro';
+  scope.setAttribute('role','status');
+  scope.textContent = isEnglish?'Open to load the independently verified archive.':'Rozbalením načtete archiv ověřený proti veřejnému registru.';
+  courtBody.append(intro,scope);
+  courtDetails.append(courtBody);
+  courtShell.append(courtDetails);
+  let courtRendered=false, courtLoading=false;
+  async function renderVerifiedCourts() {
+    if(courtRendered||courtLoading)return;
+    courtLoading=true;
+    scope.textContent=isEnglish?'Verifying archive…':'Ověřuji archiv…';
+    try {
+      const {docs,thematic}=await sharedSources();
+      const verified=await thematic.acquireThematic('courts',docs);
+      if(!verified.archivalEdition||!verified.courtTableContract||!verified.nszProvenance)throw Error('Missing verified court metadata');
+      const courtRegistry={rows:verified.branches,table_contract:verified.courtTableContract};
+      const nszTimeline={groups:verified.nszGroups,counts:{total:verified.nszGroups.reduce((total,x)=>total+x.items.length,0)},
+        provenance_note_en:verified.nszProvenance.en,provenance_note_cs:verified.nszProvenance.cs};
+      const publicationRows=new Map(verified.branches.map(x=>[x.id,{groups:x.groups,external_archive_url:x.archive,
+        counts:{total:x.groups.reduce((total,g)=>total+g.items.length,0)}}]));
+      const archivedCount=verified.branches.reduce((n,x)=>n+x.groups.reduce((total,g)=>total+g.items.length,0),0);
+      scope.textContent=isEnglish
+        ? `${verified.branches.length} archived branches · ${archivedCount} listed associations, not a census of active proceedings or of distinct records. Only an explicit canonical case ID establishes the registry relationship; all other records are shown as context. NSZ: ${nszTimeline.counts.total} entries including archival references.`
+        : `${verified.branches.length} archivních větví · ${archivedCount} přiřazení, nikoli soupis všech aktivních řízení ani počet různých listin. Vazbu dokládá výslovná značka kauzy v registru; ostatní záznamy jsou zde jako kontext. NSZ: ${nszTimeline.counts.total} položek včetně archivních odkazů.`;
   const scroll = document.createElement('div');
   scroll.className = 'justice-slalom-scroll active-courts-scroll';
   const table = document.createElement('table');
   table.id = isEnglish ? 'active-courts-table-en' : 'active-courts-table';
   table.className = 'active-courts-table';
-  const headers = isEnglish ? courtRegistry.table_contract.columns_en : courtRegistry.table_contract.columns_cs;
+  const headers = [...(isEnglish ? courtRegistry.table_contract.columns_en : courtRegistry.table_contract.columns_cs)];
+  headers[0]=isEnglish?'Archived proceeding and recorded status':'Archivované řízení a doložený stav';
+  headers[headers.length-1]=isEnglish?'Archived sources and context':'Archivované zdroje a kontext';
   const thead = document.createElement('thead');
   const headerRow = document.createElement('tr');
   headers.forEach(label => {
@@ -150,6 +161,7 @@ function repairKnownGodotFallbackLinks(root, origin) {
   // Evidence buttons remain in each court's final column.
   const selectedDocuments = document.createElement('section');
   selectedDocuments.className = 'active-court-selected-documents';
+  selectedDocuments.id='court-archive-evidence';
   selectedDocuments.hidden = true;
   let activeEvidenceButton = null;
   const showEvidence = (button, content, title) => {
@@ -173,12 +185,14 @@ function repairKnownGodotFallbackLinks(root, origin) {
       selectedDocuments.replaceChildren();
       button.setAttribute('aria-expanded', 'false');
       activeEvidenceButton = null;
+      button.focus({preventScroll:true});
     });
     selectedDocuments.replaceChildren(heading, close, content);
     selectedDocuments.hidden = false;
     activeEvidenceButton = button;
     button.setAttribute('aria-expanded', 'true');
-    selectedDocuments.scrollIntoView({block:'nearest',behavior:'auto'});
+    close.focus({preventScroll:true});
+    selectedDocuments.scrollIntoView({block:'nearest',behavior:'instant'});
   };
 
   const appendLinks = (cell, links, extraClass = '') => {
@@ -200,6 +214,7 @@ function repairKnownGodotFallbackLinks(root, origin) {
 
   courtRegistry.rows.forEach(row => {
     let nszDetail = null;
+    const mediaLinks=row.media_links?.length??0;
     const tr = document.createElement('tr');
     tr.dataset.courtDocketId = row.id;
 
@@ -220,7 +235,7 @@ function repairKnownGodotFallbackLinks(root, origin) {
         ? `Show recorded NSZ documents, my filings and archival references${Number.isInteger(count) ? ` (${count})` : ''} ↓`
         : `Rozbalit listiny NSZ, moje podání a archivní záznamy${Number.isInteger(count) ? ` (${count})` : ''} ↓`;
       disclosure.append(summary);
-      if (nszTimeline && nszTimeline.case_id === 'CASE-CZ-NSZ-6NZN1737-2026') {
+      if (nszTimeline.groups.length) {
         for (const group of nszTimeline.groups || []) {
           const section = document.createElement('section');
           section.className = 'active-nsz-group';
@@ -269,7 +284,7 @@ function repairKnownGodotFallbackLinks(root, origin) {
         disclosure.append(missing);
       }
       nszDetail = disclosure;
-      // All 29 NSZ entries are preserved; the full-width reader shows them.
+      // The exact independently verified NSZ edition, including archival context.
       disclosure.open = true;
       summary.hidden = true;
     }
@@ -284,23 +299,24 @@ function repairKnownGodotFallbackLinks(root, origin) {
     const mediaText = document.createElement('p');
     mediaText.textContent = isEnglish ? row.media_en : row.media_cs;
     media.append(mediaText);
-    appendLinks(media, row.media_links, 'active-court-media-links');
+    appendLinks(media, mediaLinks?row.links.slice(-mediaLinks):[], 'active-court-media-links');
 
     const published = document.createElement('td');
-    appendLinks(published, row.links);
+    appendLinks(published, mediaLinks?row.links.slice(0,-mediaLinks):row.links);
     if (nszDetail) {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'active-case-publications-toggle';
       const count = nszTimeline?.counts?.total;
       button.textContent = isEnglish
-        ? `NSZ documents, submissions and archive (${count ?? 29}) ↓`
-        : `Listiny NSZ, podání a archiv (${count ?? 29}) ↓`;
+        ? `NSZ documents, submissions and archive (${count}) ↓`
+        : `Listiny NSZ, podání a archiv (${count}) ↓`;
       button.setAttribute('aria-expanded','false');
+      button.setAttribute('aria-controls',selectedDocuments.id);
       published.append(button);
       button.addEventListener('click', () => showEvidence(
         button, nszDetail,
-        isEnglish ? 'NSZ: all 29 preserved records' : 'NSZ: všech 29 zachovaných záznamů'
+        isEnglish ? `NSZ: ${count} archive entries` : `NSZ: ${count} archivních položek`
       ));
     }
 
@@ -315,8 +331,8 @@ function repairKnownGodotFallbackLinks(root, origin) {
       summary.className = 'active-case-publications-toggle';
       summary.hidden = true;
       summary.textContent = isEnglish
-        ? `All documents in this case (${publication.counts.total}) ↓`
-        : `Vše v této kauze (${publication.counts.total}) ↓`;
+        ? `Archived sources and context (${publication.counts.total}) ↓`
+        : `Archivní zdroje a kontext (${publication.counts.total}) ↓`;
       details.append(summary);
 
       const panel = document.createElement('div');
@@ -353,7 +369,12 @@ function repairKnownGodotFallbackLinks(root, origin) {
             link.target = '_blank';
             link.rel = 'noopener';
           }
-          li.append(link);
+          const scope = document.createElement('small');
+          const direct=item.doc?.caseIds?.some(id=>row.case_ids.includes(id));
+          scope.textContent=direct
+            ? (isEnglish?' · Explicit registry case ID':' · Výslovná značka kauzy v registru')
+            : (isEnglish?' · Historical context; legal link not established':' · Historický kontext; právní vazba nedoložena');
+          li.append(link,scope);
           list.append(li);
         }
         if (!group.items?.length) {
@@ -376,6 +397,7 @@ function repairKnownGodotFallbackLinks(root, origin) {
         ? `Document lists (${publication.counts.total}) ↓`
         : `Seznamy listin (${publication.counts.total}) ↓`;
       button.setAttribute('aria-expanded', 'false');
+      button.setAttribute('aria-controls',selectedDocuments.id);
       published.append(button);
       button.addEventListener('click', () => showEvidence(
         button, details,
@@ -388,12 +410,18 @@ function repairKnownGodotFallbackLinks(root, origin) {
   table.append(tbody);
   scroll.append(table);
   courtBody.append(scroll, selectedDocuments);
-  courtDetails.append(courtBody);
-  courtShell.append(courtDetails);
+      courtRendered=true;
+    } catch (error) {
+      scope.textContent=isEnglish?'The archive could not be verified now. Use the Evidence Explorer; completeness is not established.'
+        :'Archiv se nyní nepodařilo ověřit. Použijte Spisovnu; úplnost není potvrzena.';
+      console.warn('COURT_ARCHIVE_UNVERIFIED',error?.name||'Error');
+    } finally {courtLoading=false;}
+  }
+  courtDetails.addEventListener('toggle',()=>{if(courtDetails.open)renderVerifiedCourts();});
 
   const godotTitle = isEnglish
-    ? "Godot online – decisions of state and public institutions since 1 May 2026. Will the State's time for love come?"
-    : 'Godot online – rozhodnutí státních a veřejných institucí od 1. května 2026. Přijde Státu lásky čas?';
+    ? "Godot online – records from state and public institutions since 1 May 2026"
+    : 'Godot online – listiny státu a veřejných institucí od 1. května 2026';
   const stateLoveShell = document.querySelector('.state-love-shell');
   const stateLove = stateLoveShell?.querySelector('.state-love-panel');
   if (stateLove) {
@@ -419,7 +447,7 @@ function repairKnownGodotFallbackLinks(root, origin) {
   const specs = [
     {
       key: 'courts',
-      title: isEnglish ? 'Active court proceedings since 1 May 2026' : 'Aktivní soudní řízení od 1. května 2026',
+      title: courtTitle,
       target: courtDetails
     },
     {
@@ -429,7 +457,7 @@ function repairKnownGodotFallbackLinks(root, origin) {
     },
     {
       key: 'slalom',
-      title: isEnglish ? 'Justice Slalom since 1 July 2026' : 'Justiční slalom od 1. července 2026',
+      title: isEnglish ? 'Justice Slalom · filings by recipient since 1 July 2026' : 'Justiční slalom · podání podle adresátů od 1. července 2026',
       target: slalom
     }
   ].filter(spec => spec.target);
@@ -441,6 +469,8 @@ function repairKnownGodotFallbackLinks(root, origin) {
     button.className = 'docket-control';
     button.dataset.docketTarget = spec.key;
     button.setAttribute('aria-expanded', 'false');
+    if(!spec.target.id)spec.target.id='evidence-home-'+spec.key;
+    button.setAttribute('aria-controls',spec.target.id);
     button.innerHTML = summaryMarkup(spec.title);
     controls.append(button);
     controlsByKey.set(spec.key, button);
@@ -449,7 +479,7 @@ function repairKnownGodotFallbackLinks(root, origin) {
       specs.forEach(other => { other.target.open = false; });
       if (!wasOpen) spec.target.open = true;
       syncControls();
-      if (!wasOpen) wrapper.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      if (!wasOpen) wrapper.scrollIntoView({block:'start',behavior:document.body.dataset.ciHomeMotion==='on'&&!matchMedia('(prefers-reduced-motion: reduce)').matches?'smooth':'instant'});
     });
   });
 
@@ -471,6 +501,60 @@ function repairKnownGodotFallbackLinks(root, origin) {
     spec.target.addEventListener('toggle', syncControls);
   });
   syncControls();
+  // The rendered date-limited projections remain intact; link to the live
+  // all-date catalogue separately so the two populations are not confused.
+  for(const [key,panel] of [['godot',stateLove],['slalom',slalom]]){
+    if(!panel)continue;
+    if(key==='godot'){
+      // Stop only this enhanced panel from matching the existing legacy
+      // operations-state rewrite. Leave its other crosslinks and the church intact.
+      panel.querySelector(':scope > summary .rollup-title')?.classList.replace('rollup-title','home-evidence-native-title');
+      const legacyIntro=panel.querySelector(':scope > .justice-slalom-intro');
+      const liveIntro=panel.querySelector(':scope > .justice-slalom-body > .justice-slalom-intro');
+      const rows=panel.querySelectorAll('table.state-love-table tbody > tr').length;
+      if(liveIntro&&rows){
+        // Only a duplicate generated fallback is superseded; never hide a lone intro.
+        legacyIntro?.remove();liveIntro.classList.replace('justice-slalom-intro','home-evidence-summary');
+        const showActualRows=()=>{
+          const n=panel.querySelectorAll('table.state-love-table tbody tr').length;
+          if(!n)return;
+          liveIntro.textContent=isEnglish
+            ? `${n} records in this Godot table from 1 May 2026, newest first. This is not a count of decisions.`
+            : `${n} listin v této tabulce Godotu od 1. května 2026, nejnovější nahoře. Nejde o počet rozhodnutí.`;
+        };
+        showActualRows();
+        panel.addEventListener('toggle',()=>{if(panel.open)showActualRows();});
+      }
+    }
+    const hint=document.createElement('p');hint.className='home-evidence-summary';
+    hint.append(readerLink(key),document.createTextNode(isEnglish
+      ? ' The table below has the stated time and evidence limits. The Explorer also shows the full catalogue, including unconfirmed dates or recipients.'
+      : ' Tabulka níže má uvedené období a omezení. Spisovna ukazuje také úplný katalog, včetně listin bez potvrzeného data nebo adresáta.'));
+    const count=document.createElement('span');count.setAttribute('role','status');
+    hint.append(document.createElement('br'),count);
+    const attachHint=()=>{
+      if(hint.parentElement===panel)return;
+      const summary=panel.querySelector(':scope > summary');
+      panel.insertBefore(hint,summary?.nextSibling??panel.firstChild);
+    };
+    attachHint();
+    let checked=false,checking=false;
+    panel.addEventListener('toggle',async()=>{
+      if(!panel.open)return;
+      attachHint();
+      if(checked||checking)return;
+      checking=true;
+      try{
+        const {docs,thematic}=await sharedSources();
+        const all=thematic.archiveDocs(key,docs).length;
+        if(!all)throw Error('Missing canonical archive');
+        count.textContent=isEnglish?`Verified register, all dates: ${all} records; the table below is filtered.`
+          :`Ověřený registr bez omezení data: ${all} listin; tabulka níže je filtrovaná.`;
+        checked=true;
+      }catch{count.textContent=isEnglish?'The all-date total could not be verified now.':'Celkový počet bez omezení data se nepodařilo ověřit.';}
+      finally{checking=false;}
+    });
+  }
 
   wrapper.append(controls, courtShell);
   if (stateLoveShell) wrapper.append(stateLoveShell);
@@ -478,12 +562,10 @@ function repairKnownGodotFallbackLinks(root, origin) {
 
   const editionBar = document.querySelector('.edition-bar');
   const editorialAnchor = document.querySelector('#ci-editorial-entry');
-  const placementAnchor = editionBar || editorialAnchor || document.querySelector('.nav');
+  const placementAnchor = document.querySelector('.ci-ed-news') || editorialAnchor?.closest('.ci-v9-workbench') || editorialAnchor || document.querySelector('.nav');
   if (!placementAnchor) return;
-  if (editionBar) {
-    editionBar.replaceWith(wrapper);
-    if (editorialAnchor) editorialAnchor.insertAdjacentElement('afterend', wrapper);
-  } else placementAnchor.insertAdjacentElement('afterend', wrapper);
+  editionBar?.remove();
+  placementAnchor.insertAdjacentElement('afterend', wrapper);
   fallbackDockets?.remove();
   if (window.location.hash === '#live-dockets') wrapper.scrollIntoView({block:'start'});
 })().catch(error => console.error('ACTIVE_COURTS_RENDER_FAILED',error));
