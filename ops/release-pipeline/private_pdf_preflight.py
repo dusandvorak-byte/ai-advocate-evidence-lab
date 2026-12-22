@@ -174,12 +174,16 @@ def revision_envelope(raw):
     require(raw.startswith(b'%PDF-'), 'invalid PDF header')
     require(re.search(rb'%%EOF\s*\Z', raw), 'invalid final EOF')
 
-    ends = list(re.finditer(
-        rb'(?m)^%%EOF[ \t\r]*$', raw
-    ))
-    starts = list(re.finditer(
-        rb'(?m)^startxref[ \t\r]*$', raw
-    ))
+    # PDF accepts LF, CRLF and bare CR as end-of-line markers. Python re.M
+    # only starts lines after LF. Match line boundaries in the original bytes
+    # so offsets and the exact binary prefix/revision comparisons never shift.
+    def markers(token):
+        return list(re.finditer(
+            rb'(?:\A|(?<=[\r\n]))' + re.escape(token)
+            + rb'[ \t]*(?:\r(?=\n|\Z))?(?=[\r\n]|\Z)', raw
+        ))
+    ends = markers(b'%%EOF')
+    starts = markers(b'startxref')
 
     require(len(ends) == len(starts), 'revision marker mismatch')
 
