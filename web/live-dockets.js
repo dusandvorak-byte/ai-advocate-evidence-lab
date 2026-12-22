@@ -445,4 +445,6 @@
     editionBar.replaceWith(wrapper);
     if (editorialAnchor) editorialAnchor.insertAdjacentElement('afterend', wrapper);
   } else placementAnchor.insertAdjacentElement('afterend', wrapper);
+  fallbackDockets?.remove();
+  if (window.location.hash === '#live-dockets') wrapper.scrollIntoView({block:'start'});
 })();
