@@ -32,14 +32,45 @@ body:not(.church-site) .topline{background:#161b17;color:#fff3dd;border-bottom:3
 .ci-archive-ready[data-ci-view=cards] .archive-item[data-ci-newest]{border-inline-start:4px solid #a72434}
 @media(max-width:40rem){.ci-archive-tools{grid-template-columns:minmax(0,1fr)}}
 </style>
+<style id="ci-v7-shared-identity">
+/* V7 compact editorial identity; content, source links and page behavior remain intact. */
+body:not(.church-site)>header.topline{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.45rem;background:#253c2c;color:#fff;border:0;padding:8px clamp(12px,4.3vw,48px);font:700 .72rem/1.35 Arial,sans-serif;letter-spacing:.065em}
+body:not(.church-site)>header.topline a{color:#fff;text-decoration:underline;text-underline-offset:.2em}
+body:not(.church-site)>header.topline [data-ci-current-prague-date]{font-weight:700;letter-spacing:normal}
+body:not(.church-site) .article-shell>.article-header{padding-right:0}
+body:not(.church-site) .article-shell>.article-header::after{content:none}
+.ci-v7-local-filter-label{display:none;margin:.9rem 0 .25rem;padding:.25rem 0;border-top:2px solid #253c2c;color:#253c2c;font:800 .85rem/1.35 Arial,sans-serif;letter-spacing:.045em}
+body:has(.ci-archive-tools) .ci-v7-local-filter-label{display:block}
+body:not(.church-site)>header.masthead{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;background:#f4efe4;border:0;border-bottom:4px solid #17211b;padding:clamp(12px,2.1vw,25px) clamp(12px,4.3vw,48px);box-sizing:border-box}
+body:not(.church-site)>header.masthead .brand{min-width:0;display:block;color:#17211b;text-decoration:none}
+body:not(.church-site)>header.masthead .brand b{display:block;color:#17211b;font:700 clamp(28px,5.4vw,76px)/.95 Georgia,"Times New Roman",serif;letter-spacing:-.065em;white-space:nowrap}
+body:not(.church-site)>header.masthead .brand b .ci-v7-eu{font:inherit;color:#a72434;font-style:normal}
+body:not(.church-site)>header.masthead .brand>span{display:block;color:#17211b;font:700 .85rem/1.35 Arial,sans-serif;letter-spacing:.025em;margin:.4rem 0 0;white-space:normal}
+body:not(.church-site)>header.masthead .brand-promise{display:flex;align-items:center;justify-content:flex-end;gap:.45rem;min-width:0;margin:0}
+body:not(.church-site)>header.masthead .brand-promise p{margin:0;max-width:16ch;font-size:.85rem;line-height:1.3}
+body:not(.church-site)>header.masthead .heart-logo,body:not(.church-site)>header.masthead .ci-v7-heart{display:block;width:clamp(46px,6.1vw,80px);height:clamp(56px,7vw,98px);object-fit:contain;mix-blend-mode:multiply;border:0;max-width:100%}
+body:not(.church-site)>nav.nav{display:flex;flex-wrap:wrap;justify-content:flex-start;align-items:stretch;gap:0;min-width:0;max-width:100%;margin-inline:auto;padding:0 clamp(12px,4.3vw,48px);background:#253c2c;border:0;box-sizing:border-box}
+body:not(.church-site)>nav.nav>a{display:inline-flex;flex:0 1 auto;align-items:center;justify-content:center;min-height:44px;min-width:0;max-width:100%;margin:0;padding:.6rem clamp(.55rem,1.3vw,1.05rem);background:transparent;border:0;border-bottom:3px solid transparent;color:#fff;text-decoration:none;font:700 .94rem/1.2 Arial,sans-serif;white-space:normal;overflow-wrap:anywhere;letter-spacing:normal;text-transform:none;box-shadow:none}
+body:not(.church-site)>nav.nav>a:hover,body:not(.church-site)>nav.nav>a[aria-current=page]{background:#253c2c;color:#fff;border-bottom-color:#da5b58}
+body:not(.church-site)>nav.nav>a:focus-visible,body:not(.church-site)>header.masthead .brand:focus-visible{outline:2px solid #e8ad61;outline-offset:-3px}
+@media(max-width:600px){
+ body:not(.church-site)>header.masthead .brand b{font-size:clamp(24px,8.2vw,43px)}
+ body:not(.church-site)>header.masthead .brand>span{font-size:.67rem}
+ body:not(.church-site)>header.masthead .brand-promise{flex-direction:column;gap:.25rem;text-align:center}
+ body:not(.church-site)>header.masthead .brand-promise p{font-size:.65rem;max-width:12ch;overflow-wrap:anywhere}
+ body:not(.church-site)>header.masthead .heart-logo,body:not(.church-site)>header.masthead .ci-v7-heart{width:44px;height:53px}
+ body:not(.church-site)>nav.nav{padding-inline:6px}
+ body:not(.church-site)>nav.nav>a{font-size:.84rem;padding:.45rem .6rem}
+}
+</style>
 </head>
 <body>
-  <header class="topline"><span>ARCHIV OD 20. ČERVENCE 2026</span><span>OVĚŘITELNÉ ZDROJE · TRVALÉ ODKAZY</span><a href="en.html">ENGLISH</a></header>
-  <header class="masthead"><a class="brand" href="index.html"><b>CannaInsider.EU</b><span>REPORTÉR DŮKAZŮ</span></a><div class="brand-promise"><p>Bude konopná amnestie?</p><img class="heart-logo" src="assets/votruba/heart-red-grayscale.png" alt="Červené srdce s křídly"></div></header>
-  <nav class="nav"><a href="index.html">Titulní strana</a><a href="zpravy/index.html" aria-current="page">Archiv zpráv</a><a href="#vyhledat">Vyhledat</a><a href="index.html#semafor">Ověřit listinu</a></nav><form id="vyhledat" class="ci-global-search" action="/explorer/" method="get" role="search" aria-label="Vyhledat kauzy, listiny a články"><input type="hidden" name="lang" value="cs"><label>Vyhledat kauzy, listiny a články<input type="search" name="q" maxlength="200" placeholder="Spisová značka, téma, instituce nebo název" required></label><button type="submit">Vyhledat</button></form>
+  <header class="topline"><span>ARCHIV OD 20. ČERVENCE 2026</span><span>OVĚŘITELNÉ ZDROJE · TRVALÉ ODKAZY</span><a href="en.html">ENGLISH</a><time data-ci-current-prague-date>Praha</time></header>
+  <header class="masthead"><a class="brand" href="index.html"><b>CannaInsider<i class="ci-v7-eu">.EU</i></b><span>REPORTÉR DŮKAZŮ</span></a><div class="brand-promise"><p>Bude konopná amnestie?</p><img class="heart-logo" src="/assets/votruba/heart-red-grayscale.png" alt="Červené srdce s křídly"></div></header>
+  <nav class="nav"><a href="index.html">Titulní strana</a><a href="/zpravy/15122026-014.html">Právě teď</a><a href="zpravy/index.html" aria-current="page">Archiv zpráv</a><a href="/explorer/?lang=cs">Spisovna</a><a href="/chronology/?lang=cs">Chronologie</a><a href="/#podpora">Podpořit</a><a href="#vyhledat">Vyhledat</a><a href="index.html#semafor">Ověřit listinu</a></nav><form id="vyhledat" class="ci-global-search" action="/explorer/" method="get" role="search" aria-label="Vyhledat kauzy, listiny a články"><input type="hidden" name="lang" value="cs"><label>Vyhledat kauzy, listiny a články<input type="search" name="q" maxlength="200" placeholder="Spisová značka, téma, instituce nebo název" required></label><button type="submit">Vyhledat</button></form>
   <main class="article-shell">
     <header class="article-header"><p class="kicker">CANNAINSIDER NEWS</p><h1>Chronologický archiv zpráv</h1><p class="standfirst">Každá schválená novinka má vlastní číslo, datum, semafor, důkazní hranici a trvalou adresu.</p></header>
-    <section class="archive-list">
+    <p class="ci-v7-local-filter-label">Filtr tohoto archivu · pouze zprávy</p><section class="archive-list">
       <article class="archive-item"><time datetime="2026-12-15">15. 12. 2026</time><div><p class="kicker">AUTORSKÝ DOPIS · REPORT 15122026-014</p><h2><a href="zpravy/15122026-014.html">CHARTA 77 – 50 LET POTÉ</a></h2><p>Cesta ke svobodě nekončí. Dopis signatářům Charty 77 k výročnímu setkání 6. ledna 2027.</p></div></article>
       <article class="archive-item"><time datetime="2026-08-15">15. 8. 2026</time><div><p class="kicker">PASTÝŘSKÉ LISTY · REPORT 15082026-012 · 9/9</p><h2><a href="zpravy/15082026-012.html">Desatero pastýřských listů z Evropy u Ospělova</a></h2><p>Deset podání s aktivními PDF, soudní termíny ve věci 45 T 1/2024 a pozvánka na Noc básníků.</p></div></article>
       <article class="archive-item"><time datetime="2026-08-07">7. 8. 2026</time><div><p class="kicker">EVROPSKÁ VĚTEV · REPORT 07082026-011 · 9/9</p><h2><a href="zpravy/07082026-011.html">Lorraine Nolan s láskou. Výzva k polibku z gubernie protektorátu Böhmen und Groß Cannabis Mähren</a></h2><p>Formální výzva EUDA podle čl. 265 SFEU ke srovnatelnosti analytických metod stanovení THC a THC/THCA v členských státech EU.</p></div></article>
@@ -135,5 +166,8 @@ body:not(.church-site) .topline{background:#161b17;color:#fff3dd;border-bottom:3
   search.addEventListener('input',()=>render());period.addEventListener('change',()=>render());sort.addEventListener('change',()=>render(true));
   list.classList.add('ci-archive-ready');pickView('list');render(true);
 })();
+</script>
+<script id="ci-v7-current-prague-date">
+(()=>{try{const now=new Date(),en=document.documentElement.lang==='en'||new URLSearchParams(location.search).get('lang')==='en',locale=en?'en-GB':'cs-CZ',zone='Europe/Prague';const f=new Intl.DateTimeFormat(locale,{dateStyle:'long',timeZone:zone});const parts=new Intl.DateTimeFormat('en-CA',{year:'numeric',month:'2-digit',day:'2-digit',timeZone:zone}).formatToParts(now);const values=Object.fromEntries(parts.map(p=>[p.type,p.value]));for(const t of document.querySelectorAll('[data-ci-current-prague-date]')){t.dateTime=values.year+'-'+values.month+'-'+values.day;t.textContent=(en?'Today in Prague: ':'Dnes v Praze: ')+f.format(now);}}catch{/* The neutral static fallback remains. */}})();
 </script>
 </body></html>

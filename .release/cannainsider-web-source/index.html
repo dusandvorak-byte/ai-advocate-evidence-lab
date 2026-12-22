@@ -97,7 +97,83 @@ body:not(.church-site) :is(.ci-global-search,.ci-spisovna,.shared-news-feed) :is
   body:not(.church-site) :is(.ci-spisovna-main,.home-support-link):hover{transform:translateY(-2px)}
 }
 </style>
-</head><body><header class="topline"><span data-current-date>17. PROSINCE 2026</span><span>NEZÁVISLÁ DŮKAZNÍ PAMĚŤ · ČESKO</span><details class="language-menu"><summary>🌐 Jazyk</summary><div><a href="index.html" lang="cs" aria-current="page">Čeština</a><a href="en.html" lang="en">English</a><span>Další jazyky budou vycházet ze stejného kanonického zdroje</span></div></details></header><header class="masthead"><a class="brand" href="index.html"><b>CannaInsider.EU</b><span class="brand-tagline">Reportér důkazů kartelu, korupce a zločinů státu ve věci konopí</span></a><div class="brand-promise"><p>Bude konopná amnestie?</p><a class="home-support-link" href="#podpora"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 21s-8-4.9-10-10.1C.2 6.2 6.1 2.5 12 8c5.9-5.5 11.8-1.8 10 2.9C20 16.1 12 21 12 21Z"/></svg>Podpořte nás</a></div></header><nav class="nav"><a data-nav-current-article href="zpravy/15122026-014.html">Právě teď</a><a href="zpravy/index.html">Archiv zpráv</a><a href="#podpora">Podpořit</a></nav><form id="vyhledat" class="ci-global-search" action="/explorer/" method="get" role="search" aria-label="Vyhledat kauzy, listiny a články"><input type="hidden" name="lang" value="cs"><label>Vyhledat kauzy, listiny a články<input type="search" name="q" maxlength="200" placeholder="Spisová značka, téma, instituce nebo název" required></label><button type="submit">Vyhledat</button></form>
+<style id="ci-v7-home-layout">
+/* V7 composition for these two existing homepages only. Existing source sections are retained. */
+body:not(.church-site)>:is(.topline,.masthead,.nav,.ci-global-search,.ci-v7-now,.ci-v7-edition-lead){width:min(1288px,calc(100% - 32px));margin-inline:auto;box-sizing:border-box}
+body:not(.church-site)>:is(.topline,.masthead,.nav,.ci-global-search){width:min(1288px,calc(100% - 32px))!important;max-width:1288px!important}
+body:not(.church-site)>.topline{display:flex;align-items:center;gap:.8rem;background:#253c2c;padding:.45rem 1rem;border-bottom:0}
+body:not(.church-site)>.topline>span:nth-child(2){order:-1;margin-inline-start:0;margin-inline-end:auto}
+body:not(.church-site)>.masthead{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.9rem;padding:1.2rem clamp(.8rem,4vw,3.4rem) .9rem;border-block-end:4px solid #17211b;background:linear-gradient(112deg,#fbf6ec,#f4efe4)}
+body:not(.church-site)>.masthead .brand{min-width:0;align-items:flex-start}
+body:not(.church-site)>.masthead .brand b{font:700 clamp(38px,6.1vw,83px)/.97 Georgia,"Times New Roman",serif;letter-spacing:-.064em;white-space:nowrap;color:#17211b}
+body:not(.church-site)>.masthead .brand b>.ci-v7-brand-suffix{display:inline!important;font:inherit!important;font-style:normal!important;letter-spacing:inherit!important;color:#a72434!important}
+body:not(.church-site)>.masthead .brand :is(.brand-tagline,span:not(.ci-v7-brand-suffix)){color:#17211b}
+body:not(.church-site)>.masthead .brand-promise{display:grid;grid-template-columns:minmax(0,1fr);justify-items:center;gap:.3rem;max-width:12rem}
+body:not(.church-site)>.masthead .brand-promise p{order:2;text-align:center;margin:0;font:italic 600 .8rem/1.2 Georgia,serif;color:#69312c}
+body:not(.church-site)>.masthead .brand-promise .home-support-link{display:grid;place-items:center;gap:.22rem;padding:.2rem .35rem;min-height:44px;background:transparent;border:0;text-align:center;line-height:1.15}
+.ci-v7-heart{display:block;width:clamp(44px,6vw,76px);height:auto;object-fit:contain}
+body:not(.church-site)>.masthead .home-support-link svg{display:none}
+body:not(.church-site)>.masthead .home-support-link:focus-visible{outline:2px solid #89342e;outline-offset:3px}
+body:not(.church-site)>.nav{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:clamp(.3rem,1.3vw,1.4rem);padding:0 clamp(.55rem,4vw,3.4rem);background:#253c2c;color:#fff;border:0;box-shadow:none}
+body:not(.church-site)>.nav a{display:flex;flex:0 1 auto;min-height:44px;align-items:center;justify-content:center;padding:.5rem .7rem;border:0;background:transparent;color:#fff;text-align:center;text-transform:none;letter-spacing:0;font:700 clamp(.85rem,1.2vw,1rem)/1.2 Arial,sans-serif}
+body:not(.church-site)>.nav a[aria-current=page]{background:transparent!important;box-shadow:inset 0 -4px #d75c60}
+body:not(.church-site)>.nav a:hover{background:#324e39}
+body:not(.church-site)>.nav a:focus-visible{outline:2px solid #fff3dd;outline-offset:-3px}
+body:not(.church-site)>.ci-global-search{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:.45rem;margin-block:.6rem .45rem;padding:.25rem clamp(0rem,3vw,2.4rem) .5rem;border-block-end:0}
+body:not(.church-site)>.ci-global-search label{display:grid;gap:.25rem;font:650 .9rem/1.3 Arial,sans-serif;min-width:0}
+body:not(.church-site)>.ci-global-search :is(input[type=search],button){min-height:44px}
+body:not(.church-site)>.ci-v7-now{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:.8rem;margin-block:.15rem .65rem;padding:.18rem clamp(.25rem,3vw,2.4rem);border-block:1px solid #c8c8b7;color:#17211b}
+.ci-v7-now strong,.ci-v7-lead-rubric{background:#a72434;color:#fff;font:750 .73rem/1.2 Arial,sans-serif;letter-spacing:.075em;padding:.35rem .5rem;text-transform:uppercase}
+.ci-v7-now a{display:flex;align-items:center;min-height:44px;color:#17211b;font:700 clamp(.95rem,1.5vw,1.15rem)/1.2 Georgia,serif;overflow-wrap:anywhere}
+.ci-v7-now time{color:#4b5548;font:.85rem/1.2 Arial,sans-serif}
+.ci-v7-now a:focus-visible{outline:2px solid #8e2133;outline-offset:2px}
+body:not(.church-site)>.ci-v7-edition-lead[hidden]{display:none!important}
+body:not(.church-site)>.ci-v7-edition-lead{margin-block:0 1.35rem}
+.ci-v7-lead-rubric{display:table;margin:.35rem clamp(.25rem,3vw,2.4rem) 0}
+body:not(.church-site)>.ci-v7-edition-lead .news-lead{margin:0;padding:0}
+body:not(.church-site)>.ci-v7-edition-lead .lead-card{display:grid;grid-template-areas:"story comic";grid-template-columns:minmax(0,1.27fr) minmax(0,.73fr);align-items:start;gap:clamp(1.15rem,4vw,3.1rem);min-height:0;margin:0;padding:.6rem clamp(.25rem,3vw,2.4rem) 1.35rem;background:none;border:0;border-bottom:4px solid #17211b;box-shadow:none}
+body:not(.church-site)>.ci-v7-edition-lead .lead-card>div{grid-area:story;min-width:0;padding:0}
+body:not(.church-site)>.ci-v7-edition-lead .lead-card h1{max-width:100%;margin:.4rem 0 .75rem;color:#17211b;font:850 clamp(36px,5.2vw,73px)/1.02 Arial,Helvetica,sans-serif;letter-spacing:-.062em;overflow-wrap:normal}
+body:not(.church-site)>.ci-v7-edition-lead .lead-card h1 a{color:inherit;text-decoration:none}
+body:not(.church-site)>.ci-v7-edition-lead .lead-card h1 a:hover{text-decoration:underline;text-underline-offset:.14em}
+body:not(.church-site)>.ci-v7-edition-lead .lead-card .standfirst{font:400 clamp(1rem,1.55vw,1.25rem)/1.48 Georgia,serif;color:#26382d;max-width:48ch}
+body:not(.church-site)>.ci-v7-edition-lead .lead-card figure{grid-area:comic;min-width:0;margin:1.75rem 0 0;padding:.48rem;background:#eee9dc;border:1px solid #c8c8b7;box-shadow:5px 5px #a72434}
+body:not(.church-site)>.ci-v7-edition-lead .lead-card figure img{display:block;width:100%;height:auto!important;min-height:0!important;max-height:300px!important;object-fit:contain;background:#f8f2e7}
+body:not(.church-site)>.ci-v7-edition-lead .lead-card>div::after{content:none}
+body:not(.church-site)>.ci-v7-edition-lead .lead-card figcaption{color:#35463a;margin-top:.35rem}
+.ci-v7-motion{min-height:44px;background:transparent;color:inherit;border:1px solid currentColor;border-radius:4px;padding:.2rem .55rem;font:650 .76rem/1.2 Arial,sans-serif}
+.ci-v7-motion:focus-visible{outline:2px solid #fff3dd;outline-offset:2px}
+body.ci-v7-motion-off:not(.church-site) :is(.ci-spisovna-main,.home-support-link){transition:none!important;transform:none!important}
+@media (prefers-reduced-motion:no-preference){body.ci-v7-motion-on .ci-v7-edition-lead .lead-card{animation:ci-v7-brief-arrival 140ms ease-out both}@keyframes ci-v7-brief-arrival{from{transform:translateY(3px)}to{transform:none}}}
+@media(max-width:680px){
+  body:not(.church-site)>:is(.topline,.masthead,.nav,.ci-global-search,.ci-v7-now,.ci-v7-edition-lead){width:min(100%,calc(100% - 20px))}
+  body:not(.church-site)>:is(.topline,.masthead,.nav,.ci-global-search){width:min(100%,calc(100% - 20px))!important}
+  body:not(.church-site)>.topline{flex-wrap:nowrap!important;gap:.32rem;padding:.2rem .45rem}
+  body:not(.church-site)>.topline [data-current-date]{min-width:0;white-space:normal}
+  .ci-v7-motion{font-size:.66rem;min-height:44px;padding:.2rem .36rem;white-space:nowrap}
+  body:not(.church-site)>.topline>span:nth-child(2){display:none}
+  body:not(.church-site)>.topline [data-current-date]{margin-inline-end:auto}
+  body:not(.church-site)>.masthead{padding:.75rem .45rem;gap:.42rem}
+  body:not(.church-site)>.masthead .brand b{font-size:clamp(24px,8.2vw,42px)}
+  body:not(.church-site)>.masthead .brand-promise{max-width:5rem;gap:.2rem}
+  body:not(.church-site)>.masthead .brand-promise p{font-size:.68rem}
+  body:not(.church-site)>.masthead .home-support-link{font-size:.74rem}
+  body:not(.church-site)>.nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;padding:0}
+  body:not(.church-site)>.nav a{padding:.25rem .22rem;font-size:.81rem}
+  body:not(.church-site)>.ci-global-search{padding:.25rem 0 .35rem}
+  body:not(.church-site)>.ci-v7-now{gap:.42rem}
+  .ci-v7-now strong{font-size:.65rem;letter-spacing:.02em}
+  .ci-v7-now time{font-size:.73rem;white-space:nowrap}
+  body:not(.church-site)>.ci-v7-edition-lead .lead-card{grid-template-areas:"story" "comic";grid-template-columns:minmax(0,1fr);gap:.9rem}
+  body:not(.church-site)>.ci-v7-edition-lead .lead-card h1{font-size:clamp(33px,9vw,54px);max-width:100%;margin:.36rem 0 .55rem}
+  body:not(.church-site)>.ci-v7-edition-lead .lead-card figure{margin:0}
+  body:not(.church-site)>.ci-v7-edition-lead .lead-card figure img{max-height:220px!important}
+}
+</style>
+</head><body><header class="topline"><span data-current-date>17. PROSINCE 2026</span><span>NEZÁVISLÁ DŮKAZNÍ PAMĚŤ · ČESKO</span><details class="language-menu"><summary>🌐 Jazyk</summary><div><a href="index.html" lang="cs" aria-current="page">Čeština</a><a href="en.html" lang="en">English</a><span>Další jazyky budou vycházet ze stejného kanonického zdroje</span></div></details></header><header class="masthead"><a class="brand" href="index.html"><b>CannaInsider<i class="ci-v7-brand-suffix">.EU</i></b><span class="brand-tagline">Reportér důkazů kartelu, korupce a zločinů státu ve věci konopí</span></a><div class="brand-promise"><p>Bude konopná amnestie?</p><img class="ci-v7-heart" src="/assets/votruba/heart-red-grayscale.png" width="1136" height="1384" loading="eager" decoding="async" fetchpriority="low" alt="Ilustrace Jiřího Votruby"><a class="home-support-link" href="#podpora"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 21s-8-4.9-10-10.1C.2 6.2 6.1 2.5 12 8c5.9-5.5 11.8-1.8 10 2.9C20 16.1 12 21 12 21Z"/></svg>Podpořte nás</a></div></header><nav class="nav"><a href="/index.html" aria-current="page">Titulní strana</a><a data-nav-current-article href="zpravy/15122026-014.html">Právě teď</a><a href="zpravy/index.html">Archiv zpráv</a><a href="/explorer/?lang=cs">Spisovna</a><a href="https://cannainsider.eu/chronology/?lang=cs">Chronologie</a><a href="#podpora">Podpořit</a></nav><form id="vyhledat" class="ci-global-search" action="/explorer/" method="get" role="search" aria-label="Vyhledat kauzy, listiny a články"><input type="hidden" name="lang" value="cs"><label>Vyhledat kauzy, listiny a články<input type="search" name="q" maxlength="200" placeholder="Spisová značka, téma, instituce nebo název" required></label><button type="submit">Vyhledat</button></form>
+<div class="ci-v7-now"><strong>Právě teď</strong><a href="zpravy/15122026-014.html">CHARTA 77 – 50 LET POTÉ</a><time datetime="2026-12-15">15. 12. 2026</time></div>
+<section class="ci-v7-edition-lead" aria-label="Z redakce / Autorský komentář" hidden><p class="ci-v7-lead-rubric">Z redakce / Autorský komentář</p></section>
+
 <!-- CI-EDITORIAL-BEGIN -->
 <section class="ci-story" aria-labelledby="ci-story-title">
  <div class="ci-story-grid">
@@ -188,4 +264,47 @@ Dostupnost léčebného konopí a odklon od jeho kriminalizace, vedoucí pěstí
 
 
 <section class="shared-news-feed" aria-labelledby="shared-news-heading"><div class="news-section-head"><h2 id="shared-news-heading">Další aktuální zprávy</h2><a href="zpravy/index.html">Chronologický archiv →</a></div><div class="news-grid" data-shared-news-feed data-exclude-ids="04082026-010 24072026-006"><article class="news-card"><p class="kicker">7. 8. 2026 · REPORT 07082026-011</p><h2><a href="zpravy/07082026-011.html">Evropská větev: EUDA a čl. 265 SFEU</a></h2></article></div></section><section class="capabilities-panel"><details><summary><span class="capabilities-summary"><b>Mezinárodní Evidence Reporter</b><span>Jeden kanonický důkazní zdroj, více jazykových výstupů.</span></span></summary><div class="capability-grid"><section class="capability-group"><p class="capability-status">Závazné pravidlo</p><h3>Originál zůstává originálem</h3><ul><li>České úřední PDF se nepřepisuje.</li><li>Překlad a shrnutí jsou samostatně označené.</li><li>Veřejná kopie se nevydává za původní binární soubor.</li></ul></section><section class="capability-group is-planned"><p class="capability-status">Mezinárodní rozvoj</p><h3>🌐 Jazykový přepínač</h3><ul><li>Angličtina je hlavní mezinárodní vstup.</li><li>Další jazyky budou generované ze stejného kanonického obsahu.</li></ul></section></div></details></section><section class="support-panel" id="podpora"><div><p class="section-label">PODPOŘTE DŮKAZNÍ PAMĚŤ</p><h2>Každá dohledaná listina potřebuje čas, kontrolu a veřejný zdroj.</h2><p class="support-account"><b>Účet:</b> 2200420877/2010<br><b>IBAN:</b> CZ412010000002200420877</p></div><figure><img src="assets/qr-dar-educational-cannabis-clinic.png" alt="QR platba"><figcaption>Naskenujte v bankovní aplikaci.</figcaption></figure></section></main><footer><div class="brand"><b>CannaInsider.EU</b><span>REPORTÉR DŮKAZŮ</span></div><p><b>Provozovatel: Cannabis is The Cure, z. s.</b></p><p class="sister-sites">Propojené weby: <a href="/ai-advocate-evidence-lab/kc/index.html">Konopná církev</a> · <a href="https://www.konopijelek.cz/" target="_blank" rel="noopener">Konopí je lék.cz</a></p></footer><script src="news-feed.js?v=152f41385cb5" defer></script><script src="site-search.js" defer></script><script src="reporter.js" defer></script>  <script src="live-dockets.js?v=152f41385cb5" defer></script>
-<script src="/ai-advocate-evidence-lab/auto-translate.js?v=20260817-1-fix-20260825-2255" defer></script></body></html>
+<script src="/ai-advocate-evidence-lab/auto-translate.js?v=20260817-1-fix-20260825-2255" defer></script><script id="ci-v7-home-ribbon-sync">
+/* Move (never clone or rewrite) precisely one original lead after the search. */
+(() => {
+  const shell=document.querySelectorAll('body > .ci-v7-edition-lead'),lead=document.querySelectorAll('section.news-lead');
+  if(shell.length!==1||lead.length!==1||!lead[0].querySelector(':scope > .lead-card'))return;
+  shell[0].appendChild(lead[0]);shell[0].hidden=false;
+  const host=document.querySelector('body > .topline'), pref=matchMedia('(prefers-reduced-motion: reduce)'), key='ci-explorer-motion';
+  if(!host)return;
+  const en=document.documentElement.lang==='en', button=document.createElement('button');
+  let enabled=true;try{enabled=localStorage.getItem(key)!=='off'}catch{}
+  button.type='button';button.className='ci-v7-motion';host.append(button);
+  function paint(){
+    const active=enabled&&!pref.matches;
+    document.body.classList.toggle('ci-v7-motion-on',active);
+    document.body.classList.toggle('ci-v7-motion-off',!active);
+    button.disabled=pref.matches;button.setAttribute('aria-pressed',String(active));
+    button.textContent=en?(active?'Motion: on':'Motion: off'):(active?'Pohyb: zapnutý':'Pohyb: vypnutý');
+  }
+  button.addEventListener('click',()=>{enabled=!enabled;try{localStorage.setItem(key,enabled?'on':'off')}catch{}paint()});
+  pref.addEventListener?.('change',paint);paint();
+})();
+/* Use existing rendered feed and existing latest article destination; no additional fetch. */
+window.addEventListener('DOMContentLoaded',()=>{
+  const ribbon=document.querySelector('.ci-v7-now'), current=document.querySelector('.nav [data-nav-current-article]');
+  const feed=document.querySelector('[data-shared-news-feed]');
+  if(!ribbon||!current||!feed)return;
+  const target=ribbon.querySelector('a'), stamp=ribbon.querySelector('time');
+  function sync(){
+    const href=new URL(current.href,location.href);
+    if(href.origin!==location.origin||!/^\/(?:zpravy|news)\/\d{8}-\d{3}\.html$/.test(href.pathname))return;
+    const match=[...feed.querySelectorAll('.news-card h2 a[href]')].find(a=>a.href===href.href);
+    if(!match||!match.textContent.trim())return;
+    const date=href.pathname.match(/\/(\d\d)(\d\d)(\d{4})-/);
+    const shown=match.closest('.news-card').querySelector('.kicker')?.textContent.split('·')[0].trim();
+    if(!date||!shown)return;
+    target.setAttribute('href',current.getAttribute('href'));
+    target.textContent=match.textContent.trim();
+    stamp.textContent=shown;
+    stamp.dateTime=date[3]+'-'+date[2]+'-'+date[1];
+  }
+  sync();
+},{once:true});
+</script>
+</body></html>
