@@ -1636,11 +1636,18 @@ def editorial_readback(probes,version,descriptor):
     for (host,path),digest in probes.items():
         alias="/snapshot/web/"+path.removeprefix("/snapshot/")
         response,headers=read_public(host,alias,version)
-        require(sha(response)==digest,"retained editorial historical alias differs "+alias)
+        size=descriptor["files"][path.removeprefix("/snapshot/")]["size"]
+        if sha(response)!=digest:
+            raise exact_web_asset_mismatch("retained editorial historical alias differs",host,alias,response,
+                                           headers,digest,size)
         if alias.endswith("/explorer/index.html"):
             require(headers.get("Content-Type","").split(";",1)[0].strip().lower()=="text/html","invalid Explorer historical MIME")
             b,live_headers=read_public(host,"/web/explorer/",version)
-            require(sha(b)==digest and live_headers.get("Content-Type","").split(";",1)[0].strip().lower()=="text/html","Explorer historical directory alias differs")
+            if sha(b)!=digest:
+                raise exact_web_asset_mismatch("Explorer historical directory alias differs",host,"/web/explorer/",b,
+                                               live_headers,digest,size)
+            require(live_headers.get("Content-Type","").split(";",1)[0].strip().lower()=="text/html",
+                    "Explorer historical directory alias has invalid MIME "+host+"/web/explorer/")
 
 
 WEB_ASSET_EXACT = {"index.html","en.html","news-feed.js","kc/index.html"}
@@ -1791,6 +1798,36 @@ def verified_editorial_section(raw, public):
     return block
 
 
+def exact_byte_difference(expected,actual):
+    """Report shape only; prefix and suffix never overlap."""
+    limit=min(len(expected),len(actual))
+    prefix=next((i for i,(l,r) in enumerate(zip(expected,actual)) if l!=r),limit)
+    suffix=0
+    while suffix<limit-prefix and expected[-1-suffix]==actual[-1-suffix]:
+        suffix+=1
+    return {"first_difference_offset":prefix if expected!=actual else None,
+            "common_prefix_bytes":prefix,"common_suffix_bytes":suffix,
+            "expected_gzip_magic":expected.startswith(b"\x1f\x8b"),"actual_gzip_magic":actual.startswith(b"\x1f\x8b"),
+            "expected_utf8_bom":expected.startswith(b"\xef\xbb\xbf"),"actual_utf8_bom":actual.startswith(b"\xef\xbb\xbf")}
+
+
+def exact_web_asset_mismatch(reason,host,path,raw,headers,want_sha,want_size,*,expected_bytes=None):
+    # This is diagnostic only: expose exact identity and bounded public
+    # representation metadata, never a response body or raw header values.
+    def safe(name,pattern):
+        value=headers.get(name,"")
+        return value if re.fullmatch(pattern,value) else None
+    detail={"host":host,"path":path,"expected_sha256":want_sha,"expected_size":want_size,
+            "actual_sha256":sha(raw),"actual_size":len(raw),
+            "content_encoding":safe("Content-Encoding",r"[A-Za-z0-9 ,_-]{1,48}"),
+            "content_type":safe("Content-Type",r"[A-Za-z0-9/+_.=-]{1,64}(?:; charset=[A-Za-z0-9_-]{1,20})?"),
+            "actual_version":safe("X-CannaInsider-Version",UUID),
+            "cf_ray":safe("CF-Ray",r"[a-fA-F0-9]{12,24}-[A-Z]{3}")}
+    if expected_bytes is not None:
+        detail.update(exact_byte_difference(expected_bytes,raw))
+    return ValueError(reason+" "+json.dumps(detail,sort_keys=True))
+
+
 def verify_web_readback(probes,version,*,web):
     """Check exact archived bytes and user-facing projections separately."""
     declared=set(web["paths"])
@@ -1800,8 +1837,10 @@ def verify_web_readback(probes,version,*,web):
             "readback probes differ from authorized host and path scope")
     for (host,path),digest in probes.items():
         require(path.startswith("/snapshot/"),"invalid exact web readback path")
-        raw=read_public(host,path,version)[0]
-        require(sha(raw)==digest,f"audited static asset readback mismatch {host}{path}: expected {digest}, got {sha(raw)}")
+        raw,snapshot_headers=read_public(host,path,version)
+        if sha(raw)!=digest:
+            raise exact_web_asset_mismatch("audited static asset readback mismatch",host,path,raw,
+                                           snapshot_headers,digest,None)
         public=path.removeprefix("/snapshot")
         live,live_headers=read_public(host,public,version)
         if editorial and public in ("/index.html","/en.html"):
@@ -1814,8 +1853,11 @@ def verify_web_readback(probes,version,*,web):
             require(mime in expected,"invalid Explorer MIME "+public)
             if public=="/explorer/index.html":
                 alias,alias_headers=read_public(host,"/explorer/",version)
-                require(alias==live and alias_headers.get("Content-Type","").split(";",1)[0].strip().lower()=="text/html",
-                        "Explorer directory alias differs")
+                if alias!=live:
+                    raise exact_web_asset_mismatch("Explorer directory alias differs",host,"/explorer/",alias,
+                                                   alias_headers,sha(live),len(live))
+                require(alias_headers.get("Content-Type","").split(";",1)[0].strip().lower()=="text/html",
+                        "Explorer directory alias has invalid MIME "+host+"/explorer/")
         if public in ("/index.html","/en.html","/kc/index.html"):
             pattern=rb'data-nav-current-article href="[^"]+"'
             matches=re.findall(pattern,raw)
@@ -1832,7 +1874,8 @@ def verify_web_readback(probes,version,*,web):
                 require(len(matches)==1 and re.findall(pattern,live,re.S)==matches,
                         "live Charter authored text, links or presentation differs")
         else:
-            require(sha(live)==digest,"live static asset differs")
+            if sha(live)!=digest:
+                raise exact_web_asset_mismatch("live static asset differs",host,public,live,live_headers,digest,len(raw),expected_bytes=raw)
 
 
 def upload_audited_web_assets(args,cfg,web,artifact,tag,guard,candidate,code_commit,strict_upload):

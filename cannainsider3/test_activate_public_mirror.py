@@ -214,6 +214,53 @@ class ShallowOriginalProducerTests(unittest.TestCase):
             self.assertEqual(git.call_count,1)
 
 
+class EditorialStaticMismatchDiagnosticsTests(unittest.TestCase):
+    def assert_probe_error(self,alias_matches):
+        host=a.sync.HOSTS[0]
+        p="/explorer/index.html"
+        verified=b"approved <!doctype html>"
+        changed=b"unreviewed response body must never be logged"
+        headers={"X-CannaInsider-Version":NEW,"Content-Type":"text/html; charset=utf-8",
+                 "Content-Encoding":"gzip","CF-Ray":"abcdef0102030405-PIT"}
+        probes={(host,"/snapshot"+p):a.sha(verified)}
+        for h in a.sync.HOSTS:
+            for name in sorted(a.EDITORIAL_ASSET_PATHS):probes.setdefault((h,"/snapshot/"+name),a.sha(verified))
+        alias=changed if alias_matches else verified
+        with patch.object(a,"read_public",side_effect=[(verified,headers),(changed,headers),(alias,headers)]) as reader:
+            expected="live static asset differs " if alias_matches else "Explorer directory alias differs "
+            with self.assertRaisesRegex(ValueError,expected) as error:
+                a.verify_web_readback(probes,NEW,web={"paths":list(a.EDITORIAL_ASSET_PATHS)})
+            self.assertEqual([x.args[1] for x in reader.call_args_list],["/snapshot"+p,p,"/explorer/"])
+        self.assertNotIn(changed.decode(),str(error.exception))
+        d=json.loads(str(error.exception).removeprefix(expected))
+        self.assertEqual(d["host"],host)
+        self.assertEqual(d["path"],p if alias_matches else "/explorer/")
+        if alias_matches:
+            self.assertEqual(d["first_difference_offset"],0)
+            self.assertEqual(d["common_prefix_bytes"],0)
+        else:
+            self.assertNotIn("first_difference_offset",d)
+        self.assertEqual((d["expected_sha256"],d["expected_size"]),(a.sha(verified),len(verified)) if alias_matches else (a.sha(changed),len(changed)))
+        self.assertEqual((d["actual_sha256"],d["actual_size"]),(a.sha(changed),len(changed)) if alias_matches else (a.sha(alias),len(alias)))
+        self.assertEqual((d["actual_version"],d["cf_ray"],d["content_encoding"],d["content_type"]),
+                         (NEW,"abcdef0102030405-PIT","gzip","text/html; charset=utf-8"))
+    def test_byte_difference_reports_contiguous_non_overlapping_shape_without_content(self):
+        for expected,actual,offset,prefix,suffix in ((b"abcSECRETxyz",b"abcINSERTxyz",3,3,4),
+              (b"abcxyz",b"abcINSERTxyz",3,3,3),(b"abc",b"abcNEXT",3,3,0),(b"abc",b"abc",None,3,0)):
+            with self.subTest(offset=offset):
+                d=a.exact_byte_difference(expected,actual)
+                self.assertEqual((d["first_difference_offset"],d["common_prefix_bytes"],d["common_suffix_bytes"]),
+                                 (offset,prefix,suffix))
+                self.assertNotIn("SECRET",json.dumps(d))
+                self.assertNotIn("INSERT",json.dumps(d))
+        d=a.exact_byte_difference(b"\xef\xbb\xbfx",b"\x1f\x8bx")
+        self.assertTrue(d["expected_utf8_bom"] and d["actual_gzip_magic"])
+        self.assertFalse(d["expected_gzip_magic"] or d["actual_utf8_bom"])
+    def test_equal_live_aliases_cannot_replace_the_audited_hash(self):
+        self.assert_probe_error(True)
+    def test_exact_alias_comparison_diagnostic_keeps_reference_identity(self):
+        self.assert_probe_error(False)
+
 class VerifiedSnapshotReuseTests(unittest.TestCase):
     def test_provider_capture_reuses_snapshot_but_reads_fresh_exact_state(self):
         same=(OLD,reg(doc("x")),uni(doc("x")))
