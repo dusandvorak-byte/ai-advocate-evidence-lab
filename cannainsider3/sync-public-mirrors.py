@@ -593,11 +593,16 @@ def direct_plan(cap,previous,source_registry,canonical,unified):
     return "prepared",target
 
 @timed("github.direct_inputs")
-def direct_inputs(auth,raw_capsule,receipt_run=None,*,recovery_snapshot=None,recovery_head=None):
+def direct_inputs(auth,raw_capsule,receipt_run=None,*,recovery_snapshot=None,recovery_head=None,validated_snapshot=None):
     recovery_head=recovery_head or dispatch_recovery_head(auth)
     cap,auth_bytes=direct_authorization(auth,raw_capsule,recovery_head=recovery_head)
     rr,receipt=(receipt_run,receipt_for(receipt_run)) if receipt_run else latest_receipt(include_direct=True, expected_target=cap["prior_release_sha"])
-    version,c,u=live_registry() if recovery_snapshot is None else recovery_snapshot
+    require(validated_snapshot is None or recovery_snapshot is None,
+            "validated live snapshot must not be used as recovery state")
+    # Callers may reuse the full, freshly verified same-phase snapshot; they
+    # must perform their independent fresh equality guard before any write.
+    snapshot=recovery_snapshot if recovery_snapshot is not None else validated_snapshot
+    version,c,u=live_registry() if snapshot is None else snapshot
     receipt=resolve_direct_anchor(receipt,version,c,u)
     require(receipt.get("runtime_version")==version,"prior receipt does not match the authorized prior version")
     prior=receipt["target_sha"]
@@ -801,7 +806,8 @@ def main():
     source=read(".source-commit").decode().strip()
     require(COMMIT.fullmatch(source) and read("web/.source-commit").decode().strip()==source,"source identity mismatch")
     if args.direct_capsule:
-        cap,checked_rr,checked_receipt,status,expected_target,base,entries,_=direct_inputs(args.authorization_ref,capsule_bytes,rr)
+        cap,checked_rr,checked_receipt,status,expected_target,base,entries,_=direct_inputs(
+            args.authorization_ref,capsule_bytes,rr,validated_snapshot=(live_version,live_c,live_u))
         require(status in ("prepared","web_only") and checked_receipt==receipt and checked_rr==rr and cap==capsule,"direct plan changed")
         if status=="prepared":
             verify_direct_revision(args.authorization_ref,commit,receipt["target_sha"],base,entries)
