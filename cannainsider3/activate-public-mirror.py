@@ -1112,16 +1112,19 @@ def verify_proven_inactive(anchor,proof,active,latest,metadata,details,configura
     return current["number"]
 
 
-def read_single_worker_bundle(dest):
-    """Wrangler generates root README.md and source maps alongside its bundle.
-    Ignore only these known auxiliary files; any other module/file is an error.
-    """
+def read_single_worker_bundle(dest, *, entry="versioned-preview-worker.mjs"):
+    """Read only the exact configured module, never its Wrangler sidecars."""
+    require(entry in ("versioned-preview-worker.mjs","versioned-editorial-worker.mjs"),
+            "unexpected Worker entry")
     files=list(dest.rglob("*"))
-    require(not any(p.is_symlink() for p in files),"unexpected symlink in Worker bundle")
-    # Wrangler --outdir uses the configured entry's basename with esbuild's
-    # .js extension. --outfile is an upload-format artifact, not a JS rename.
-    module=dest/"versioned-preview-worker.js"
-    auxiliary={dest/"README.md",dest/"versioned-preview-worker.js.map"}
+    require(not dest.is_symlink() and not any(p.is_symlink() for p in files),
+            "unexpected symlink in Worker bundle")
+    # --outdir uses the exact configured entry basename and esbuild's .js
+    # extension. Only its own optional root sourcemap may be ignored.
+    module=dest/(entry.removesuffix(".mjs")+".js")
+    auxiliary={dest/"README.md",module.with_suffix(".js.map")}
+    require(all(p.is_file() for p in files if p in auxiliary),
+            "unexpected non-file Worker auxiliary")
     modules=[p for p in files if p.is_file() and p not in auxiliary]
     require(modules==[module],"bundle not a single ES module: "+", ".join(sorted(str(p.relative_to(dest)) for p in modules)))
     bundle=modules[0].read_bytes()
@@ -1377,7 +1380,7 @@ def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_
             env={k:v for k,v in os.environ.items() if not k.startswith("CLOUDFLARE_")}
             env["WRANGLER_SEND_METRICS"]="false"
             cli(["node",wrangler,"versions","upload","--dry-run","--config",build,"--outdir",dest],cwd=work,env=env)
-            return read_single_worker_bundle(dest)
+            return read_single_worker_bundle(dest,entry=entry)
         finally:
             cli(["git","-C",repo,"worktree","remove","--force",work])
 

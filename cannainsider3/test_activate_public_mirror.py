@@ -1030,6 +1030,45 @@ class ActivationTests(unittest.TestCase):
             module.write_bytes(b"")
             with self.assertRaisesRegex(ValueError,"empty Worker"):
                 a.read_single_worker_bundle(dest)
+    def test_editorial_worker_only_its_own_exact_root_map_is_auxiliary(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            dest=pathlib.Path(tmp)
+            module=dest/"versioned-editorial-worker.js"
+            mapfile=dest/"versioned-editorial-worker.js.map"
+            expected=b"export default {}\n//# sourceMappingURL=versioned-editorial-worker.js.map"
+            module.write_bytes(expected)
+            mapfile.write_text('{"version":3}')
+            (dest/"README.md").write_text("Wrangler generated build instructions")
+            def read(entry="versioned-editorial-worker.mjs"):
+                return a.read_single_worker_bundle(dest,entry=entry)
+            with self.assertRaisesRegex(ValueError,"not a single ES module"):
+                a.read_single_worker_bundle(dest)  # Ordinary build must never adopt this file.
+            self.assertEqual(read(),expected)
+            for name in ("extra.js.map","versioned-preview-worker.js.map","versioned-preview-worker.js",
+                         "worker.mjs","unknown.txt","nested/versioned-editorial-worker.js.map"):
+                extra=dest/name
+                extra.parent.mkdir(exist_ok=True)
+                extra.write_text("unexpected")
+                with self.subTest(extra=name),self.assertRaisesRegex(ValueError,"not a single ES module"):
+                    read()
+                extra.unlink()
+            with self.assertRaisesRegex(ValueError,"unexpected Worker entry"):
+                read("foo.mjs")
+            mapfile.unlink()
+            self.assertEqual(read(),expected)  # Sidecar is optional.
+            mapfile.mkdir()
+            with self.assertRaisesRegex(ValueError,"unexpected non-file"):
+                read()
+            mapfile.rmdir()
+            mapfile.symlink_to(module)
+            with self.assertRaisesRegex(ValueError,"unexpected symlink"):
+                read()
+            mapfile.unlink()
+            module.unlink()
+            module.symlink_to(dest/"README.md")
+            with self.assertRaisesRegex(ValueError,"unexpected symlink"):
+                read()
+
 class ResourceInventoryTests(unittest.TestCase):
     def test_inventory_pagination(self):
         from urllib.parse import urlparse, parse_qs
