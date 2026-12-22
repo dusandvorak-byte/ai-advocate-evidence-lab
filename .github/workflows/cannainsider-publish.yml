@@ -6,7 +6,7 @@ on:
       operation:
         description: Authorized publication or one-time read-only configuration capture
         type: choice
-        options: [publish, capture_config, recover, resume, orphan, orphan_proof, orphan_optimized]
+        options: [publish, capture_config, recover, resume, orphan, orphan_proof, orphan_optimized, reconcile_active]
         default: publish
         required: true
       authorization_sha:
@@ -630,7 +630,7 @@ jobs:
           PY
 
   recover-production:
-    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.operation == 'recover' || inputs.operation == 'resume') && vars.CANNAINSIDER_CLOUD_PUBLISH_ENABLED == 'true'
+    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.operation == 'recover' || inputs.operation == 'resume' || inputs.operation == 'reconcile_active') && vars.CANNAINSIDER_CLOUD_PUBLISH_ENABLED == 'true'
     needs: verify-contract
     runs-on: ubuntu-24.04
     timeout-minutes: 12
@@ -728,11 +728,13 @@ jobs:
           resume_args=()
           if [[ "$RECOVERY_OPERATION" == resume ]]; then
             resume_args=(--resume --resume-anchor "$RUNNER_TEMP/resume/resume-anchor.json")
+          elif [[ "$RECOVERY_OPERATION" == reconcile_active ]]; then
+            resume_args=(--reconcile-active)
           fi
           python3 cannainsider3/activate-public-mirror.py --cloud-ci --direct-capsule --recover "${resume_args[@]}" --sync-dir "$RUNNER_TEMP/recovered" --capsule "$RUNNER_TEMP/capsule.json" --authorization-ref "$AUTH_SHA" --prior-manifest-ref "$PRIOR_MANIFEST_SHA" --expected-public-revision "$PUBLIC_SHA" --checkout "$GITHUB_WORKSPACE" --config cannainsider3/wrangler.production.json --expected-bindings cannainsider3/production-bindings.json --wrangler "$RUNNER_TEMP/wrangler/node_modules/wrangler/bin/wrangler.js" --attempt-run "$ORIGINAL_RUN" --attempt-number "$ORIGINAL_ATTEMPT" --final-receipt "$RUNNER_TEMP/final/receipt.json" > "$RUNNER_TEMP/recovery-result.json"
           status="$(jq -er .status "$RUNNER_TEMP/recovery-result.json")"
           [[ "$status" == published || "$status" == previous_version_verified || "$status" == deployment_failed_rolled_back ]]
-          if [[ "$RECOVERY_OPERATION" == resume ]]; then test "$status" = published; fi
+          if [[ "$RECOVERY_OPERATION" == resume || "$RECOVERY_OPERATION" == reconcile_active ]]; then test "$status" = published; fi
           export CLOUDFLARE_API_TOKEN="$CLOUDFLARE_D1_API_TOKEN"
           wrangler="$RUNNER_TEMP/wrangler/node_modules/wrangler/bin/wrangler.js"
           if [[ "$status" == published ]]; then

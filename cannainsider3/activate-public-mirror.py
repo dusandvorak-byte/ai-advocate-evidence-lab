@@ -812,7 +812,7 @@ def verify_provider_worker_module(details,version,expected_digest,*,expected_bun
           "provider_sha256_present":"content_sha256" in module,
           "provider_sha256":provider if isinstance(provider,str) and sync.SHA.fullmatch(provider) else None,
           "provider_digest_type":type(provider).__name__}
-    print("Worker module identity "+json.dumps(diag,separators=(",",":")),flush=True)
+    print("Worker module identity "+json.dumps(diag,separators=(",",":")),file=sys.stderr,flush=True)
     require(diag["name_exact"] and diag["mime_exact"] and decoded is not None,
             "orphan Worker bundle identity differs: module name, MIME or base64")
     require("content_sha256" not in module or provider==expected_digest,
@@ -1714,6 +1714,36 @@ def verify_resume_r2(delta,tree):
                 b==sync.git_blob("web/"+d["pdf"],tree),"recovery PDF aliases differ")
         require(not sync.r2_read(m["object_key"],b),"previously staged R2 object missing")
 
+def reconcile_active_snapshot(query, active, latest, source_guard, public_release, readback, target, new, authorization, manifest_sha256, plan):
+    """Issue a receipt for the exact already-active transaction; never mutate or roll back."""
+    require(isinstance(plan,dict) and sync.SHA.fullmatch(plan.get("snapshot_sha256","")) and
+            type(plan.get("document_count")) is int and plan["document_count"]>0,"invalid deterministic D1 plan")
+    expected={"authorization_sha":authorization,"manifest_sha256":manifest_sha256,
+              "snapshot_sha256":plan["snapshot_sha256"],"document_count":plan["document_count"]}
+    def verify_current():
+        source_guard()
+        require(active()==latest()==new,"active version drift during receipt reconciliation")
+        require(query("SELECT revision FROM runtime_pointer WHERE singleton=1")==[{"revision":target}],"D1 pointer differs")
+        rows=query("SELECT authorization_sha,manifest_sha256,snapshot_sha256,document_count,canonical_json,slalom_json FROM runtime_release WHERE revision='"+target+"'")
+        require(len(rows)==1,"exact active D1 snapshot unavailable")
+        r=rows[0]
+        require({k:r[k] for k in expected}==expected and
+                sha(r["canonical_json"].encode()+b"\x00"+r["slalom_json"].encode())==plan["snapshot_sha256"],
+                "active D1 snapshot differs from original deterministic plan")
+        for host in sync.HOSTS:
+            row=public_release(host)
+            require(row.get("version")==new and row.get("runtime_revision")==target and
+                    row.get("runtime_snapshot_sha256")==plan["snapshot_sha256"] and row.get("scope")=="d1-authoritative",
+                    "public D1 snapshot differs")
+    verify_current()
+    result=readback(new)
+    require(isinstance(result,dict) and result.get("status")=="live_readback_verified" and
+            result.get("runtime_version")==new and result.get("target_sha")==target,
+            "final production receipt not verified")
+    verify_current()
+    return result
+
+
 @sync.timed("activation.phase")
 def cloud_ci_plan(args):
     """Resolve the live rollback anchor without persistent VONS state.
@@ -1730,6 +1760,7 @@ def cloud_ci_plan(args):
     require(sync.api("compare/"+args.authorization_ref+"..."+head)["status"] in ("identical","ahead"),
             "capsule authorization not on protected main ancestry")
     recovering=args.recover
+    reconcile_active=getattr(args,"reconcile_active",False)
     optimized_resume=False
     producer_head=head
     orphan=bool(args.orphan_run)
@@ -1763,7 +1794,7 @@ def cloud_ci_plan(args):
         recovered_attempt,context,recovered_candidate,recovered_probes,recovered_target_probes=recovered
         optimized_resume=bool(context.get("orphan_proof",{}).get("superseded_version"))
         if optimized_resume:
-            require(args.resume,"optimized durable transaction requires exact resume mode")
+            require(args.resume or reconcile_active,"optimized durable transaction requires exact resume or read-only reconciliation mode")
             independent_resume=verify_optimized_resume_source(args.attempt_run,args.attempt_number,args.authorization_ref,
                 producer_head,head,recovered_attempt,context)
         receipt=context["sync_receipt"]
@@ -1798,7 +1829,7 @@ def cloud_ci_plan(args):
         require(snap==snapshot_record["snapshot_sha256"]==independent_proof["snapshot_sha256"] and d1_c==c==snapshot_record["canonical"]
                 and u==snapshot_record["unified"] and snapshot_record["revision"]==prior_receipt["target_sha"]
                 and snapshot_record["version"]==independent_proof["prior_worker_version"],"durable full public snapshot differs from authenticated D1")
-    if optimized_resume:
+    if optimized_resume and not reconcile_active:
         def check_resume_d1(sql):
             return cf_d1_query(os.environ.get("CLOUDFLARE_ACCOUNT_ID"),os.environ.get("CLOUDFLARE_D1_API_TOKEN"),cfg["d1_databases"][0]["database_id"],sql)
         snap,d1_c,_=orphan_snapshot_for_manifest(check_resume_d1,prior_receipt)
@@ -1813,6 +1844,7 @@ def cloud_ci_plan(args):
         return json.loads(cli(["node",args.wrangler.resolve(),*cmd,"--name",WORKER],
                               cwd=args.checkout.resolve(),env=env))
     active=parse_active(wr("deployments","status","--json"))
+    require(not reconcile_active or (recovering and optimized_resume and active==recovered_attempt["new_version"]),"reconcile requires exact already-active optimized version")
     if recovering:
         version=active
         require(version in (recovered_attempt["prior_version"],recovered_attempt["new_version"]),
@@ -2054,6 +2086,30 @@ def cloud_ci_plan(args):
                     if "slalom" in context:
                         verify_slalom_history(context["slalom"],capture_live_slalom(v),[])
                     return True
+                if reconcile_active:
+                    require(not web_only and mode=="append" and not capsule.get("web_assets"),"reconcile supports exact document append only")
+                    source_guard()
+                    require(active_version()==latest_version()==new,"already-active reconciliation version changed")
+                    verify_resume_r2(delta,tree)
+                    d1_token=os.environ.get("CLOUDFLARE_D1_API_TOKEN")
+                    require(d1_token,"dedicated D1 token required")
+                    dbid=cfg["d1_databases"][0]["database_id"]
+                    def query(sql):return cf_d1_query(account,d1_token,dbid,sql)
+                    context_file=tmp/"verified-context.json"
+                    context_file.write_text(json.dumps(context,ensure_ascii=False),encoding="utf-8")
+                    plan=json.loads(cli([sys.executable,args.checkout.resolve()/"cannainsider3/d1-runtime-state.py",
+                         "--repo",args.checkout.resolve(),"--revision",target,"--authorization",args.authorization_ref,
+                         "--manifest-sha256",sha(candidate),"--output",tmp/"read-only-plan.sql","--stage-only",
+                         "--activation-context",context_file],cwd=args.checkout.resolve(),env=env))
+                    result=reconcile_active_snapshot(query,active_version,latest_version,source_guard,
+                        lambda host:json.loads(read_public(host,"/api/release",new)[0]),readback,target,new,
+                        args.authorization_ref,sha(candidate),plan)
+                    result={**result,"recovery_head":head,"recovered_run":args.attempt_run,"recovered_attempt":args.attempt_number,"recovered_head":producer_head,"orphan_proof":proof,"orphan_adoption_attempt":args.attempt_number}
+                    args.sync_dir.mkdir()
+                    (args.sync_dir/"legacy-public-mirror.json").write_bytes(candidate)
+                    with args.final_receipt.open("x",encoding="utf-8") as stream:json.dump(result,stream,indent=2)
+                    print(json.dumps({"status":"published","target_sha":target,"runtime_version":new}))
+                    return
                 # Preserve document authority during web-only activation.
                 if web_only and (not recovering or args.resume):
                     require(target==prior_receipt["target_sha"],
@@ -2556,6 +2612,7 @@ def main():
     p.add_argument("--attempt-output",type=Path)
     p.add_argument("--activate-prepared",action="store_true")
     p.add_argument("--recover",action="store_true")
+    p.add_argument("--reconcile-active",action="store_true",help="read-only receipt of exact already-active optimized append")
     p.add_argument("--orphan-run",type=int)
     p.add_argument("--orphan-attempt",type=int)
     p.add_argument("--orphan-proof-run",type=int)
@@ -2576,6 +2633,7 @@ def main():
     require(bool(args.orphan_run)==bool(args.orphan_attempt),"orphan run and attempt must be paired")
     require(not args.resume or (args.cloud_ci and args.recover and args.resume_anchor),"resume requires cloud recovery and anchor")
     require(not args.resume_check or args.resume,"resume-check requires resume")
+    require(not args.reconcile_active or (args.cloud_ci and args.recover and not args.resume and not args.resume_check),"reconcile-active requires protected recovery and excludes resume")
     if args.cloud_ci:
         require(not args.state and not args.manifest_pr,"cloud CI does not use local state or manifest PR")
         require(sum((args.provider_preflight,args.prepare_version,args.activate_prepared,args.recover))<=1,"choose one cloud phase")

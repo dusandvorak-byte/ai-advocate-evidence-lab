@@ -1248,11 +1248,18 @@ class OrphanRecoveryTests(unittest.TestCase):
         output=io.StringIO();detail=self.details[NEW];module=detail["modules"][0]
         secret="private-token-marker";module["content_base64"]=a.base64.b64encode(secret.encode()).decode()
         module["content_sha256"]=secret;module["name"]=secret;module[secret]=secret
-        with contextlib.redirect_stdout(output):
+        with contextlib.redirect_stderr(output), contextlib.redirect_stdout(io.StringIO()) as stdout:
             with self.assertRaises(ValueError):self.verify()
+        self.assertEqual(stdout.getvalue(),"")
         logged=output.getvalue()
         self.assertNotIn(secret,logged);self.assertNotIn(module["content_base64"],logged)
         self.assertIn(a.sha(secret.encode()),logged);self.assertIn(a.sha(self.body),logged)
+    def test_module_success_has_no_machine_output_pollution(self):
+        import contextlib
+        with contextlib.redirect_stdout(io.StringIO()) as stdout, contextlib.redirect_stderr(io.StringIO()) as stderr:
+            self.verify()
+        self.assertEqual(stdout.getvalue(),"")
+        self.assertIn(a.sha(self.body),stderr.getvalue())
     def test_foreign_latest_or_active_and_nonadjacent_version_rejected(self):
         self.details[NEW]["number"]=8
         with self.assertRaisesRegex(ValueError,"immediate successor"):self.verify()
@@ -1563,5 +1570,53 @@ class OptimizedHistoricalResumeTests(unittest.TestCase):
             self.assertEqual(a.sync.receipt_for(10),receipt)
             receipt["recovered_head"]=self.auth
             with self.assertRaisesRegex(ValueError,"producer mismatch"):a.sync.receipt_for(10)
+
+class ReconcileActiveTests(unittest.TestCase):
+    def setUp(self):
+        self.target="a"*40; self.auth="b"*40;self.manifest="c"*64
+        self.row={"authorization_sha":self.auth,"manifest_sha256":self.manifest,"document_count":451,
+                  "canonical_json":"{}","slalom_json":"{}"}
+        self.row["snapshot_sha256"]=a.sha(b"{}\x00{}")
+        self.plan={"snapshot_sha256":self.row["snapshot_sha256"],"document_count":451}
+        self.pointer=self.target;self.version=NEW;self.public_snapshot=self.plan["snapshot_sha256"]
+        self.readbacks=0;self.queries=[];self.head_ok=True;self.after_readback=None
+    def query(self,sql):
+        self.assertTrue(sql.startswith("SELECT "));self.queries.append(sql)
+        return [{"revision":self.pointer}] if "runtime_pointer" in sql else [self.row]
+    def public(self,host):
+        return {"version":NEW,"runtime_revision":self.target,"runtime_snapshot_sha256":self.public_snapshot,"scope":"d1-authoritative"}
+    def guard(self):
+        a.require(self.head_ok,"source moved")
+    def readback(self,v):
+        self.readbacks+=1
+        if self.after_readback:self.after_readback()
+        return {"status":"live_readback_verified","target_sha":self.target,"runtime_version":v}
+    def reconcile(self):
+        return a.reconcile_active_snapshot(self.query,lambda:self.version,lambda:NEW,self.guard,self.public,self.readback,
+                                           self.target,NEW,self.auth,self.manifest,self.plan)
+    def test_read_only_one_readback(self):
+        self.assertEqual(self.reconcile()["status"],"live_readback_verified")
+        self.assertEqual(self.readbacks,1);self.assertEqual(len(self.queries),4)
+    def test_foreign_active_rejected(self):
+        self.version=FOREIGN
+        with self.assertRaisesRegex(ValueError,"active version drift"):self.reconcile()
+        self.assertEqual(self.readbacks,0)
+    def test_wrong_d1_pointer_rejected(self):
+        self.pointer="d"*40
+        with self.assertRaisesRegex(ValueError,"D1 pointer differs"):self.reconcile()
+        self.assertEqual(self.readbacks,0)
+    def test_corrupt_d1_payload_rejected(self):
+        self.row["canonical_json"]="different"
+        with self.assertRaisesRegex(ValueError,"active D1 snapshot differs"):self.reconcile()
+        self.assertEqual(self.readbacks,0)
+    def test_wrong_public_snapshot_rejected(self):
+        self.public_snapshot="d"*64
+        with self.assertRaisesRegex(ValueError,"public D1 snapshot differs"):self.reconcile()
+        self.assertEqual(self.readbacks,0)
+    def test_post_readback_source_drift_rejected(self):
+        self.after_readback=lambda:setattr(self,"head_ok",False)
+        with self.assertRaisesRegex(ValueError,"source moved"):self.reconcile()
+        self.assertEqual(self.readbacks,1)
+
 
 if __name__=="__main__":unittest.main()
