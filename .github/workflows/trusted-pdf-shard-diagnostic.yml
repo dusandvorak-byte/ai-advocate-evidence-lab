@@ -101,8 +101,8 @@ jobs:
               except (subprocess.SubprocessError,ValueError,IndexError):
                   return False
           # One exact protected bootstrap for non-PDF successor tooling only.
-          EDITORIAL_BOOTSTRAP_BASE = "96a9e3ba9b50918023ca0ad09fee13fd650a0aee"
-          EDITORIAL_BOOTSTRAP_DELTA = "9a5ddaf4ee720357ceceef5f90eaead5e5c59b2023b904ad9178454266211d01"
+          EDITORIAL_BOOTSTRAP_BASE = "4ad7d3e90399416fcaf9f2273b466cc10dd03960"
+          EDITORIAL_BOOTSTRAP_DELTA = "ad2c18209357196c9d90139818f574e76bb85acc9cfb44c7db2971e2cdc83210"
           editorial_bootstrap_pin = rb'(?m)^          EDITORIAL_BOOTSTRAP_DELTA = "[0-9a-f]{64}"$'
           editorial_bootstrap_zero = b'          EDITORIAL_BOOTSTRAP_DELTA = "' + b'0'*64 + b'"'
 
@@ -114,7 +114,7 @@ jobs:
               try:
                   if git("rev-parse",after+"^1").strip()!=before.encode():return False
                   changed=git("diff","--name-only","--no-renames","-z",before,after).split(b"\0")[:-1]
-                  expected=('.github/workflows/trusted-pdf-shard-diagnostic.yml', 'cannainsider3/editorial-retained-successor.py', 'cannainsider3/test_retained_editorial_successor.py')
+                  expected=('.github/workflows/trusted-pdf-shard-diagnostic.yml', 'cannainsider3/activate-public-mirror.py', 'cannainsider3/editorial-retained-cover.mjs', 'cannainsider3/editorial-retained-payload.py', 'cannainsider3/editorial-retained-successor.py', 'cannainsider3/prepare-retained-editorial-audit.py', 'cannainsider3/test_retained_editorial_cover.py', 'ops/release-pipeline/publisher_capsule.py')
                   if len(changed)!=len(expected) or set(changed)!={p.encode() for p in expected}:
                       return False
                   rows=[]
@@ -207,7 +207,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$PRIOR_RECEIPT" =~ ^[1-9][0-9]*$ ]]
-          (cd cannainsider3 && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -q test_retained_editorial test_retained_editorial_successor)
+          (cd cannainsider3 && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -q test_retained_editorial test_retained_editorial_successor test_retained_editorial_cover)
           if [[ -f .release/cannainsider-web-successor.json ]]; then node --test test/spisovna-thematic.test.mjs; fi
           python3 cannainsider3/prepare-retained-editorial-audit.py --prior-receipt-run "$PRIOR_RECEIPT" --output "$RUNNER_TEMP/editorial-payload.zip" --proof "$RUNNER_TEMP/editorial-proof.json"
       - name: Retain the protected editorial artifact (no activation)

@@ -2,6 +2,7 @@
 The caller must first bind the run/commit/artifact digest to its authorized
 capsule. This helper cannot upload, deploy, touch R2/D1 or authorize anything.
 """
+import base64
 import hashlib
 import io
 import json
@@ -15,6 +16,11 @@ PATHS=(
  'explorer/spisovna.css','explorer/thematic.mjs','index.html','live-dockets.js',
  'news/15122026-014.html','news/index.html','zpravy/15122026-014.html','zpravy/index.html',
 )
+COVER_PATH="assets/editorial/charta-77-redakcni-ilustrace.webp"
+COVER_SHA256="5a58ce8ed5ef306bce8dd45fa54d40b69f2f06e42d2eb7cfd89e8c266d7c39fa"
+COVER_SIZE=527204
+COVER_PATHS=tuple(sorted((*PATHS,COVER_PATH)))
+COVER_MODULE_MARKER=b"export const editorialCoverV9=true;\n"
 PREFIX='editorial-site/'
 MARKER=PREFIX+'.editorial-source-commit'
 LIMIT=1024*1024
@@ -23,15 +29,37 @@ TOTAL=2*1024*1024
 def digest(data):
     return hashlib.sha256(data).hexdigest()
 
+def inventory(paths):
+    if len(paths)==len(PATHS) and set(paths)==set(PATHS):return PATHS
+    if len(paths)==len(COVER_PATHS) and set(paths)==set(COVER_PATHS):return COVER_PATHS
+    raise ValueError("unapproved retained editorial inventory")
+
+def text_or_cover(path,raw):
+    if path==COVER_PATH:
+        if (len(raw)!=COVER_SIZE or digest(raw)!=COVER_SHA256 or raw[:4]!=b"RIFF"
+                or raw[8:12]!=b"WEBP" or int.from_bytes(raw[4:8],"little")!=len(raw)-8):
+            raise ValueError("exact reviewed Charter cover bytes differ")
+        return base64.b64encode(raw).decode("ascii")
+    return raw.decode("utf-8")
+
+def source_bytes(path,text):
+    if path==COVER_PATH:
+        raw=base64.b64decode(text,validate=True)
+        if text_or_cover(path,raw)!=text:raise ValueError("noncanonical Charter cover encoding")
+        return raw
+    return text.encode("utf-8")
+
+
 def verify_artifact(data,source,artifact_sha,paths):
     if (not re.fullmatch(r'[0-9a-f]{40}',source) or not re.fullmatch(r'[0-9a-f]{64}',artifact_sha)
-            or digest(data)!=artifact_sha or len(paths)!=len(PATHS) or set(paths)!=set(PATHS)):
+            or digest(data)!=artifact_sha):
         raise ValueError('editorial artifact does not match the authorized capsule')
+    paths=inventory(paths)
     manifest={}; files={}
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         entries=archive.infolist()
         names=[entry.filename for entry in entries]
-        required={PREFIX+p for p in PATHS}|{PREFIX+'web/'+p for p in PATHS}|{MARKER}
+        required={PREFIX+p for p in paths}|{PREFIX+'web/'+p for p in paths}|{MARKER}
         if len(names)!=len(required) or set(names)!=required:
             raise ValueError('editorial ZIP requires exact root and historical alias inventory')
         total=0
@@ -39,15 +67,20 @@ def verify_artifact(data,source,artifact_sha,paths):
             if e.is_dir() or stat.S_IFMT(e.external_attr>>16) not in (0,stat.S_IFREG) or not 1<=e.file_size<=LIMIT:
                 raise ValueError('nonregular, empty, or oversized editorial member')
             total+=e.file_size
-        if total>2*TOTAL+41 or archive.read(MARKER)!=source.encode('ascii')+b'\n':
+        allowed_total=2*(TOTAL+(COVER_SIZE if COVER_PATH in paths else 0))+41
+        if total>allowed_total or archive.read(MARKER)!=source.encode('ascii')+b'\n':
             raise ValueError('editorial source marker or total size differs')
-        for path in PATHS:
+        text_total=0
+        for path in paths:
             raw=archive.read(PREFIX+path)
+            if path!=COVER_PATH:
+                text_total+=len(raw)
+                if text_total>TOTAL:raise ValueError("editorial text payload too large")
             if raw!=archive.read(PREFIX+'web/'+path):
                 raise ValueError('nonidentical historical editorial alias: '+path)
             # Strict UTF-8; JS TextEncoder must recreate exact original bytes.
-            text=raw.decode('utf-8')
-            if text.encode('utf-8')!=raw:
+            text=text_or_cover(path,raw)
+            if source_bytes(path,text)!=raw:
                 raise ValueError('noncanonical editorial source bytes')
             files[path]=text
             manifest[path]={'sha256':digest(raw),'size':len(raw)}
@@ -58,7 +91,7 @@ def payload_module(source,manifest,files):
     canonical=lambda value:json.dumps(value,ensure_ascii=True,separators=(',',':'),sort_keys=True)
     return ('export const editorialSource='+canonical(source)+';\n'+
             'export const editorialManifest='+canonical(manifest)+';\n'+
-            'export const editorialFiles='+canonical(files)+';\n').encode('ascii')
+            'export const editorialFiles='+canonical(files)+';\n').encode('ascii')+(COVER_MODULE_MARKER if COVER_PATH in files else b'')
 
 GIT_PREFIX='.release/cannainsider-web-source/'
 
@@ -85,10 +118,10 @@ def immutable_overlay_from_verified_receipt(prior_receipt,anchor,actual_module_s
             or not re.fullmatch(r'[0-9a-f]{40}',overlay.get('design_source_sha',''))
             or not re.fullmatch(r'[0-9a-f]{40}',overlay.get('payload_source_sha',''))
             or not re.fullmatch(r'[0-9a-f]{64}',overlay.get('artifact_sha256',''))
-            or type(overlay.get('audit_run')) is not int or overlay['audit_run']<1 or set(overlay.get('files') or {})!=set(PATHS)):
+            or type(overlay.get('audit_run')) is not int or overlay['audit_run']<1):
         raise ValueError('invalid prior editorial overlay proof')
     texts={}; manifest={}; total=0
-    for p in PATHS:
+    for p in inventory(overlay.get('files') or {}):
         entry=overlay['files'][p]
         if (not isinstance(entry,dict) or set(entry)!={'git_blob','sha256','size'}
                 or not re.fullmatch(r'[0-9a-f]{40}',entry['git_blob']) or not re.fullmatch(r'[0-9a-f]{64}',entry['sha256'])
@@ -98,9 +131,9 @@ def immutable_overlay_from_verified_receipt(prior_receipt,anchor,actual_module_s
         oid=hashlib.sha1(b'blob '+str(len(data)).encode('ascii')+b'\0'+data).hexdigest()
         if oid!=entry['git_blob'] or digest(data)!=entry['sha256'] or len(data)!=entry['size']:
             raise ValueError('prior editorial Git bytes differ '+p)
-        total+=len(data)
+        if p!=COVER_PATH:total+=len(data)
         if total>TOTAL:raise ValueError('prior editorial payload too large')
-        texts[p]=data.decode('utf-8')
+        texts[p]=text_or_cover(p,data)
         manifest[p]={'sha256':entry['sha256'],'size':entry['size']}
     return payload_module(overlay['design_source_sha'],manifest,texts)
 

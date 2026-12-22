@@ -20,7 +20,18 @@ V2_PATHS=frozenset(HOMES+EXPLORER+("explorer/registry.mjs","explorer/spisovna.cs
     "live-dockets.js","news/index.html","zpravy/index.html"))|CHARTA
 V2_DYNAMIC=frozenset(HOMES+("news/index.html","zpravy/index.html"))|CHARTA
 V2_SCHEMA="retained-editorial-review-v2"
+COVER_SCHEMA="retained-editorial-v9-cover-v1"
+COVER_PATH="assets/editorial/charta-77-redakcni-ilustrace.webp"
+COVER_SHA="5a58ce8ed5ef306bce8dd45fa54d40b69f2f06e42d2eb7cfd89e8c266d7c39fa"
+COVER_SIZE=527204
+
+def exact_cover(raw):
+    require(len(raw)==COVER_SIZE and digest(raw)==COVER_SHA and raw[:4]==b"RIFF"
+            and raw[8:12]==b"WEBP" and int.from_bytes(raw[4:8],"little")==len(raw)-8,
+            "exact reviewed Charter cover differs")
+    return raw
 MAX_V2_INTENT=64*1024
+MAX_COVER_INTENT=96*1024
 CHARTA_STYLE=re.compile(rb'<style id="ci-charter-journal">\n([^<]{1,8192})\n</style>\n')
 SHA=re.compile(r"[0-9a-f]{64}")
 COMMIT=re.compile(r"[0-9a-f]{40}")
@@ -111,6 +122,16 @@ def charter_article_equal(old,new,p):
 
 def verify_live_charta_successor(raw,live,p):
     mark=b'<style id="ci-charter-journal">'
+    cover_markers=((b"style",b"ci-v9-article-reading"),(b"script",b"ci-v9-source-reader"))
+    for tag,ident in cover_markers:
+        marker=b'id="'+ident+b'"'
+        if marker not in raw and marker not in live:continue
+        pattern=rb'<'+tag+rb' id="'+ident+rb'">.*?</'+tag+rb'>'
+        expected=re.findall(pattern,raw,re.S)
+        require(raw.count(marker)==live.count(marker)==len(expected)==1 and re.findall(pattern,live,re.S)==expected,
+                "live V9 Charter reading controls differ "+p)
+        if tag==b"script":
+            require(("/"+COVER_PATH).encode() in expected[0],"live V9 Charter cover reference differs "+p)
     if mark not in raw:return
     styles=CHARTA_STYLE.findall(raw)
     require(len(styles)==1 and raw.count(mark)==live.count(mark)==1 and CHARTA_STYLE.findall(live)==styles,
@@ -146,7 +167,7 @@ def digest(b):return hashlib.sha256(b).hexdigest()
 def exact(value,fields):return isinstance(value,dict) and set(value)==fields
 def matches(pattern,x):return isinstance(x,str) and pattern.fullmatch(x) is not None
 def check_intent(intent):
-    require(exact(intent,FIELDS) and intent["schema"] in ("explorer-housekeeping-v1",V2_SCHEMA)
+    require(exact(intent,FIELDS) and intent["schema"] in ("explorer-housekeeping-v1",V2_SCHEMA,COVER_SCHEMA)
             and matches(COMMIT,intent["base_sha"]) and matches(COMMIT,intent["prior_release_sha"])
             and matches(UUID,intent["prior_worker_version"]) and matches(SHA,intent["prior_receipt_sha256"])
             and type(intent["prior_receipt_run"]) is int and intent["prior_receipt_run"]>0,
@@ -156,7 +177,7 @@ def check_intent(intent):
             and all(matches(SHA,v) for v in test_change.values()) and test_change["before_sha256"]!=test_change["after_sha256"]),
             "invalid exact Explorer test change")
     changes=intent["changes"]
-    v2=intent["schema"]==V2_SCHEMA
+    v2=intent["schema"] in (V2_SCHEMA,COVER_SCHEMA)
     require((isinstance(changes,dict) and bool(changes) and set(changes)<=V2_PATHS) if v2 else
             (exact(changes,PATHS) or exact(changes,PATHS|CHARTA)),"wrong successor change set")
     for p in changes:
@@ -219,17 +240,27 @@ def verify_source_delta(repo,before,after):
     require(matches(COMMIT,before) and matches(COMMIT,after) and before!=after,
             "invalid exact successor source range")
     raw=read_blob(repo,after,INTENT)
-    require(0<len(raw)<=MAX_V2_INTENT,"invalid successor intent size")
+    require(0<len(raw)<=MAX_COVER_INTENT,"invalid successor intent size")
     def unique_pairs(pairs):
         d=dict(pairs)
         require(len(d)==len(pairs),"duplicate successor intent key")
         return d
     intent=check_intent(json.loads(raw,object_pairs_hook=unique_pairs))
-    require(intent["schema"]==V2_SCHEMA or len(raw)<=8192,"invalid v1 successor intent size")
+    require(len(raw)<=({V2_SCHEMA:MAX_V2_INTENT,COVER_SCHEMA:MAX_COVER_INTENT}.get(intent["schema"],8192)),
+            "invalid schema-specific successor intent size")
     require(intent["base_sha"]==before,"successor base not exact")
     verify_first_parent(repo,before,after)
     changed=git(repo,"diff","--name-only","--no-renames","-z",before,after).split(b"\0")[:-1]
     expected={INTENT}|{prefix+p for prefix in ("web/",PIN) for p in intent["changes"]}
+    if intent["schema"]==COVER_SCHEMA:
+        require(CHARTA<=set(intent["changes"]) or all(
+            ("/"+COVER_PATH).encode() in read_blob(repo,before,"web/"+p) for p in CHARTA),
+            "first image generation requires both reviewed Charter HTML files")
+        for prefix in ("web/",PIN):
+            old=read_blob(repo,before,prefix+COVER_PATH,optional=True)
+            exact_cover(read_blob(repo,after,prefix+COVER_PATH))
+            if old is None:expected.add(prefix+COVER_PATH)
+            else:exact_cover(old)
     tc=intent["explorer_test_change"]
     if tc is not None:
         expected.add(EXPLORER_TEST)
@@ -244,7 +275,7 @@ def verify_source_delta(repo,before,after):
             for ref,name in ((before,"prior"),(after,"next")):
                 require(digest(read_blob(repo,ref,prefix+p))==r[name+"_"+kind+"_sha256"],
                         "successor Git bytes differ from intent "+prefix+p)
-        if intent["schema"]==V2_SCHEMA:
+        if intent["schema"] in (V2_SCHEMA,COVER_SCHEMA):
             require(v2_projection(p,r,read_blob(repo,before,"web/"+p),read_blob(repo,before,PIN+p),
                                  read_blob(repo,after,"web/"+p))==read_blob(repo,after,PIN+p),
                     "v2 proposed pin differs from source projection "+p)
@@ -283,17 +314,27 @@ def projection(paths,intent,prior_receipt,receipt_bytes,read_prior,read_pinned,r
             and prior_receipt.get("target_sha")==intent["prior_release_sha"]
             and prior_receipt.get("status")=="live_readback_verified","successor prior protected receipt differs")
     desc=prior_receipt.get("editorial_overlay") or {}
-    require(matches(COMMIT,desc.get("payload_source_sha")) and exact(desc.get("files"),set(paths)),"missing prior audited editorial descriptor")
+    cover=intent["schema"]==COVER_SCHEMA
+    prior_inventory=set(desc.get("files") or {})
+    require(set(paths)==V2_PATHS|( {COVER_PATH} if cover else set()),"successor target inventory differs")
+    require(matches(COMMIT,desc.get("payload_source_sha"))
+            and prior_inventory in ((V2_PATHS,V2_PATHS|{COVER_PATH}) if cover else (V2_PATHS,)),
+            "missing prior audited editorial descriptor")
     result={}
     charter_styles=[]
     for p in paths:
+        if p==COVER_PATH:
+            next_bytes=exact_cover(read_source(p))
+            require(next_bytes==exact_cover(read_pinned(p)),"cover source and pin differ")
+            if p not in prior_inventory:
+                result[p]=next_bytes
+                continue
         old=read_prior(p);record=desc["files"][p]
         require(exact(record,{"git_blob","size","sha256"}) and matches(COMMIT,record["git_blob"])
                 and digest(old)==record["sha256"] and len(old)==record["size"]
                 and old==immutable_reader(PIN+p,desc["payload_source_sha"],record["git_blob"]),
                 "successor current snapshot differs from prior sealed payload "+p)
-        if intent["schema"]==V2_SCHEMA:
-            require(set(paths)==V2_PATHS,"v2 retained inventory differs")
+        if intent["schema"] in (V2_SCHEMA,COVER_SCHEMA):
             if p in intent["changes"]:
                 require(callable(read_base_source),"missing exact v2 prior source")
                 next_bytes=v2_projection(p,intent["changes"][p],read_base_source(p),old,read_source(p))
@@ -314,6 +355,9 @@ def projection(paths,intent,prior_receipt,receipt_bytes,read_prior,read_pinned,r
             require(digest(old)==row["prior_payload_sha256"] and digest(next_bytes)==row["next_payload_sha256"],
                     "successor projected digests differ from intent "+p)
         result[p]=next_bytes
+    if cover:
+        link=('/'+COVER_PATH).encode()
+        require(all(link in result[p] for p in CHARTA),"approved cover must be linked by both Charter payloads")
     require(not charter_styles or (len(charter_styles)==2 and charter_styles[0]==charter_styles[1]),
             "Charter typography must match both languages")
     return result

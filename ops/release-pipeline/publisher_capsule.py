@@ -16,6 +16,8 @@ VERSION = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 ID = re.compile(r"doc-[a-z0-9-]+")
 PATH = re.compile(r"documents/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_.-]+[.]pdf")
 WEB_PATH = re.compile(r"(?:(?:live\-dockets\.js|explorer/app\.mjs|explorer/case\-cards\.mjs|explorer/curated\-labels\.mjs|explorer/document\-evidence\.mjs|explorer/index\.html|explorer/registry\.mjs|explorer/spisovna\.css|explorer/thematic\.mjs)|index[.]html|en[.]html|news-feed[.]js|kc/index[.]html|(?:zpravy|news)/[A-Za-z0-9_.-]+[.]html)")
+V9_COVER_PATH="assets/editorial/charta-77-redakcni-ilustrace.webp"
+V9_COVER_INVENTORY=frozenset(('en.html', 'explorer/app.mjs', 'explorer/case-cards.mjs', 'explorer/curated-labels.mjs', 'explorer/document-evidence.mjs', 'explorer/index.html', 'explorer/registry.mjs', 'explorer/spisovna.css', 'explorer/thematic.mjs', 'index.html', 'live-dockets.js', 'news/15122026-014.html', 'news/index.html', 'zpravy/15122026-014.html', 'zpravy/index.html')+(V9_COVER_PATH,))
 ARTIFACT_SHA = re.compile(r"[0-9a-f]{64}")
 SCOPE = "publish-cannainsider-capsule"
 ISSUE_DATE=re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -129,7 +131,8 @@ def verify_capsule(raw, trusted_authorization, *, date_ledger_raw=None):
                 and matches(ARTIFACT_SHA,web["artifact_sha256"])
                 and isinstance(web["paths"],list) and 0 < len(web["paths"]) <= 20
                 and len(set(web["paths"]))==len(web["paths"])
-                and all(matches(WEB_PATH,p) for p in web["paths"]), "invalid audited web asset anchor")
+                and all(matches(WEB_PATH,p) or p==V9_COVER_PATH for p in web["paths"])
+                and (V9_COVER_PATH not in web["paths"] or (set(web["paths"])==V9_COVER_INVENTORY and c["documents"]==[])), "invalid audited web asset anchor")
     docs = c["documents"]
     if "date_corrections" in c:
         require(docs==[] and isinstance(date_ledger_raw,bytes) and digest(date_ledger_raw)==DATE_REVIEW_SHA256,

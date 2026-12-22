@@ -1378,6 +1378,19 @@ def install_live_thematic_views(work, code_commit, *, date_runtime=False):
     worker.write_text(text)
     return THEMATIC_MODULES
 
+def install_cover_chronology(work,code_commit,editorial_module):
+    """One exact cosmetic chronology replacement, only on the fixed V9 cover lane."""
+    if not editorial_module or not editorial_module.endswith(editorial_payload.COVER_MODULE_MARKER):
+        return
+    require(code_commit==sync.SLALOM_CODE,"V9 chronology requires the pinned legacy Worker source")
+    worker=work/"cannainsider3/unified-preview-worker.mjs"
+    src=worker.read_text()
+    old=' return \'<!doctype html><html lang="\'+lang+\'"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CannaInsider 3.0 – \'+(en?\'Chronology\':\'Chronologie\')+\'</title><style>body{font:16px system-ui;max-width:64rem;margin:2rem auto;padding:0 1rem;line-height:1.55}li{margin:.65rem 0}a{color:inherit}</style><main><h1>CannaInsider 3.0 – \'+(en?\'Chronology\':\'Chronologie\')+\'</h1><p>\'+reg.counts.total+(en?\' records; newest first.\':\' položek; nejnovější nahoře.\')+\'</p><p><a href="\'+(en?\'/en.html\':\'/\')+\'">\'+(en?\'Home\':\'Úvodní stránka\')+\'</a> · <a href="/chronology/?lang=\'+(en?\'cs\':\'en\')+\'">\'+(en?\'Česky\':\'English\')+\'</a></p><ol>\'+records.map(d=>entry(d,lang)).join(\'\')+\'</ol></main></html>\';'
+    new=' const home=en?\'/en.html\':\'/\',latest=en?\'/news/15122026-014.html\':\'/zpravy/15122026-014.html\',archive=en?\'/news/index.html\':\'/zpravy/index.html\',support=en?\'/en.html#support\':\'/#podpora\';\n const seal=\'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA5NiA5NiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsbGVkYnk9InRpdGxlIj4KPHRpdGxlIGlkPSJ0aXRsZSI+Q2FubmFJbnNpZGVyIOKAkyBwZcSNZcWlIGTFr2thesWvIGEgc3ByYXZlZGxub3N0aTwvdGl0bGU+CjxjaXJjbGUgY3g9IjQ4IiBjeT0iNDgiIHI9IjQ0IiBmaWxsPSIjMjUzYzJjIi8+CjxjaXJjbGUgY3g9IjQ4IiBjeT0iNDgiIHI9IjQwLjQiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2Y0ZWZlNCIgc3Ryb2tlLXdpZHRoPSIxIiBvcGFjaXR5PSIuOCIvPgo8ZyBmaWxsPSIjZjRlZmU0Ij4KICA8IS0tIE9uZSBzZXZlbi1ibGFkZWQgbGVhZiwgZ3Jvd24gb3V0IG9mIHRoZSBwaWxsYXIgb2YganVzdGljZS4gLS0+CiAgPHBhdGggZD0iTTQ4IDEzQzQzIDIwIDQxIDI5IDQ0IDM4TDQ4IDQ2IDUyIDM4QzU1IDI5IDUzIDIwIDQ4IDEzWiIvPgogIDxwYXRoIGQ9Ik00NyA0NUMzNiA0MSAzMCAzMyAyOSAyMSAzOCAyNSA0MyAzNCA0NyA0NVoiLz4KICA8cGF0aCBkPSJNNDkgNDVDNjAgNDEgNjYgMzMgNjcgMjEgNTggMjUgNTMgMzQgNDkgNDVaIi8+CiAgPHBhdGggZD0iTTQ2IDQ2QzM0IDQ2IDI0IDQwIDIwIDMxIDMyIDMxIDQwIDM3IDQ2IDQ2WiIvPgogIDxwYXRoIGQ9Ik01MCA0NkM2MiA0NiA3MiA0MCA3NiAzMSA2NCAzMSA1NiAzNyA1MCA0NloiLz4KICA8cGF0aCBkPSJNNDYgNDhDMzcgNTIgMjkgNTEgMjQgNDUgMzQgNDMgNDAgNDUgNDYgNDhaIi8+CiAgPHBhdGggZD0iTTUwIDQ4QzU5IDUyIDY3IDUxIDcyIDQ1IDYyIDQzIDU2IDQ1IDUwIDQ4WiIvPgo8L2c+CjxwYXRoIGQ9Ik00OCA0M3YzMk0xOSA1NGMxMSAwIDE4LTMuNSAyOS0zLjVTNjYgNTQgNzcgNTRNMzcgNzhoMjIiIHN0cm9rZT0iI2Y0ZWZlNCIgZmlsbD0ibm9uZSIgc3Ryb2tlLXdpZHRoPSIzLjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPgo8Y2lyY2xlIGN4PSI0OCIgY3k9IjUwLjUiIHI9IjQuMyIgZmlsbD0iI2FkMzU0MSIgc3Ryb2tlPSIjZjRlZmU0IiBzdHJva2Utd2lkdGg9IjEuNiIvPgo8ZyBmaWxsPSJub25lIiBzdHJva2U9IiNmNGVmZTQiIHN0cm9rZS13aWR0aD0iMS44IiBzdHJva2UtbGluZWpvaW49InJvdW5kIj48cGF0aCBkPSJtMTkgNTQtOC41IDE0aDE3TDE5IDU0Wm01OCAwLTguNSAxNGgxN0w3NyA1NFoiLz48L2c+CjxwYXRoIGZpbGw9IiNmNGVmZTQiIGQ9Ik05IDY4aDIwYy0xLjYgNS4yLTUuMyA4LTEwIDhzLTguNC0yLjgtMTAtOFptNTggMGgyMGMtMS42IDUuMi01LjMgOC0xMCA4cy04LjQtMi44LTEwLThaIi8+Cjwvc3ZnPgo=\';\n return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>CannaInsider 3.0 – ${en?\'Chronology\':\'Chronologie\'}</title><link rel="icon" type="image/svg+xml" href="${seal}"><style>\n :root{color:#17211b;background:#f4efe4;font:16px/1.55 Arial,sans-serif}*{box-sizing:border-box}body{margin:0}a{color:inherit;text-underline-offset:.18em;overflow-wrap:anywhere}a:focus-visible{outline:2px solid #a72434;outline-offset:3px}.ci-chron-shell{max-width:1288px;margin:auto}.ci-chron-top{padding:8px clamp(12px,4vw,48px);background:#253c2c;color:#fff;font-size:.73rem;font-weight:700;letter-spacing:.06em}.ci-chron-mast{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:clamp(12px,2.1vw,25px) clamp(12px,4vw,48px);background:#f4efe4;border-bottom:4px solid #17211b}.ci-chron-brand{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:clamp(5px,1.3vw,20px);min-width:0;text-decoration:none}.ci-brand-mark{grid-column:1;grid-row:1/span 2;width:clamp(31px,5.5vw,76px);height:auto}.ci-chron-brand b{grid-column:2;grid-row:1;font:700 clamp(24px,4.9vw,70px)/.95 Georgia,serif;letter-spacing:-.06em;white-space:nowrap;min-width:0}.ci-chron-brand b i{font:inherit;font-style:normal;color:#a72434}.ci-chron-brand small{grid-column:2;grid-row:2;font-weight:700;line-height:1.35}.ci-chron-heart{display:block;width:clamp(39px,5.5vw,76px);height:auto;object-fit:contain;mix-blend-mode:multiply}.ci-chron-nav{display:flex;flex-wrap:wrap;gap:0;align-items:center;background:#253c2c;padding:0 clamp(6px,4vw,48px);color:#fff}.ci-chron-nav a{display:inline-flex;align-items:center;padding:.5rem .85rem;min-height:44px;font-weight:700;text-decoration:none;border-bottom:3px solid transparent;white-space:normal}.ci-chron-nav a[aria-current=page]{border-bottom-color:#da5b58}.ci-chron-nav a:focus-visible{outline:2px solid #e8ad61;outline-offset:-3px}main{max-width:1100px;margin:0 auto;padding:clamp(18px,4vw,44px) clamp(12px,4vw,35px) 2rem}h1{font:700 clamp(28px,4.2vw,55px)/1.08 Georgia,serif;letter-spacing:-.035em;margin:0 0 .6rem}main>p{margin:.5rem 0 1.3rem;color:#37493c;font-weight:650}ol{margin:0;padding-inline-start:2rem;border-inline-start:2px solid #687c64}li{margin:0 0 .8rem;padding:.7rem .75rem;border-bottom:1px solid #bcbcab;background:#faf6eb;overflow-wrap:anywhere}li::marker{font-size:.8rem;color:#53634f}li time{font-weight:750;color:#253c2c}li a{font-weight:700}.ci-chron-return{display:flex;flex-wrap:wrap;gap:.45rem;margin-top:1rem}\n @media(max-width:600px){.ci-chron-brand b{font-size:clamp(21px,6.2vw,36px)}.ci-chron-brand small{font-size:.69rem}.ci-chron-heart{width:39px}.ci-chron-nav a{font-size:.82rem;padding:.5rem .6rem}ol{padding-inline-start:1.6rem}li{padding:.55rem .5rem}}\n @media(max-width:360px){.ci-chron-brand b{font-size:clamp(18px,5.8vw,22px)}.ci-brand-mark{width:31px}}\n </style></head><body><div class="ci-chron-shell"><div class="ci-chron-top">${en?\'Independent evidence memory\':\'Nezávislá důkazní paměť\'}</div><header class="ci-chron-mast"><a class="ci-chron-brand" href="${home}"><img class="ci-brand-mark" src="${seal}" alt="" aria-hidden="true" width="96" height="96"><b>CannaInsider<i>.EU</i></b><small>${en?\'Evidence reporter\':\'Reportér důkazů\'}</small></a><img class="ci-chron-heart" src="/assets/votruba/heart-red-grayscale.png" alt="" width="76" height="93"></header><nav class="ci-chron-nav" aria-label="${en?\'Main navigation\':\'Hlavní navigace\'}"><a href="${home}">${en?\'Home\':\'Úvodní stránka\'}</a><a href="${latest}">${en?\'Latest report\':\'Právě teď\'}</a><a href="${archive}">${en?\'News archive\':\'Archiv zpráv\'}</a><a href="/explorer/?lang=${lang}">${en?\'Evidence Explorer\':\'Spisovna\'}</a><a href="/chronology/?lang=${lang}" aria-current="page">${en?\'Chronology\':\'Chronologie\'}</a><a href="${support}">${en?\'Support\':\'Podpořit\'}</a><a href="/chronology/?lang=${en?\'cs\':\'en\'}">${en?\'Česky\':\'English\'}</a></nav><main><h1>CannaInsider 3.0 – ${en?\'Chronology\':\'Chronologie\'}</h1><p>${reg.counts.total}${en?\' records; newest first.\':\' položek; nejnovější nahoře.\'}</p><ol>${records.map(d=>entry(d,lang)).join(\'\')}</ol></main></div></body></html>`;'
+    require(src.count(old)==1,"V9 chronology presentation boundary differs")
+    worker.write_text(src.replace(old,new,1))
+
+
 def date_runtime_enabled(manifest_raw):
     manifest=json.loads(manifest_raw,object_pairs_hook=sync.capsule_contract.unique)
     fields={"publication_verified_at","publication_verified_date","publication_verification"}
@@ -1412,6 +1425,7 @@ def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_
             date_runtime=date_runtime_enabled(candidate_bytes)
             require(not date_runtime or code_commit==sync.SLALOM_CODE,"date runtime requires the existing typed Slalom code anchor")
             thematic_files=install_live_thematic_views(work,code_commit,date_runtime=date_runtime)
+            install_cover_chronology(work,code_commit,editorial_module)
             date_tracked=set()
             if date_runtime:
                 active_renderers={"scripts/render-latest-records.mjs":"7b4d1ee15cd16224edd26e172b7a8f9c63574214",
@@ -1468,6 +1482,7 @@ def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_
 
 def install_editorial_entry(work,contents):
     require(type(contents) is bytes and 0<len(contents)<=3*1024*1024,"invalid generated editorial module")
+    has_cover=contents.endswith(editorial_payload.COVER_MODULE_MARKER)
     paths={"editorial-projection-data.mjs":contents,
            "editorial-retained-assets.mjs":(HERE/"editorial-retained-assets.mjs").read_bytes(),
            "versioned-editorial-worker.mjs":b"""import app from './versioned-preview-worker.mjs';
@@ -1479,6 +1494,13 @@ export default {fetch(request,env,ctx){
  return exact.then(handler=>handler.fetch(request,env,ctx));
 }};
 """}
+    if has_cover:
+        paths["editorial-retained-cover.mjs"]=(HERE/"editorial-retained-cover.mjs").read_bytes()
+        entry=paths["versioned-editorial-worker.mjs"]
+        paths["versioned-editorial-worker.mjs"]=entry.replace(
+            b"import {makeEditorialProjection,withEditorialAssets} from './editorial-retained-assets.mjs';",
+            b"import {withEditorialAssets} from './editorial-retained-assets.mjs';\n"
+            b"import {makeCoverProjection as makeEditorialProjection} from './editorial-retained-cover.mjs';")
     for path,b in paths.items():
         with (work/path).open("xb") as f:f.write(b)
     return "versioned-editorial-worker.mjs"
@@ -1672,7 +1694,7 @@ def capture_failed_editorial_319():
 
 def retained_editorial_scope(capsule):
     web=capsule.get("web_assets")
-    return bool(web and not capsule.get("documents") and set(web["paths"])==set(editorial_payload.PATHS))
+    return bool(web and not capsule.get("documents") and set(web["paths"]) in (set(editorial_payload.PATHS),set(editorial_payload.COVER_PATHS)))
 
 def require_retained_editorial_scope(capsule):
     web=capsule.get("web_assets")
@@ -1716,9 +1738,9 @@ def read_editorial_overlay(web,artifact,prior_version,prior_release,prior_run,gi
     manifest,files=editorial_payload.verify_artifact(inner,source,sha(inner),web["paths"])
     descriptor={"design_source_sha":source,"payload_source_sha":source,"audit_run":web["audit_run"],
                 "artifact_sha256":web["artifact_sha256"],"files":{}}
-    for path in editorial_payload.PATHS:
+    for path in editorial_payload.inventory(web["paths"]):
         b=git_reader(editorial_payload.GIT_PREFIX+path,source)
-        require(files[path].encode("utf-8")==b,"protected editorial bytes differ from immutable Git payload")
+        require(editorial_payload.source_bytes(path,files[path])==b,"protected editorial bytes differ from immutable Git payload")
         oid=hashlib.sha1(b"blob "+str(len(b)).encode("ascii")+b"\0"+b).hexdigest()
         descriptor["files"][path]={**manifest[path],"git_blob":oid}
     return descriptor,editorial_payload.payload_module(source,manifest,files)
@@ -1770,13 +1792,23 @@ def editorial_proof_digest(record,descriptor):
 
 
 def editorial_target_probes(descriptor):
-    return {(h,"/snapshot/"+p):descriptor["files"][p]["sha256"] for h in sync.HOSTS for p in editorial_payload.PATHS}
+    return {(h,"/snapshot/"+p):descriptor["files"][p]["sha256"] for h in sync.HOSTS for p in editorial_payload.inventory(descriptor["files"])}
 
 
 def editorial_readback(probes,version,descriptor,*,read=None):
     read=read_public if read is None else read
     require(probes==editorial_target_probes(descriptor),"retained editorial probe inventory differs")
-    verify_web_readback(probes,version,web={"paths":list(editorial_payload.PATHS)},read=read)
+    paths=editorial_payload.inventory(descriptor["files"])
+    verify_web_readback({k:v for k,v in probes.items() if not k[1].endswith("/"+editorial_payload.COVER_PATH)},
+                        version,web={"paths":list(editorial_payload.PATHS)},read=read)
+    if editorial_payload.COVER_PATH in paths:
+        cover=editorial_payload.COVER_PATH
+        for host in sync.HOSTS:
+            for path in ("/"+cover,"/web/"+cover,"/snapshot/"+cover):
+                data,head=read(host,path,version)
+                editorial_payload.text_or_cover(cover,data)
+                require(head.get("Content-Type","").split(";",1)[0].strip().lower()=="image/webp",
+                        "approved Charter cover MIME mismatch")
     for (host,path),digest in probes.items():
         alias="/snapshot/web/"+path.removeprefix("/snapshot/")
         response,headers=read(host,alias,version)
@@ -1784,6 +1816,9 @@ def editorial_readback(probes,version,descriptor,*,read=None):
         if sha(response)!=digest:
             raise exact_web_asset_mismatch("retained editorial historical alias differs",host,alias,response,
                                            headers,digest,size)
+        if alias.endswith("/"+editorial_payload.COVER_PATH):
+            editorial_payload.text_or_cover(editorial_payload.COVER_PATH,response)
+            require(headers.get("Content-Type","").split(";",1)[0].strip().lower()=="image/webp","approved Charter cover historical MIME mismatch")
         if alias.endswith("/explorer/index.html"):
             require(headers.get("Content-Type","").split(";",1)[0].strip().lower()=="text/html","invalid Explorer historical MIME")
             b,live_headers=read(host,"/web/explorer/",version)

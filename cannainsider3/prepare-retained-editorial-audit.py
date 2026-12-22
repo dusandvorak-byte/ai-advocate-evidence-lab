@@ -1,4 +1,4 @@
-"""Existing protected audit lane: exactly 15 web payload paths, no PDF rebuild."""
+"""Existing protected audit lane: exactly 15 web payload paths or the fixed V9 cover successor, no PDF rebuild."""
 import argparse
 import importlib.util
 import io
@@ -21,13 +21,14 @@ successor=module("editorial_successor","editorial-retained-successor.py")
 
 def build_verified_package(repo,scope,prior_read,*,successor_payload=None):
     """Pure scoped adapter: checked proposed immutable blobs equal fresh projection."""
-    reviewed={p:(repo/"web"/p).read_bytes() for p in payload.PATHS}
+    paths=payload.inventory(successor_payload if successor_payload is not None else payload.PATHS)
+    reviewed={p:(repo/"web"/p).read_bytes() for p in paths}
     pin_root=repo/payload.GIT_PREFIX
     files=list(pin_root.rglob("*"))
     if (pin_root.is_symlink() or any(p.is_symlink() for p in files) or
-        {p.relative_to(pin_root).as_posix() for p in files if not p.is_dir()}!=set(payload.PATHS)):
+        {p.relative_to(pin_root).as_posix() for p in files if not p.is_dir()}!=set(paths)):
         raise ValueError("pinned editorial directory must contain exactly the 15 reviewed blobs")
-    pinned={p:(pin_root/p).read_bytes() for p in payload.PATHS}
+    pinned={p:(pin_root/p).read_bytes() for p in paths}
     hashes=lambda rows:{p:payload.digest(b) for p,b in rows.items()}
     if successor_payload is None:
         prior={p:prior_read(p) for p in payload.HTML_PATHS}
@@ -44,10 +45,10 @@ def build_verified_package(repo,scope,prior_read,*,successor_payload=None):
             i=zipfile.ZipInfo(name,date_time=(1980,1,1,0,0,0));i.external_attr=0o100644<<16
             z.writestr(i,b)
         add(payload.MARKER,(scope+"\n").encode())
-        for p in payload.PATHS:
+        for p in paths:
             for a in ("","web/"):add(payload.PREFIX+a+p,pinned[p])
     body=raw.getvalue()
-    payload.verify_artifact(body,scope,payload.digest(body),payload.PATHS)
+    payload.verify_artifact(body,scope,payload.digest(body),paths)
     return body
 
 def main():
@@ -71,7 +72,7 @@ def main():
     if intent_path.exists() or intent_path.is_symlink():
         if intent_path.is_symlink():raise ValueError("successor intent is not a regular Git blob")
         raw=intent_path.read_bytes()
-        if not 0<len(raw)<=successor.MAX_V2_INTENT:raise ValueError("invalid bounded successor intent size")
+        if not 0<len(raw)<=successor.MAX_COVER_INTENT:raise ValueError("invalid bounded successor intent size")
         preliminary=successor.check_intent(json.loads(raw))
         intent=successor.verify_source_delta(repo,preliminary["base_sha"],scope)
         if args.prior_receipt_run!=intent["prior_receipt_run"]:
@@ -93,13 +94,15 @@ def main():
     if intent is None:data=build_verified_package(repo,scope,prior)
     else:
         def read_endpoint(pair):return activation.read_public(pair[0],"/snapshot/"+pair[1],anchor)[0]
-        pairs=[(h,p) for h in sync.HOSTS for p in payload.PATHS]
+        paths=payload.COVER_PATHS if intent["schema"]==successor.COVER_SCHEMA else payload.PATHS
+        prior_paths=payload.inventory(receipt["editorial_overlay"]["files"])
+        pairs=[(h,p) for h in sync.HOSTS for p in prior_paths]
         seen=dict(zip(pairs,sync.parallel_reads(read_endpoint,pairs,workers=4)))
         def checked(p):
             x,y=(seen[h,p] for h in sync.HOSTS)
             if x!=y:raise ValueError("successor snapshot bytes differ across both hosts "+p)
             return x
-        projected=successor.projection(payload.PATHS,intent,receipt,receipt_bytes,checked,
+        projected=successor.projection(paths,intent,receipt,receipt_bytes,checked,
             lambda p:(repo/payload.GIT_PREFIX/p).read_bytes(),lambda p:(repo/"web"/p).read_bytes(),activation.git_file,
             read_base_source=lambda p:successor.read_blob(repo,intent["base_sha"],"web/"+p))
         data=build_verified_package(repo,scope,prior,successor_payload=projected)
@@ -108,6 +111,6 @@ def main():
     proof={"source_sha":scope,"prior_worker_version":anchor,"prior_release_sha":receipt["target_sha"],
            "prior_receipt_run":args.prior_receipt_run,"payload_sha256":payload.digest(data)}
     with args.proof.open("x",encoding="utf-8") as f:json.dump(proof,f,separators=(",",":"),sort_keys=True)
-    print("verified_editorial_scope",len(payload.PATHS),payload.digest(data))
+    print("verified_editorial_scope",len(projected) if intent is not None else len(payload.PATHS),payload.digest(data))
 
 if __name__=="__main__":main()
