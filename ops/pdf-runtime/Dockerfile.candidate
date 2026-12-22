@@ -102,9 +102,25 @@ RUN --network=none cmake -S /tmp/qpdf-src -B /tmp/qpdf-build \
     && cp -P /tmp/qpdf-build/libqpdf/libqpdf.so.30* /opt/cannainsider-qpdf/lib/ \
     && test -f /opt/cannainsider-qpdf/lib/libqpdf.so.30.4.4
 
+# P0: rebuild the parser with the pinned upstream fixes. Only the resulting
+# wheel and build proof reach the candidate image; no compiler or Git tool.
+FROM qpdf-build AS patched-pymupdf-build
+RUN apt-get -o Acquire::Retries=2 update \
+    && apt-get install -y --no-install-recommends git
+WORKDIR /rebuild
+COPY build_patched_pymupdf.py pymupdf-source-pins.json /rebuild/
+RUN python /rebuild/build_patched_pymupdf.py fetch --inputs /rebuild/inputs
+RUN --network=none python /rebuild/build_patched_pymupdf.py build \
+    --inputs /rebuild/inputs --work /rebuild/work --out /rebuild/output \
+    && cat /rebuild/output/build-proof.json
+
 FROM fixed-runtime AS candidate
 COPY --from=qpdf-build /opt/cannainsider-qpdf /opt/cannainsider-qpdf
 COPY verify_qpdf_linkage.py /runtime-candidate/verify_qpdf_linkage.py
+COPY --from=patched-pymupdf-build /rebuild/output/ /runtime-candidate/patched-pymupdf/
+RUN --network=none python -m pip install --no-index --no-deps --force-reinstall /runtime-candidate/patched-pymupdf/pymupdf-2.3-*.whl \
+    && mv /runtime-candidate/patched-pymupdf/build-proof.json /runtime-candidate/patched-pymupdf-build-proof.json \
+    && rm -rf /runtime-candidate/patched-pymupdf
 RUN dpkg --purge qpdf libqpdf29 \
     && test ! -e /usr/bin/qpdf \
     && test ! -e /usr/lib/x86_64-linux-gnu/libqpdf.so.29 \

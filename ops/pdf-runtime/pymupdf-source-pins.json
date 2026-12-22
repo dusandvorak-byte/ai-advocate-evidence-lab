@@ -1,0 +1,70 @@
+{
+  "sources": [
+    {
+      "kind": "mupdf",
+      "root": "mupdf-1.28.7-source",
+      "file": "mupdf-1.28.7-source.tar.gz",
+      "url": "https://github.com/ArtifexSoftware/mupdf-downloads/releases/download/1.28.7/mupdf-1.28.7-source.tar.gz",
+      "sha256": "4052527c5064dc15033f8c2d842665afd409be520c9f52945ef703e5dec9d3ea"
+    },
+    {
+      "kind": "pymupdf",
+      "root": "pymupdf-2.3",
+      "file": "pymupdf-2.3.tar.gz",
+      "url": "https://files.pythonhosted.org/packages/55/d5/4e1626771ae35ac35e5b26672fbd1e599b7aac6d57697136bc0336bbd61d/pymupdf-2.3.tar.gz",
+      "sha256": "607f9569ee023828625fe97fe3e2529a111a9e82841b33f3398acfa742cfca87"
+    }
+  ],
+  "patches": [
+    {
+      "component": "freetype",
+      "advisory": "CVE-2026-50811",
+      "file": "freetype-CVE-2026-50811.patch",
+      "url": "https://github.com/freetype/freetype/commit/5a280ecde6f324de0d226261036e736e0cb49a71.patch",
+      "sha256": "fae1c96cd94b9ed5aafc7424f4b8894f2e235b4869a72b3cdbb684dedcea9d1a"
+    },
+    {
+      "component": "freetype",
+      "advisory": "CVE-2026-95512",
+      "file": "freetype-CVE-2026-95512.patch",
+      "url": "https://github.com/freetype/freetype/commit/f3ca71c9900fe860849b3163a6e2c1e765b291d9.patch",
+      "sha256": "ae619a0bec3e80bc279b50e8b56d580942d9446b8636a6b01342c3b108aee134"
+    },
+    {
+      "component": "mujs",
+      "advisory": "CVE-2026-150743",
+      "file": "mujs-CVE-2026-150743.patch",
+      "url": "https://github.com/ArtifexSoftware/mujs/commit/e9090f1829b31d4d89ea2536a67ac39cf31dba68.patch",
+      "sha256": "154a531e0b65910e2ad876137a175bc6f1797f41de1a5d1c6626318861a42199"
+    },
+    {
+      "component": "zlib",
+      "advisory": "CVE-2026-85091",
+      "file": "zlib-CVE-2026-85091.patch",
+      "url": "https://github.com/madler/zlib/commit/df84af25dc1942490e1d1c899a07619152a46148.patch",
+      "sha256": "110ff14375733173d8aa54574473424fbd7dfe4b81f1ca34a759c6fe14b15b14"
+    }
+  ],
+  "build_wheels": [
+    {
+      "file": "pipcl-13-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/b4/4b/4930e6df579dcd239585ec8a477e57c1158c9e8e1f956d27669760de458a/pipcl-13-py3-none-any.whl",
+      "sha256": "b32e0d65a403a52eb8c2da546ba5566dff09aab6373e27b9ab5b529694757681"
+    },
+    {
+      "file": "swig-4.5.1-py3-none-manylinux_2_12_x86_64.manylinux2010_x86_64.whl",
+      "url": "https://files.pythonhosted.org/packages/e3/0b/cea4ec8414faf951ec2702416f4dea63f9b5a092472e19cff83a0d1b137f/swig-4.5.1-py3-none-manylinux_2_12_x86_64.manylinux2010_x86_64.whl",
+      "sha256": "e0cdc78a984dac35aa78091234e5d62909741ec63df6d03b0764075248cb7845"
+    },
+    {
+      "file": "libclang-18.1.1-py2.py3-none-manylinux2010_x86_64.whl",
+      "url": "https://files.pythonhosted.org/packages/1d/fc/716c1e62e512ef1c160e7984a73a5fc7df45166f2ff3f254e71c58076f7c/libclang-18.1.1-py2.py3-none-manylinux2010_x86_64.whl",
+      "sha256": "c533091d8a3bbf7460a00cb6c1a71da93bffe148f172c7d03b1c31fbf8aa2a0b"
+    },
+    {
+      "file": "packaging-26.4-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/ba/7b/5504f91c9c2733f693d7759e50ede5d27119d4da7e5836c46d3b5ff81d56/packaging-26.4-py3-none-any.whl",
+      "sha256": "81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2"
+    }
+  ]
+}
