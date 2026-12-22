@@ -151,7 +151,7 @@ def read_public(host,path,version):
     # Request the exact archive representation. Never strip or rewrite returned bytes.
     if path.startswith("/snapshot/"):
         req.add_header("Accept","application/octet-stream")
-    with urllib.request.urlopen(req,timeout=30) as r:
+    with sync.open_public_get(req,timeout=30) as r:
         require(r.status==200 and r.geturl()==url and r.headers.get("X-CannaInsider-Version")==version,"runtime/status mismatch "+host+path)
         b=r.read(64*1024*1024+1)
         require(len(b)<=64*1024*1024,"response too large")

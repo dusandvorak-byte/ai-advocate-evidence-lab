@@ -27,6 +27,57 @@ def receipt(m):
     return {"status":"staged","added":[m["canonical"]["id"]],"pending_activation":[],
             "source_gh_pages_commit":"a"*40,"source_main_commit":"b"*40,"publication_workflow_run":123,
             "r2_readback":[{"id":m["canonical"]["id"],"sha256":m["canonical"]["public"]["sha256"],"size":m["size"],"action":"retained"}]}
+class PublicReadRetryTests(unittest.TestCase):
+    def make_error(self, code, request):
+        return a.sync.urllib.error.HTTPError(request.full_url,code,"fixture",{},io.BytesIO(b""))
+
+    def test_exact_get_retries_transient_status_only(self):
+        req=a.sync.urllib.request.Request(a.sync.HOSTS[0]+"/api/registry")
+        result=object()
+        with patch.object(a.sync.urllib.request,"urlopen",side_effect=[
+            self.make_error(503,req),self.make_error(502,req),result]) as op, patch.object(a.sync.time,"sleep") as sleep:
+            self.assertIs(a.sync.open_public_get(req,timeout=30),result)
+            self.assertEqual(op.call_count,3)
+            self.assertTrue(all(call.args==(req,) and call.kwargs=={"timeout":30} for call in op.call_args_list))
+            self.assertEqual([call.args for call in sleep.call_args_list],[(1,),(2,)])
+
+    def test_nontransient_and_exhaustion_fail_closed(self):
+        req=a.sync.urllib.request.Request(a.sync.HOSTS[0]+"/api/registry")
+        for code,count in ((401,1),(403,1),(404,1),(503,3)):
+            with self.subTest(code=code), patch.object(a.sync.urllib.request,"urlopen",side_effect=[
+                self.make_error(code,req) for _ in range(3)]) as op, patch.object(a.sync.time,"sleep"):
+                with self.assertRaises(a.sync.urllib.error.HTTPError):
+                    a.sync.open_public_get(req,timeout=30)
+                self.assertEqual(op.call_count,count)
+
+    def test_public_read_rejects_mutation_and_unknown_host(self):
+        for req in (a.sync.urllib.request.Request(a.sync.HOSTS[0]+"/api/registry",method="POST"),
+                    a.sync.urllib.request.Request("https://example.test/api/registry")):
+            with patch.object(a.sync.urllib.request,"urlopen") as op:
+                with self.assertRaises(ValueError):
+                    a.sync.open_public_get(req,timeout=30)
+                op.assert_not_called()
+
+    def test_actual_readers_use_same_retry_and_still_validate(self):
+        from unittest.mock import MagicMock
+        host=a.sync.HOSTS[0];path="/api/registry"
+        for reader in (lambda:a.sync.read_host(host,path),lambda:a.read_public(host,path,OLD)):
+            resp=MagicMock()
+            resp.__enter__.return_value=resp
+            resp.status=200
+            resp.geturl.return_value=host+path
+            resp.headers={"X-CannaInsider-Version":OLD}
+            resp.read.return_value=b'{"documents":[]}'
+            req=a.sync.urllib.request.Request(host+path)
+            with patch.object(a.sync.urllib.request,"urlopen",side_effect=[self.make_error(503,req),resp]) as op, patch.object(a.sync.time,"sleep"):
+                reader()
+                self.assertEqual(op.call_count,2)
+            resp.geturl.return_value=host+"/wrong"
+            with patch.object(a.sync.urllib.request,"urlopen",return_value=resp) as op:
+                with self.assertRaises(ValueError):
+                    reader()
+                self.assertEqual(op.call_count,1)
+
 class ActivationTests(unittest.TestCase):
     def setUp(self):
         self.x,self.y=doc("x"),doc("y")

@@ -253,11 +253,31 @@ def latest_receipt(include_direct=False, expected_target=None):
             if include_direct and version==SLALOM_VERSION and receipt.get("runtime_version")==DIRECT_BOOT_VERSION and receipt.get("target_sha")==DIRECT_BOOT_RELEASE:
                 return r["id"],resolve_direct_anchor(receipt,version,canonical,unified)
     raise ValueError("no exact successful receipt for current live Worker")
+def open_public_get(req, *, timeout):
+    """Retry only transient HTTP responses for exact allowlisted read-only GETs.
+
+    Content, status, URL, version and SHA checks remain with the callers.
+    No retry of a mutation, redirect, authentication error or integrity failure.
+    """
+    require(req.get_method()=="GET","public retry requires GET")
+    require(any(req.full_url.startswith(host+"/") for host in HOSTS),
+            "public retry host outside existing allowlist")
+    for attempt in range(3):
+        try:
+            return urllib.request.urlopen(req,timeout=timeout)
+        except urllib.error.HTTPError as error:
+            if error.code not in (502,503,504) or attempt==2:
+                raise
+            error.close()
+            print(f"Public read transient HTTP {error.code}; retry {attempt+1}/2",
+                  file=sys.stderr,flush=True)
+            time.sleep(attempt+1)
+
 @timed("http.registry_endpoint")
 def read_host(host,path):
     url=host+path
     req=urllib.request.Request(url,headers={"Cache-Control":"no-cache","User-Agent":"CannaInsider-public-sync-readback/1.0"})
-    with urllib.request.urlopen(req,timeout=45) as r:
+    with open_public_get(req,timeout=45) as r:
         require(r.status==200 and r.geturl()==url,"live registry URL/status mismatch")
         b=r.read(8*1024*1024+1)
         require(len(b)<=8*1024*1024,"registry too large")
