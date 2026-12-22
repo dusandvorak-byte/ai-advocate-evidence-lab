@@ -4,9 +4,11 @@ Callers must obtain the authorization from a trusted protected release source,
 not from an arbitrary capsule producer. This module never authorizes privacy
 by itself, reads private Drive data, uploads objects or deploys a Worker.
 """
+import datetime
 import hashlib
 import json
 import re
+import unicodedata
 
 SHA = re.compile(r"[0-9a-f]{64}")
 COMMIT = re.compile(r"[0-9a-f]{40}")
@@ -16,6 +18,9 @@ PATH = re.compile(r"documents/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_.-]+[.]pdf")
 WEB_PATH = re.compile(r"(?:(?:live\-dockets\.js|explorer/app\.mjs|explorer/case\-cards\.mjs|explorer/curated\-labels\.mjs|explorer/document\-evidence\.mjs|explorer/index\.html|explorer/registry\.mjs|explorer/spisovna\.css|explorer/thematic\.mjs)|index[.]html|en[.]html|news-feed[.]js|kc/index[.]html|(?:zpravy|news)/[A-Za-z0-9_.-]+[.]html)")
 ARTIFACT_SHA = re.compile(r"[0-9a-f]{64}")
 SCOPE = "publish-cannainsider-capsule"
+ISSUE_DATE=re.compile(r"\d{4}-\d{2}-\d{2}")
+INSTITUTION_ID=re.compile(r"(?:CZ|EU)-[A-Z0-9]+(?:-[A-Z0-9]+)*")
+RECIPIENT_FILING_TYPES={"user_submission","appeal","alliance_submission"}
 
 def require(ok, message):
     if not ok:
@@ -48,7 +53,7 @@ def verify_capsule(raw, trusted_authorization):
     c = parse(raw)
     a = parse(trusted_authorization)
     base={"schema_version", "source_sha", "prior_release_sha", "prior_worker_version", "documents"}
-    require(set(c) in (base, base|{"web_assets"}), "unexpected contract fields")
+    require(set(c) in (base, base|{"web_assets"}, base|{"recipient_corrections"}), "unexpected contract fields")
     exact_keys(a, ("schema_version", "authorization_scope", "authorized",
                    "authorized_target_sha", "capsule_sha256"))
     require(type(c["schema_version"]) is int and c["schema_version"] == 1
@@ -69,6 +74,10 @@ def verify_capsule(raw, trusted_authorization):
                 and len(set(web["paths"]))==len(web["paths"])
                 and all(matches(WEB_PATH,p) for p in web["paths"]), "invalid audited web asset anchor")
     docs = c["documents"]
+    if "recipient_corrections" in c:
+        require(docs==[], "recipient correction cannot append documents or web assets")
+        validate_recipient_corrections(c["recipient_corrections"])
+        return c
     require(isinstance(docs, list) and len(docs) <= 50 and (docs or web is not None), "invalid batch")
     ids, paths, hashes = set(), set(), set()
     for d in docs:
@@ -95,8 +104,89 @@ def public_identity(row):
     return {"id": row["id"], "pdf": p.get("pdf"), "sha256": p.get("sha256"),
             "size": p.get("source_public_size_bytes")}
 
+def validate_recipient_corrections(changes):
+    require(isinstance(changes, list) and 1 <= len(changes) <= 30,
+            "invalid recipient correction count")
+    ids=set()
+    for correction in changes:
+        exact_keys(correction, ("id","issue_date","pdf","sha256","recipient"))
+        key=correction["id"]; day=correction["issue_date"]; pdf=correction["pdf"]
+        require(matches(ID,key) and key not in ids and matches(ISSUE_DATE,day)
+                and isinstance(pdf,str) and pdf.startswith("/") and matches(PATH,pdf[1:])
+                and all(part not in (".","..") for part in pdf.split("/"))
+                and matches(SHA,correction["sha256"]), "invalid recipient correction identity")
+        try:
+            require(datetime.date.fromisoformat(day).isoformat()==day, "invalid issue date")
+        except ValueError as exc:
+            raise ValueError("invalid recipient correction issue date") from exc
+        r=correction["recipient"]
+        require(isinstance(r,dict) and set(r) in ({"institution_id","role"},{"institution_id","role","reference"})
+                and matches(INSTITUTION_ID,r["institution_id"]) and r["role"]=="primary",
+                "invalid first confirmed primary recipient")
+        if "reference" in r:
+            ref=r["reference"]
+            require(isinstance(ref,str) and 0<len(ref)<=120 and ref.strip()==ref
+                    and not any(unicodedata.category(ch).startswith("C") for ch in ref),
+                    "invalid confirmed reference")
+        ids.add(key)
+    return ids
+
+
+def verify_recipient_correction(capsule, prior, target, known_institutions):
+    """Match only first verified primary recipient additions on pinned existing rows."""
+    require(isinstance(capsule,dict) and "recipient_corrections" in capsule
+            and capsule.get("documents")==[] and "web_assets" not in capsule,
+            "recipient correction requires its own transaction")
+    changes=capsule["recipient_corrections"]; ids=validate_recipient_corrections(changes)
+    old=by_id(prior); new=by_id(target)
+    require(not ids-set(old) and list(old)==list(new)
+            and {k:v for k,v in prior.items() if k!="documents"}==
+                {k:v for k,v in target.items() if k!="documents"},
+            "recipient correction changed registry structure or identifiers")
+    patches={row["id"]:row for row in changes}
+    for key, row in old.items():
+        updated=row
+        if key in patches:
+            patch=patches[key]; pv=row.get("public") or {}; proposed=patch["recipient"]
+            require(row.get("submission_side")=="outgoing_from_user_or_alliance"
+                    and row.get("document_type") in RECIPIENT_FILING_TYPES and row.get("release_excluded") is not True
+                    and row.get("issue_date")==patch["issue_date"] and pv.get("pdf")==patch["pdf"][1:]
+                    and pv.get("sha256")==patch["sha256"]
+                    and isinstance(pv.get("verification_status"),str)
+                    and re.match(r"^published(?:;|$)",pv["verification_status"])
+                    and proposed["institution_id"] in known_institutions,
+                    "recipient correction does not reference an eligible existing public filing")
+            slalom=row.get("justice_slalom",{})
+            require(("recipients" not in row or row["recipients"]==[]) and isinstance(slalom,dict)
+                    and ("recipients" not in slalom or slalom["recipients"]==[]),
+                    "existing recipients are not an eligible correction")
+            updated={**row,"justice_slalom":{**slalom,"recipients":[proposed]}}
+        require(new[key]==updated, "unauthorized canonical recipient delta")
+    return "recipient_metadata_only"
+
+
+def recipient_corrected_registry(capsule, prior, known_institutions):
+    """Build from this specific predecessor, never substitute a different snapshot."""
+    require(isinstance(capsule,dict) and "recipient_corrections" in capsule,"missing recipient correction")
+    validate_recipient_corrections(capsule["recipient_corrections"])
+    patches={row["id"]:row["recipient"] for row in capsule["recipient_corrections"]}
+    documents=[]
+    for row in prior["documents"]:
+        receiver=patches.get(row["id"])
+        if receiver is None:
+            documents.append(row)
+        else:
+            slalom=row.get("justice_slalom",{})
+            require(isinstance(slalom,dict),"invalid predecessor Slalom metadata")
+            documents.append({**row,"justice_slalom":{**slalom,"recipients":[receiver]}})
+    target={**prior,"documents":documents}
+    verify_recipient_correction(capsule,prior,target,known_institutions)
+    return target
+
+
 def verify_append(capsule, prior, target):
     """No historical PDF download: compare exact rows and authorized delta."""
+    require("recipient_corrections" not in capsule, "recipient correction cannot enter the append lane")
     old, new = by_id(prior), by_id(target)
     expected = {d["id"]: d for d in capsule["documents"]}
     require(set(old) <= set(new) and all(new[k] == v for k, v in old.items()),

@@ -1,0 +1,169 @@
+"""Narrow, side-effect-free adapters for the existing serialized Publisher.
+
+The protected workflow must bind the supplied prior receipt, auth/capsule, exact
+provider reads and both HTTP transports. This module does not send requests.
+"""
+import hashlib
+import json
+
+HOSTS=("https://cannainsider.eu","https://www.cannainsider.eu")
+ALIASES=("data/documents-2026.json","web/data/documents-2026.json")
+
+def req(value,message):
+    if not value: raise ValueError(message)
+
+def sha(b):return hashlib.sha256(b).hexdigest()
+
+def encode(o):return json.dumps(o,ensure_ascii=False,separators=(",",":")).encode()
+
+def same_hosts(observations):
+    req(set(observations)==set(HOSTS),"both canonical hosts required")
+
+def capture_context(contract, *, capsule_bytes, authorization_bytes, authorization_commit,
+                    target_revision, manifest_sha256, prior_receipt, provider_active, provider_latest,
+                    provider_module_sha256, d1_row, public, known_institutions):
+    """Acquire only then pass exact read-only snapshots from the authenticated current session."""
+    cap=contract.verify_capsule(capsule_bytes,authorization_bytes)
+    req("recipient_corrections" in cap and cap["documents"]==[],"not a recipient correction")
+    same_hosts(public)
+    req(prior_receipt.get("status")=="live_readback_verified"
+        and [row.get("host") for row in prior_receipt.get("hosts",[])]==list(HOSTS)
+        and cap["prior_release_sha"]==prior_receipt["target_sha"]
+        and provider_active==provider_latest==prior_receipt["runtime_version"]==cap["prior_worker_version"]
+        and contract.matches(contract.SHA,provider_module_sha256)
+        and provider_module_sha256==prior_receipt.get("runtime_module_sha256"),
+        "prior receipt or exact provider module/active/latest differs")
+    req(all(contract.matches(contract.COMMIT,x) for x in (target_revision,authorization_commit))
+        and target_revision!=cap["prior_release_sha"] and contract.matches(contract.SHA,manifest_sha256),
+        "invalid protected correction identity")
+    req(set(d1_row)=={"revision","snapshot_sha256","canonical_json","slalom_json","document_count"}
+        and d1_row["revision"]==cap["prior_release_sha"] and type(d1_row["document_count"]) is int
+        and d1_row["document_count"]>0,"invalid exact D1 pointer snapshot")
+    old_c=d1_row["canonical_json"].encode();old_s=d1_row["slalom_json"].encode();snap=sha(old_c+b"\0"+old_s)
+    req(snap==d1_row["snapshot_sha256"] and all(r.get("registry_count")==d1_row["document_count"]
+                     for r in prior_receipt["hosts"]),"prior D1 bytes or receipt count mismatch")
+    registry=None; prior_public_canonical=None
+    for host in HOSTS:
+        version,release,body,canonical_body=public[host]
+        req(version==provider_active and release.get("version")==provider_active
+            and release.get("runtime_revision")==d1_row["revision"]
+            and release.get("runtime_snapshot_sha256")==snap and release.get("scope")=="d1-authoritative"
+            and isinstance(body,bytes) and (registry is None or body==registry)
+            and isinstance(canonical_body,bytes) and (prior_public_canonical is None or canonical_body==prior_public_canonical),
+            "mixed or unverified public state")
+        registry=body; prior_public_canonical=canonical_body
+    rows=contract.by_id(json.loads(registry,object_pairs_hook=contract.unique))
+    old=json.loads(old_c,object_pairs_hook=contract.unique)
+    req(len(rows)==d1_row["document_count"]==len(old["documents"])
+        and set(rows)==set(contract.by_id(old)),"prior registry identity")
+    public_old=json.loads(prior_public_canonical,object_pairs_hook=contract.unique)
+    pub_index=contract.by_id(public_old); raw_index=contract.by_id(old)
+    req(set(rows)==set(pub_index),"prior public canonical registry identity")
+    for x in cap["recipient_corrections"]:
+        key=x["id"]; reg=rows.get(key,{}); pp=pub_index.get(key,{}).get("public") or {}; r=raw_index.get(key,{}).get("public") or {}
+        req(reg.get("pdf")==x["pdf"] and pp.get("pdf")==r.get("pdf")==x["pdf"][1:]
+            and reg.get("sha256")==pp.get("sha256")==r.get("sha256")==x["sha256"],
+            "selected correction PDF identity differs")
+    req(isinstance(known_institutions,list) and all(isinstance(x,str) for x in known_institutions)
+        and len(set(known_institutions))==len(known_institutions),"invalid exact institutional registry")
+    return {"prior_revision":d1_row["revision"],"prior_worker_version":provider_active,
+            "prior_snapshot_sha256":snap,"prior_document_count":d1_row["document_count"],
+            "registry_sha256":sha(registry),"prior_runtime_module_sha256":provider_module_sha256,
+            "target_revision":target_revision,"authorization_commit":authorization_commit,
+            "capsule_sha256":sha(capsule_bytes),"manifest_sha256":manifest_sha256,
+            "canonical_json":d1_row["canonical_json"],"slalom_json":d1_row["slalom_json"],
+            "prior_public_canonical_json":prior_public_canonical.decode(),
+            "institution_ids":known_institutions}
+
+def git_alias_delta(contract, cap, context, prior_git_registry, candidate_registry, existing_tree, git_blob_oid):
+    """One exact allowed Git blob into two aliases; no PDF/assets/source marker changes."""
+    contract.verify_recipient_correction(cap,prior_git_registry,candidate_registry,set(context["institution_ids"]))
+    req(all(existing_tree.get(p,{}).get("type")=="blob" and existing_tree[p].get("mode")=="100644"
+            for p in ALIASES),"prior canonical aliases not tracked regular Git blobs")
+    body=encode(candidate_registry)+b"\n"
+    blob=git_blob_oid(body)
+    req(contract.matches(contract.COMMIT,blob),"invalid exact Git blob identity")
+    return dict.fromkeys(ALIASES,blob),{blob:body}
+
+def verify_no_r2_readback(contract, cap, context, target_registry, target_snapshot_sha,
+                         prior_slalom, observed, activated_worker, verified_module_sha256):
+    """Exact both-host post-switch checks; deliberately no PDF or R2 fetch."""
+    same_hosts(observed)
+    req(contract.matches(contract.VERSION,activated_worker) and contract.matches(contract.SHA,target_snapshot_sha)
+        and contract.matches(contract.SHA,verified_module_sha256),"verified Worker successor or target snapshot missing")
+    before=json.loads(context["canonical_json"],object_pairs_hook=contract.unique)
+    contract.verify_recipient_correction(cap,before,target_registry,set(context["institution_ids"]))
+    changes={r["id"]:r for r in cap["recipient_corrections"]}
+    mutable_fields={"rows","filings","projection_pending_count","projection_new_rows"}
+    unchanged= {k:v for k,v in prior_slalom.items() if k not in mutable_fields}
+    def numbered(rows):
+        return [r.get("number") for r in rows]==list(range(len(rows),0,-1)) and all(type(r.get("number")) is int for r in rows)
+    def count(value):
+        return type(value) is int and value>=0
+    req(all(count(prior_slalom.get(k)) for k in ("filings","projection_pending_count","projection_new_rows"))
+        and numbered(prior_slalom["rows"]),"invalid prior Slalom numbering or counters")
+    old_rows={r["id"]:{k:v for k,v in r.items() if k!="number"} for r in prior_slalom["rows"]}
+    req(len(old_rows)==len(prior_slalom["rows"]),"ambiguous old Slalom row IDs")
+    expected_add={k+"--"+v["recipient"]["institution_id"] for k,v in changes.items()}
+    for h in HOSTS:
+        version,release,registry_raw,canonical_raw,new_slalom=observed[h]
+        req(version==activated_worker==release.get("version")
+            and release.get("runtime_revision")==context["target_revision"]
+            and release.get("runtime_snapshot_sha256")==target_snapshot_sha
+            and release.get("scope")=="d1-authoritative"
+            and sha(registry_raw)==context["registry_sha256"],
+            "recipient metadata readback changed Worker, registry or canonical rows")
+        contract.verify_recipient_correction(cap,json.loads(context["prior_public_canonical_json"],object_pairs_hook=contract.unique),
+                    json.loads(canonical_raw,object_pairs_hook=contract.unique),set(context["institution_ids"]))
+        rows={r["id"]:{k:v for k,v in r.items() if k!="number"} for r in new_slalom["rows"]}
+        req(len(rows)==len(new_slalom["rows"]) and numbered(new_slalom["rows"])
+            and all(count(new_slalom.get(k)) for k in ("filings","projection_pending_count","projection_new_rows"))
+            and {k:v for k,v in new_slalom.items() if k not in mutable_fields}==unchanged
+            and set(rows)-set(old_rows)==expected_add and all(rows.get(k)==v for k,v in old_rows.items())
+            and new_slalom["filings"]==prior_slalom["filings"]+len(changes)
+            and new_slalom["projection_pending_count"]==prior_slalom["projection_pending_count"]-len(changes)
+            and new_slalom["projection_new_rows"]==prior_slalom["projection_new_rows"]+len(changes),
+            "unexpected Slalom recipient changes")
+        for key,row in changes.items():
+            r=row["recipient"]; projected=rows[key+"--"+r["institution_id"]]
+            req(projected["document_id"]==key and projected["recipient_id"]==r["institution_id"]
+                and projected["recipient_order"]==0 and projected["role"]==r["role"]
+                and projected["date"]==row["issue_date"] and projected["pdf"]==row["pdf"][1:]
+                and projected["pdf_sha256"]==row["sha256"]
+                and (projected.get("reference") or "")==(r.get("reference") or ""),
+                "new Slalom row differs from exact reviewed filing/recipient")
+    req(observed[HOSTS[0]][4]==observed[HOSTS[1]][4],"host Slalom projections differ")
+    return {"status":"recipient_metadata_live_readback_verified","target_sha":context["target_revision"],
+            "worker_version":activated_worker,"runtime_module_sha256":verified_module_sha256,
+            "runtime_snapshot_sha256":target_snapshot_sha,
+            "registry_sha256":context["registry_sha256"],"changed_metadata_records":len(changes),
+            "changed_documents":0,"downloaded_pdfs":0,"r2_writes":0}
+
+
+def bind_revision_anchor(receipt, live):
+    """Same Worker is insufficient when metadata-only D1 revisions are possible."""
+    req(receipt.get("runtime_version")==live.get("version")
+        and receipt.get("target_sha")==live.get("runtime_revision")
+        and receipt.get("runtime_snapshot_sha256")==live.get("runtime_snapshot_sha256")
+        and live.get("scope")=="d1-authoritative","receipt does not bind active Worker and D1 snapshot")
+    return receipt
+
+
+def corrected_retained_manifest(contract, cap, context, target_registry, prior_manifest):
+    """Code-only Worker successor: only approved recipient metadata changes in manifest."""
+    old=json.loads(context["canonical_json"],object_pairs_hook=contract.unique)
+    contract.verify_recipient_correction(cap,old,target_registry,set(context["institution_ids"]))
+    prior=contract.by_id(old); after=contract.by_id(target_registry)
+    approved={r["id"] for r in cap["recipient_corrections"]}
+    no_origin=lambda row:{k:v for k,v in row.items() if k!="publication_origin"}
+    kept=[]
+    ids=set()
+    for entry in prior_manifest["documents"]:
+        row=entry["canonical"]; key=row["id"]
+        req(key not in ids and key in prior,"invalid retained mirror identity")
+        ids.add(key)
+        req(no_origin(prior[key])==row,"retained mirror differs from authoritative prior: "+key)
+        if key in approved:
+            kept.append({**entry,"canonical":no_origin(after[key])})
+        else:kept.append(entry)
+    return {**prior_manifest,"documents":kept}

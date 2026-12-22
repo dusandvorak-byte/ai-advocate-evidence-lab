@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Build the atomic canonical D1 runtime-state transaction for one public revision."""
-import argparse, base64, hashlib, json, os, re, subprocess
+import argparse, base64, hashlib, importlib.util, json, os, re, subprocess
 from pathlib import Path
 SHA=re.compile(r"^[0-9a-f]{40}$"); HEX=re.compile(r"^[0-9a-f]{64}$")
 FILES={"canonical":"web/data/documents-2026.json","slalom":"web/data/justice-slalom.json"}
@@ -71,6 +71,102 @@ def append_live_snapshot(target, context, revision, authorization, manifest_sha)
     slalom_base={k:v for k,v in slalom.items() if k not in ("projection_new_rows","projection_pending_count")}
     slalom_base.update(rows=base,filings=len({r["document_id"] for r in base}))
     return canonical,slalom_base
+def recipient_stage_sql(parts, revision, authorization, manifest_sha, prior_revision, prior_snapshot, document_count):
+    """Chunked immutable stage. A stale pointer or existing revision writes no chunks."""
+    def q(s):return sqlq(s)
+    r=q(revision); old=q(prior_revision); snap=q(prior_snapshot)
+    snapshot=digest(parts["canonical"],parts["slalom"])
+    anchored=f"EXISTS (SELECT 1 FROM runtime_pointer p JOIN runtime_release a ON a.revision=p.revision WHERE p.singleton=1 AND p.revision={old} AND a.snapshot_sha256={snap})"
+    absent=f"NOT EXISTS (SELECT 1 FROM runtime_release WHERE revision={r})"
+    eligible=f"{anchored} AND {absent}"
+    statements=[f"DELETE FROM runtime_snapshot_chunks WHERE revision={r} AND {eligible};"]
+    for component,raw in parts.items():
+        content=raw.decode("utf-8")
+        for ordinal,offset in enumerate(range(0,len(content),8000)):
+            chunk=q(content[offset:offset+8000])
+            statements.append(f"INSERT INTO runtime_snapshot_chunks SELECT {r},{q(component)},{ordinal},{chunk} WHERE {eligible};")
+    def assembled(component):
+        return f"(SELECT group_concat(payload,'') FROM (SELECT payload FROM runtime_snapshot_chunks WHERE revision={r} AND component={q(component)} ORDER BY ordinal))"
+    a=q(authorization); m=q(manifest_sha); target=q(snapshot)
+    statements.append(f"INSERT INTO runtime_release(revision,authorization_sha,manifest_sha256,snapshot_sha256,canonical_json,slalom_json,document_count) SELECT {r},{a},{m},{target},{assembled('canonical')},{assembled('slalom')},{document_count} WHERE {eligible} ON CONFLICT(revision) DO NOTHING;")
+    exact=f"EXISTS (SELECT 1 FROM runtime_release WHERE revision={r} AND authorization_sha={a} AND manifest_sha256={m} AND snapshot_sha256={target} AND document_count={document_count})"
+    statements.append(f"DELETE FROM runtime_snapshot_chunks WHERE revision={r} AND {anchored} AND {exact};")
+    require(all(len(s.encode("utf-8"))<=64000 for s in statements),"recipient D1 SQL statement too large")
+    return "\n".join(statements)+"\n",snapshot
+
+def recipient_pointer_sql(prior, target, *, rollback=False):
+    """Emit exact D1 CAS for the existing serialized Publisher pointer step."""
+    fields={"revision","authorization_sha","manifest_sha256","snapshot_sha256","document_count"}
+    for row in (prior,target):
+        require(isinstance(row,dict) and set(row)==fields
+                and all(SHA.fullmatch(row[k] or "") for k in ("revision","authorization_sha"))
+                and all(HEX.fullmatch(row[k] or "") for k in ("manifest_sha256","snapshot_sha256"))
+                and type(row["document_count"]) is int and row["document_count"]>0,
+                "invalid exact recipient pointer proof")
+    require(prior["revision"]!=target["revision"] and prior["snapshot_sha256"]!=target["snapshot_sha256"]
+            and prior["document_count"]==target["document_count"], "not a metadata-only D1 transition")
+    before,after=(target,prior) if rollback else (prior,target)
+    def lookup(row):
+        return "EXISTS (SELECT 1 FROM runtime_release WHERE "+" AND ".join(
+            k+"="+sqlq(row[k]) for k in ("revision","authorization_sha","manifest_sha256","snapshot_sha256"))+            " AND document_count="+str(row["document_count"])+")"
+    return ("UPDATE runtime_pointer SET revision="+sqlq(after["revision"])+
+            " WHERE singleton=1 AND revision="+sqlq(before["revision"])+
+            " AND "+lookup(before)+" AND "+lookup(after)+";")
+
+
+def recipient_correction_stage(args, context_path, context_sha, capsule_path, auth_path):
+    """Prepare existing D1 writer input only; trusted workflow checks artifact identity."""
+    require(args.stage_only and not args.replace_unpublished and not args.activation_context,
+            "recipient correction requires immutable stage-only")
+    require(HEX.fullmatch(context_sha or ""), "invalid recipient context SHA-256")
+    raw=context_path.read_bytes()
+    require(len(raw)<=32*1024*1024 and hashlib.sha256(raw).hexdigest()==context_sha,
+            "recipient context hash or size differs")
+    root=Path(__file__).resolve().parents[1]
+    spec=importlib.util.spec_from_file_location("recipient_capsule",root/"ops/release-pipeline/publisher_capsule.py")
+    contract=importlib.util.module_from_spec(spec);spec.loader.exec_module(contract)
+    context=json.loads(raw,object_pairs_hook=contract.unique)
+    require(set(context)=={"prior_revision","prior_worker_version","prior_snapshot_sha256",
+                           "prior_document_count","registry_sha256","prior_runtime_module_sha256",
+                           "target_revision","authorization_commit","capsule_sha256","manifest_sha256",
+                           "canonical_json","slalom_json","prior_public_canonical_json","institution_ids"},
+            "unexpected recipient staging context")
+    cap_bytes=capsule_path.read_bytes()
+    cap=contract.verify_capsule(cap_bytes,auth_path.read_bytes())
+    require("recipient_corrections" in cap and context["authorization_commit"]==args.authorization
+            and context["target_revision"]==args.revision and context["manifest_sha256"]==args.manifest_sha256
+            and context["capsule_sha256"]==contract.digest(cap_bytes)
+            and context["prior_revision"]==cap["prior_release_sha"]!=args.revision
+            and context["prior_worker_version"]==cap["prior_worker_version"]
+            and all(HEX.fullmatch(context[k] or "") for k in ("prior_snapshot_sha256","registry_sha256","prior_runtime_module_sha256")),
+            "recipient staging does not match authenticated capsule or predecessor")
+    prior_c=context["canonical_json"].encode(); prior_s=context["slalom_json"].encode()
+    require(digest(prior_c,prior_s)==context["prior_snapshot_sha256"],"prior D1 committed snapshot hash differs")
+    old=json.loads(prior_c,object_pairs_hook=contract.unique);slalom=json.loads(prior_s,object_pairs_hook=contract.unique)
+    n=context["prior_document_count"]
+    require(type(n) is int and n>0 and len(by_id(old))==n and isinstance(slalom.get("rows"),list),
+            "prior D1 snapshot shape differs")
+    git_old=blob(args.repo,context["prior_revision"],"data/documents-2026.json")
+    git_old_alias=blob(args.repo,context["prior_revision"],"web/data/documents-2026.json")
+    target=blob(args.repo,args.revision,"data/documents-2026.json")
+    mirror=blob(args.repo,args.revision,"web/data/documents-2026.json")
+    require(git_old==git_old_alias and target==mirror,"protected canonical registry aliases differ")
+    old_git_registry=json.loads(git_old,object_pairs_hook=contract.unique)
+    target_registry=json.loads(target,object_pairs_hook=contract.unique)
+    institutions=context["institution_ids"]
+    require(isinstance(institutions,list) and all(isinstance(x,str) for x in institutions)
+            and len(set(institutions))==len(institutions),"invalid authenticated institution set")
+    contract.verify_recipient_correction(cap,old_git_registry,target_registry,set(institutions))
+    corrected_d1=contract.recipient_corrected_registry(cap,old,set(institutions))
+    parts={"canonical":encode(corrected_d1),"slalom":prior_s}
+    sql,after=recipient_stage_sql(parts,args.revision,args.authorization,args.manifest_sha256,
+                                 context["prior_revision"],context["prior_snapshot_sha256"],n)
+    args.output.write_text(sql,encoding="utf-8")
+    print(json.dumps({"status":"recipient_metadata_stage_prepared","revision":args.revision,"prior_revision":context["prior_revision"],
+         "snapshot_sha256":after,"prior_snapshot_sha256":context["prior_snapshot_sha256"],"document_count":n,
+         "changed_metadata_records":len(cap["recipient_corrections"]),"changed_documents":0,"r2_writes":0},separators=(",",":")))
+
+
 def main():
     p=argparse.ArgumentParser(); p.add_argument("--repo",type=Path,default=Path("."))
     p.add_argument("--revision",required=True); p.add_argument("--authorization",required=True)
@@ -78,9 +174,18 @@ def main():
     p.add_argument("--stage-only",action="store_true",help="insert immutable snapshot without changing runtime pointer")
     p.add_argument("--activation-context",type=Path,help="verified pre-switch public snapshot and exact manifest")
     p.add_argument("--replace-unpublished",action="store_true",help="archive and replace only the exact old, inactive Git-derived attempt")
+    p.add_argument("--recipient-correction-context",type=Path)
+    p.add_argument("--recipient-correction-context-sha256")
+    p.add_argument("--recipient-correction-capsule",type=Path)
+    p.add_argument("--recipient-correction-authorization",type=Path)
     a=p.parse_args()
     if not SHA.fullmatch(a.revision) or not SHA.fullmatch(a.authorization) or not HEX.fullmatch(a.manifest_sha256):
         raise ValueError("invalid release identity")
+    recipient=(a.recipient_correction_context,a.recipient_correction_context_sha256,
+               a.recipient_correction_capsule,a.recipient_correction_authorization)
+    if any(v is not None for v in recipient):
+        require(all(v is not None for v in recipient),"incomplete recipient staging inputs")
+        return recipient_correction_stage(a,*recipient)
     parts={k:blob(a.repo,a.revision,v) for k,v in FILES.items()}
     old_digest=digest(parts["canonical"],parts["slalom"])
     require(not a.replace_unpublished or (a.stage_only and a.activation_context),"replacement requires an exact recovery context and stage-only")

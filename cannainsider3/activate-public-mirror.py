@@ -2289,6 +2289,495 @@ def reconcile_active_web_snapshot(query,active,latest,source_guard,public_releas
     return result
 
 
+def recipient_local_module(filename):
+    spec=importlib.util.spec_from_file_location(filename,HERE/(filename+".py"))
+    result=importlib.util.module_from_spec(spec);spec.loader.exec_module(result)
+    return result
+
+
+def recipient_activation_candidate(context_raw, context_digest, capsule_raw, authorization_raw,
+                                   authorization, revision, prior_manifest_raw):
+    """Derive the only admissible D1 state and retained-manifest successor."""
+    helper=recipient_local_module("recipient-metadata-transaction")
+    contract=sync.capsule_contract
+    require(len(context_raw)<=32*1024*1024 and sha(context_raw)==context_digest,
+            "authenticated recipient context differs")
+    ctx=json.loads(context_raw,object_pairs_hook=contract.unique)
+    cap=contract.verify_capsule(capsule_raw,authorization_raw)
+    require(cap.get("recipient_corrections") and cap["documents"]==[]
+            and ctx["authorization_commit"]==authorization and ctx["target_revision"]==revision
+            and ctx["prior_revision"]==cap["prior_release_sha"]!=revision
+            and ctx["prior_worker_version"]==cap["prior_worker_version"]
+            and ctx["capsule_sha256"]==sha(capsule_raw),"recipient context identity differs")
+    prior_c=ctx["canonical_json"].encode()
+    prior_s=ctx["slalom_json"].encode()
+    require(sha(prior_c+b"\0"+prior_s)==ctx["prior_snapshot_sha256"],"prior D1 bytes differ")
+    prior=json.loads(prior_c,object_pairs_hook=contract.unique)
+    require(len(contract.by_id(prior))==ctx["prior_document_count"],"prior D1 count differs")
+    corrected=contract.recipient_corrected_registry(cap,prior,set(ctx["institution_ids"]))
+    prior_manifest=json.loads(prior_manifest_raw,object_pairs_hook=contract.unique)
+    manifest=helper.corrected_retained_manifest(contract,cap,ctx,corrected,prior_manifest)
+    manifest_raw=helper.encode(manifest)+b"\n"
+    require(sha(manifest_raw)==ctx["manifest_sha256"],"retained manifest candidate differs")
+    snapshot=sha(helper.encode(corrected)+b"\0"+prior_s)
+    require(snapshot!=ctx["prior_snapshot_sha256"],"recipient stage is a no-op")
+    return ctx,cap,manifest_raw,corrected,snapshot
+
+
+RECIPIENT_D1_READ=("SELECT r.revision,r.snapshot_sha256,r.canonical_json,r.slalom_json,r.document_count "
+                   "FROM runtime_pointer p JOIN runtime_release r ON r.revision=p.revision WHERE p.singleton=1")
+RECIPIENT_PUBLIC_PATHS=("/api/release","/api/registry","/data/documents-2026.json","/data/institutions.json")
+
+
+def read_recipient_public(host,path):
+    require(host in sync.HOSTS and path in RECIPIENT_PUBLIC_PATHS,"recipient observation outside approved routes")
+    if path!="/data/institutions.json":return sync.read_host_raw(host,path)
+    url=host+path
+    req=urllib.request.Request(url,headers={"Cache-Control":"no-cache","User-Agent":"CannaInsider-recipient-readback/1.0"})
+    with sync.open_public_get(req,timeout=45) as response:
+        require(response.status==200 and response.geturl()==url,"recipient institution URL/status mismatch")
+        body=response.read(2*1024*1024+1)
+        require(0<len(body)<=2*1024*1024,"recipient dictionary missing or oversized")
+        return body,response.headers.get("X-CannaInsider-Version")
+
+
+def capture_recipient_inputs(*, capsule_raw,authorization_raw,authorization,revision,
+                             prior_receipt,prior_manifest_raw,guard,active,latest,details,
+                             query,public=read_recipient_public):
+    """Authenticated read-only capture; every supplied transport is a fixed read operation."""
+    tx=recipient_local_module("recipient-metadata-transaction")
+    contract=sync.capsule_contract
+    cap=contract.verify_capsule(capsule_raw,authorization_raw)
+    require(cap.get("recipient_corrections") and cap["documents"]==[]
+            and sha(prior_manifest_raw)==prior_receipt["manifest_sha256"],"recipient prior receipt/manifest differs")
+    guard()
+    version=active()
+    require(UUID.fullmatch(version) and latest()==version==prior_receipt["runtime_version"],"recipient Worker anchor differs")
+    module=verify_provider_worker_module(details(version),version,prior_receipt["runtime_module_sha256"])
+    rows=query(RECIPIENT_D1_READ)
+    require(isinstance(rows,list) and len(rows)==1,"one exact active recipient D1 row required")
+    row=rows[0]
+    # Historical #345 receipts do not contain this digest. Both live releases
+    # and the SHA-256 of raw D1 bytes still have to agree in capture_context.
+    if "runtime_snapshot_sha256" in prior_receipt:
+        require(prior_receipt["runtime_snapshot_sha256"]==row["snapshot_sha256"],"recipient receipt snapshot differs")
+    obs={};dictionary=None
+    for host in tx.HOSTS:
+        (release,rv),(registry,uv),(canonical,cv),(institutions,iv)=[public(host,path) for path in RECIPIENT_PUBLIC_PATHS]
+        require(rv==uv==cv==iv==version,"mixed recipient public versions")
+        require(dictionary is None or dictionary==institutions,"recipient institution dictionaries differ")
+        dictionary=institutions
+        obs[host]=(version,json.loads(release,object_pairs_hook=contract.unique),registry,canonical)
+    institution_ids=[r["id"] for r in json.loads(dictionary,object_pairs_hook=contract.unique)["institutions"]]
+    ctx=tx.capture_context(contract,capsule_bytes=capsule_raw,authorization_bytes=authorization_raw,
+        authorization_commit=authorization,target_revision=revision,manifest_sha256=sha(prior_manifest_raw),
+        prior_receipt=prior_receipt,provider_active=version,provider_latest=version,provider_module_sha256=module,
+        d1_row=row,public=obs,known_institutions=institution_ids)
+    old=json.loads(row["canonical_json"],object_pairs_hook=contract.unique)
+    corrected=contract.recipient_corrected_registry(cap,old,set(institution_ids))
+    retained=tx.corrected_retained_manifest(contract,cap,ctx,corrected,json.loads(prior_manifest_raw,object_pairs_hook=contract.unique))
+    manifest=tx.encode(retained)+b"\n"
+    ctx["manifest_sha256"]=sha(manifest)
+    raw=tx.encode(ctx)+b"\n"
+    recipient_activation_candidate(raw,sha(raw),capsule_raw,authorization_raw,authorization,revision,prior_manifest_raw)
+    guard()
+    require(active()==latest()==version and query(RECIPIENT_D1_READ)==rows,"recipient anchor changed during capture")
+    for host in tx.HOSTS:
+        release,observed_version=public(host,"/api/release")
+        require(observed_version==version and json.loads(release,object_pairs_hook=contract.unique)==obs[host][1],
+                "recipient live release changed during capture")
+    return raw,manifest
+
+
+def recipient_protected_inputs(args, *, phase="capture"):
+    env=os.environ
+    require(args.cloud_ci and args.direct_capsule and args.capsule and args.recipient_context
+            and args.authorization_ref and args.expected_gh_pages and args.config and args.checkout and args.wrangler
+            and args.prior_manifest_ref and args.prior_receipt_run
+            and args.prepare_version==(phase=="prepare") and args.activate_prepared==(phase=="activate")
+            and not any((args.activate,args.recover,args.orphan_run))
+            and env.get("GITHUB_ACTIONS")=="true" and env.get("GITHUB_REPOSITORY")==REPO
+            and env.get("GITHUB_EVENT_NAME")=="workflow_dispatch" and env.get("GITHUB_REF")=="refs/heads/main"
+            and env.get("GITHUB_JOB")=="production" and env.get("PUBLISH_OPERATION")=="recipient_metadata_only"
+            and env.get("AUTH_SHA")==env.get("GITHUB_SHA")==args.authorization_ref,
+            "recipient capture outside the protected production read-only lane")
+    raw=args.capsule.read_bytes()
+    auth=args.authorization_ref
+    target=args.expected_gh_pages
+    rr=args.prior_receipt_run
+    report,base,entries,blobs=sync.plan_recipient_git_revision(auth,raw,rr)
+    prior=sync.receipt_for(rr)
+    require(report["status"]=="recipient_metadata_only" and report["prior_receipt_run"]==rr
+            and report["capsule_sha256"]==sha(raw) and report["runtime_revision"]==prior["target_sha"]
+            and report["prior_runtime_module_sha256"]==prior["runtime_module_sha256"]
+            and target==sync.direct_revision(auth),"recipient protected plan or revision differs")
+    def guard():
+        # This shared verifier is the exact immutable tree/commit guard used
+        # by make_recipient_git_revision after metadata-only alias planning.
+        sync.verify_direct_revision(auth,target,prior["target_sha"],base,entries)
+        tree=sync.release_tree(target)
+        require(all(sync.git_blob(path,tree)==blobs[oid] for path,oid in entries.items()),
+                "recipient Git alias byte readback differs")
+    before=sync.prior_manifest_bytes(rr,prior,args.prior_manifest_ref)
+    cfg=load(args.config);check_config(cfg,keep_assets=True)
+    account=env.get("CLOUDFLARE_ACCOUNT_ID")
+    token=env.get("CLOUDFLARE_API_TOKEN")
+    d1_token=env.get("CLOUDFLARE_D1_API_TOKEN")
+    worker_id=env.get("CANNAINSIDER_WORKER_ID")
+    require(d1_token and token and d1_token!=token and re.fullmatch(r"[a-f0-9]{32}",worker_id or ""),
+            "recipient capture requires dedicated D1 credential and exact Worker identity")
+    db=cfg["d1_databases"][0]["database_id"]
+    def active():
+        return parse_active(json.loads(cli(["node",args.wrangler.resolve(),"deployments","status","--json","--name",WORKER],
+                   cwd=args.checkout.resolve(),env=env.copy())))
+    def latest():
+        items=cf_version_api(account,token,"GET","?per_page=1").get("items",[])
+        require(len(items)==1,"recipient provider latest version unavailable")
+        return items[0]["id"]
+    def details(version):
+        return cf_read(account,token,"/accounts/"+account+"/workers/workers/"+worker_id+"/versions/"+version+"?include=modules")
+    def query(sql):
+        require(sql==RECIPIENT_D1_READ,"recipient capture query is not the fixed read")
+        return cf_d1_query(account,d1_token,db,sql)
+    return (raw,auth,target,prior,before,cfg,guard,active,latest,details,query,account,token)
+
+
+def capture_recipient_context_cli(args):
+    raw,auth,target,prior,before,cfg,guard,active,latest,details,query,account,token=recipient_protected_inputs(args)
+    rr=args.prior_receipt_run
+    outputs=(args.recipient_context,args.sync_dir/"legacy-public-mirror.json")
+    require(not any(p.exists() or p.is_symlink() for p in outputs),"recipient capture output already exists")
+    context,manifest=capture_recipient_inputs(capsule_raw=raw,authorization_raw=sync.raw(sync.AUTH_PATH,auth),
+        authorization=auth,revision=target,prior_receipt=prior,prior_manifest_raw=before,guard=guard,
+        active=active,latest=latest,details=details,query=query)
+    for path,body in zip(outputs,(context,manifest)):
+        fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+        with os.fdopen(fd,"wb") as stream:stream.write(body)
+    print(json.dumps({"status":"recipient_context_captured","context_sha256":sha(context),
+                      "manifest_sha256":sha(manifest),"prior_receipt_run":rr},separators=(",",":")))
+
+
+def prepare_recipient_inactive(ctx,cap,prior,prior_manifest,candidate,*,code_commit,build,active,latest,
+                               details,metadata,configuration,upload,cfg,bindings,guard,git_reader):
+    """Reuse strict code-only upload after independently rebuilding the old module."""
+    anchor=ctx["prior_worker_version"]
+    require(active()==latest()==anchor and code_commit==prior.get("code_commit")==sync.SLALOM_CODE,
+            "recipient preparation requires the exact pinned predecessor code")
+    prior_details=details(anchor)
+    old_digest=ctx["prior_runtime_module_sha256"]
+    require(prior.get("runtime_module_sha256")==old_digest,"recipient predecessor module proof differs")
+    descriptor=prior.get("editorial_overlay")
+    overlay=editorial_payload.retain_overlay_from_verified_receipt(prior,anchor,old_digest,active(),latest(),git_reader)
+    require(descriptor is not None and type(overlay) is bytes and overlay,"immutable retained editorial bytes unavailable")
+    rebuilt=build(prior_manifest,overlay)
+    verify_provider_worker_module(prior_details,anchor,old_digest,expected_bundle=rebuilt)
+    bundle=build(candidate,overlay)
+    require(bundle!=rebuilt and sha(candidate)==ctx["manifest_sha256"],"recipient candidate module or manifest did not match")
+    version=upload_strict_version(anchor,active,latest,metadata,upload,cfg,bindings,bundle,
+                                  version_tag(candidate),guard,configuration=configuration)
+    new_details=details(version)
+    verify_provider_worker_module(new_details,version,sha(bundle),expected_bundle=bundle)
+    for field in ("assets","compatibility_date","compatibility_flags"):
+        require(new_details.get(field)==prior_details.get(field),"retained provider version metadata differs: "+field)
+    guard()
+    require(active()==anchor and latest()==version,"prepared recipient version not the only inactive successor")
+    return version,sha(bundle),descriptor
+
+
+def recipient_persist_once(path,body):
+    fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+    with os.fdopen(fd,"wb") as stream:
+        stream.write(body)
+        stream.flush()
+        os.fsync(stream.fileno())
+
+
+def prepare_recipient_context_cli(args):
+    require(args.attempt_output and args.context_output and args.expected_bindings and args.recipient_context_sha256
+            and not any(p.exists() or p.is_symlink() for p in (args.attempt_output,args.context_output)),
+            "new recipient attempt/quorum outputs required")
+    raw,auth,target,prior,before,cfg,guard,active,latest,details,query,account,token=recipient_protected_inputs(args,phase="prepare")
+    context=args.recipient_context.read_bytes()
+    auth_raw=sync.raw(sync.AUTH_PATH,auth)
+    ctx,cap,candidate,_corrected,snapshot=recipient_activation_candidate(context,args.recipient_context_sha256,
+                                                                     raw,auth_raw,auth,target,before)
+    recaptured,recalculated=capture_recipient_inputs(capsule_raw=raw,authorization_raw=auth_raw,
+        authorization=auth,revision=target,prior_receipt=prior,prior_manifest_raw=before,guard=guard,
+        active=active,latest=latest,details=details,query=query)
+    require(recaptured==context and recalculated==candidate==(args.sync_dir/"legacy-public-mirror.json").read_bytes(),
+            "recipient capture has drifted or candidate file differs")
+    env=os.environ
+    prefix="/accounts/"+account+"/workers/workers/"+env["CANNAINSIDER_WORKER_ID"]
+    zone=env.get("CANNAINSIDER_ZONE_ID")
+    require(re.fullmatch(r"[a-f0-9]{32}",zone or ""),"exact recipient Cloudflare zone required")
+    def configuration(version):
+        return sanitize_live_config(cf_read(account,token,prefix),
+                cf_read(account,token,prefix+"/versions/"+version),
+                cf_read(account,token,"/zones/"+zone+"/workers/routes"),version)
+    def metadata(version):
+        return json.loads(cli(["node",args.wrangler.resolve(),"versions","view",version,"--json","--name",WORKER],
+                              cwd=args.checkout.resolve(),env=env.copy()))
+    code=prior["code_commit"]
+    def build(manifest,overlay):
+        return build_keep_assets_bundle(args.checkout.resolve(),args.wrangler.resolve(),cfg,manifest,code,editorial_module=overlay)
+    def guarded_state():
+        guard()
+        rows=query(RECIPIENT_D1_READ)
+        expected={"revision":ctx["prior_revision"],"snapshot_sha256":ctx["prior_snapshot_sha256"],
+                  "canonical_json":ctx["canonical_json"],"slalom_json":ctx["slalom_json"],"document_count":ctx["prior_document_count"]}
+        require(rows==[expected],"D1 changed after recipient capture")
+        for host in sync.HOSTS:
+            body,version=read_recipient_public(host,"/api/release")
+            release=json.loads(body,object_pairs_hook=sync.capsule_contract.unique)
+            require(version==release.get("version")==ctx["prior_worker_version"]
+                and release.get("scope")=="d1-authoritative" and release.get("runtime_revision")==ctx["prior_revision"]
+                and release.get("runtime_snapshot_sha256")==ctx["prior_snapshot_sha256"],"live recipient anchor differs")
+    guarded_state()
+    prior_slalom=capture_live_slalom(ctx["prior_worker_version"])
+    prior_fields=recipient_read_d1_release(account,env["CLOUDFLARE_D1_API_TOKEN"],cfg["d1_databases"][0]["database_id"],ctx["prior_revision"])
+    prior_identity={k:prior_fields[k] for k in ("authorization_sha","manifest_sha256")}
+    require(prior_fields["snapshot_sha256"]==ctx["prior_snapshot_sha256"]
+            and prior_fields["canonical_json"]==ctx["canonical_json"] and prior_fields["slalom_json"]==ctx["slalom_json"],
+            "authenticated D1 predecessor identity differs from capture")
+    version,module,overlay=prepare_recipient_inactive(ctx,cap,prior,before,candidate,code_commit=code,
+        build=build,active=active,latest=latest,details=details,metadata=metadata,configuration=configuration,
+        upload=lambda body,ctype:cf_version_api(account,token,"POST","?bindings_inherit=strict",body,ctype),
+        cfg=cfg,bindings=load(args.expected_bindings),guard=guarded_state,git_reader=git_file)
+    contract=sync.capsule_contract
+    attempt=contract.make_attempt(cap,target,auth,raw,candidate,args.config.read_bytes(),version)
+    attempt_bytes=contract.attempt_bytes(attempt)
+    state={"status":"recipient_inactive_prepared","mode":"recipient_metadata_only","run_id":int(env["GITHUB_RUN_ID"]),
+           "run_attempt":int(env["GITHUB_RUN_ATTEMPT"]),"recipient_context_sha256":sha(context),
+           "attempt_sha256":sha(attempt_bytes),"prior_receipt_run":args.prior_receipt_run,
+           "prior_snapshot_sha256":ctx["prior_snapshot_sha256"],"target_snapshot_sha256":snapshot,
+           "runtime_module_sha256":module,"code_commit":code,"editorial_overlay":overlay,
+           "prior_slalom":prior_slalom,"prior_d1_identity":prior_identity}
+    recipient_persist_once(args.attempt_output,attempt_bytes)
+    recipient_persist_once(args.context_output,(json.dumps(state,separators=(",",":"))+"\n").encode())
+    print(json.dumps({"status":state["status"],"version":version,"target_sha":target,
+                      "manifest_sha256":sha(candidate),"runtime_module_sha256":module},separators=(",",":")))
+
+
+def recipient_verified_pointer(row,expected,canonical,slalom):
+    """Trust exact query results, not the CLI-generated stage summary."""
+    fields=("revision","authorization_sha","manifest_sha256","snapshot_sha256","document_count")
+    require(isinstance(row,dict) and set(row)==set(fields)|{"canonical_json","slalom_json"}
+            and all(row[k]==expected[k] for k in fields)
+            and row["canonical_json"]==canonical and row["slalom_json"]==slalom
+            and sha(canonical.encode()+b"\0"+slalom.encode())==expected["snapshot_sha256"],
+            "authenticated D1 row proof differs")
+    return {k:row[k] for k in fields}
+
+
+def recipient_compare_and_switch(query,guard,active_pointer,prior,target,*,rollback=False):
+    """CAS only while the existing release/provider guard still owns the switch."""
+    d1=recipient_local_module("d1-runtime-state")
+    before,after=(target,prior) if rollback else (prior,target)
+    guard()
+    require(active_pointer()==before,"foreign D1 predecessor")
+    query(d1.recipient_pointer_sql(prior,target,rollback=rollback))
+    require(active_pointer()==after,"recipient D1 CAS did not reach exact successor")
+
+
+def recipient_classify_recovery(active,latest,pointer,prior_worker,target_worker,prior,target):
+    """Classify without a retry upload or guessing if an attempt already switched."""
+    require(prior_worker!=target_worker and prior!=target,"non-distinct recipient states")
+    states={
+        (prior_worker,prior_worker):("prior_live",None),
+        (prior_worker,target_worker):("prepared_inactive","pointer_switched_worker_inactive"),
+        (target_worker,target_worker):("worker_switched_pointer_prior","switched_pending_readback"),
+    }
+    pair=states.get((active,latest))
+    if pair is None:return "foreign"
+    if pointer==prior:return pair[0]
+    if pointer==target:return pair[1] or "foreign"
+    return "foreign"
+
+
+def verify_recipient_staged_rows(ctx,cap,corrected,snapshot,stage,prior_record,target_record,prior_d1_identity):
+    """Match the D1 stage summary and independently retrieved prior/target rows."""
+    tx=recipient_local_module("recipient-metadata-transaction")
+    target={"revision":ctx["target_revision"],"authorization_sha":ctx["authorization_commit"],
+            "manifest_sha256":ctx["manifest_sha256"],"snapshot_sha256":snapshot,"document_count":ctx["prior_document_count"]}
+    prior={"revision":ctx["prior_revision"],"authorization_sha":prior_d1_identity["authorization_sha"],
+           "manifest_sha256":prior_d1_identity["manifest_sha256"],"snapshot_sha256":ctx["prior_snapshot_sha256"],
+           "document_count":ctx["prior_document_count"]}
+    require(stage=={"status":"recipient_metadata_stage_prepared","revision":target["revision"],
+              "prior_revision":prior["revision"],"snapshot_sha256":target["snapshot_sha256"],
+              "prior_snapshot_sha256":prior["snapshot_sha256"],"document_count":target["document_count"],
+              "changed_metadata_records":len(cap["recipient_corrections"]),"changed_documents":0,"r2_writes":0},
+              "detached D1 stage summary differs")
+    prior=recipient_verified_pointer(prior_record,prior,ctx["canonical_json"],ctx["slalom_json"])
+    target=recipient_verified_pointer(target_record,target,tx.encode(corrected).decode(),ctx["slalom_json"])
+    return prior,target
+
+
+def commit_recipient_prepared(*, prior_worker,target_worker,prior,target,active,latest,pointer,
+                               query,deploy,guard,readback,rollback_readback):
+    """Run only for the existing serialized protected transaction after durable proof."""
+    def state():
+        return recipient_classify_recovery(active(),latest(),pointer(),prior_worker,target_worker,prior,target)
+    guard()
+    current=state()
+    if current=="switched_pending_readback":
+        # Reconciliation never uploads and never moves an already switched pointer.
+        return readback()
+    require(current=="prepared_inactive","recipient transaction is foreign, interrupted or already rolled back")
+    try:
+        recipient_compare_and_switch(query,guard,pointer,prior,target)
+        guard()
+        require(state()=="pointer_switched_worker_inactive","recipient pointer switched into a foreign state")
+        deploy(target_worker)
+        require(state()=="switched_pending_readback","recipient Worker did not reach sole successor")
+        guard()
+        return readback()
+    except Exception:
+        # Never roll back unknown Provider or D1 state. Re-read all identities
+        # rather than treating a failed deploy/read timeout as a known state.
+        guard()
+        current=state()
+        if current in ("pointer_switched_worker_inactive","switched_pending_readback","worker_switched_pointer_prior"):
+            if pointer()==target:
+                recipient_compare_and_switch(query,guard,pointer,prior,target,rollback=True)
+            guard()
+            require(latest()==target_worker and pointer()==prior,"recipient rollback ownership drift")
+            serving=active()
+            require(serving in (prior_worker,target_worker),"recipient rollback Worker drift")
+            if serving==target_worker:deploy(prior_worker)
+            require(active()==prior_worker and latest()==target_worker and pointer()==prior,
+                    "recipient rollback did not restore exact predecessor")
+            rollback_readback()
+        raise
+
+
+RECIPIENT_RELEASE_COLUMNS=("revision,authorization_sha,manifest_sha256,snapshot_sha256,document_count,"
+                           "canonical_json,slalom_json")
+
+
+def recipient_read_d1_release(account,token,db,revision):
+    require(sync.COMMIT.fullmatch(revision or ""),"invalid recipient runtime revision")
+    rows=cf_d1_query(account,token,db,"SELECT "+RECIPIENT_RELEASE_COLUMNS+" FROM runtime_release WHERE revision='"+revision+"'")
+    require(isinstance(rows,list) and len(rows)==1 and rows[0].get("revision")==revision,"exact recipient D1 revision row unavailable")
+    return rows[0]
+
+
+def recipient_durable_state(args,context_raw,expected_attempt):
+    env=os.environ
+    run,attempt=args.attempt_run,args.attempt_number
+    require(str(run)==env.get("GITHUB_RUN_ID") and str(attempt)==env.get("GITHUB_RUN_ATTEMPT"),
+            "recipient durable artifacts must belong to this exact protected run attempt")
+    protected=trusted_attempt(run,attempt,args.authorization_ref)
+    require(protected==args.attempt_output.read_bytes(),"local attempt differs from immutable protected artifact")
+    sync.capsule_contract.verify_durable_attempt(protected,expected_attempt)
+    raw=sync.trusted_artifact(run,recovery_context_name(run,attempt),"activation-context.json",16*1024*1024)
+    state=json.loads(raw,object_pairs_hook=sync.capsule_contract.unique)
+    require(set(state)=={"status","mode","run_id","run_attempt","recipient_context_sha256","attempt_sha256","prior_receipt_run",
+                         "prior_snapshot_sha256","target_snapshot_sha256","runtime_module_sha256","code_commit",
+                         "editorial_overlay","prior_slalom","prior_d1_identity"}
+            and state["status"]=="recipient_inactive_prepared" and state["mode"]=="recipient_metadata_only"
+            and state["run_id"]==run and state["run_attempt"]==attempt
+            and state["recipient_context_sha256"]==sha(context_raw)==args.recipient_context_sha256
+            and state["attempt_sha256"]==sha(protected)
+            and state["prior_receipt_run"]==args.prior_receipt_run
+            and sync.SHA.fullmatch(state["runtime_module_sha256"]),"protected recipient state differs from this attempt")
+    return state
+
+
+def activate_recipient_context_cli(args):
+    require(args.final_receipt and not args.final_receipt.exists() and not args.final_receipt.is_symlink()
+            and args.recipient_stage and args.attempt_output and args.expected_bindings and args.recipient_context_sha256
+            and args.attempt_run and args.attempt_number,"exact prepared recipient inputs required")
+    raw,auth,target,prior,before,cfg,guard,active,latest,details,_query,account,token=recipient_protected_inputs(args,phase="activate")
+    context=args.recipient_context.read_bytes()
+    auth_raw=sync.raw(sync.AUTH_PATH,auth)
+    ctx,cap,candidate,corrected,snapshot=recipient_activation_candidate(context,args.recipient_context_sha256,
+                                                                     raw,auth_raw,auth,target,before)
+    contract=sync.capsule_contract
+    require(candidate==(args.sync_dir/"legacy-public-mirror.json").read_bytes(),"prepared recipient manifest differs")
+    claimed=contract.validate_attempt(json.loads(args.attempt_output.read_bytes(),object_pairs_hook=contract.unique))
+    expected_attempt=contract.make_attempt(cap,target,auth,raw,candidate,args.config.read_bytes(),claimed["new_version"])
+    state=recipient_durable_state(args,context,expected_attempt)
+    old=ctx["prior_worker_version"]; new=expected_attempt["new_version"]
+    require(state["target_snapshot_sha256"]==snapshot and state["prior_snapshot_sha256"]==ctx["prior_snapshot_sha256"]
+            and state["code_commit"]==prior["code_commit"]==sync.SLALOM_CODE and state["editorial_overlay"]==prior["editorial_overlay"],
+            "recipient durable proof or pinned editorial metadata differs")
+    env=os.environ
+    d1_token=env["CLOUDFLARE_D1_API_TOKEN"]; db=cfg["d1_databases"][0]["database_id"]
+    def d1(sql):return cf_d1_query(account,d1_token,db,sql)
+    stage=json.loads(args.recipient_stage.read_bytes(),object_pairs_hook=contract.unique)
+    def row(revision):return recipient_read_d1_release(account,d1_token,db,revision)
+    previous,staged=verify_recipient_staged_rows(ctx,cap,corrected,snapshot,stage,row(ctx["prior_revision"]),row(target),
+                                                   state["prior_d1_identity"])
+    def pointer():
+        rows=d1("SELECT "+",".join("r."+k for k in ("revision","authorization_sha","manifest_sha256","snapshot_sha256","document_count"))
+                +" FROM runtime_pointer p JOIN runtime_release r ON r.revision=p.revision WHERE p.singleton=1")
+        require(isinstance(rows,list) and len(rows)==1,"one exact active recipient pointer required")
+        return rows[0]
+    prefix="/accounts/"+account+"/workers/workers/"+env["CANNAINSIDER_WORKER_ID"]
+    zone=env.get("CANNAINSIDER_ZONE_ID")
+    require(re.fullmatch(r"[a-f0-9]{32}",zone or ""),"exact recipient Cloudflare zone required")
+    expected_bindings=load(args.expected_bindings)
+    def verify_providers():
+        guard()
+        for v,h in ((old,ctx["prior_runtime_module_sha256"]),(new,state["runtime_module_sha256"])):
+            verify_provider_worker_module(details(v),v,h)
+            actual,bindings=sanitize_live_config(cf_read(account,token,prefix),
+                   cf_read(account,token,prefix+"/versions/"+v),
+                   cf_read(account,token,"/zones/"+zone+"/workers/routes"),v)
+            require(actual==cfg,"recipient provider configuration changed")
+            contract.verify_bindings(expected_bindings,bindings)
+        require(latest()==new,"recipient successor is no longer latest")
+    def deploy(v):
+        require(v in (old,new),"recipient deploy outside exact attempt")
+        cli(["node",args.wrangler.resolve(),"versions","deploy",v+"@100","--yes","--name",WORKER],
+            cwd=args.checkout.resolve(),env=env.copy())
+    def observe(version):
+        output={}
+        for host in sync.HOSTS:
+            (release,rv),(registry,uv),(canonical,cv)=[read_recipient_public(host,path) for path in RECIPIENT_PUBLIC_PATHS[:3]]
+            require(rv==uv==cv==version,"mixed recipient readback Worker versions")
+            slalom=json.loads(read_public(host,"/data/justice-slalom.json",version)[0],object_pairs_hook=contract.unique)
+            output[host]=(version,json.loads(release,object_pairs_hook=contract.unique),registry,canonical,slalom)
+        return output
+    overlay=state["editorial_overlay"]
+    probes=editorial_target_probes(overlay)
+    def readback():
+        observed=observe(new)
+        editorial_readback(probes,new,overlay)
+        result=recipient_activation_readback(cap,ctx,corrected,snapshot,state["prior_slalom"],observed,
+                                             new,state["runtime_module_sha256"],html_parity=True)
+        require(active()==latest()==new and pointer()==staged,"recipient successor changed during readback")
+        return {**result,"source_sha":cap["source_sha"],"baseline_sha":ctx["prior_revision"],
+                "authorization_sha":auth,"capsule_sha256":sha(raw),"manifest_sha256":sha(candidate),
+                "code_commit":state["code_commit"],"editorial_overlay":overlay,"verified_at":datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                "hosts":[{"host":h,"registry_count":ctx["prior_document_count"],"verified_documents":0} for h in sync.HOSTS]}
+    def rollback_readback():
+        for h,(_v,release,registry,canonical,slalom) in observe(old).items():
+            require(release.get("version")==old and release.get("scope")=="d1-authoritative"
+                 and release.get("runtime_revision")==ctx["prior_revision"]
+                 and release.get("runtime_snapshot_sha256")==ctx["prior_snapshot_sha256"]
+                 and sha(registry)==ctx["registry_sha256"] and canonical.decode()==ctx["prior_public_canonical_json"]
+                 and slalom==state["prior_slalom"],"recipient rollback live readback mismatch "+h)
+        editorial_readback(probes,old,overlay)
+    result=commit_recipient_prepared(prior_worker=old,target_worker=new,prior=previous,target=staged,
+        active=active,latest=latest,pointer=pointer,query=d1,deploy=deploy,guard=verify_providers,readback=readback,
+        rollback_readback=rollback_readback)
+    recipient_persist_once(args.final_receipt,(json.dumps(result,separators=(",",":"))+"\n").encode())
+    print(json.dumps({"status":result["status"],"mode":result["mode"],"target_sha":target,
+                      "changed_metadata_records":result["changed_metadata_records"]},separators=(",",":")))
+
+
+def recipient_activation_readback(cap,ctx,corrected,snapshot,prior_slalom,observed,
+                                  activated,module_digest,html_parity):
+    helper=recipient_local_module("recipient-metadata-transaction")
+    require(html_parity is True,"unchanged editorial HTML parity not verified")
+    result=helper.verify_no_r2_readback(sync.capsule_contract,cap,ctx,corrected,snapshot,
+                                        prior_slalom,observed,activated,module_digest)
+    return {**result,"status":"live_readback_verified","mode":"recipient_metadata_only",
+            "runtime_version":activated,"runtime_revision":ctx["target_revision"],
+            "verified_documents":0,"r2_reads":0}
+
+
 @sync.timed("activation.phase")
 def cloud_ci_plan(args):
     """Resolve the live rollback anchor without persistent VONS state.
@@ -2332,6 +2821,8 @@ def cloud_ci_plan(args):
     else:
         auth=git_file(".release/cannainsider-capsule-authorization.json",args.authorization_ref)
         capsule=sync.capsule_contract.verify_capsule(args.capsule.read_bytes(),auth)
+    require(not capsule.get("recipient_corrections"),
+            "recipient metadata activation remains fenced until protected workflow wiring is verified")
     if recovering:
         require(args.direct_capsule and args.attempt_run and args.attempt_number and args.final_receipt and not args.final_receipt.exists(),"exact original attempt and new receipt output required")
         require(os.environ.get("GITHUB_EVENT_NAME")=="workflow_dispatch","recovery requires protected manual invocation")
@@ -3243,12 +3734,19 @@ def main():
     p.add_argument("--resume",action="store_true",help="continue exact authenticated inactive document version")
     p.add_argument("--resume-check",action="store_true",help="read-only resume preflight and durable D1 anchor")
     p.add_argument("--resume-anchor",type=Path)
+    p.add_argument("--capture-recipient-context",action="store_true")
+    p.add_argument("--recipient-context",type=Path)
+    p.add_argument("--recipient-context-sha256")
+    p.add_argument("--recipient-stage",type=Path)
     p.add_argument("--context-output",type=Path)
     p.add_argument("--attempt-run",type=int)
     p.add_argument("--attempt-number",type=int)
     p.add_argument("--final-receipt",type=Path)
     p.add_argument("--activate",action="store_true")
     args=p.parse_args()
+    if args.capture_recipient_context:return capture_recipient_context_cli(args)
+    if args.recipient_context and args.prepare_version:return prepare_recipient_context_cli(args)
+    if args.recipient_context and args.activate_prepared:return activate_recipient_context_cli(args)
     if args.orphan_proof_output:return prove_orphan(args)
     require(bool(args.orphan_run)==bool(args.orphan_attempt),"orphan run and attempt must be paired")
     require(not args.resume or (args.cloud_ci and args.recover and args.resume_anchor),"resume requires cloud recovery and anchor")
