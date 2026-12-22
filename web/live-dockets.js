@@ -438,8 +438,11 @@
   if (slalomShell) wrapper.append(slalomShell);
 
   const editionBar = document.querySelector('.edition-bar');
-  const placementAnchor = editionBar || document.querySelector('.nav');
+  const editorialAnchor = document.querySelector('#ci-editorial-entry');
+  const placementAnchor = editionBar || editorialAnchor || document.querySelector('.nav');
   if (!placementAnchor) return;
-  if (editionBar) editionBar.replaceWith(wrapper);
-  else placementAnchor.insertAdjacentElement('afterend', wrapper);
+  if (editionBar) {
+    editionBar.replaceWith(wrapper);
+    if (editorialAnchor) editorialAnchor.insertAdjacentElement('afterend', wrapper);
+  } else placementAnchor.insertAdjacentElement('afterend', wrapper);
 })();
