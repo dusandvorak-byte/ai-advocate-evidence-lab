@@ -4,6 +4,7 @@ Call fetch with network access in a disposable build-only stage; call build in
 a separate Docker RUN --network=none. Never use this as a publication gate.
 """
 import argparse
+from email.parser import BytesParser
 import hashlib
 import json
 import os
@@ -16,6 +17,7 @@ import tarfile
 import urllib.parse
 import urllib.request
 import venv
+import zipfile
 
 PINS_FILE = Path(__file__).with_name("pymupdf-source-pins.json")
 HTTPS_HOSTS = {
@@ -139,12 +141,18 @@ def build(inputs, work, out, pins):
                     *(inputs / x["file"] for x in pins["build_wheels"])], env=env, check=True)
     subprocess.run([pybin, "-m", "pip", "wheel", "--no-index", "--no-deps",
                     "--no-build-isolation", "--wheel-dir", out, py], env=env, check=True)
-    wheels = list(out.glob("pymupdf-2.3-*.whl"))
-    if len(wheels) != 1:
-        raise ValueError("Expected one locally rebuilt PyMuPDF wheel")
+    # The pinned upstream release uses its core-only distribution when
+    # the optional layout and LLM source trees are not supplied.
+    wheels = list(out.glob("*.whl"))
+    if len(wheels) != 1 or not wheels[0].name.startswith("pymupdf_lite-2.3-"):
+        raise ValueError("Expected one locally rebuilt PyMuPDF Lite 2.3 wheel")
+    with zipfile.ZipFile(wheels[0]) as wheel:
+        metadata = BytesParser().parsebytes(wheel.read("pymupdf_lite-2.3.dist-info/METADATA"))
+    if metadata["Name"].lower().replace("_", "-") != "pymupdf-lite" or metadata["Version"] != "2.3":
+        raise ValueError("Unexpected rebuilt wheel distribution metadata")
     proof = dict(
         schema="cannainsider-patched-pymupdf-build-v1", source_pins_sha256=digest(PINS_FILE),
-        wheel=wheels[0].name, wheel_sha256=digest(wheels[0]),
+        wheel=wheels[0].name, wheel_sha256=digest(wheels[0]), distribution="pymupdf-lite",
         patched_advisories=[x["advisory"] for x in pins["patches"]],
         production_ready=False, publication_authorized=False,
     )
