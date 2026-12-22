@@ -6,6 +6,7 @@ change storage bindings, or claim the final CannaInsider production receipt.
 """
 import argparse
 import base64
+import datetime
 import hashlib
 import importlib.util
 import json
@@ -468,8 +469,9 @@ def cf_read(account,token,path):
     req=urllib.request.Request("https://api.cloudflare.com/client/v4"+path,
             headers={"Authorization":"Bearer "+token,"Accept":"application/json"},method="GET")
     with urllib.request.build_opener(NoRedirect()).open(req,timeout=60) as response:
-        raw=response.read(4*1024*1024+1)
-    require(len(raw)<=4*1024*1024,"oversized provider configuration response")
+        limit=16*1024*1024 if path.endswith("?include=modules") else 4*1024*1024
+        raw=response.read(limit+1)
+    require(len(raw)<=limit,"oversized provider configuration response")
     data=json.loads(raw)
     require(data.get("success") is True and not data.get("errors"),"Cloudflare configuration read failed")
     return data["result"]
@@ -745,12 +747,108 @@ def verify_uploaded_resources(before,after,config,*,web_assets=False):
             if candidate=={**prior,"assets":expected}:return
     raise ValueError("Worker resource/runtime settings changed or unavailable: script_runtime")
 
+def original_orphan_run(run_id,attempt_number,authorization,head):
+    require(type(run_id) is int and run_id>0 and type(attempt_number) is int and attempt_number>0,
+            "invalid orphan run identity")
+    run=sync.api("actions/runs/"+str(run_id))
+    original_head=run.get("head_sha","")
+    require(run.get("path")==ATTEMPT_WORKFLOW and run.get("head_branch")=="main"
+            and sync.COMMIT.fullmatch(original_head) and run.get("run_attempt")==attempt_number
+            and run.get("status")=="completed" and run.get("conclusion")=="failure"
+            and run.get("event") in ("push","workflow_dispatch")
+            and run.get("repository",{}).get("full_name")==REPO and run.get("head_repository",{}).get("full_name")==REPO
+            and sync.api("compare/"+authorization+"..."+original_head).get("status") in ("identical","ahead")
+            and sync.api("compare/"+original_head+"..."+head).get("status") in ("identical","ahead"),
+            "orphan is not a failed exact protected publisher run")
+    # Original authorization and capsule must be the same exact bytes at its head.
+    for path in (sync.AUTH_PATH,sync.CAPSULE_PATH):
+        require(sync.raw(path,original_head)==sync.raw(path,authorization),"orphan original approval mismatch")
+    jobs=sync.api("actions/runs/"+str(run_id)+"/attempts/"+str(attempt_number)+"/jobs?per_page=100")
+    require(jobs.get("total_count",101)<=100,"orphan jobs enumeration incomplete")
+    production=[j for j in jobs["jobs"] if j.get("name")=="production"]
+    require(len(production)==1 and production[0].get("conclusion")=="failure","orphan production job not failed")
+    steps={step.get("name"):step for step in production[0].get("steps",[])}
+    failed=steps.get("Verify live provider and stage only new immutable R2 objects",{})
+    require(failed.get("conclusion")=="failure" and all(steps.get(n,{}).get("conclusion")=="skipped" for n in
+         ("Persist activation attempt BEFORE switching traffic","Persist pre-switch public recovery context",
+          "Capture D1 rollback anchor before authority switch","Stage canonical metadata and relations in D1")),
+          "original run may have crossed the activation boundary")
+    artifacts=sync.api("actions/runs/"+str(run_id)+"/artifacts?per_page=100")
+    require(artifacts.get("total_count",101)<=100 and not any(
+        item.get("name") in {"cannainsider-activation-attempt-"+str(run_id)+"-"+str(attempt_number),
+        recovery_context_name(run_id,attempt_number)} for item in artifacts["artifacts"]),
+        "ordinary durable recovery exists; do not reconstruct")
+    return original_head,failed["started_at"],failed["completed_at"]
+
+
+def verify_orphan_candidate(anchor,active,latest,metadata,details,configuration,config,expected_bindings,bundle,tag,guard,window):
+    """GET-only recovery. A familiar tag is never proof of uploaded bytes."""
+    def bound(new):
+        guard()
+        require(active()==anchor and latest()==new,"foreign active or latest Worker")
+    require(active()==anchor,"orphan anchor changed")
+    new=latest()
+    require(UUID.fullmatch(new) and new!=anchor,"no inactive orphan")
+    bound(new)
+    prior=metadata(anchor);candidate=metadata(new)
+    require(prior.get("id")==anchor and candidate.get("id")==new
+            and candidate.get("annotations",{}).get("workers/tag")==tag,"orphan provider identity or tag mismatch")
+    verify_uploaded_resources(prior.get("resources",{}),candidate.get("resources",{}),config)
+    old=details(anchor);uploaded=details(new)
+    require(old.get("id")==anchor and uploaded.get("id")==new and type(old.get("number")) is int
+            and uploaded.get("number")==old["number"]+1,"orphan is not sole immediate successor")
+    def stamp(value):return datetime.datetime.fromisoformat(value.replace("Z","+00:00"))
+    require(stamp(window[0])<=stamp(uploaded["created_on"])<=stamp(window[1]),"orphan creation outside original failed step")
+    modules=uploaded.get("modules")
+    require(uploaded.get("main_module")=="worker.mjs" and isinstance(modules,list) and len(modules)==1,
+            "orphan exact single Worker module unavailable")
+    module=modules[0];digest=sha(bundle)
+    require(module.get("name")=="worker.mjs" and module.get("content_type")=="application/javascript+module"
+            and module.get("content_sha256")==digest and isinstance(module.get("content_base64"),str),
+            "orphan Worker bundle identity differs")
+    require(base64.b64decode(module["content_base64"],validate=True)==bundle,"orphan actual module bytes differ")
+    for v in (anchor,new):
+        current,bindings=configuration(v)
+        require(current==config,"orphan Worker configuration changed")
+        sync.capsule_contract.verify_bindings(expected_bindings,bindings)
+    bound(new)
+    return new
+
+
+def verify_orphan_d1(query,live_revisions,prior,target):
+    require(sync.COMMIT.fullmatch(prior) and sync.COMMIT.fullmatch(target) and prior!=target,
+            "invalid orphan D1 anchor")
+    require(query("SELECT revision FROM runtime_pointer WHERE singleton=1")==[{"revision":prior}],
+            "orphan D1 pointer changed")
+    require(list(live_revisions())==[prior for _ in sync.HOSTS],"orphan prior live revision changed")
+    require(not query("SELECT revision FROM runtime_release WHERE revision='"+target+"'"),
+            "orphan D1 target already staged")
+    return True
+
+
+def build_original_worker(repo,wrangler,cfg,candidate,code_commit,original_head):
+    """The old protected implementation owns overlays; never reconstruct from new main."""
+    with tempfile.TemporaryDirectory(prefix="canna-original-orphan-") as directory:
+        work=Path(directory)/"original"
+        cli(["git","-C",repo,"worktree","add","--detach",work,original_head])
+        try:
+            require(cli(["git","-C",work,"rev-parse","HEAD"]).decode().strip()==original_head
+                and not cli(["git","-C",work,"status","--porcelain","--untracked-files=all"]),"original worker checkout not exact")
+            require((work/"cannainsider3/wrangler.production.json").read_bytes()==
+                 (HERE/"wrangler.production.json").read_bytes() and
+                 (work/"cannainsider3/production-bindings.json").read_bytes()==
+                 (HERE/"production-bindings.json").read_bytes(),"orphan configuration files changed")
+            spec=importlib.util.spec_from_file_location("original_activation",work/"cannainsider3/activate-public-mirror.py")
+            original=importlib.util.module_from_spec(spec);spec.loader.exec_module(original)
+            return original.build_keep_assets_bundle(repo,wrangler,cfg,candidate,code_commit)
+        finally:cli(["git","-C",repo,"worktree","remove","--force",work])
+
 def upload_keep_assets(anchor,active,latest,metadata,upload,config,expected_bindings,bundle,tag,guard):
     """Create an inactive version. Refuse drift before and after the upload."""
     return upload_strict_version(anchor,active,latest,metadata,upload,config,expected_bindings,bundle,tag,guard)
 
 def upload_strict_version(anchor,active,latest,metadata,upload,config,expected_bindings,bundle,tag,guard,
-                          *,asset_directory=None,asset_session=None,asset_bucket=None,configuration=None):
+                          *,asset_directory=None,asset_session=None,asset_bucket=None,configuration=None,post_upload_guard=None):
     """One strict Versions API path for both modes, never a deployment."""
     def unchanged():
         guard()
@@ -790,7 +888,7 @@ def upload_strict_version(anchor,active,latest,metadata,upload,config,expected_b
             current,bindings=configuration(version)
             require(current==config,"candidate asset routing or resource IDs changed")
             sync.capsule_contract.verify_bindings(expected_bindings,bindings)
-    guard()
+    (post_upload_guard or guard)()
     require(active()==anchor and latest()==new,"provider changed during upload; no deployment")
     return new
 
@@ -1271,7 +1369,7 @@ def read_recovery_context(run_id,attempt_number,head,*,require_terminal=True):
     sync.capsule_contract.verify_durable_attempt(raw,attempt)
     context=json.loads(sync.trusted_artifact(run_id,recovery_context_name(run_id,attempt_number),"activation-context.json",16*1024*1024))
     required={"attempt","sync_receipt","manifest_base64","canonical","unified","assets","target_assets"}
-    require(set(context) in (required,required|{"slalom"}) and context["attempt"]==attempt,
+    require(set(context) in (required,required|{"slalom"},required|{"slalom","orphan_proof"}) and context["attempt"]==attempt,
             "recovery context differs from authenticated attempt")
     candidate=base64.b64decode(context["manifest_base64"],validate=True)
     require(sha(candidate)==attempt["manifest_sha256"],"recovery manifest identity")
@@ -1364,6 +1462,11 @@ def cloud_ci_plan(args):
     require(sync.api("compare/"+args.authorization_ref+"..."+head)["status"] in ("identical","ahead"),
             "capsule authorization not on protected main ancestry")
     recovering=args.recover
+    orphan=bool(args.orphan_run)
+    if orphan:
+        require(args.direct_capsule and args.orphan_attempt and (args.prepare_version or args.activate_prepared) and not recovering
+                and os.environ.get("GITHUB_EVENT_NAME")=="workflow_dispatch","orphan recovery requires explicit protected document operation")
+        sync.verify_recovery_approval(args.authorization_ref,args.capsule.read_bytes(),head)
     recovery_head=head if recovering else None
     if args.direct_capsule:
         if recovering and args.authorization_ref!=head and json.loads(args.capsule.read_bytes()).get("web_assets") and not json.loads(args.capsule.read_bytes())["documents"]:
@@ -1376,7 +1479,7 @@ def cloud_ci_plan(args):
         elif recovering and args.authorization_ref!=head:
             capsule=sync.verify_recovery_approval(args.authorization_ref,args.capsule.read_bytes(),head)
             auth=sync.raw(sync.AUTH_PATH,args.authorization_ref)
-        else:capsule,auth=sync.direct_authorization(args.authorization_ref,args.capsule.read_bytes())
+        else:capsule,auth=sync.direct_authorization(args.authorization_ref,args.capsule.read_bytes(),recovery_head=sync.dispatch_recovery_head(args.authorization_ref))
     else:
         auth=git_file(".release/cannainsider-capsule-authorization.json",args.authorization_ref)
         capsule=sync.capsule_contract.verify_capsule(args.capsule.read_bytes(),auth)
@@ -1556,10 +1659,15 @@ def cloud_ci_plan(args):
                         and args.final_receipt and not args.final_receipt.exists(),"exact durable attempt and output required")
                 attempt=sync.capsule_contract.validate_attempt(load(args.attempt_output))
                 require(str(args.attempt_run)==os.environ.get("GITHUB_RUN_ID") and str(args.attempt_number)==os.environ.get("GITHUB_RUN_ATTEMPT"),"activation context must belong to current run attempt")
-                persisted,context,persisted_candidate,recovered_probes,recovered_target_probes=read_recovery_context(args.attempt_run,args.attempt_number,args.authorization_ref,require_terminal=False)
+                persisted,context,persisted_candidate,recovered_probes,recovered_target_probes=read_recovery_context(args.attempt_run,args.attempt_number,head,require_terminal=False)
                 require(persisted==attempt and persisted_candidate==candidate and context["sync_receipt"]==receipt
                         and context["canonical"]==c and context["unified"]==u,"persisted context does not match live pre-switch state")
             new=attempt["new_version"]
+            if orphan:
+                proof=context.get("orphan_proof",{})
+                require(proof.get("run")==args.orphan_run and proof.get("attempt")==args.orphan_attempt
+                        and sync.COMMIT.fullmatch(proof.get("head","")) and sync.SHA.fullmatch(proof.get("module_sha256","")),
+                        "orphan durable proof mismatch")
             expected=sync.capsule_contract.make_attempt(capsule,target,args.authorization_ref,
                        args.capsule.read_bytes(),candidate,config.read_bytes(),new)
             require(attempt==expected and (recovering and not args.resume or latest_version()==new) and active_version()==expected_active,
@@ -1577,6 +1685,14 @@ def cloud_ci_plan(args):
             routes=cf_read(account,token,"/zones/"+zone_id+"/workers/routes")
             new_cfg,new_bindings=sanitize_live_config(worker_details,new_details,routes,new)
             require(new_cfg==cfg,"candidate asset routing or resource IDs changed")
+            if orphan:
+                detailed=cf_read(account,token,api_prefix+"/versions/"+new+"?include=modules")
+                modules=detailed.get("modules")
+                require(detailed.get("id")==new and detailed.get("main_module")=="worker.mjs" and isinstance(modules,list) and len(modules)==1
+                        and modules[0].get("name")=="worker.mjs" and modules[0].get("content_sha256")==proof["module_sha256"]
+                        and sha(base64.b64decode(modules[0]["content_base64"],validate=True))==proof["module_sha256"],
+                        "orphan immutable module proof changed")
+
             sync.capsule_contract.verify_bindings(load(args.expected_bindings),new_bindings)
             if args.resume:
                 original=sync.api("actions/runs/"+str(args.attempt_run))
@@ -1961,6 +2077,8 @@ def cloud_ci_plan(args):
                 else:
                     result=activate_durable_attempt(expected,args.attempt_run,args.attempt_number,
                         os.environ.get("GITHUB_SHA",""),active_version,deploy,readback,rollback_readback,source_guard)
+                if orphan:
+                    result={**result,"recovery_head":head,"orphan_proof":proof,"orphan_adoption_attempt":args.attempt_number}
                 require(isinstance(result,dict) and result.get("status")=="live_readback_verified",
                         "final production receipt not verified")
                 with args.final_receipt.open("x",encoding="utf-8") as stream:
@@ -1982,11 +2100,33 @@ def cloud_ci_plan(args):
             return upload_strict_version(anchor,active_version,latest_version,
                 lambda v:wr("versions","view",v,"--json"),
                 lambda body,ctype:cf_version_api(account,token,"POST","?bindings_inherit=strict",body,ctype),
-                cfg,expected_bindings,bundle,version_tag(candidate),guard,configuration=configuration,
+                cfg,expected_bindings,bundle,version_tag(candidate),guard,configuration=configuration,post_upload_guard=release_guard,
                 asset_directory=assets,
                 asset_session=(lambda body:cf_asset_api(account,token,"session",body,"application/json")) if assets else None,
                 asset_bucket=(lambda jwt,body,ctype:cf_asset_api(account,jwt,"bucket",body,ctype)) if assets else None)
-        if asset_mode=="approved-web-change":
+        probe_keys=[(h,p) for h in sync.HOSTS for p in PROBE_PATHS]
+        probes=dict(zip(probe_keys,sync.parallel_reads(lambda pair:sha(read_public(*pair,anchor)[0]),probe_keys,workers=4)))
+        slalom=capture_live_slalom(anchor)
+        require(active_version()==anchor,"active changed before context capture")
+        guard()
+        if orphan:
+            require(asset_mode=="document-only" and mode=="append" and receipt["publication_workflow_run"]==args.orphan_run,
+                    "orphan supports only exact original document append")
+            original_head,start,finish=original_orphan_run(args.orphan_run,args.orphan_attempt,args.authorization_ref,head)
+            d1token=os.environ.get("CLOUDFLARE_D1_API_TOKEN")
+            def prior_pointer():
+                return verify_orphan_d1(lambda sql:cf_d1_query(account,d1token,cfg["d1_databases"][0]["database_id"],sql),
+                    lambda:[json.loads(read_public(h,"/api/release",anchor)[0]).get("runtime_revision") for h in sync.HOSTS],
+                    prior_receipt["target_sha"],target)
+            prior_pointer()
+            bundle=build_original_worker(args.checkout.resolve(),args.wrangler.resolve(),cfg,candidate,code_commit,original_head)
+            api_prefix="/accounts/"+account+"/workers/workers/"+worker_id
+            new=verify_orphan_candidate(anchor,active_version,latest_version,lambda v:wr("versions","view",v,"--json"),
+                lambda v:cf_read(account,token,api_prefix+"/versions/"+v+"?include=modules"),configuration,
+                cfg,expected_bindings,bundle,version_tag(candidate),guard,(start,finish))
+            prior_pointer()
+            verify_resume_r2(delta,tree)
+        elif asset_mode=="approved-web-change":
             new,target_probes=upload_audited_web_assets(args,cfg,web_anchor,web_artifact,version_tag(candidate),guard,
                                                          candidate,code_commit,strict_upload)
         else:
@@ -1997,14 +2137,13 @@ def cloud_ci_plan(args):
         with args.attempt_output.open("xb") as stream:
             stream.write(sync.capsule_contract.attempt_bytes(attempt))
         require(args.context_output and not args.context_output.exists(),"new recovery context output required")
-        probe_keys=[(h,p) for h in sync.HOSTS for p in PROBE_PATHS]
-        probes=dict(zip(probe_keys,sync.parallel_reads(lambda pair:sha(read_public(*pair,anchor)[0]),probe_keys,workers=4)))
-        guard()
-        require(active_version()==anchor,"active changed before context capture")
         with args.context_output.open("x",encoding="utf-8") as stream:
             context=make_recovery_context(attempt,receipt,candidate,c,u,probes,target_probes)
-            context["slalom"]=capture_live_slalom(anchor)
+            context["slalom"]=slalom
+            if orphan:context["orphan_proof"]={"run":args.orphan_run,"attempt":args.orphan_attempt,"head":original_head,"module_sha256":sha(bundle)}
             json.dump(context,stream,separators=(",",":"))
+        guard()
+        require(active_version()==anchor and latest_version()==new,"provider changed after durable preparation")
         print(json.dumps({"status":"inactive_version_prepared","prior_version":anchor,
                           "new_version":new,"target_sha":target,"keep_assets":asset_mode=="document-only"}))
         return
@@ -2035,6 +2174,8 @@ def main():
     p.add_argument("--attempt-output",type=Path)
     p.add_argument("--activate-prepared",action="store_true")
     p.add_argument("--recover",action="store_true")
+    p.add_argument("--orphan-run",type=int)
+    p.add_argument("--orphan-attempt",type=int)
     p.add_argument("--resume",action="store_true",help="continue exact authenticated inactive document version")
     p.add_argument("--resume-check",action="store_true",help="read-only resume preflight and durable D1 anchor")
     p.add_argument("--resume-anchor",type=Path)
@@ -2044,6 +2185,7 @@ def main():
     p.add_argument("--final-receipt",type=Path)
     p.add_argument("--activate",action="store_true")
     args=p.parse_args()
+    require(bool(args.orphan_run)==bool(args.orphan_attempt),"orphan run and attempt must be paired")
     require(not args.resume or (args.cloud_ci and args.recover and args.resume_anchor),"resume requires cloud recovery and anchor")
     require(not args.resume_check or args.resume,"resume-check requires resume")
     if args.cloud_ci:

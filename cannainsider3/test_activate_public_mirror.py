@@ -1179,4 +1179,69 @@ class PerformanceRegressionTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"prior registry row changed.*issue_date"):
                 a.verify_live(reg(x),old,[],OLD,"a"*40,verify_pdf_bytes=False)
 
+class OrphanRecoveryTests(unittest.TestCase):
+    def setUp(self):
+        self.body=b"export default {}"
+        self.cfg={"assets":{}}
+        self.bindings=[]
+        self.tag="mirror-"+"a"*40
+        self.resources={"bindings":[],"script_runtime":{"compatibility_date":"2026-01-01"}}
+        self.meta={OLD:{"id":OLD,"resources":self.resources},NEW:{"id":NEW,"resources":self.resources,"annotations":{"workers/tag":self.tag}}}
+        self.details={OLD:{"id":OLD,"number":5},NEW:{"id":NEW,"number":6,"created_on":"2026-12-22T01:02:00Z","main_module":"worker.mjs","modules":[{"name":"worker.mjs","content_type":"application/javascript+module","content_sha256":a.sha(self.body),"content_base64":a.base64.b64encode(self.body).decode()}]}}
+        self.active=OLD;self.latest=NEW
+    def verify(self,guard=lambda:None):
+        with patch.object(a.sync.capsule_contract,"verify_bindings"):
+            return a.verify_orphan_candidate(OLD,lambda:self.active,lambda:self.latest,self.meta.__getitem__,self.details.__getitem__,
+                 lambda v:(self.cfg,self.bindings),self.cfg,self.bindings,self.body,self.tag,guard,("2026-12-22T01:00:00Z","2026-12-22T01:03:00Z"))
+    def test_exact_orphan_repeated_read_is_idempotent(self):
+        self.assertEqual(self.verify(),NEW);self.assertEqual(self.verify(),NEW)
+    def test_tag_alone_and_changed_bundle_are_rejected(self):
+        mod=self.details[NEW]["modules"][0];mod["content_sha256"]="0"*64
+        with self.assertRaisesRegex(ValueError,"bundle identity"):self.verify()
+        mod["content_sha256"]=a.sha(self.body);mod["content_base64"]=a.base64.b64encode(b"foreign").decode()
+        with self.assertRaisesRegex(ValueError,"actual module bytes"):self.verify()
+        self.details[NEW].pop("modules")
+        with self.assertRaisesRegex(ValueError,"single Worker"):self.verify()
+    def test_foreign_latest_or_active_and_nonadjacent_version_rejected(self):
+        self.details[NEW]["number"]=8
+        with self.assertRaisesRegex(ValueError,"immediate successor"):self.verify()
+        self.details[NEW]["number"]=6
+        calls=[]
+        def drift():
+            calls.append(1)
+            if len(calls)==2:self.latest=FOREIGN
+        with self.assertRaisesRegex(ValueError,"foreign active or latest"):self.verify(drift)
+        self.latest=NEW;self.active=FOREIGN
+        with self.assertRaisesRegex(ValueError,"anchor changed"):self.verify()
+    def test_creation_time_mismatch_rejected(self):
+        self.details[NEW]["created_on"]="2026-12-22T01:03:01Z"
+        with self.assertRaisesRegex(ValueError,"creation outside"):self.verify()
+    def test_d1_pointer_and_public_readback_never_accept_foreign_state(self):
+        prior="1"*40;target="2"*40
+        queries=[];current=prior;target_rows=[]
+        def query(sql):
+            queries.append(sql)
+            return [{"revision":current}] if "runtime_pointer" in sql else target_rows
+        for _ in range(2):
+            self.assertTrue(a.verify_orphan_d1(query,lambda:[prior,prior],prior,target))
+        self.assertTrue(all(q.startswith("SELECT ") for q in queries))
+        current="3"*40
+        with self.assertRaisesRegex(ValueError,"D1 pointer changed"):
+            a.verify_orphan_d1(query,lambda:[prior,prior],prior,target)
+        current=prior
+        with self.assertRaisesRegex(ValueError,"prior live revision changed"):
+            a.verify_orphan_d1(query,lambda:[prior,target],prior,target)
+        target_rows=[{"revision":target}]
+        with self.assertRaisesRegex(ValueError,"target already staged"):
+            a.verify_orphan_d1(query,lambda:[prior,prior],prior,target)
+
+    def test_r2_read_only_retained_verification(self):
+        d=doc("foo");m=desc(d);body=b"%PDF-1.4 foo";payload={a.sha(body):body}
+        with patch.object(a.sync,"r2_read",return_value=False) as read, patch.object(a.sync,"stage_objects") as stage:
+            self.assertEqual(a.sync.verify_existing_objects([m],payload)[0]["action"],"retained")
+            read.assert_called_once_with(m["object_key"],body);stage.assert_not_called()
+        with patch.object(a.sync,"r2_read",return_value=True), patch.object(a.sync,"stage_objects") as stage:
+            with self.assertRaisesRegex(ValueError,"no upload"):a.sync.verify_existing_objects([m],payload)
+            stage.assert_not_called()
+
 if __name__=="__main__":unittest.main()
