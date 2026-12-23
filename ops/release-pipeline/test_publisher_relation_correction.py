@@ -9,7 +9,7 @@ contract=module(ROOT/'ops/release-pipeline/publisher_capsule.py','contract')
 rel=contract.relation_correction_module()
 class Review(unittest.TestCase):
  def setUp(self):
-  raw=(ROOT/'.release/cannainsider-source/relation-review-420.json').read_bytes()
+  raw=(ROOT/'ops/release-pipeline/fixtures/relation-review-420.json').read_bytes()
   self.assertEqual(rel.digest(raw),rel.REVIEW_SHA)
   l=rel.load(raw);p=l['pins']
   self.assertEqual(l['scope']['append'],7);self.assertEqual(l['scope']['replace'],1)
