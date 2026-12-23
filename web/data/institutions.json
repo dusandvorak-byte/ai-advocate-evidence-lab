@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updated_on": "2026-08-17",
+  "updated_on": "2026-10-06",
   "institutions": [
     {
       "id": "CZ-GIBS",
@@ -43,6 +43,13 @@
       "type": "ministry",
       "name": "Ministerstvo kultury",
       "short_name": "MK"
+    },
+    {
+      "id": "CZ-MD",
+      "country": "CZ",
+      "type": "ministry",
+      "name": "Ministerstvo dopravy",
+      "short_name": "MD"
     },
     {
       "id": "CZ-NSZ",
@@ -101,6 +108,13 @@
       "short_name": "OSZ Prostějov"
     },
     {
+      "id": "CZ-OSZ-FM",
+      "country": "CZ",
+      "type": "prosecution",
+      "name": "Okresní státní zastupitelství ve Frýdku-Místku",
+      "short_name": "OSZ Frýdek-Místek"
+    },
+    {
       "id": "CZ-OSZ-OLO",
       "country": "CZ",
       "type": "prosecution",
@@ -148,6 +162,13 @@
       "type": "court",
       "name": "Městský soud v Praze",
       "short_name": "MS Praha"
+    },
+    {
+      "id": "CZ-NSS",
+      "country": "CZ",
+      "type": "court",
+      "name": "Nejvyšší správní soud",
+      "short_name": "NSS"
     },
     {
       "id": "CZ-KS-BRN",
@@ -276,11 +297,25 @@
       "short_name": "KHS Olomouckého kraje"
     },
     {
+      "id": "CZ-FNOL",
+      "country": "CZ",
+      "type": "public_health_institution",
+      "name": "Fakultní nemocnice Olomouc",
+      "short_name": "FN Olomouc"
+    },
+    {
       "id": "CZ-SUKL",
       "country": "CZ",
       "type": "medicines_regulator",
       "name": "Státní ústav pro kontrolu léčiv",
       "short_name": "SÚKL"
+    },
+    {
+      "id": "CZ-SZU",
+      "country": "CZ",
+      "type": "public_health_institution",
+      "name": "Státní zdravotní ústav",
+      "short_name": "SZÚ"
     },
     {
       "id": "EU-EUDA",
@@ -309,6 +344,198 @@
       "type": "court",
       "name": "Evropský soud pro lidská práva",
       "short_name": "ESLP"
+    },
+    {
+      "id": "CZ-RADA-CT",
+      "country": "CZ",
+      "type": "public_body",
+      "name": "Rada České televize",
+      "short_name": "Rada ČT"
+    },
+    {
+      "id": "CZ-KPR-KABINET-MANZELKY",
+      "country": "CZ",
+      "type": "executive_office",
+      "name": "Kabinet manželky prezidenta republiky (Mgr. Eva Pavlová)",
+      "short_name": "Kabinet manželky prezidenta"
+    },
+    {
+      "id": "CZ-EKK",
+      "country": "CZ",
+      "type": "association",
+      "name": "Edukativní konopná klinika, z. s.",
+      "short_name": "EKK"
+    },
+    {
+      "id": "CZ-CIA",
+      "country": "CZ",
+      "type": "accreditation",
+      "name": "Český institut pro akreditaci, o. p. s.",
+      "short_name": "ČIA"
+    },
+    {
+      "id": "CZ-OS-OST",
+      "country": "CZ",
+      "type": "court",
+      "name": "Okresní soud v Ostravě",
+      "short_name": "OS Ostrava"
+    },
+    {
+      "id": "CZ-UV",
+      "country": "CZ",
+      "type": "executive_office",
+      "name": "Úřad vlády České republiky",
+      "short_name": "Úřad vlády"
+    },
+    {
+      "id": "CZ-PS-ANO",
+      "country": "CZ",
+      "type": "parliamentary_group",
+      "name": "Poslanecký klub ANO 2011",
+      "short_name": "ANO 2011"
+    },
+    {
+      "id": "EU-OMB",
+      "country": "EU",
+      "type": "ombudsman",
+      "name": "Evropská veřejná ochránkyně práv",
+      "short_name": "Evropský ombudsman"
+    },
+    {
+      "id": "CZ-VS-PHA",
+      "country": "CZ",
+      "type": "court",
+      "name": "Vrchní soud v Praze",
+      "short_name": "VS Praha"
+    },
+    {
+      "id": "CZ-UOCR",
+      "country": "CZ",
+      "type": "professional_association",
+      "name": "Unie obhájců České republiky, z. s.",
+      "short_name": "Unie obhájců ČR"
+    },
+    {
+      "id": "CZ-NCOZ",
+      "country": "CZ",
+      "type": "police_unit",
+      "name": "Policie České republiky – Národní centrála proti organizovanému zločinu SKPV",
+      "short_name": "NCOZ"
+    },
+    {
+      "id": "CZ-OS-PHA10",
+      "country": "CZ",
+      "type": "court",
+      "name": "Obvodní soud pro Prahu 10",
+      "short_name": "OS Praha 10"
+    },
+    {
+      "id": "CZ-GF-JK",
+      "country": "CZ",
+      "type": "person",
+      "name": "Gabriela Foltová a Jan Kohout",
+      "short_name": "Foltová + Kohout"
+    },
+    {
+      "id": "CZ-CNB",
+      "country": "CZ",
+      "type": "central_bank_regulator",
+      "name": "Česká národní banka",
+      "short_name": "ČNB"
+    },
+    {
+      "id": "CZ-RB-OMB",
+      "country": "CZ",
+      "type": "bank_ombudsman",
+      "name": "Ombudsman Raiffeisenbank a.s.",
+      "short_name": "Ombudsman Raiffeisenbank"
+    },
+    {
+      "id": "CZ-NS",
+      "country": "CZ",
+      "type": "court",
+      "name": "Nejvyšší soud",
+      "short_name": "NS"
+    },
+    {
+      "id": "CZ-CAK",
+      "country": "CZ",
+      "type": "professional_association",
+      "name": "Česká advokátní komora",
+      "short_name": "ČAK"
+    },
+    {
+      "id": "PT-CANNAREPORTER",
+      "country": "PT",
+      "type": "media",
+      "name": "CannaReporter",
+      "short_name": "CannaReporter"
+    },
+    {
+      "id": "CZ-PODANE-RUCE-VOBO",
+      "country": "CZ",
+      "type": "person_contact",
+      "name": "Mgr. Jindřich Vobořil, Ph.D.\nNárodní protidrogový koordinátor, celkem 10 let, 2x, naposledy 2024",
+      "short_name": "Mgr. Jindřich Vobořil, Ph.D."
+    },
+    {
+      "id": "CZ-PODANE-RUCE-MRAV",
+      "country": "CZ",
+      "type": "person_contact",
+      "name": "Doc. MUDr. Viktor Mravčík, Ph.D.\nNárodní monitorovací středisko, celkem 20 let byl vedoucím NMS do roku 2021",
+      "short_name": "Doc. MUDr. Viktor Mravčík, Ph.D."
+    },
+    {
+      "id": "CZ-PAVEL-BEM",
+      "country": "CZ",
+      "type": "person",
+      "name": "MUDr. Pavel Bém\nNárodní protidrogový koordinátor, celkem 5 let, 2x, naposledy 2026",
+      "short_name": "MUDr. Pavel Bém"
+    },
+    {
+      "id": "CZ-PSP-TROJANV",
+      "country": "CZ",
+      "type": "parliamentary_contact",
+      "name": "Poslanecká sněmovna – MVDr. Ing. Václav Trojan, Ph.D.\nDostupnost léčebného konopí a odklon od jeho kriminalizace, vedoucí pěstírny konopí MU/FNUSA",
+      "short_name": "PSP – MVDr. Ing. Václav Trojan, Ph.D."
+    },
+    {
+      "id": "CZ-PSP",
+      "country": "CZ",
+      "type": "parliamentary_contact",
+      "name": "Poslanecká sněmovna Parlamentu České republiky",
+      "short_name": "Poslanecká sněmovna"
+    },
+    {
+      "id": "CZ-US",
+      "country": "CZ",
+      "type": "court",
+      "name": "Ústavní soud",
+      "short_name": "ÚS"
+    },
+    {
+      "id": "CZ-KU-OLK",
+      "country": "CZ",
+      "type": "public_institution",
+      "name": "Krajský úřad Olomouckého kraje",
+      "short_name": "KÚ Olomouckého kraje",
+      "name_en": "Olomouc Regional Authority"
+    },
+    {
+      "id": "CZ-MM-OLO",
+      "country": "CZ",
+      "type": "public_institution",
+      "name": "Magistrát města Olomouce",
+      "short_name": "MM Olomouc",
+      "name_en": "Olomouc City Hall"
+    },
+    {
+      "id": "CZ-MU-KONICE",
+      "country": "CZ",
+      "type": "public_institution",
+      "name": "Městský úřad Konice",
+      "short_name": "MÚ Konice",
+      "name_en": "Konice Municipal Office"
     }
   ]
 }
