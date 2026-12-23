@@ -1,27 +1,20 @@
 {
   "schema": "retained-editorial-review-v2",
-  "base_sha": "c6e933ac853be8c0f9b1fbf14334c899d3021d47",
-  "prior_receipt_run": 51234190200,
-  "prior_receipt_sha256": "991b2e717274308b2fcf2bd36c80d039b11548e629d972c7576f40357103b6eb",
-  "prior_worker_version": "15cb4d08-aa94-4fdd-b72f-138c365196d2",
+  "base_sha": "5cfff0d991ec4f3b7064fc0919d061d666b7c52f",
+  "prior_receipt_run": 51303807992,
+  "prior_receipt_sha256": "cf2600acdfb828692178a92d182de6ca63f37360ab7765e8af6c003200b79199",
+  "prior_worker_version": "7c3e75df-715a-4f5d-a5f8-159213da3374",
   "prior_release_sha": "929c7acf0082c96ec888b0f1548c7dce26685e45",
   "explorer_test_change": {
-    "before_sha256": "ec45c64d2e1c1824c2c36a6a9464cbda69b87157621d7de27831138a1841afe9",
-    "after_sha256": "a3b777f40e49879268abd8ba04207fd161ad24a5003422a499f8d1f13b5669bb"
+    "before_sha256": "a3b777f40e49879268abd8ba04207fd161ad24a5003422a499f8d1f13b5669bb",
+    "after_sha256": "5819a2f9473c085cc7039cf6045005276750ded4844e1742b3b227464cd2a2e1"
   },
   "changes": {
-    "explorer/app.mjs": {
-      "prior_source_sha256": "830b9e94ed5a4240cc32a8b70d73751c5b082f0b3251df9561ba537ac8b8e446",
-      "prior_payload_sha256": "830b9e94ed5a4240cc32a8b70d73751c5b082f0b3251df9561ba537ac8b8e446",
-      "next_source_sha256": "b078fb7f2f3e7d3d6f563d031c05515d35921ed96e9f747b825cd1ef838407d2",
-      "next_payload_sha256": "b078fb7f2f3e7d3d6f563d031c05515d35921ed96e9f747b825cd1ef838407d2",
-      "splices": []
-    },
-    "explorer/registry.mjs": {
-      "prior_source_sha256": "5b34c208f315bc7c77a08f8fd1f7aa6d246986a538eba8f3d7a19b470bd97ac6",
-      "prior_payload_sha256": "5b34c208f315bc7c77a08f8fd1f7aa6d246986a538eba8f3d7a19b470bd97ac6",
-      "next_source_sha256": "9983a1b6cadb7755441743e7d98d6c91a534c131f82b639c4b09dab870b6295d",
-      "next_payload_sha256": "9983a1b6cadb7755441743e7d98d6c91a534c131f82b639c4b09dab870b6295d",
+    "explorer/thematic.mjs": {
+      "prior_source_sha256": "6f85213cd3e79e67fe931442d86cf7c5e1a4656e786f86b31d9ea6500d3991e0",
+      "prior_payload_sha256": "6f85213cd3e79e67fe931442d86cf7c5e1a4656e786f86b31d9ea6500d3991e0",
+      "next_source_sha256": "f203d1c086b477695d7ddff4eb4a703b8c1de88919fb0f8524fc84f2a57fac12",
+      "next_payload_sha256": "f203d1c086b477695d7ddff4eb4a703b8c1de88919fb0f8524fc84f2a57fac12",
       "splices": []
     }
   }
