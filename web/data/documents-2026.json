@@ -19273,6 +19273,28 @@
         "approval_receipt": "Authenticated owner authorization 2026-12-22 for exact unchanged PDF SHA-256 eed525c9eb8718d03337db7586eee7aa8de7cd8b4f4d7d07a274cd1eb2de643f and Czech/English analytical-annex metadata after compatible bound private structural receipt and individual contextual review. Issue date confirmed by owner.",
         "source_original_sha256": "eed525c9eb8718d03337db7586eee7aa8de7cd8b4f4d7d07a274cd1eb2de643f"
       }
+    },
+    {
+      "id": "doc-cz-2026-12-13-os-prostejov-zadost-ustanoveni-obhajcu",
+      "issue_date": "2026-12-13",
+      "received_date": null,
+      "institution_id": "CZ-OS-PRO",
+      "reference": "15 Nt 3104/2026; 15 Nt 3106/2026",
+      "document_type": "user_submission",
+      "submission_side": "outgoing_from_user_or_alliance",
+      "submission_side_basis": "owner_authored_document",
+      "user_title": "Společná odpověď na výzvy soudu a žádost o okamžité ustanovení obhájců",
+      "title_en": "Joint response to court notices and request for immediate appointment of defence counsel",
+      "public": {
+        "pdf": "documents/2026-12-13/2026-12-13-os-prostejov-zadost-ustanoveni-obhajcu.pdf",
+        "sha256": "d70f9e386335110f60d27ba728f4520b732ffaf8d94e0efd6b62001f8bd1f8b9",
+        "source_public_size_bytes": 209676,
+        "source_public_page_count": 2,
+        "source_original_sha256": "d70f9e386335110f60d27ba728f4520b732ffaf8d94e0efd6b62001f8bd1f8b9",
+        "public_copy_note": "Bitově totožný dodaný PDF originál. Autorem vyhotovená písemnost adresovaná soudu; odeslání ani doručení tohoto přesného PDF nejsou nezávisle doloženy.",
+        "verification_status": "published",
+        "approval_receipt": "Authenticated owner authorization 2026-12-23 for exact unchanged PDF SHA-256 d70f9e386335110f60d27ba728f4520b732ffaf8d94e0efd6b62001f8bd1f8b9 and bilingual court-directed owner-authored document after bound private structural receipt and individual contextual review. Independent dispatch/receipt not established."
+      }
     }
   ],
   "reconciliation": {
