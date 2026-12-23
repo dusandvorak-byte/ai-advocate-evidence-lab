@@ -216,6 +216,8 @@ class ShallowOriginalProducerTests(unittest.TestCase):
 
 
 class EditorialLiveSuccessorGuardTests(unittest.TestCase):
+    # This focused fixture scripts one pair and its exact internal GET order.
+    @patch.object(a.sync,"parallel_reads",new=lambda fn,items,workers=4:[fn(x) for x in items])
     def test_charter_live_removed_new_style_fails_after_strict_snapshot(self):
         host=a.sync.HOSTS[0];p="/news/15122026-014.html"
         style=b'<style id="ci-charter-journal">\n.document-transcript pre{font-size:1.05rem}\n</style>\n'
@@ -231,6 +233,8 @@ class EditorialLiveSuccessorGuardTests(unittest.TestCase):
 
 
 class EditorialStaticMismatchDiagnosticsTests(unittest.TestCase):
+    # This focused fixture scripts one pair and its exact internal GET order.
+    @patch.object(a.sync,"parallel_reads",new=lambda fn,items,workers=4:[fn(x) for x in items])
     def assert_probe_error(self,alias_matches):
         host=a.sync.HOSTS[0]
         p="/explorer/index.html"
@@ -362,6 +366,8 @@ class PinnedExplorerRumTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"verifier scope"):
                 a.verify_live_explorer_html(self.host,"/news/index.html",self.raw,self.prefix+self.tag+self.tail,self.headers)
 
+    # This focused fixture scripts one pair and its exact internal GET order.
+    @patch.object(a.sync,"parallel_reads",new=lambda fn,items,workers=4:[fn(x) for x in items])
     def test_independent_live_and_alias_with_immutable_snapshot(self):
         p="/snapshot"+self.index
         probes={(self.host,p):a.sha(self.raw)}
@@ -382,6 +388,8 @@ class PinnedExplorerRumTests(unittest.TestCase):
         self.assertEqual(read.call_count,1)
 
 
+    # This focused fixture scripts one pair and its exact internal GET order.
+    @patch.object(a.sync,"parallel_reads",new=lambda fn,items,workers=4:[fn(x) for x in items])
     def test_existing_historical_alias_uses_verified_snapshot_without_extra_fetch(self):
         p="/snapshot/explorer/index.html"
         digest=a.sha(self.raw)
@@ -2172,5 +2180,85 @@ class GlobalScrollReadbackTests(unittest.TestCase):
         self.assertEqual(len(calls),len(a.sync.HOSTS)*2)
         with self.assertRaisesRegex(ValueError,"registry MIME differs"):
             a.verify_live(c,u,[],NEW,scroll_guard=True,read=lambda *args:(b"{}",{"Content-Type":"text/html"}))
+
+class BoundedEditorialParallelReadbackTests(unittest.TestCase):
+    """Use real bounded workers; every successful pair is independently read."""
+    def instrument(self, responses, failure=None):
+        import threading
+        import time
+        from collections import Counter
+        lock=threading.Lock()
+        stats={"active":0,"max":0,"calls":Counter()}
+        def read(host,path,version):
+            self.assertIn(host,a.sync.HOSTS)
+            self.assertEqual(version,NEW)
+            with lock:
+                stats["active"]+=1
+                stats["max"]=max(stats["max"],stats["active"])
+                stats["calls"][host,path]+=1
+            try:
+                time.sleep(0.015)
+                if failure is not None:
+                    failure(host,path)
+                return responses[path],{"Content-Type":"text/html","X-CannaInsider-Version":NEW}
+            finally:
+                with lock:stats["active"]-=1
+        return read,stats
+
+    def test_web_checks_every_snapshot_and_live_endpoint_with_four_workers(self):
+        names=["assets/test-%d.txt" % n for n in range(8)]
+        responses={prefix+name:name.encode() for name in names for prefix in ("/","/snapshot/")}
+        probes={(h,"/snapshot/"+p):a.sha(responses["/snapshot/"+p]) for h in a.sync.HOSTS for p in names}
+        read,stats=self.instrument(responses)
+        a.verify_web_readback(probes,NEW,web={"paths":names},read=read)
+        expected={(h,p) for h in a.sync.HOSTS for p in responses}
+        self.assertEqual(set(stats["calls"]),expected)
+        self.assertTrue(all(n==1 for n in stats["calls"].values()))
+        self.assertEqual(stats["max"],4)
+        self.assertEqual(stats["active"],0)
+        # One changed live body must still fail closed.
+        responses["/assets/test-4.txt"]=b"different"
+        with self.assertRaisesRegex(ValueError,"live static asset differs"):
+            a.verify_web_readback(probes,NEW,web={"paths":names},read=read)
+        self.assertEqual(stats["active"],0)
+
+    def test_web_parallel_failures_are_reported_in_inventory_order_and_joined(self):
+        import time
+        names=["assets/first.txt","assets/second.txt","assets/third.txt"]
+        responses={prefix+name:name.encode() for name in names for prefix in ("/","/snapshot/")}
+        probes={(h,"/snapshot/"+p):a.sha(responses["/snapshot/"+p]) for h in a.sync.HOSTS for p in names}
+        def fail(host,path):
+            if host==a.sync.HOSTS[0] and path=="/snapshot/assets/first.txt":
+                time.sleep(0.045)
+                raise ValueError("first exact verification failure")
+            if host==a.sync.HOSTS[0] and path=="/snapshot/assets/second.txt":
+                raise ValueError("second faster exact verification failure")
+        read,stats=self.instrument(responses,fail)
+        with self.assertRaisesRegex(ValueError,"first exact verification failure"):
+            a.verify_web_readback(probes,NEW,web={"paths":names},read=read)
+        self.assertEqual(stats["active"],0)
+
+    def test_historical_aliases_are_fresh_exact_and_bounded(self):
+        names=a.editorial_payload.PATHS
+        html=b"<html><body></body></html>\n"
+        responses={"/snapshot/web/"+name:(html if name=="explorer/index.html" else name.encode()) for name in names}
+        responses["/web/explorer/"]=html
+        descriptor={"files":{name:{"sha256":a.sha(responses["/snapshot/web/"+name]),
+                   "size":len(responses["/snapshot/web/"+name])} for name in names}}
+        probes=a.editorial_target_probes(descriptor)
+        read,stats=self.instrument(responses)
+        with patch.object(a,"verify_web_readback") as primary:
+            a.editorial_readback(probes,NEW,descriptor,read=read)
+        primary.assert_called_once()
+        expected={(h,p) for h in a.sync.HOSTS for p in responses}
+        self.assertEqual(set(stats["calls"]),expected)
+        self.assertTrue(all(n==1 for n in stats["calls"].values()))
+        self.assertEqual(stats["max"],4)
+        self.assertEqual(stats["active"],0)
+        responses["/snapshot/web/explorer/app.mjs"]=b"different"
+        with patch.object(a,"verify_web_readback"),self.assertRaisesRegex(ValueError,"retained editorial historical alias differs"):
+            a.editorial_readback(probes,NEW,descriptor,read=read)
+        self.assertEqual(stats["active"],0)
+
 
 if __name__=="__main__":unittest.main()
