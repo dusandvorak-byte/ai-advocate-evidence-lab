@@ -31,7 +31,12 @@ A35_PRIOR_SHA256="486b0100c46d4127b4cc5ded2a007e7fb53b295d888c3f31f3023e1d26da3e
 A35_SHA256="9ea7b29900b204275e1082964e953f29ad5d619c7cad51e46474b9e2c569ebbd"
 A35_PATHS=tuple(sorted((*COVER_PATHS,A35_PATH)))
 A35_CATALOG_PATHS=tuple(sorted((*CATALOG_PATHS,A35_PATH)))
-CURRENT_PATHS=(COVER_PATHS,CATALOG_PATHS,A35_PATHS,A35_CATALOG_PATHS)
+HOME_LAYOUT_PATH="home-layout.css"
+HOME_LAYOUT_SHA256="5741450478cc1bc2961f1584e2d663a59df4b9725986abcc13c010fb8160ba74"
+HOME_LAYOUT_SIZE=30206
+HOME_LAYOUT_PATHS=tuple(sorted((*A35_CATALOG_PATHS,HOME_LAYOUT_PATH)))
+HOME_LAYOUT_MODULE_MARKER=b"export const reviewedHomeLayout=true;\n"
+CURRENT_PATHS=(COVER_PATHS,CATALOG_PATHS,A35_PATHS,A35_CATALOG_PATHS,HOME_LAYOUT_PATHS)
 A35_MODULE_MARKER=b"export const reviewedTranslationA35=true;\n"
 
 def a35_module(data):
@@ -63,6 +68,8 @@ def text_or_cover(path,raw):
         raise ValueError("exact reviewed institution catalog bytes differ")
     if path==A35_PATH and digest(raw)!=A35_SHA256:
         raise ValueError("exact reviewed A35 language menu bytes differ")
+    if path==HOME_LAYOUT_PATH and (len(raw)!=HOME_LAYOUT_SIZE or digest(raw)!=HOME_LAYOUT_SHA256):
+        raise ValueError("exact shared home layout CSS differs")
     return raw.decode("utf-8")
 
 def source_bytes(path,text):
@@ -71,7 +78,7 @@ def source_bytes(path,text):
         if text_or_cover(path,raw)!=text:raise ValueError("noncanonical Charter cover encoding")
         return raw
     raw=text.encode("utf-8")
-    if path in (CATALOG_PATH,A35_PATH):text_or_cover(path,raw)
+    if path in (CATALOG_PATH,A35_PATH,HOME_LAYOUT_PATH):text_or_cover(path,raw)
     return raw
 
 
@@ -116,7 +123,7 @@ def payload_module(source,manifest,files):
     canonical=lambda value:json.dumps(value,ensure_ascii=True,separators=(',',':'),sort_keys=True)
     return ('export const editorialSource='+canonical(source)+';\n'+
             'export const editorialManifest='+canonical(manifest)+';\n'+
-            'export const editorialFiles='+canonical(files)+';\n').encode('ascii')+(A35_MODULE_MARKER if A35_PATH in files else b'')+(CATALOG_MODULE_MARKER if CATALOG_PATH in files else b'')+(COVER_MODULE_MARKER if COVER_PATH in files else b'')
+            'export const editorialFiles='+canonical(files)+';\n').encode('ascii')+(HOME_LAYOUT_MODULE_MARKER if HOME_LAYOUT_PATH in files else b'')+(A35_MODULE_MARKER if A35_PATH in files else b'')+(CATALOG_MODULE_MARKER if CATALOG_PATH in files else b'')+(COVER_MODULE_MARKER if COVER_PATH in files else b'')
 
 GIT_PREFIX='.release/cannainsider-web-source/'
 

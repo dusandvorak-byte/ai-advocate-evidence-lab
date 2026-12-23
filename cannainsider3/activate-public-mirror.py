@@ -176,7 +176,7 @@ def read_public(host,path,version,*,recipient_peer=None):
     url=host+path
     req=urllib.request.Request(url,headers={"Cache-Control":"no-cache","User-Agent":"CannaInsider-public-sync-readback/1.0"})
     # Request the exact archive representation. Never strip or rewrite returned bytes.
-    if path.startswith("/snapshot/"):
+    if path.startswith("/snapshot/") or path=="/ai-advocate-evidence-lab/snapshot/explorer/index.html":
         req.add_header("Accept","application/octet-stream")
     with sync.open_public_get(req,timeout=30) as r:
         if not (r.status==200 and r.geturl()==url and r.headers.get("X-CannaInsider-Version")==version):
@@ -204,7 +204,7 @@ def restoration_http_read(host,path,method,version,*,get=None,peer=None):
         return resp.read(),resp.headers
 
 @sync.timed("activation.live_verification")
-def verify_live(previous_c,previous_u,delta,version,expected_revision=None,*,verify_pdf_bytes=True,read=None):
+def verify_live(previous_c,previous_u,delta,version,expected_revision=None,*,verify_pdf_bytes=True,read=None,scroll_guard=False):
     read=read_public if read is None else read
     c0,u0=map(sync.by_id,(previous_c,previous_u))
     additions={m["canonical"]["id"]:m for m in delta}
@@ -212,6 +212,11 @@ def verify_live(previous_c,previous_u,delta,version,expected_revision=None,*,ver
     rows=sync.parallel_reads(lambda pair:read(*pair,version),[(host,path) for host in sync.HOSTS for path in paths])
     reads={(host,path):row for (host,path),row in zip(((host,path) for host in sync.HOSTS for path in paths),rows)}
     for host in sync.HOSTS:
+        if scroll_guard:
+            for path in ("/data/documents-2026.json","/api/registry"):
+                raw,headers=reads[host,path]
+                scroll_marks(raw,False)
+                require(headers.get("Content-Type","").split(";",1)[0].strip().lower()=="application/json","R8.1 registry MIME differs")
         if expected_revision:
             release=json.loads(reads[host,"/api/release"][0])
             require(release.get("runtime_revision")==expected_revision,"D1 runtime revision mismatch: "+host)
@@ -1497,6 +1502,33 @@ def install_a35_church_card(work,editorial_module):
     worker.write_text(text)
     return {rel}
 
+def install_global_scroll(work):
+    # The fixed presentation enhancement belongs to the single existing
+    # Worker HTML rewrite, not retained registry or archive bytes.
+    entry=work/"cannainsider3/versioned-preview-worker.mjs"
+    rewrite=work/"cannainsider3/legacy-link-rewrite.mjs"
+    e=entry.read_text();r=rewrite.read_text()
+    old="import {rewriteLegacyHtml} from './legacy-link-rewrite.mjs';"
+    boundary="return rewriteLegacyHtml(request,await app.fetch(request,env,ctx));"
+    require(e.count(old)==e.count(boundary)==1,"R8.1 exact Worker entry seam differs")
+    e=e.replace(old,old+"\nimport {scrollAsset} from './global-scroll.mjs';",1)
+    e=e.replace(boundary,"return scrollAsset(request)??rewriteLegacyHtml(request,await app.fetch(request,env,ctx));",1)
+    old="const rewriter=new Rewriter();"
+    require(sync.digest(rewrite.read_bytes())=="070ca6665c27b003743858f456605254cb11596bab21d105c14472b9d1a786d6" and r.count(old)==1,
+            "R8.1 exact legacy HTML rewrite blob/seam differs")
+    r="import {attachGlobalScroll} from './global-scroll.mjs';\n"+r.replace(old,"const rewriter=attachGlobalScroll(new Rewriter(),request,response);",1)
+    entry.write_text(e);rewrite.write_text(r)
+    tests=work/"cannainsider3/legacy-link-rewrite.test.mjs"
+    original=tests.read_text()
+    old="class Fake{on(sel,h){const attr=sel.slice(1,-1);"
+    new="class Fake{onDocument(){return this;}on(sel,h){if(!sel.startsWith('['))return this;const attr=sel.slice(1,-1);"
+    require(original.count(old)==1,"R8.1 exact retained rewrite test seam differs")
+    tests.write_text(original.replace(old,new,1))
+    files={"cannainsider3/global-scroll.mjs","cannainsider3/global-scroll.test.mjs"}
+    for rel in files:
+        with (work/rel).open("xb") as f:f.write((HERE/Path(rel).name).read_bytes())
+    return files
+
 @sync.timed("worker.build")
 def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_CODE,*,editorial_module=None):
     """Build only the proven runtime plus the new manifest, never the asset tree."""
@@ -1529,6 +1561,8 @@ def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_
                 worker.write_text(restoration_contract.install_worker(worker.read_text(),restoration_manifest))
                 restoration_files.add("cannainsider3/archive-restoration.mjs")
             thematic_files=thematic_files|install_a35_church_card(work,editorial_module)
+            global_scroll=editorial_payload.HOME_LAYOUT_MODULE_MARKER in (editorial_module or b'').splitlines(keepends=True)
+            if global_scroll:thematic_files=thematic_files|install_global_scroll(work)
             date_tracked=set()
             if date_runtime:
                 active_renderers={"scripts/render-latest-records.mjs":"7b4d1ee15cd16224edd26e172b7a8f9c63574214",
@@ -1549,6 +1583,7 @@ def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_
             test_bytes=cli(["git","-C",repo,"show",test_object])
             expected_changed={"cannainsider3/canonical-live.mjs","cannainsider3/native-slalom.mjs","cannainsider3/versioned-preview-worker.mjs","cannainsider3/unified-preview-worker.test.mjs","cannainsider3/versioned-preview-worker.test.mjs"}
             expected_changed.add("cannainsider3/unified-preview-worker.mjs")
+            if global_scroll:expected_changed.update({"cannainsider3/legacy-link-rewrite.mjs","cannainsider3/legacy-link-rewrite.test.mjs"})
             expected_changed.update(thematic_files)
             expected_changed.update(date_tracked)
             expected_changed.update(restoration_files)
@@ -1620,6 +1655,14 @@ export default {fetch(request,env,ctx){
         require(entry.count(keep)==1,"A35 exact editorial adapter seam differs")
         paths["versioned-editorial-worker.mjs"]=entry.replace(keep,
             b"makeA35Projection as makeEditorialProjection} from './a35-translation-assets.mjs';",1)
+    if editorial_payload.HOME_LAYOUT_MODULE_MARKER in contents.splitlines(keepends=True):
+        require(editorial_payload.a35_module(contents) and has_catalog,"shared home CSS requires exact A35/catalog runtime")
+        paths["home-layout-assets.mjs"]=(HERE/"home-layout-assets.mjs").read_bytes()
+        current=b"makeA35Projection as makeEditorialProjection} from './a35-translation-assets.mjs';"
+        entry=paths["versioned-editorial-worker.mjs"]
+        require(entry.count(current)==1,"shared home CSS runtime entry differs")
+        paths["versioned-editorial-worker.mjs"]=entry.replace(current,
+            b"makeHomeLayoutProjection as makeEditorialProjection} from './home-layout-assets.mjs';",1)
     for path,b in paths.items():
         with (work/path).open("xb") as f:f.write(b)
     return "versioned-editorial-worker.mjs"
@@ -1868,6 +1911,13 @@ def read_editorial_overlay(web,artifact,prior_version,prior_release,prior_run,gi
                 and all(previous[p]["sha256"]==manifest[p]["sha256"] and previous[p]["size"]==manifest[p]["size"]
                         for p in previous),
                 "extension-only asset release would alter previously retained content")
+    require(editorial_payload.HOME_LAYOUT_PATH not in previous or editorial_payload.HOME_LAYOUT_PATH in manifest,
+            "shared home stylesheet cannot be removed")
+    if editorial_payload.HOME_LAYOUT_PATH in manifest and editorial_payload.HOME_LAYOUT_PATH not in previous:
+        allowed=editorial_successor_live_validator().HOME_LAYOUT_CHANGES
+        require(set(previous)==set(editorial_payload.A35_CATALOG_PATHS) and set(manifest)==set(editorial_payload.HOME_LAYOUT_PATHS)
+            and {p for p in previous if previous[p]["sha256"]!=manifest[p]["sha256"]}|{editorial_payload.HOME_LAYOUT_PATH}==allowed,
+            "shared home stylesheet enrollment differs from exact 18-to-19 scope")
     if catalog in manifest:
         read=catalog_read or read_recipient_public
         expected=editorial_payload.CATALOG_SHA256 if catalog in previous else editorial_payload.CATALOG_PRIOR_SHA256
@@ -1940,12 +1990,135 @@ def editorial_target_probes(descriptor):
     return {(h,"/snapshot/"+p):descriptor["files"][p]["sha256"] for h in sync.HOSTS for p in editorial_payload.inventory(descriptor["files"])}
 
 
-def editorial_readback(probes,version,descriptor,*,read=None):
+# Fixed public runtime scroll resource identity (not a retained source asset).
+# These are the exact bytes emitted by global-scroll.mjs; tested independently.
+SCROLL_ASSETS={
+    "/explorer/back-to-top.js":("84a7562c0325ca97877cab60a828e38ae4d4fe5e1bba08230f729e332b45db46",4009,"application/javascript"),
+    "/explorer/back-to-top.css":("10c6f4c1c0bdea3d6d43933bd6e16515b3ad9d4c9f34ea1ed6e37ca3496c2f08",765,"text/css"),
+}
+SCROLL_MARKUP=(b'<link rel="stylesheet" href="/explorer/back-to-top.css" data-ci-scroll-style="r8.1">'
+               b'<script src="/explorer/back-to-top.js" defer data-ci-scroll-runtime="r8.1"></script>')
+SCROLL_MARKERS=(b'data-ci-scroll-style="r8.1"',b'data-ci-scroll-runtime="r8.1"')
+SCROLL_ABSENT_SNAPSHOT_ALIASES=("/web/snapshot/explorer/index.html",
+                                "/ai-advocate-evidence-lab/web/snapshot/explorer/index.html")
+SCROLL_PDF_SAMPLE=("doc-cz-2026-12-14-msp-stav-ctyr-spz","/documents/2026-12-14/2026-12-14-msp-stav-ctyr-spz.pdf",
+                   "452baecae1ee4a05648113c7b8423e1e987a64f91391ae070aa98ae090ab34b6",17388)
+
+def scroll_enabled(descriptor):
+    return bool(descriptor and "home-layout.css" in descriptor["files"])
+
+def scroll_marks(raw,enabled):
+    require(all(raw.count(marker)==int(enabled) for marker in SCROLL_MARKERS)
+            and raw.count(SCROLL_MARKUP)==int(enabled),"R8.1 exact runtime scroll marker differs")
+
+def strip_scroll_terminal(live):
+    # The complete fixed insertion must be immediately before the single
+    # closing body (or before the already pinned provider RUM). No removal of
+    # arbitrary scripts, styles, whitespace, or interior source modifications.
+    scroll_marks(live,True)
+    at=live.index(SCROLL_MARKUP);after=live[at+len(SCROLL_MARKUP):]
+    end=b"</body></html>\n"
+    require(after==end or (after.endswith(end) and len(after)-len(end) in (EXPLORER_EXACT_RUM_SIZE,EXPLORER_EXACT_RUM_SIZE+1)
+             and sha(after[:EXPLORER_EXACT_RUM_SIZE])==EXPLORER_EXACT_RUM_SHA256
+             and after[EXPLORER_EXACT_RUM_SIZE:-len(end)] in (b"",b"\n")),
+            "R8.1 scroll markup not at exact terminal boundary")
+    return live[:at]+after
+
+def scroll_http_read(host,path,method,version,status,*,peer=None):
+    require(host in sync.HOSTS and UUID.fullmatch(version) and method in ("GET","HEAD")
+            and (path in SCROLL_ASSETS or path in SCROLL_ABSENT_SNAPSHOT_ALIASES)
+            and status in (200,404) and (path in SCROLL_ASSETS or (status==404 and method=="HEAD")),
+            "R8.1 read outside fixed public route scope")
+    url=host+path
+    req=urllib.request.Request(url,method=method,headers={"Cache-Control":"no-cache","User-Agent":"CannaInsider-public-sync-readback/1.0"})
+    try:
+        # GET uses the existing bounded transient retry; HEAD never retries a
+        # transport failure. A known stale peer can retry via the outer gate.
+        resp=(sync.open_public_get(req,timeout=30) if method=="GET" else
+              urllib.request.build_opener(NoRedirect()).open(req,timeout=30))
+    except urllib.error.HTTPError as error:
+        if error.code!=404:raise
+        resp=error
+    with resp as r:
+        observed=r.headers.get("X-CannaInsider-Version")
+        if peer and peer!=version and observed==peer and r.status in (200,404) and r.geturl()==url:
+            raise RecipientPropagationPending(host+path)
+        require(r.status==status and r.geturl()==url and observed==version,
+                "R8.1 fixed route runtime/status mismatch "+host+path)
+        raw=r.read(16385)
+        require(len(raw)<=16384,"R8.1 fixed route response too large")
+        return raw,r.headers
+
+def verify_scroll_assets(version,enabled,*,peer=None,reader=None):
+    reader=scroll_http_read if reader is None else reader
+    tasks=[(host,path,method,pin,size,mime) for host in sync.HOSTS
+           for path,(pin,size,mime) in SCROLL_ASSETS.items()
+           for method in (("GET","HEAD") if enabled else ("HEAD",))]
+    def check(task):
+        host,path,method,pin,size,mime=task
+        raw,headers=reader(host,path,method,version,200 if enabled else 404,peer=peer)
+        require(headers.get("X-CannaInsider-Version")==version,"R8.1 resource version changed")
+        if enabled:
+            require(headers.get("Content-Type","").split(";",1)[0].strip().lower()==mime
+                    and headers.get("X-Content-Type-Options","").lower()=="nosniff","R8.1 resource MIME/nosniff mismatch")
+            size_header=headers.get("Content-Length")
+            require(size_header is None or size_header==str(size),"R8.1 resource length mismatch")
+            require((len(raw)==size and sha(raw)==pin) if method=="GET" else raw==b"",
+                    "R8.1 resource bytes mismatch")
+        else:require(raw==b"","R8.1 absent resource HEAD returned body")
+        return {"host":host,"path":path,"method":method,"status":200 if enabled else 404,
+                "sha256":pin if enabled and method=="GET" else None,"version":version}
+    proof=sync.parallel_reads(check,tasks,workers=4)
+    print("R8_1_SCROLL_ASSETS "+json.dumps(proof,sort_keys=True),flush=True)
+
+def verify_scroll_snapshot_aliases(version,descriptor,*,read=None,peer=None,reader=None):
+    read=read_public if read is None else read
+    reader=scroll_http_read if reader is None else reader
+    pin=descriptor["files"]["explorer/index.html"]["sha256"]
+    def check(host):
+        # Raw snapshot is legitimately supported under root and the legacy
+        # repo prefix. /web/snapshot and repo-prefix+/web/snapshot are frozen
+        # fallback 404s; leave them exactly as the old active Worker did.
+        raw,headers=read(host,"/ai-advocate-evidence-lab/snapshot/explorer/index.html",version)
+        require(sha(raw)==pin and headers.get("Content-Type","").split(";",1)[0].strip().lower()=="text/html",
+                "R8.1 raw historical alias differs")
+        scroll_marks(raw,False)
+        for path in SCROLL_ABSENT_SNAPSHOT_ALIASES:
+            body,headers=reader(host,path,"HEAD",version,404,peer=peer)
+            require(body==b"" and headers.get("X-CannaInsider-Version")==version,"R8.1 absent snapshot alias differs")
+    sync.parallel_reads(check,list(sync.HOSTS),workers=2)
+
+def verify_scroll_pdf(version,canonical,*,read=None):
+    read=read_public if read is None else read
+    item,path,pin,size=SCROLL_PDF_SAMPLE
+    row=sync.by_id(canonical)[item]["public"]
+    require(row.get("pdf")==path[1:] and row.get("sha256")==pin and row.get("source_public_size_bytes")==size,
+            "R8.1 exact fixed PDF canary identity changed")
+    def check(host):
+        raw,headers=read(host,path,version)
+        require(len(raw)==size and sha(raw)==pin and headers.get("Content-Type","").split(";",1)[0].strip().lower()=="application/pdf",
+                "R8.1 exact fixed PDF canary differs")
+    sync.parallel_reads(check,list(sync.HOSTS),workers=2)
+    print("R8_1_SCROLL_PDF "+json.dumps({"version":version,"sha256":pin,"size":size,"hosts":list(sync.HOSTS)}),flush=True)
+
+def verify_scroll_rollback(version,descriptor,*,read=None,peer=None):
+    enabled=scroll_enabled(descriptor);read=read_public if read is None else read
+    verify_scroll_assets(version,enabled,peer=peer)
+    for host in sync.HOSTS:
+        raw,headers=read(host,"/snapshot/explorer/index.html",version)
+        require(sha(raw)==descriptor["files"]["explorer/index.html"]["sha256"],"R8.1 rollback raw Explorer differs")
+        scroll_marks(raw,False)
+        live,h=read(host,"/explorer/",version)
+        require(h.get("Content-Type","").split(";",1)[0].strip().lower()=="text/html","R8.1 rollback live Explorer MIME differs")
+        verify_live_explorer_html(host,"/explorer/",raw,live,h,global_scroll=enabled)
+    verify_scroll_snapshot_aliases(version,descriptor,read=read,peer=peer)
+
+def editorial_readback(probes,version,descriptor,*,read=None,scroll_peer=None):
     read=read_public if read is None else read
     require(probes==editorial_target_probes(descriptor),"retained editorial probe inventory differs")
     paths=editorial_payload.inventory(descriptor["files"])
-    verify_web_readback({k:v for k,v in probes.items() if not k[1].endswith(("/"+editorial_payload.COVER_PATH,"/"+editorial_payload.CATALOG_PATH,"/"+editorial_payload.A35_PATH))},
-                        version,web={"paths":list(editorial_payload.PATHS)},read=read)
+    verify_web_readback({k:v for k,v in probes.items() if not k[1].endswith(("/"+editorial_payload.COVER_PATH,"/"+editorial_payload.CATALOG_PATH,"/"+editorial_payload.A35_PATH,"/"+editorial_payload.HOME_LAYOUT_PATH))},
+                        version,web={"paths":list(editorial_payload.PATHS)},read=read,global_scroll=scroll_enabled(descriptor))
     if editorial_payload.COVER_PATH in paths:
         cover=editorial_payload.COVER_PATH
         for host in sync.HOSTS:
@@ -1962,6 +2135,19 @@ def editorial_readback(probes,version,descriptor,*,read=None):
                 editorial_payload.text_or_cover(catalog,data)
                 require(head.get("Content-Type","").split(";",1)[0].strip().lower()=="application/json",
                         "approved institution catalog MIME mismatch")
+    if editorial_payload.HOME_LAYOUT_PATH in paths:
+        path="/"+editorial_payload.HOME_LAYOUT_PATH
+        for host in sync.HOSTS:
+            for alias in (path,"/web"+path,"/ai-advocate-evidence-lab"+path,"/snapshot"+path):
+                data,head=read(host,alias,version)
+                editorial_payload.text_or_cover(editorial_payload.HOME_LAYOUT_PATH,data)
+                require(head.get("Content-Type","").split(";",1)[0].strip().lower()=="text/css",
+                        "shared home layout MIME differs")
+            for name in ("index.html","en.html"):
+                for alias in ("/"+name,"/snapshot/"+name):
+                    html,_=read(host,alias,version)
+                    require(html.count(editorial_successor_live_validator().HOME_LAYOUT_LINK)==1 and b'<style id="ci-v7-home-layout">' not in html,
+                            "shared home layout is absent or duplicated")
     if editorial_payload.A35_PATH in paths:
         path="/"+editorial_payload.A35_PATH
         for host in sync.HOSTS:
@@ -1991,7 +2177,10 @@ def editorial_readback(probes,version,descriptor,*,read=None):
             b,live_headers=read(host,"/web/explorer/",version)
             require(live_headers.get("Content-Type","").split(";",1)[0].strip().lower()=="text/html",
                     "Explorer historical directory alias has invalid MIME "+host+"/web/explorer/")
-            verify_live_explorer_html(host,"/web/explorer/",response,b,live_headers)
+            verify_live_explorer_html(host,"/web/explorer/",response,b,live_headers,global_scroll=scroll_enabled(descriptor))
+    if scroll_enabled(descriptor):
+        verify_scroll_assets(version,True,peer=scroll_peer)
+        verify_scroll_snapshot_aliases(version,descriptor,read=read,peer=scroll_peer)
 
 
 WEB_ASSET_EXACT = {"index.html","en.html","news-feed.js","kc/index.html"}
@@ -2178,9 +2367,12 @@ EXPLORER_EXACT_RUM_SHA256="8145d92c4eba0d04a147026653b971b44ce2dbec200264c94a232
 EXPLORER_EXACT_RUM_SIZE=366
 
 
-def verify_live_explorer_html(host,path,raw,live,headers):
+def verify_live_explorer_html(host,path,raw,live,headers,*,global_scroll=False):
     require(host in sync.HOSTS and path in ("/explorer/index.html","/explorer/","/web/explorer/"),
             "unexpected Explorer live verifier scope")
+    if global_scroll:
+        scroll_marks(raw,False)
+        live=strip_scroll_terminal(live)
     if live==raw:return
     # Compare both sides as exact bytes; the only additional representation is
     # one pinned provider tag plus optional LF at this one terminal boundary.
@@ -2209,7 +2401,7 @@ def editorial_successor_live_validator():
     out=importlib.util.module_from_spec(spec);spec.loader.exec_module(out);return out
 
 
-def verify_web_readback(probes,version,*,web,read=None):
+def verify_web_readback(probes,version,*,web,read=None,global_scroll=False):
     """Check exact archived bytes and user-facing projections separately."""
     read=read_public if read is None else read
     declared=set(web["paths"])
@@ -2226,6 +2418,8 @@ def verify_web_readback(probes,version,*,web,read=None):
                                            snapshot_headers,digest,None)
         public=path.removeprefix("/snapshot")
         live,live_headers=read(host,public,version)
+        if global_scroll and public.endswith(".html"):
+            scroll_marks(raw,False);scroll_marks(live,True)
         if editorial:successor.verify_live_search(raw,live,public[1:])
         if editorial and public in ("/index.html","/en.html"):
             require(verified_editorial_section(raw,public)==verified_editorial_section(live,public),
@@ -2241,8 +2435,8 @@ def verify_web_readback(probes,version,*,web,read=None):
                 require(alias_headers.get("Content-Type","").split(";",1)[0].strip().lower()=="text/html",
                         "Explorer directory alias has invalid MIME "+host+"/explorer/")
                 if editorial:
-                    verify_live_explorer_html(host,public,raw,live,live_headers)
-                    verify_live_explorer_html(host,"/explorer/",raw,alias,alias_headers)
+                    verify_live_explorer_html(host,public,raw,live,live_headers,global_scroll=global_scroll)
+                    verify_live_explorer_html(host,"/explorer/",raw,alias,alias_headers,global_scroll=global_scroll)
                     continue
                 if alias!=live:
                     raise exact_web_asset_mismatch("Explorer directory alias differs",host,"/explorer/",alias,
@@ -3810,12 +4004,17 @@ def cloud_ci_plan(args):
                 def check_assets(version,new_side=False):
                     read=web_scoped_read or read_public
                     if new_side and next_editorial:
-                        editorial_readback(target_probes,version,next_editorial,read=web_scoped_read)
+                        editorial_readback(target_probes,version,next_editorial,read=web_scoped_read,scroll_peer=anchor if web_scoped_read else None)
                     elif new_side and capsule.get("web_assets"):
                         verify_web_readback(target_probes,version,web=capsule["web_assets"],read=web_scoped_read)
                     else:
                         require(all(sha(read(host,p,version)[0])==value
                                     for (host,p),value in probes.items()),"static asset readback mismatch")
+                        if scroll_enabled(next_editorial) or scroll_enabled(previous_editorial):
+                            require(previous_editorial is not None,"R8.1 rollback missing prior editorial descriptor")
+                            verify_scroll_rollback(version,previous_editorial,read=read,peer=new if web_scoped_read else None)
+                    if web_only and scroll_enabled(next_editorial)!=scroll_enabled(previous_editorial):
+                        verify_scroll_pdf(version,c,read=read)
                 def source_guard():
                     release_guard()
                     require(sync.branch("main")==head,"release source changed during activation")
@@ -3836,7 +4035,7 @@ def cloud_ci_plan(args):
                     # every new PDF on both hosts and aliases and checks hash,
                     # size and MIME. Keep every historical row and runtime
                     # check here, without downloading the identical bytes twice.
-                    verify_live(c,u,delta,v,target,verify_pdf_bytes=False,read=web_scoped_read);check_assets(v,True)
+                    verify_live(c,u,delta,v,target,verify_pdf_bytes=False,read=web_scoped_read,scroll_guard=scroll_enabled(next_editorial) or scroll_enabled(previous_editorial));check_assets(v,True)
                     if "slalom" in context:
                         verify_slalom_history(context["slalom"],capture_live_slalom(v,read=web_scoped_read),delta)
                     output=tmp/("final-"+uuid.uuid4().hex+".json")
@@ -3862,7 +4061,7 @@ def cloud_ci_plan(args):
                     return {**result,"manifest_sha256":sha(candidate),"authorization_sha":args.authorization_ref,
                             "capsule_sha256":sha(args.capsule.read_bytes()),"source_sha":capsule["source_sha"],"code_commit":code_commit}
                 def rollback_readback(v):
-                    verify_live(c,u,[],v,target if web_scoped_read else None,read=web_scoped_read);check_assets(v)
+                    verify_live(c,u,[],v,target if web_scoped_read else None,read=web_scoped_read,scroll_guard=scroll_enabled(next_editorial) or scroll_enabled(previous_editorial));check_assets(v)
                     if "slalom" in context:
                         verify_slalom_history(context["slalom"],capture_live_slalom(v,read=web_scoped_read),[])
                     if restoring:exact_restoration_proof(v,False)

@@ -2096,4 +2096,81 @@ class ReconcileActiveTests(unittest.TestCase):
         self.assertEqual(self.readbacks,1)
 
 
+class GlobalScrollReadbackTests(unittest.TestCase):
+    host="https://cannainsider.eu"
+    raw=b"<!doctype html><html><body>audited Explorer</body></html>\n"
+    end=b"</body></html>\n"
+    headers={"X-CannaInsider-Version":NEW,"Content-Type":"text/html; charset=utf-8"}
+    def test_exact_terminal_scroll_and_existing_RUM_only(self):
+        prefix=self.raw[:-len(self.end)];mark=a.SCROLL_MARKUP
+        a.verify_live_explorer_html(self.host,"/explorer/",self.raw,prefix+mark+self.end,self.headers,global_scroll=True)
+        rum=b"<script>"+b"x"*349+b"</script>"
+        with patch.object(a,"EXPLORER_EXACT_RUM_SHA256",a.sha(rum)):
+            for lf in (b"",b"\n"):
+                a.verify_live_explorer_html(self.host,"/explorer/",self.raw,prefix+mark+rum+lf+self.end,self.headers,global_scroll=True)
+            for bad in (self.raw,prefix+mark*2+self.end,mark+self.raw,prefix+mark+b"extra"+self.end,
+                        prefix+mark+rum[:-1]+self.end,prefix+b"x"+mark+self.end):
+                with self.subTest(bad=bad[:30]),self.assertRaises(ValueError):
+                    a.verify_live_explorer_html(self.host,"/explorer/",self.raw,bad,self.headers,global_scroll=True)
+        with self.assertRaises(ValueError):
+            a.verify_live_explorer_html(self.host,"/explorer/",self.raw,prefix+mark+self.end,self.headers)
+    def test_exact_current_resource_pins_and_HEAD(self):
+        import subprocess
+        module=(HERE/"global-scroll.mjs").as_uri()
+        js="import {scrollAsset} from "+json.dumps(module)+";process.stdout.write(Buffer.from(await scrollAsset(new Request(process.argv[1])).arrayBuffer()));"
+        bodies={p:subprocess.check_output(["node","--input-type=module","-e",js,"https://cannainsider.eu"+p]) for p in a.SCROLL_ASSETS}
+        calls=[]
+        def read(host,path,method,version,status,*,peer=None):
+            calls.append((host,path,method,status,peer));body=bodies[path];mime=a.SCROLL_ASSETS[path][2]
+            return (body if method=="GET" else b""),{"X-CannaInsider-Version":version,"Content-Type":mime,"Content-Length":str(len(body)),"X-Content-Type-Options":"nosniff"}
+        a.verify_scroll_assets(NEW,True,peer=OLD,reader=read)
+        self.assertEqual(len(calls),len(a.sync.HOSTS)*len(a.SCROLL_ASSETS)*2)
+        for host,path,method,status,peer in calls:self.assertEqual((status,peer),(200,OLD))
+        calls.clear();a.verify_scroll_assets(OLD,False,peer=NEW,reader=read)
+        self.assertTrue(all(x[2:]==("HEAD",404,NEW) for x in calls));self.assertEqual(len(calls),4)
+        def wrong(host,path,method,version,status,*,peer=None):
+            raw,h=read(host,path,method,version,status,peer=peer)
+            return raw,{**h,"Content-Type":"text/html"}
+        with self.assertRaisesRegex(ValueError,"MIME/nosniff"):
+            a.verify_scroll_assets(NEW,True,reader=wrong)
+        def changed(host,path,method,version,status,*,peer=None):
+            raw,h=read(host,path,method,version,status,peer=peer)
+            return (b"x"+raw[1:] if method=="GET" else raw),h
+        with self.assertRaisesRegex(ValueError,"bytes mismatch"):
+            a.verify_scroll_assets(NEW,True,reader=changed)
+        def foreign(host,path,method,version,status,*,peer=None):
+            raw,h=read(host,path,method,version,status,peer=peer)
+            return raw,{**h,"X-CannaInsider-Version":FOREIGN}
+        with self.assertRaisesRegex(ValueError,"version changed"):
+            a.verify_scroll_assets(NEW,True,reader=foreign)
+    def test_raw_alias_404_boundaries_and_negative_canary(self):
+        descriptor={"files":{"explorer/index.html":{"sha256":a.sha(self.raw)}}};calls=[]
+        def read(host,path,version):
+            calls.append((path,"GET",version));self.assertEqual(path,"/ai-advocate-evidence-lab/snapshot/explorer/index.html")
+            return self.raw,self.headers
+        def head(host,path,method,version,status,*,peer=None):
+            calls.append((path,method,version));self.assertEqual((method,status,peer),("HEAD",404,OLD))
+            return b"",{"X-CannaInsider-Version":NEW}
+        a.verify_scroll_snapshot_aliases(NEW,descriptor,read=read,peer=OLD,reader=head)
+        self.assertEqual(len(calls),6)
+        broken=lambda *args: (self.raw+a.SCROLL_MARKUP,self.headers)
+        with self.assertRaisesRegex(ValueError,"historical alias"):
+            a.verify_scroll_snapshot_aliases(NEW,descriptor,read=broken,reader=head)
+        canary=doc("scroll-canary");pub=canary["public"];raw=b"%PDF-1.4 scroll-canary";calls=[]
+        def pdf_read(host,path,version):
+            calls.append(host);return raw,{"Content-Type":"application/pdf","X-CannaInsider-Version":version}
+        with patch.object(a,"SCROLL_PDF_SAMPLE",(canary["id"],"/"+pub["pdf"],pub["sha256"],len(raw))):
+            a.verify_scroll_pdf(NEW,reg(canary),read=pdf_read);self.assertEqual(set(calls),set(a.sync.HOSTS))
+            with self.assertRaisesRegex(ValueError,"PDF canary differs"):
+                a.verify_scroll_pdf(NEW,reg(canary),read=lambda *args:(raw+b"x",{"Content-Type":"application/pdf"}))
+    def test_reuse_existing_API_reads_and_refuse_wrong_mime(self):
+        c=reg(doc("scroll-canary"));u=uni(*c["documents"]);calls=[]
+        def read(host,path,version):
+            calls.append((host,path))
+            return json.dumps(c if path=="/data/documents-2026.json" else u).encode(),{"Content-Type":"application/json"}
+        self.assertEqual(a.verify_live(c,u,[],NEW,scroll_guard=True,read=read),1)
+        self.assertEqual(len(calls),len(a.sync.HOSTS)*2)
+        with self.assertRaisesRegex(ValueError,"registry MIME differs"):
+            a.verify_live(c,u,[],NEW,scroll_guard=True,read=lambda *args:(b"{}",{"Content-Type":"text/html"}))
+
 if __name__=="__main__":unittest.main()
