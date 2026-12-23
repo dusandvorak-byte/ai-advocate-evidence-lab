@@ -19547,6 +19547,78 @@
         "verification_status": "published",
         "approval_receipt": "Authenticated owner authorization 2026-12-23 for exact unchanged PDF SHA-256 5368d92c09eadd130afa566e54ab7c0b4bffd7cc2608514eadfe818bc7ca8a35 and neutral Czech/English metadata after compatible authenticated bound private structural receipt, independent verified signature and individual contextual review. No independently verified delivery date."
       }
+    },
+    {
+      "id": "doc-cz-2026-11-26-us-3406-26-navrh",
+      "issue_date": "2026-11-26",
+      "received_date": null,
+      "institution_id": "CZ-US",
+      "reference": "I. ÚS 3406/26; 9 To 315/2026-140",
+      "document_type": "user_submission",
+      "submission_side": "unclassified",
+      "user_title": "Návrh ústavní stížnosti k advokátnímu podání – věc 9 To 315/2026-140",
+      "title_en": "Draft constitutional complaint for counsel review – case 9 To 315/2026-140",
+      "submission_side_basis": "Signed proposal for counsel review; exact dispatch of this version not independently established. Not a verified filed submission.",
+      "author_cs": "JUDr. Pavel Andrle, MBA, LL.M. (v zastoupení Mgr. Dušana Dvořáka)",
+      "author_en": "JUDr. Pavel Andrle, MBA, LL.M. (representing Mgr. Dušan Dvořák)",
+      "public": {
+        "pdf": "documents/2026-11-26/2026-11-26-us-3406-26-navrh.pdf",
+        "sha256": "fc73ed0c958ef3c5c296e5d22a0da406da9153ab2809264f97e4e4480c97a4ce",
+        "source_public_size_bytes": 169236,
+        "source_public_page_count": 4,
+        "source_original_sha256": "fc73ed0c958ef3c5c296e5d22a0da406da9153ab2809264f97e4e4480c97a4ce",
+        "public_copy_note": "Bitově totožný dodaný, elektronicky podepsaný návrh k advokátnímu podání ze dne 26. 11. 2026. Podepsaný návrh, nikoli nezávisle doložené podání soudu.",
+        "verification_status": "published",
+        "approval_receipt": "Authenticated owner authorization 2026-12-23 for exact unchanged PDF SHA-256 fc73ed0c958ef3c5c296e5d22a0da406da9153ab2809264f97e4e4480c97a4ce and truthful Czech/English metadata after compatible authenticated bound private structural receipt, independent verified signature or C2PA integrity/trust and individual contextual review. Independent dispatch of this exact version not established."
+      }
+    },
+    {
+      "id": "doc-cz-2026-11-30-us-3407-26-ustavni-stiznost",
+      "issue_date": "2026-11-30",
+      "received_date": null,
+      "institution_id": "CZ-US",
+      "reference": "II. ÚS 3407/26; 9 To 316/2026-219",
+      "document_type": "user_submission",
+      "submission_side": "unclassified",
+      "user_title": "Ústavní stížnost ve věci 9 To 316/2026-219 – podepsané znění ze dne 30. 11. 2026",
+      "title_en": "Constitutional complaint in case 9 To 316/2026-219 – signed version dated 30 November 2026",
+      "submission_side_basis": "Later signed version dated 30 November; independent dispatch of this exact PDF not established. Earlier court registration applies to the 23 November submission.",
+      "author_cs": "JUDr. Pavel Andrle, MBA, LL.M. (v zastoupení Mgr. Dušana Dvořáka)",
+      "author_en": "JUDr. Pavel Andrle, MBA, LL.M. (representing Mgr. Dušan Dvořák)",
+      "public": {
+        "pdf": "documents/2026-11-30/2026-11-30-us-3407-26-ustavni-stiznost.pdf",
+        "sha256": "0f76707a63f4c8db8f7dfda02d5f5cc5c33c2543b079a7cfb82faf402a2ccd0d",
+        "source_public_size_bytes": 182992,
+        "source_public_page_count": 6,
+        "source_original_sha256": "0f76707a63f4c8db8f7dfda02d5f5cc5c33c2543b079a7cfb82faf402a2ccd0d",
+        "public_copy_note": "Bitově totožný dodaný, elektronicky podepsaný návrh ústavní stížnosti ze dne 30. 11. 2026. Nejde o původní návrh z 23. 11.; podání této přesné verze nezávisle nedoloženo.",
+        "verification_status": "published",
+        "approval_receipt": "Authenticated owner authorization 2026-12-23 for exact unchanged PDF SHA-256 0f76707a63f4c8db8f7dfda02d5f5cc5c33c2543b079a7cfb82faf402a2ccd0d and truthful Czech/English metadata after compatible authenticated bound private structural receipt, independent verified signature or C2PA integrity/trust and individual contextual review. Independent dispatch of this exact version not established."
+      }
+    },
+    {
+      "id": "doc-cz-2026-11-20-ks-brno-doplneni-zasahove-zaloby-nsz",
+      "issue_date": "2026-11-20",
+      "received_date": null,
+      "institution_id": "CZ-KS-BRN",
+      "reference": "NSZ 6 NZN 1737/2026",
+      "document_type": "user_submission",
+      "submission_side": "outgoing_from_user_or_alliance",
+      "user_title": "Krajský soud v Brně – doplnění zásahové žaloby a nové důkazní návrhy",
+      "title_en": "Regional Court in Brno – supplement to an action against unlawful interference and new evidentiary proposals",
+      "submission_side_basis": "Owner-approved outgoing supplementary document dated 20 November; independent dispatch of exact source not established. C2PA evidence establishes asset integrity, not filing.",
+      "author_cs": "Mgr. Dušan Dvořák",
+      "author_en": "Mgr. Dušan Dvořák",
+      "public": {
+        "pdf": "documents/2026-11-20/2026-11-20-ks-brno-doplneni-zasahove-zaloby-nsz.pdf",
+        "sha256": "ff64c35f15aaebf60ab7f2df236ee6ac907bff4ef747f8936d74544168e1055c",
+        "source_public_size_bytes": 125162,
+        "source_public_page_count": 5,
+        "source_original_sha256": "ff64c35f15aaebf60ab7f2df236ee6ac907bff4ef747f8936d74544168e1055c",
+        "public_copy_note": "Bitově totožný dodaný PDF originál s ověřeným C2PA manifestem; nejde o doklad odeslání ani doručení. C2PA nedokládá pravdivost tvrzení ani důvěryhodný čas podpisu.",
+        "verification_status": "published",
+        "approval_receipt": "Authenticated owner authorization 2026-12-23 for exact unchanged PDF SHA-256 ff64c35f15aaebf60ab7f2df236ee6ac907bff4ef747f8936d74544168e1055c and truthful Czech/English metadata after compatible authenticated bound private structural receipt, independent verified signature or C2PA integrity/trust and individual contextual review. Independent dispatch of this exact version not established."
+      }
     }
   ],
   "reconciliation": {
