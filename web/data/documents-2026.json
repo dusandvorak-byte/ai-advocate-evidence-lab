@@ -17872,7 +17872,40 @@
         "workflow_run": 49704880450
       },
       "publication_verified_at": "2026-12-16T03:02:20.035Z",
-      "publication_verified_date": "2026-12-16"
+      "publication_verified_date": "2026-12-16",
+      "author_cs": "Dušan Dvořák",
+      "author_en": "Dušan Dvořák",
+      "justice_slalom": {
+        "recipients": [
+          {
+            "institution_id": "CZ-PCR-KRPO",
+            "role": "primary",
+            "reference": "KRPM-155553-3/ČJ-2026-141271; KRPM-100092/ČJ-2026-1412UO",
+            "unit_cs": "Územní odbor Prostějov, oddělení obecné kriminality"
+          },
+          {
+            "institution_id": "CZ-GIBS",
+            "role": "simultaneous",
+            "reference": "GI-3794/ČJ-2026-840502-P"
+          },
+          {
+            "institution_id": "CZ-OS-PRO",
+            "role": "simultaneous",
+            "reference": "15 Nt 3103/2026; 15 Nt 3104/2026; 15 Nt 3105/2026; 15 Nt 3106/2026"
+          },
+          {
+            "institution_id": "CZ-OSZ-PV",
+            "role": "simultaneous",
+            "reference": "1 ZT 11/2010; ZN 4/2026"
+          },
+          {
+            "institution_id": "CZ-MSP",
+            "role": "simultaneous",
+            "reference": "MSP-898/2026-OP-OSV/16",
+            "basis": "owner_attestation"
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-dd-charta-77-50-let-pote",
@@ -17974,7 +18007,8 @@
         "verification_status": "published",
         "approval_receipt": "Authenticated owner instruction of 2026-12-16 20:54 CET, renewed 2026-12-16; reviewed public copy, exact SHA-256 dbfc5779423e42a1434012f2b50daeb0df28edf69fef4c4f25f8159c7c370581 bound before handoff.",
         "public_copy_note": "Veřejná kopie; vlastní údaje Dušana Dvořáka a úřední údaje zachovány. Elektronický podpis originálu se na kopii nevztahuje."
-      }
+      },
+      "recipient_id": "CZ-DD"
     },
     {
       "id": "doc-cz-2026-12-15-os-prostejov-15-nt-3104-2026",
@@ -18175,7 +18209,9 @@
         "workflow_run": 50613329077
       },
       "publication_verified_at": "2026-12-20T10:33:07.532Z",
-      "publication_verified_date": "2026-12-20"
+      "publication_verified_date": "2026-12-20",
+      "author_cs": "Dušan Dvořák",
+      "author_en": "Dušan Dvořák"
     },
     {
       "id": "doc-cz-2026-12-03-ks-brno-8-to-425-2026-580",
