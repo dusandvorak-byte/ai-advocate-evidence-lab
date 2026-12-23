@@ -1,9 +1,9 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFile as readBytes} from 'node:fs/promises';
-import {project,verifiedPublicationDate} from '../web/explorer/registry.mjs';import {slalomRows,courtRows,renderThematic,safeHref,acquireThematic,assertMembershipParity,auditedEditionJSON,PATHS,searchOverview,parseArticleArchive,searchArticles,acquireArticleIndex,godotRows} from '../web/explorer/thematic.mjs';
+import {project,verifiedPublicationDate,classifyRecord,classificationSummary} from '../web/explorer/registry.mjs';import {slalomRows,courtRows,renderThematic,safeHref,acquireThematic,assertMembershipParity,auditedEditionJSON,PATHS,searchOverview,parseArticleArchive,searchArticles,acquireArticleIndex,godotRows} from '../web/explorer/thematic.mjs';
 
 import {createHash} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
-const reviewedFiles=Object.freeze({"explorer/app.mjs":["b345cb9048a8f3f5bd823a36087d53bac1ac2b4791c9171964e29a24da041751","830b9e94ed5a4240cc32a8b70d73751c5b082f0b3251df9561ba537ac8b8e446"],"explorer/thematic.mjs":["b4e32d44fcfe3a0914d2f74d10cabc8143944fe88802da22c39ae330fc1e38ac","6f85213cd3e79e67fe931442d86cf7c5e1a4656e786f86b31d9ea6500d3991e0"],"explorer/registry.mjs":["03c8f9d9bf43440bd24c77efbb2e91e0c162f54dd6c46679dd63aa7ebabfd6d1","5b34c208f315bc7c77a08f8fd1f7aa6d246986a538eba8f3d7a19b470bd97ac6"],"live-dockets.js":["800044e26963c57e5860b4b5b70969b5620ec632d5aac30142a87d89cf48048d","7cadcb88d297c626af90c75b4e0930bb5347bb05f25dce5030a774638a71fd4f"]});
+const reviewedFiles=Object.freeze({"explorer/app.mjs":["abf91ac30a569a95fe9c97352c4e6772af0503a5a0cfdbcd97d68bbbf0d186b2","b078fb7f2f3e7d3d6f563d031c05515d35921ed96e9f747b825cd1ef838407d2"],"explorer/thematic.mjs":["b4e32d44fcfe3a0914d2f74d10cabc8143944fe88802da22c39ae330fc1e38ac","6f85213cd3e79e67fe931442d86cf7c5e1a4656e786f86b31d9ea6500d3991e0"],"explorer/registry.mjs":["a31ab81055f78100546ef5605ca8fa574155ab853e5121c08438e99751f7a9ac","9983a1b6cadb7755441743e7d98d6c91a534c131f82b639c4b09dab870b6295d"],"live-dockets.js":["800044e26963c57e5860b4b5b70969b5620ec632d5aac30142a87d89cf48048d","7cadcb88d297c626af90c75b4e0930bb5347bb05f25dce5030a774638a71fd4f"]});
 const digest=b=>createHash('sha256').update(b).digest('hex');
 const expectedOptions=['--loader=js','--charset=utf8','--target=esnext','--legal-comments=inline','--minify'];
 const lexicalSources=new Map();
@@ -18,7 +18,7 @@ function verifyCompact(){
   assert.equal(version.status,0);assert.equal(version.stdout.trim(),'0.28.2');
   for(const [p,live] of deployed){
    const [authoredHash,compiledHash]=reviewedFiles[p];
-   const input=await readBytes(new URL('../ops/release-pipeline/r8.1-authored/'+(p==='explorer/thematic.mjs'?'thematic.r81-04.mjs':p.split('/').pop()),import.meta.url));
+   const input=await readBytes(new URL('../ops/release-pipeline/r8.1-authored/'+(p==='explorer/thematic.mjs'?'thematic.r81-04.mjs':p==='explorer/app.mjs'?'app.classification-v1.mjs':p==='explorer/registry.mjs'?'registry.classification-v1.mjs':p.split('/').pop()),import.meta.url));
    assert.equal(digest(input),authoredHash,'exact readable source differs: '+p);
    assert.equal(digest(live),compiledHash,'exact runtime candidate differs: '+p);
    const pin=await readBytes(new URL('../.release/cannainsider-web-source/'+p,import.meta.url));
@@ -384,4 +384,42 @@ test('R81-04 distinct pinned -191 public transcription preserves event identity 
  assert.equal(e.document_id,docs[0].id);assert.equal(e.date,'2026-10-02');assert.equal(e.date_kind,'document_date');assert.match(e.statement,/nikoli originál/);assert.match(e.statement,/1\. 10\./);assert.match(e.statement,/2\. 10\./);assert.match(e.statement,/nelze.*určit konec lhůty/);assert.deepEqual(e.evidence.map(x=>x.page),[1,4,1]);assert(p.milestones.has(eid));assert.deepEqual(p.chapters[1].slice(-4),[21,30,22,23].map(n=>id+'-event-'+n));assert.deepEqual(p.events.find(x=>x.event_id===id+'-event-22').evidence.map(x=>x.page),[4,5]);assert(!p.context.some(x=>x.doc.id===docs[0].id));
  for(const source of docs){const wrong=docs.map(d=>d.id===source.id?{...d,publicSha:'f'.repeat(64)}:d),held=storyProjection(id,wrong);assert(held.held.includes(eid));assert(!held.events.some(x=>x.event_id===eid));assert(held.context.some(x=>x.doc.id===docs[0].id));}
  for(const lang of ['cs','en']){const html=renderV5Story(id,docs,{mode:'axis',selected:eid},lang);assert(html.includes('data-story-row="'+eid+'"'));for(const x of e.evidence)assert(html.includes(x.url+'#page='+x.page));}
+});
+
+// Legal Evidence Classification Standard negative tests.
+const make=(document_type,other={})=>({id:'doc-x',document_type,...other});
+test('exact canonical enum only; titles and same reference do not infer subtype, relation or membership',()=>{
+ const x=classifyRecord(make('user_submission',{user_title:'Námitka, usnesení 18 A 17/2026',reference:'18 A 17/2026',institution_id:'CZ-X'}));
+ assert.equal(x.family,'submission');assert.equal(x.subtype,null);assert.deepEqual(x.caseMembership,[]);assert.deepEqual(x.events,[]);assert.deepEqual(x.relations,[]);
+ const y=classifyRecord(make('court_order',{reference:'18 A 17/2026',institution_id:'CZ-Y'}));
+ assert.equal(y.family,'other');assert.equal(y.subtype,null);assert.deepEqual(y.events,[]);
+ assert.equal(classifyRecord(make('appeal')).family,'remedy');assert.equal(classifyRecord(make('author_analysis')).subtype,'analysis');
+ assert.equal(classifyRecord(make('state_record_attachment')).subtype,'attachment');
+ assert.equal(classifyRecord(make('toString')).subtype,null);
+ assert.match(classificationSummary(x,'cs'),/Podání.*Podtyp nedoložen/);
+});
+test('recipient is not dispatch or delivery; source context date is not issue, title never creates events',()=>{
+ const x=classifyRecord(make('user_submission',{issue_date:'2026-12-13',timeline_date:'2026-12-13',received_date:'2026-12-14',recipients:[{institution_id:'CZ-OS',role:'primary'}],case_ids:['verified-registry-id']}),{dateContext:{date:'2026-12-13',note:'creation only'}});
+ assert.equal(x.roles[0].role,'main_recipient');assert.equal(x.dates.issued,null);assert.equal(x.dates.received,'2026-12-14');
+ for(const k of ['filing','sent','delivery','legalForce'])assert.equal(x.dates[k],null);
+ assert.deepEqual(x.caseMembership,[{id:'verified-registry-id',support:'canonical_registry_membership'}]);
+ assert.deepEqual(x.events,[]);
+});
+test('citation, conflicting/unknown evidence, missing PDF and inverse edges not promoted to confirmed events',()=>{
+ const x=classifyRecord(make('state_record',{relations:[{type:'souvisi',target:'doc-y'},{type:'reakce_na',target_id:'doc-z'}],public:{pdf:'a.pdf',sha256:'bad'},received_date:'2026-02-31'}));
+ assert.equal(x.source.pdfIdentity,'missing_pdf_or_hash');assert.equal(x.dates.received,null);
+ assert.ok(x.relations.every(r=>r.support==='registry_relation_not_independent_proof'));
+ assert.equal(x.relations.length,2);assert.deepEqual(x.events,[]);
+});
+test('exact reviewed author metadata is not confirmed filing',()=>{
+ const x=classifyRecord(make('user_submission',{id:'doc-cz-dd-charta-77-50-let-pote',submission_side_basis:'Autorský dopis Mgr. Dušana Dvořáka signatářům Charty 77; odeslání není doloženo.',public:{sha256:'bd1a622798618711393634165dae5a08d60cc9c5abe026639c2242bb1242b3e0'}}));
+ assert.equal(x.originalType,'user_submission');assert.equal(x.family,'author_content');assert.equal(x.dates.sent,null);
+});
+test('entry projection refuses changed PDF identity and duplicate canonical IDs; preserves known date context',()=>{
+ const api={documents:[{id:'doc-x',document_type:'state_record',institution_id:'CZ-X',issue_date:'2026-12-13',pdf:'/documents/a.pdf',sha256:'a'.repeat(64),title_cs:'T'}]};
+ const c={documents:[{id:'doc-x',document_type:'state_record',institution_id:'CZ-X',issue_date:'2026-12-13',public:{pdf:'documents/a.pdf',sha256:'a'.repeat(64)},case_ids:[]}]};
+ assert.equal(project(api,c)[0].classification.originalType,'state_record');
+ assert.equal(classificationSummary(project(api,c)[0].classification,'en'),'Authority act / decision – exact type not established');
+ assert.throws(()=>project(api,{documents:[{...c.documents[0],public:{...c.documents[0].public,sha256:'b'.repeat(64)}}]}),/PDF hash/);
+ assert.throws(()=>project(api,{documents:[...c.documents,...c.documents]}),/duplicate ID/);
 });
