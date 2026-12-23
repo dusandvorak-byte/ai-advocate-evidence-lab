@@ -3,7 +3,7 @@ import {project,verifiedPublicationDate} from '../web/explorer/registry.mjs';imp
 
 import {createHash} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
-const reviewedFiles=Object.freeze({"explorer/app.mjs":["b345cb9048a8f3f5bd823a36087d53bac1ac2b4791c9171964e29a24da041751","830b9e94ed5a4240cc32a8b70d73751c5b082f0b3251df9561ba537ac8b8e446"],"explorer/thematic.mjs":["489c3ebc48c754215b89658e02289f001802a785e89df2dc13d2c76eba1d562c","bc53dafe6ce7088850106558bf2816c6d840f2fd65a7cffa0b459dd9cf28e354"],"explorer/registry.mjs":["03c8f9d9bf43440bd24c77efbb2e91e0c162f54dd6c46679dd63aa7ebabfd6d1","5b34c208f315bc7c77a08f8fd1f7aa6d246986a538eba8f3d7a19b470bd97ac6"],"live-dockets.js":["800044e26963c57e5860b4b5b70969b5620ec632d5aac30142a87d89cf48048d","7cadcb88d297c626af90c75b4e0930bb5347bb05f25dce5030a774638a71fd4f"]});
+const reviewedFiles=Object.freeze({"explorer/app.mjs":["b345cb9048a8f3f5bd823a36087d53bac1ac2b4791c9171964e29a24da041751","830b9e94ed5a4240cc32a8b70d73751c5b082f0b3251df9561ba537ac8b8e446"],"explorer/thematic.mjs":["b4e32d44fcfe3a0914d2f74d10cabc8143944fe88802da22c39ae330fc1e38ac","6f85213cd3e79e67fe931442d86cf7c5e1a4656e786f86b31d9ea6500d3991e0"],"explorer/registry.mjs":["03c8f9d9bf43440bd24c77efbb2e91e0c162f54dd6c46679dd63aa7ebabfd6d1","5b34c208f315bc7c77a08f8fd1f7aa6d246986a538eba8f3d7a19b470bd97ac6"],"live-dockets.js":["800044e26963c57e5860b4b5b70969b5620ec632d5aac30142a87d89cf48048d","7cadcb88d297c626af90c75b4e0930bb5347bb05f25dce5030a774638a71fd4f"]});
 const digest=b=>createHash('sha256').update(b).digest('hex');
 const expectedOptions=['--loader=js','--charset=utf8','--target=esnext','--legal-comments=inline','--minify'];
 const lexicalSources=new Map();
@@ -18,7 +18,7 @@ function verifyCompact(){
   assert.equal(version.status,0);assert.equal(version.stdout.trim(),'0.28.2');
   for(const [p,live] of deployed){
    const [authoredHash,compiledHash]=reviewedFiles[p];
-   const input=await readBytes(new URL('../ops/release-pipeline/r8.1-authored/'+p.split('/').pop(),import.meta.url));
+   const input=await readBytes(new URL('../ops/release-pipeline/r8.1-authored/'+(p==='explorer/thematic.mjs'?'thematic.r81-04.mjs':p.split('/').pop()),import.meta.url));
    assert.equal(digest(input),authoredHash,'exact readable source differs: '+p);
    assert.equal(digest(live),compiledHash,'exact runtime candidate differs: '+p);
    const pin=await readBytes(new URL('../.release/cannainsider-web-source/'+p,import.meta.url));
@@ -374,4 +374,14 @@ test('SP-03/04 direct links are exact canonical targets and never context, date/
  assert(!thematicFilterMatch(thematicFilterModel('godot',{id:'uncertain',doc:{...organ,date:'',dateContext:{date:'2026-09-10'}},cells:[]},[]),{from:'2026-09-01'}));
  const sl=thematicFilterModel('slalom',{id:'sl-1',doc:valid,date:valid.date,recipient_id:'CZ-Y',recipient_cs:'Soud B',role:'copy'});
  assert(thematicFilterMatch(sl,{role:'copy',institution:'CZ-Y',q:'soud'}));assert(!thematicFilterMatch(sl,{role:'primary'}));assert(!thematicFilterMatch(sl,{institution:'CZ-X'}));
+});
+
+test('R81-04 distinct pinned -191 public transcription preserves event identity and fails closed on any proof mismatch',()=>{
+ const id='case-cz-ms-praha-18a17-2026',eid=id+'-event-30';
+ const specs=[['doc-cz-ms-pha-2026-10-02-18-a-17-2026-191','/documents/report-04082026-010/111-ms-praha-18-a-17-2026-191-2026-10-02-verejna-textova-kopie.pdf','c9986fc36514feb5f603c23a02b74632ff901ff37659658827e27285fe4b9b30','2026-10-02'],['doc-cz-ms-pha-2026-10-12-18-a-17-2026-215','/documents/report-04082026-010/129-ms-praha-18-a-17-2026-215-2026-10-12-original.pdf','8bc15e193ca6830083ec0efbc67768cfa6edb0775176174080fa5c446d8f1f1e','2026-10-12'],['doc-cz-dd-2026-10-04-ncoz-ms-pha-18-a-17-reakce','/documents/justice-slalom/2026-10/093-podani-2026-10-04.pdf','4df53f5453adb6fb31c91ee1e4dfe9ee714b36f08a629dd090440adf1d50ee18','2026-10-04']];
+ const docs=specs.map(([id_,url,publicSha,date])=>({id:id_,url,publicSha,date,title:id_,kind:'state_record',caseIds:[id],registerLinks:[]}));
+ const p=storyProjection(id,docs),e=p.events.find(x=>x.event_id===eid);
+ assert.equal(e.document_id,docs[0].id);assert.equal(e.date,'2026-10-02');assert.equal(e.date_kind,'document_date');assert.match(e.statement,/nikoli originál/);assert.match(e.statement,/1\. 10\./);assert.match(e.statement,/2\. 10\./);assert.match(e.statement,/nelze.*určit konec lhůty/);assert.deepEqual(e.evidence.map(x=>x.page),[1,4,1]);assert(p.milestones.has(eid));assert.deepEqual(p.chapters[1].slice(-4),[21,30,22,23].map(n=>id+'-event-'+n));assert.deepEqual(p.events.find(x=>x.event_id===id+'-event-22').evidence.map(x=>x.page),[4,5]);assert(!p.context.some(x=>x.doc.id===docs[0].id));
+ for(const source of docs){const wrong=docs.map(d=>d.id===source.id?{...d,publicSha:'f'.repeat(64)}:d),held=storyProjection(id,wrong);assert(held.held.includes(eid));assert(!held.events.some(x=>x.event_id===eid));assert(held.context.some(x=>x.doc.id===docs[0].id));}
+ for(const lang of ['cs','en']){const html=renderV5Story(id,docs,{mode:'axis',selected:eid},lang);assert(html.includes('data-story-row="'+eid+'"'));for(const x of e.evidence)assert(html.includes(x.url+'#page='+x.page));}
 });
