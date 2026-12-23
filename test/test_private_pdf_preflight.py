@@ -167,5 +167,33 @@ class TestProfile(unittest.TestCase):
       self.assertFalse(result['policy_authenticated'])
       self.assertEqual(path.read_bytes(),raw)
 
+ def test_visible_exact_identity_rejects_synthetic_bytes(self):
+  for raw in (b'',b'%PDF-1.7\n%%EOF\n',bytes(157677),b'X'*157677,fixture(),fixture(visible=True)):
+   with self.subTest(length=len(raw)):
+    with self.assertRaisesRegex(ValueError,'exact identity mismatch'):PRE.signed_visible_xref_validate(raw)
+
+ def test_visible_policy_distinct_and_inactive_retained(self):
+  import json
+  p=json.loads(SOURCE.with_name('private-pdf-policy-publisher-bound.json').read_bytes())['simple_pdf_profile']
+  self.assertEqual(p['signed_incremental_profile'],'one_inactive_xref_stream_signature_v1')
+  self.assertEqual(p['signed_visible_incremental_profile'],PRE.VISIBLE_PROFILE)
+  self.assertIn('signed_xref_stream_candidate',p['revision_profiles'])
+  self.assertIn('signed_visible_xref_candidate',p['revision_profiles'])
+
+ def test_visible_candidate_does_not_admit_other_signed_pdf(self):
+  from unittest.mock import patch
+  policy=SOURCE.with_name('private-pdf-policy-publisher-bound.json')
+  raw=fixture(visible=True)
+  with tempfile.TemporaryDirectory() as d:
+   path=Path(d)/'signed-synthetic.pdf';path.write_bytes(raw)
+   with patch.object(PRE,'signed_visible_xref_validate',side_effect=AssertionError('unexpected visible route')):
+    with self.assertRaises(ValueError):
+     PRE.inspect_structure(path,expected_sha=PRE.sha(raw),expected_size=len(raw),declared_pages=1,policy_sha=PRE.sha(policy.read_bytes()),policy_path=policy,publisher_poppler_free=True)
+
+ def test_visible_proof_never_authorizes_warning_bypass(self):
+  with self.assertRaisesRegex(ValueError,'missing validated signed xref proof'):
+   PRE.signed_xref_qpdf_result(3,b'',b'warning','/tmp/synthetic.pdf',{'profile':PRE.VISIBLE_PROFILE,'reported_object_count':12,'highest_indexed_object':10})
+
 if __name__ == '__main__':
     unittest.main()
+
