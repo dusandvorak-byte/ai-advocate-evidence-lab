@@ -205,3 +205,102 @@ def corrected_retained_manifest(contract, cap, context, target_registry, prior_m
             kept.append({**entry,"canonical":no_origin(after[key])})
         else:kept.append(entry)
     return {**prior_manifest,"documents":kept}
+
+
+# REVIEW-ONLY entry points. Existing production capture_context and
+# verify_capsule do NOT dispatch relation_corrections. Protected D1 tests and
+# separate owner approval are required before wiring a production dispatcher.
+RELATION_REVIEW_SNAPSHOT='6f0acdab63139a39f8caf80c9058abac8f506ea0aa88780ffbb88e3b2eaa8ebe'
+RELATION_REVIEW_RELEASE_BODY_SHA='2d0010c1d88ab88c0adee2c9c02658fdb1e016cbfda89d4e96db410baa680394'
+
+def relation_review_projection(contract, cap, ledger_raw, receipt_raw, unified_raw, canonical_raw, raw_d1):
+    """Testable pure shared projection, not authenticated production context."""
+    mod=contract.relation_correction_module()
+    public_prior=mod.public_anchor(cap,unified_raw,canonical_raw,ledger_raw,receipt_raw)
+    return {
+        "canonical":mod.corrected_registry(cap,raw_d1,public_prior,ledger_raw,receipt_raw),
+        "public_canonical":mod.corrected_registry(cap,public_prior,public_prior,ledger_raw,receipt_raw),
+        "classification":mod.validate_classification(mod.load(ledger_raw),public_prior,raw_d1),
+        "registry_sha256":sha(unified_raw),
+        "changed_documents":0,"r2_writes":0,"recipient_writes":0,
+        "status":"relation_review_projection_not_production",
+    }
+
+def capture_relation_review_context(contract, *, capsule_bytes, ledger_raw, receipt_raw, state_receipt_raw,
+                                    provider_active, provider_latest, provider_module_sha256,
+                                    d1_row, public):
+    """Bind the same protected inputs as capture_context without allowing writes.
+    public is {host: (release_raw, registry_raw, public_canonical_raw, slalom_raw)}.
+    The prior release response is separately pinned by independent readback.
+    """
+    cap=contract.verify_relation_review_capsule(capsule_bytes,ledger_raw,receipt_raw)
+    receipt=contract.relation_correction_module().load(receipt_raw)
+    contract.relation_correction_module().validate_state_receipt(ledger_raw,receipt_raw,state_receipt_raw)
+    same_hosts(public)
+    req(provider_active==provider_latest==cap["prior_worker_version"]==receipt["runtime_version"]
+        and provider_module_sha256==receipt.get("runtime_module_sha256"),
+        "stale Worker or module identity")
+    req(set(d1_row)=={"revision","snapshot_sha256","canonical_json","slalom_json","document_count"}
+        and d1_row["revision"]==cap["prior_release_sha"] and d1_row["document_count"]==cap["relation_corrections"]["document_count"],
+        "stale or invalid raw D1 identity")
+    c=d1_row["canonical_json"].encode();s=d1_row["slalom_json"].encode()
+    req(sha(c+b"\0"+s)==d1_row["snapshot_sha256"]==RELATION_REVIEW_SNAPSHOT==cap["relation_corrections"]["base_snapshot_sha256"],
+        "unproven authoritative D1 snapshot")
+    old=None
+    for host in HOSTS:
+        release,unified,canonical,slalom=public[host]
+        req(sha(release)==RELATION_REVIEW_RELEASE_BODY_SHA==cap["relation_corrections"]["base_release_sha256"]
+            and sha(slalom)==cap["relation_corrections"]["base_slalom_sha256"],
+            "stale or unproven public release identity")
+        info=contract.relation_correction_module().load(release)
+        req(info.get("version")==provider_active and info.get("runtime_revision")==d1_row["revision"]
+            and info.get("runtime_snapshot_sha256")==d1_row["snapshot_sha256"]
+            and info.get("scope")=="d1-authoritative","public release differs")
+        req(old is None or old==public[host],"host transport mismatch")
+        old=public[host]
+    result=relation_review_projection(contract,cap,ledger_raw,receipt_raw,old[1],old[2],
+                                      contract.relation_correction_module().load(c))
+    return {**result,"state_receipt_sha256":sha(state_receipt_raw),"prior_raw_slalom":s,"prior_public_slalom":old[3],
+            "prior_public_registry":old[1],"prior_snapshot_sha256":d1_row["snapshot_sha256"]}
+
+
+def verify_relation_review_readback(contract,cap,ledger_raw,receipt_raw,prior_public,
+                                    expected_public,raw_registry,raw_canonical,raw_slalom):
+    """Verify exact post-projection transports, no provider/PDF/R2 request.
+    Only review output; no production receipt or gate advancement."""
+    mod=contract.relation_correction_module()
+    registry,canonical,slalom=prior_public
+    old=mod.public_anchor(cap,registry,canonical,ledger_raw,receipt_raw)
+    mod.verify_exact_delta(cap,old,expected_public,old,ledger_raw,receipt_raw)
+    req(raw_registry==registry and raw_slalom==slalom and sha(slalom)==cap["relation_corrections"]["base_slalom_sha256"],
+        "relation lane changed unified registry or Slalom bytes")
+    req(mod.load(raw_canonical)==expected_public,"unexpected canonical readback delta")
+    return {"status":"relation_review_readback_pass","changed_documents":0,"r2_writes":0}
+
+
+def seal_relation_review_proof(contract,cap,context,ledger_raw,receipt_raw):
+    """Emit only digests and exact selected public relations, never raw D1 bytes.
+    A proof cannot authorize or schedule production."""
+    mod=contract.relation_correction_module()
+    rec=mod.validate_preview_capsule(cap,ledger_raw,receipt_raw)
+    req(context["status"]=="relation_review_projection_not_production"
+        and context["prior_snapshot_sha256"]==rec["base_snapshot_sha256"]
+        and context["state_receipt_sha256"]==rec["state_receipt_sha256"]
+        and sha(context["prior_public_registry"])==rec["base_registry_sha256"]
+        and sha(context["prior_public_slalom"])==rec["base_slalom_sha256"],
+        "invalid authenticated relation review context")
+    raw=encode(context["canonical"]);slalom=context["prior_raw_slalom"]
+    successor=sha(raw+b"\0"+slalom)
+    req(successor!=context["prior_snapshot_sha256"],"review is a no-op")
+    rows=mod.by_id(context["public_canonical"])
+    return {"status":"relation_metadata_protected_read_only_review",
+            "prior_worker_version":cap["prior_worker_version"],"prior_revision":cap["prior_release_sha"],
+            "prior_snapshot_sha256":rec["base_snapshot_sha256"],"target_snapshot_sha256":successor,
+            "prior_receipt_sha256":rec["prior_receipt_sha256"],"relation_review_sha256":rec["relation_review_sha256"],
+            "state_receipt_sha256":rec["state_receipt_sha256"],"state_receipt_run":rec["state_receipt_run"],
+            "source_readback_sha256":rec["source_readback_sha256"],"registry_sha256":rec["base_registry_sha256"],
+            "public_slalom_sha256":rec["base_slalom_sha256"],"document_count":rec["document_count"],
+            "affected":[{"id":x["id"],"relations":rows[x["id"]]["relations"]} for x in rec["corrections"]],
+            "classification":mod.validate_classification(mod.load(ledger_raw),context["public_canonical"],context["canonical"]),
+            "changed_metadata_records":len(rec["corrections"]),"changed_documents":0,
+            "r2_reads":0,"r2_writes":0,"recipient_writes":0,"production_authority":False}

@@ -6,7 +6,7 @@ on:
       operation:
         description: Authorized publication or one-time read-only configuration capture
         type: choice
-        options: [publish, capture_config, recover, resume, orphan, orphan_proof, orphan_optimized, reconcile_active, recipient_metadata_only, archive_restore]
+        options: [publish, capture_config, recover, resume, orphan, orphan_proof, orphan_optimized, reconcile_active, recipient_metadata_only, archive_restore, relation_review_readonly]
         default: publish
         required: true
       authorization_sha:
@@ -50,6 +50,15 @@ on:
         description: Exact SHA-256 of GitHub artifact ZIP (apply only)
       recipient_proof_inner_sha256:
         description: Exact SHA-256 of sealed proof JSON (apply only)
+      relation_review_sha256:
+        description: Exact reviewed public relation evidence ledger SHA-256 (relation_review_readonly only)
+        required: false
+      relation_receipt_sha256:
+        description: Exact prior production receipt SHA-256 (relation_review_readonly only)
+        required: false
+      relation_capsule_sha256:
+        description: Exact read-only capsule SHA-256 derived from the reviewed source main commit
+        required: false
       preflight_resume_run:
         description: Previous failed read-only public endpoint checkpoint run (optional)
         required: false
@@ -64,6 +73,9 @@ on:
       - 'test/test_private_drive_handoff.py'
       - 'ops/release-pipeline/publisher_capsule.py'
       - 'ops/release-pipeline/publisher_date_correction.py'
+      - 'ops/release-pipeline/publisher_relation_correction.py'
+      - 'ops/release-pipeline/test_publisher_relation_correction.py'
+      - '.release/cannainsider-source/relation-review-420.json'
       - 'scripts/render-latest-records.mjs'
       - 'scripts/render-latest-records.test.mjs'
       - 'ops/release-pipeline/test_publisher_capsule.py'
@@ -123,6 +135,9 @@ jobs:
         run: |
           python3 test/test_recipient_workflow_proof.py
           python3 -m unittest discover -s cannainsider3 -p 'test_recipient*.py'
+      - name: Test read-only relation review and fail-closed dispatch
+        working-directory: ops/release-pipeline
+        run: python3 -m unittest -v test_publisher_relation_correction
       - name: Test production Worker bundler without credentials
         if: github.event_name == 'pull_request' || github.ref == 'refs/heads/publisher/cloud-ci'
         shell: bash
@@ -144,6 +159,78 @@ jobs:
               subprocess.run(["node","--input-type=module","--check"],input=raw,check=True)
               print("Verified production bundler",code,len(raw),"bytes")
           PY
+
+  relation-review:
+    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.operation == 'relation_review_readonly'
+    needs: verify-contract
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    environment: cannainsider-production
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      AUTH_SHA: ${{ inputs.authorization_sha }}
+      PUBLISH_OPERATION: ${{ inputs.operation }}
+      PRIOR_RECEIPT_RUN: ${{ inputs.prior_receipt_run }}
+      PRIOR_RECEIPT_SHA: ${{ inputs.relation_receipt_sha256 }}
+      RELATION_REVIEW_SHA: ${{ inputs.relation_review_sha256 }}
+      RELATION_CAPSULE_SHA: ${{ inputs.relation_capsule_sha256 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Validate exact read-only inputs; no publication or recovery options
+        shell: bash
+        env:
+          OTHER_INPUTS: ${{ inputs.recovery_run }}${{ inputs.recovery_attempt }}${{ inputs.orphan_proof_run }}${{ inputs.recipient_proof_run }}${{ inputs.recipient_proof_attempt }}${{ inputs.recipient_proof_artifact }}${{ inputs.recipient_proof_zip_sha256 }}${{ inputs.recipient_proof_inner_sha256 }}${{ inputs.preflight_resume_run }}
+          RECIPIENT_DRY: ${{ inputs.recipient_dry_run }}
+          RECIPIENT_APPLY: ${{ inputs.recipient_apply }}
+          RECIPIENT_RESUME: ${{ inputs.recipient_resume_prepared }}
+          DIAGNOSE: ${{ inputs.diagnose_failed_319 }}
+        run: |
+          set -euo pipefail
+          test "$AUTH_SHA" = "$GITHUB_SHA"
+          test "$PRIOR_RECEIPT_RUN" = 51234190200
+          test "$PRIOR_RECEIPT_SHA" = 991b2e717274308b2fcf2bd36c80d039b11548e629d972c7576f40357103b6eb
+          test "$RELATION_REVIEW_SHA" = 048358cc9271d530405c7ce8be5977b198e5c88ae251bb442160016c6a4209c2
+          [[ "$RELATION_CAPSULE_SHA" =~ ^[0-9a-f]{64}$ ]]
+          test -z "$OTHER_INPUTS"
+          test "$RECIPIENT_DRY" != true && test "$RECIPIENT_APPLY" != true && test "$RECIPIENT_RESUME" != true && test "$DIAGNOSE" != true
+          test "$(sha256sum .release/cannainsider-source/relation-review-420.json | awk '{print $1}')" = "$RELATION_REVIEW_SHA"
+      - name: Prepare existing pinned read-only provider client
+        shell: bash
+        run: npm install --prefix "$RUNNER_TEMP/wrangler" --no-audit --no-fund wrangler@4.173.1
+      - name: Capture authoritative D1 relation proof (GET and fixed SELECT only)
+        env:
+          CLOUDFLARE_D1_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CANNAINSIDER_WORKER_ID: ${{ vars.CANNAINSIDER_WORKER_ID || '24a684438a51443b9b6dac70f4d473f1' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 - <<'PYCODE'
+          import importlib.util,os
+          from pathlib import Path
+          root=Path.cwd()
+          spec=importlib.util.spec_from_file_location("activation",root/"cannainsider3/activate-public-mirror.py")
+          a=importlib.util.module_from_spec(spec);spec.loader.exec_module(a)
+          temp=Path(os.environ["RUNNER_TEMP"])
+          a.run_relation_review_readonly(ledger_path=root/".release/cannainsider-source/relation-review-420.json",
+              config=root/"cannainsider3/wrangler.production.json",checkout=root,
+              wrangler=temp/"wrangler/node_modules/wrangler/bin/wrangler.js",output=temp/"relation-readonly-proof.json")
+          PYCODE
+      - name: Retain sealed read-only relation proof (no raw D1 snapshot)
+        uses: actions/upload-artifact@v4
+        with:
+          name: cannainsider-relation-readonly-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/relation-readonly-proof.json
+          if-no-files-found: error
+          retention-days: 90
 
   capture-config:
     if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.operation == 'capture_config'
@@ -935,7 +1022,7 @@ jobs:
           retention-days: 90
 
   final-readback:
-    if: github.ref == 'refs/heads/main' && !inputs.recipient_dry_run
+    if: github.ref == 'refs/heads/main' && !inputs.recipient_dry_run && inputs.operation != 'relation_review_readonly'
     needs: [create-public-revision, production]
     runs-on: ubuntu-24.04
     timeout-minutes: 5

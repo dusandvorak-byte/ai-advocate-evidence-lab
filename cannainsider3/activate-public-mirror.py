@@ -2860,6 +2860,86 @@ def read_recipient_public(host,path):
         return body,response.headers.get("X-CannaInsider-Version")
 
 
+def capture_relation_review_proof_inputs(*, capsule_raw, ledger_raw, receipt_raw, state_receipt_raw,
+                                         guard, active, latest, details, query, public=read_public):
+    """Read-only proof for the existing protected Publisher. No CLI dispatch,
+    no writes, no raw snapshot artifact; reuse recipient_provider_inputs.
+    The existing protected guard must own the fixed current release identity.
+    """
+    tx=recipient_local_module("recipient-metadata-transaction")
+    contract=sync.capsule_contract
+    cap=contract.verify_relation_review_capsule(capsule_raw,ledger_raw,receipt_raw)
+    prior=contract.relation_correction_module().load(receipt_raw)
+    guard()
+    version=active()
+    require(UUID.fullmatch(version) and latest()==version==prior["runtime_version"],"relation Worker anchor differs")
+    module=verify_provider_worker_module(details(version),version,prior["runtime_module_sha256"])
+    rows=query(RECIPIENT_D1_READ)
+    require(isinstance(rows,list) and len(rows)==1,"one exact active relation D1 row required")
+    obs={}
+    paths=("/api/release","/api/registry","/data/documents-2026.json","/data/justice-slalom.json")
+    for host in tx.HOSTS:
+        obs[host]=tuple(public(host,path,version)[0] for path in paths)
+    context=tx.capture_relation_review_context(contract,capsule_bytes=capsule_raw,ledger_raw=ledger_raw,
+        receipt_raw=receipt_raw,state_receipt_raw=state_receipt_raw,provider_active=version,provider_latest=version,
+        provider_module_sha256=module,d1_row=rows[0],public=obs)
+    guard()
+    require(active()==latest()==version and query(RECIPIENT_D1_READ)==rows,"relation anchor changed during capture")
+    for host in tx.HOSTS:
+        require(public(host,paths[0],version)[0]==obs[host][0],"public release moved during capture")
+    return tx.seal_relation_review_proof(contract,cap,context,ledger_raw,receipt_raw)
+
+
+def run_relation_review_readonly(*, ledger_path, config, checkout, wrangler, output):
+    """Existing Publisher protected workflow dispatch. Writes only the sealed
+    proof file in RUNNER_TEMP. Cannot create a Git revision, inactive Worker,
+    R2 object, D1 row, deployment, or production receipt.
+    """
+    import argparse
+    env=os.environ
+    relation=sync.capsule_contract.relation_correction_module()
+    require(env.get("GITHUB_ACTIONS")=="true" and env.get("GITHUB_REPOSITORY")==REPO
+            and env.get("GITHUB_EVENT_NAME")=="workflow_dispatch" and env.get("GITHUB_REF")=="refs/heads/main"
+            and env.get("GITHUB_JOB")=="relation-review" and env.get("PUBLISH_OPERATION")=="relation_review_readonly"
+            and env.get("AUTH_SHA")==env.get("GITHUB_SHA") and sync.COMMIT.fullmatch(env.get("AUTH_SHA") or "")
+            and env.get("PRIOR_RECEIPT_RUN")==str(relation.RECEIPT_RUN) and env.get("RELATION_REVIEW_SHA")==relation.REVIEW_SHA
+            and env.get("PRIOR_RECEIPT_SHA")==relation.RECEIPT_SHA
+            and sync.SHA.fullmatch(env.get("RELATION_CAPSULE_SHA") or "")
+            and env.get("GITHUB_RUN_ID","").isdigit() and env.get("GITHUB_RUN_ATTEMPT","").isdigit(),
+            "relation review outside exact protected manual read-only lane")
+    head=env["GITHUB_SHA"]
+    def guard():
+        require(sync.branch("main")==head,"relation review source main moved")
+    guard()
+    expected=checkout/".release/cannainsider-source/relation-review-420.json"
+    require(ledger_path.resolve()==expected.resolve() and expected.is_file() and not expected.is_symlink(),
+            "relation ledger not exact reviewed source path")
+    ledger=expected.read_bytes()
+    require(sha(ledger)==relation.REVIEW_SHA,"relation ledger digest differs")
+    prior=sync.receipt_for(relation.RECEIPT_RUN,evidence=True).raw
+    require(sha(prior)==relation.RECEIPT_SHA,"prior receipt bytes differ")
+    state=sync.receipt_for(relation.STATE_RECEIPT_RUN,evidence=True).raw
+    relation.validate_state_receipt(ledger,prior,state)
+    cap=relation.capsule_for_review(head,ledger,prior)
+    raw=relation.encode(cap)
+    require(sha(raw)==env["RELATION_CAPSULE_SHA"],"review capsule SHA not exactly selected")
+    args=argparse.Namespace(config=config,checkout=checkout,wrangler=wrangler)
+    _,_,active,latest,details,query,_,_=recipient_provider_inputs(args,guard)
+    proof=capture_relation_review_proof_inputs(capsule_raw=raw,ledger_raw=ledger,receipt_raw=prior,state_receipt_raw=state,
+        guard=guard,active=active,latest=latest,details=details,query=query)
+    guard()
+    proof.update(run_id=int(env["GITHUB_RUN_ID"]),run_attempt=int(env["GITHUB_RUN_ATTEMPT"]),
+                 source_sha=head,capsule_sha256=sha(raw),prior_receipt_run=relation.RECEIPT_RUN)
+    require(output.parent.resolve()==Path(env["RUNNER_TEMP"]).resolve()
+            and output.name=="relation-readonly-proof.json" and not output.exists() and not output.is_symlink(),
+            "invalid protected proof destination")
+    fd=os.open(output,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+    with os.fdopen(fd,"wb") as stream:stream.write(relation.encode(proof)+b"\n")
+    print(json.dumps({"status":proof["status"],"proof_sha256":sha(output.read_bytes()),
+                      "changed_metadata_records":proof["changed_metadata_records"],"production_authority":False},
+                      separators=(",",":")))
+
+
 def capture_recipient_inputs(*, capsule_raw,authorization_raw,authorization,revision,
                              prior_receipt,prior_manifest_raw,guard,active,latest,details,
                              query,public=read_recipient_public,date_ledger_raw=None):

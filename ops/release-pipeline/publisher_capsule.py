@@ -113,6 +113,21 @@ def date_correction_module():
     module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
     return module
 
+def relation_correction_module():
+    import importlib.util
+    from pathlib import Path
+    spec=importlib.util.spec_from_file_location("publisher_relation_correction",Path(__file__).with_name("publisher_relation_correction.py"))
+    module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+    return module
+
+
+def verify_relation_review_capsule(raw, ledger_raw, receipt_raw):
+    """Explicit local review entry. Never substitute for verify_capsule in a workflow."""
+    cap=parse(raw)
+    relation_correction_module().validate_preview_capsule(cap,ledger_raw,receipt_raw)
+    return cap
+
+
 def verify_capsule(raw, trusted_authorization, *, date_ledger_raw=None):
     """Validate exact public capsule against independently authenticated bytes."""
     c = parse(raw)
@@ -292,6 +307,7 @@ def recipient_corrected_registry(capsule, prior, known_institutions):
 
 
 def metadata_changes(capsule):
+    require("relation_corrections" not in capsule,"relation metadata review has no production authority")
     if "date_corrections" in capsule:
         require("recipient_corrections" not in capsule and capsule.get("documents")==[] and "web_assets" not in capsule,
                 "mixed date correction transaction")
@@ -299,10 +315,12 @@ def metadata_changes(capsule):
     return capsule["recipient_corrections"]
 
 def metadata_corrected_registry(capsule, prior, known_institutions):
+    require("relation_corrections" not in capsule,"relation metadata review has no production authority")
     if "date_corrections" in capsule:return date_correction_module().corrected_registry(capsule,prior)
     return recipient_corrected_registry(capsule,prior,known_institutions)
 
 def verify_metadata_correction(capsule, prior, target, known_institutions):
+    require("relation_corrections" not in capsule,"relation metadata review has no production authority")
     if "date_corrections" in capsule:
         date_correction_module().verify_exact_delta(capsule,prior,target)
         return "date_metadata_only"
@@ -310,7 +328,7 @@ def verify_metadata_correction(capsule, prior, target, known_institutions):
 
 def verify_append(capsule, prior, target):
     """No historical PDF download: compare exact rows and authorized delta."""
-    require("recipient_corrections" not in capsule and "date_corrections" not in capsule, "metadata correction cannot enter the append lane")
+    require(not {"recipient_corrections","date_corrections","relation_corrections"}.intersection(capsule), "metadata correction cannot enter the append lane")
     require("archive_restoration_v1" not in capsule,"archive restoration cannot enter the append lane")
     old, new = by_id(prior), by_id(target)
     expected = {d["id"]: d for d in capsule["documents"]}
