@@ -1,35 +1,5 @@
 {
-  "schema": "retained-editorial-v9-cover-v1",
-  "base_sha": "6799b7a176f39e08be4fbd2ce82d5799d4b0dd2e",
-  "prior_receipt_run": 51198555105,
-  "prior_receipt_sha256": "29ca6b205860420fa07b67d48ad6e216c3b84267cb9365d6331829d70c5ef9e9",
-  "prior_worker_version": "2ca39255-fd70-48c0-b253-96b190ec31e6",
-  "prior_release_sha": "06336a038bee1e20bfa58edc6686eeda32f1c827",
-  "changes": {
-    "explorer/app.mjs": {
-      "prior_source_sha256": "7a31463bba8e9b0c448422798c5642167aff135cd3f36218941d44e3fd84e6bb",
-      "next_source_sha256": "cd50e31f01558c872f602a0bb36b129d961c2e76c0e8a5adce52628d99881aec",
-      "prior_payload_sha256": "7a31463bba8e9b0c448422798c5642167aff135cd3f36218941d44e3fd84e6bb",
-      "next_payload_sha256": "cd50e31f01558c872f602a0bb36b129d961c2e76c0e8a5adce52628d99881aec",
-      "splices": []
-    },
-    "explorer/thematic.mjs": {
-      "prior_source_sha256": "45f422010f480cb98ff708534fa8cf47203c4f813b47d6f493d97511a01d3719",
-      "next_source_sha256": "f4afd8bf4befeba94e698578833d47ed524e781fda39ad6e8498a1c2594a35cd",
-      "prior_payload_sha256": "45f422010f480cb98ff708534fa8cf47203c4f813b47d6f493d97511a01d3719",
-      "next_payload_sha256": "f4afd8bf4befeba94e698578833d47ed524e781fda39ad6e8498a1c2594a35cd",
-      "splices": []
-    },
-    "explorer/registry.mjs": {
-      "prior_source_sha256": "c8b60a24675bd23dac448aa3582df1dc0e1ced82903cd22d73ade513f4b96112",
-      "next_source_sha256": "40b38ded28efd251125707241b03ab47833c4801e93b1e2bdfb87111c7f1e669",
-      "prior_payload_sha256": "c8b60a24675bd23dac448aa3582df1dc0e1ced82903cd22d73ade513f4b96112",
-      "next_payload_sha256": "40b38ded28efd251125707241b03ab47833c4801e93b1e2bdfb87111c7f1e669",
-      "splices": []
-    }
-  },
-  "explorer_test_change": {
-    "before_sha256": "f23e1fc76c0ddfdf2e676576e3ab82282171aaef7679e9edbf8c446b6698e994",
-    "after_sha256": "d42b09b93cee9a39d9db3ac80f3eefce55cd2372be16dcbade4328a089e236da"
-  }
+  "schema": "retained-translation-a35-v1",
+  "base_sha": "98fbe8705cfa8f3f2c6f40262de12fcf697fe882",
+  "prior_receipt_run": 51205955635
 }
