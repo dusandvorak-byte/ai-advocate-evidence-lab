@@ -1,5 +1,5 @@
 """Offline exact regression; no network, release, or protected provider access."""
-import ast,copy,json,subprocess,unittest
+import ast,copy,hashlib,json,subprocess,tempfile,types,unittest
 from pathlib import Path
 from test_party_correction import CHANGES,IDS,fixture,contract,mod
 HERE=Path(__file__).resolve().parent
@@ -93,5 +93,48 @@ for(const lang of ['cs','en']){
 }
 '''
         subprocess.run(['node','-e',js+driver],check=True,timeout=10)
+
+class ActorGenerationReplay(unittest.TestCase):
+    def test_exact_predecessor_and_successor_replay(self):
+        tree=ast.parse((HERE/'activate-public-mirror.py').read_text())
+        fn=lambda name:next(x for x in tree.body if isinstance(x,ast.FunctionDef) and x.name==name)
+        actor=fn('install_actor_chronology')
+        pairs=lambda name:ast.literal_eval(next(x.value for x in actor.body if isinstance(x,ast.Assign) and x.targets[0].id==name))
+        edits=pairs('pairs'); sl=pairs('slalom_pairs')
+        keys=[before for i,(before,_) in enumerate(edits) if not any(before in after for _,after in edits[:i])]
+        worker="import {projectLiveSlalom,attachProjectedSlalom}\n"+"\n".join(keys)
+        projection="\n".join(before for before,_ in sl)
+        def require(ok,message):
+            if not ok:raise ValueError(message)
+        scope=dict(actor_chronology_enabled=lambda _:True,require=require,json=json,
+                   sync=types.SimpleNamespace(capsule_contract=contract))
+        exec(compile(ast.Module([fn('ch01_ch02_revised_manifest'),actor],type_ignores=[]),'<actor-replay>','exec'),scope)
+        before=prior()
+        after=contract.recipient_corrected_registry(revised(),before,IDS)
+        wrap=lambda raw:json.dumps({'documents':[{'canonical':d} for d in raw['documents']]},ensure_ascii=False).encode()
+        # Fingerprints are from the independently retained actor-v2 predecessor
+        # and reviewed CH01/02 successor (same synthetic exact replacement seams).
+        expected=[('449f8a587bf47d049d97a27bd9bbc105ba74608729949f53fd7c708b63443bdb','888fa332b1dc6ecf4735d0037906092f6752073b960d834115e6f0b1dc37e79d'),
+                  ('1ee4930c8e758891105c8c520f4b7808aacbbadfb1a14b16a7ee5f09e64cd297','f447a3f91163772245c10086a70e698d561b0b762d58874b5dd7841b53caf017')]
+        select=scope['ch01_ch02_revised_manifest']
+        for generation,manifest in enumerate((before,after)):
+            self.assertEqual(select(wrap(manifest)),bool(generation))
+            with tempfile.TemporaryDirectory() as d:
+                folder=Path(d)/'cannainsider3';folder.mkdir()
+                w=folder/'unified-preview-worker.mjs';p=folder/'runtime-live-slalom-projection.mjs'
+                w.write_text(worker);p.write_text(projection)
+                scope['install_actor_chronology'](folder.parent,b'fixture',ch_revised=select(wrap(manifest)))
+                self.assertEqual(tuple(hashlib.sha256(f.read_bytes()).hexdigest() for f in (w,p)),expected[generation])
+        # Future unrelated append retains generation; no production write bypass.
+        future=copy.deepcopy(after);future['documents'].append({'id':'doc-other'})
+        self.assertTrue(select(wrap(future)))
+        future=copy.deepcopy(after);future['documents'][2]['justice_slalom']['recipients'][4]['reference']='NEW-VERIFIED-REFERENCE'
+        self.assertTrue(select(wrap(future)))
+        for mutate in [lambda d:d['public'].update(sha256='f'*64),
+                       lambda d:d['justice_slalom']['recipients'][4].pop('basis'),
+                       lambda d:d['justice_slalom']['recipients'].append(copy.deepcopy(d['justice_slalom']['recipients'][4]))]:
+            bad=copy.deepcopy(after);mutate(bad['documents'][2])
+            self.assertRaises(ValueError,select,wrap(bad))
+
 
 if __name__=='__main__':unittest.main()

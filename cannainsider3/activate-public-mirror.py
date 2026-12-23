@@ -1453,7 +1453,7 @@ def context_chronology_expected(checkout,descriptor):
     return counts==[1,1]
 
 
-def install_context_chronology(work,editorial_module):
+def install_context_chronology(work,editorial_module,*,ch_revised=True):
     """Apply only to a newly sealed, explicitly opted-in editorial generation."""
     if not context_chronology_enabled(editorial_module):return
     worker=work/"cannainsider3/unified-preview-worker.mjs"
@@ -1474,7 +1474,7 @@ def install_context_chronology(work,editorial_module):
         require(src.count(old)==1,"chronology context replacement boundary differs")
         src=src.replace(old,new,1)
     worker.write_text(src)
-    install_actor_chronology(work,editorial_module)
+    install_actor_chronology(work,editorial_module,ch_revised=ch_revised)
 
 ACTOR_CHRONOLOGY_MARKER=b'<meta name="ci-chronology-actor-generation" content="actor-v2">'
 
@@ -1491,7 +1491,7 @@ def actor_chronology_enabled(editorial_module):
     return True
 
 
-def install_actor_chronology(work,editorial_module):
+def install_actor_chronology(work,editorial_module,*,ch_revised=True):
     if not actor_chronology_enabled(editorial_module):return
     worker=work/"cannainsider3/unified-preview-worker.mjs"
     projection=work/"cannainsider3/runtime-live-slalom-projection.mjs"
@@ -1512,6 +1512,9 @@ def install_actor_chronology(work,editorial_module):
         ("(en?'Institution':'Instituce')", "(en?'Actor (sender or addressee)':'Aktér (odesílatel nebo adresát)')"),
         ("(en?'All institutions':'Všechny instituce')", "(en?'All actors':'Všichni aktéři')"),
     )
+    # Historical predecessor must render byte-identically until the scoped CH02 correction.
+    if not ch_revised:
+        pairs=((" const institutionalIds=new Set(recipients.map(r=>r.id));\n if((incoming||outgoing&&owners)&&senderInstitution)institutionalIds.add(c.institution_id);\n if(outgoing&&ownerAuthored&&byInstitution.has('CZ-DD'))institutionalIds.add('CZ-DD');", ' const senderIds=new Set();\n const alias={"Dušan Dvořák":"CZ-DD","Mgr. Dušan Dvořák":"CZ-DD","Edukativní konopná klinika, z. s., zastoupená Mgr. Dušanem Dvořákem":"CZ-EKK","Educational Cannabis Clinic, represented by Mgr. Dušan Dvořák":"CZ-EKK","Ganja For All Animals, z. s.":"CZ-GFAA"};\n if(incoming&&senderInstitution)senderIds.add(c.institution_id);\n if(outgoing){\n  if(explicitAuthor){\n   const exact=new Set();\n   if(Object.hasOwn(alias,explicitAuthor)&&byInstitution.has(alias[explicitAuthor]))exact.add(alias[explicitAuthor]);\n   for(const [id,actor] of byInstitution)if([\'person\',\'ngo\',\'association\'].includes(actor.type)&&[actor.name,actor.name_cs,actor.name_en].includes(explicitAuthor))exact.add(id);\n   if(exact.size===1)senderIds.add([...exact][0]);\n  }else if(owners&&senderInstitution)senderIds.add(c.institution_id);\n  else if(ownerAuthored&&byInstitution.has(\'CZ-DD\'))senderIds.add(\'CZ-DD\');\n }\n const institutionalIds=new Set([...recipients.map(r=>r.id),...senderIds]);'),)+pairs[2:]
     for old,new in pairs:
         require(src.count(old)==1,"actor chronology replacement boundary differs")
         src=src.replace(old,new,1)
@@ -1524,9 +1527,45 @@ def install_actor_chronology(work,editorial_module):
         require(sl.count(old)==1,"actor Slalom replacement boundary differs")
         sl=sl.replace(old,new,1)
     sl+="\n// Reviewed public copy, 14 Dec 2026, p.1 and p.25 (purpose of the filing, not delivery).\n// Exact identity plus exact reference; no aliases of a different document or guesses.\nexport function reviewedPartyContext(docId,sha,id,reference,lang,basis){\n if(docId!=='doc-cz-dd-2026-12-14-adventni-podani-os-osz-gibs-pcr'||sha!=='293c7514c1fcb1dd4fd7ed4d2285b51320c5dba4aed3ac32127cfc9390c3b43d')return null;\n const en=lang==='en',t=(cs,e)=>en?e:cs;\n const rows={\n 'CZ-PCR-KRPO':['KRPM-155553-3/ČJ-2026-141271; KRPM-100092/ČJ-2026-1412UO',t('Stížnost a žádost podle zákona č. 106/1999 Sb.','Complaint and request under Act No. 106/1999')],\n 'CZ-GIBS':['GI-3794/ČJ-2026-840502-P',t('Přímý adresát trestního oznámení','Direct addressee of criminal complaint')],\n 'CZ-OS-PRO':['15 Nt 3103/2026; 15 Nt 3104/2026; 15 Nt 3105/2026; 15 Nt 3106/2026',t('Hlavní adresát soudní stížnosti; čtyři spisy','Main addressee of court complaint; four files')],\n 'CZ-OSZ-PV':['1 ZT 11/2010; ZN 4/2026',t('Hlavní adresát stížnosti státnímu zastupitelství','Main addressee of complaint to public prosecutor')],\n 'CZ-MSP':['MSP-898/2026-OP-OSV/16',t('Procesní účel adresování nedoložen','Purpose of addressing not established')]\n };\n if(id==='CZ-MSP'&&basis==='owner_attestation'&&(reference===undefined||reference===''))return {purpose:rows[id][1],reference:'',source:t('adresát potvrzen autorem; aktuální č. j. nedoloženo','addressee confirmed by author; current reference not established')};\n if(!Object.hasOwn(rows,id)||rows[id][0]!==reference||(id==='CZ-MSP'&&basis!=='owner_attestation'))return null;\n return {purpose:rows[id][1],reference:id==='CZ-MSP'?t('Předchozí sdělení z 9. 12. 2026, č. j. ','Earlier communication dated 9 Dec 2026, ref. ')+reference:reference,source:id==='CZ-MSP'?t('kontext: str. 1; adresát potvrzen autorem','context: p. 1; addressee confirmed by author'):t('zdroj: str. 1, 25','source: pp. 1, 25')};\n}\n"
+    if not ch_revised:
+        added=" if(id==='CZ-MSP'&&basis==='owner_attestation'&&(reference===undefined||reference===''))return {purpose:rows[id][1],reference:'',source:t('adresát potvrzen autorem; aktuální č. j. nedoloženo','addressee confirmed by author; current reference not established')};\n"
+        require(sl.count(added)==1,"historical actor projection boundary differs")
+        sl=sl.replace(added,"",1)
     worker.write_text(src)
     projection.write_text(sl)
 
+
+
+def ch01_ch02_revised_manifest(manifest_raw):
+    """Select the actor generator from the scoped, authenticated canonical record.
+
+    A retained old manifest must reproduce the existing Worker exactly. The new
+    presentation is admitted only after the actual source correction. Future
+    proven reference changes retain the corrected generation, never silently
+    reinstate the old false reference. Canonical and capsule gates remain mandatory.
+    """
+    manifest=json.loads(manifest_raw,object_pairs_hook=sync.capsule_contract.unique)
+    target=[entry["canonical"] for entry in manifest["documents"]
+            if entry["canonical"]["id"]=="doc-cz-dd-2026-12-14-adventni-podani-os-osz-gibs-pcr"]
+    require(len(target)<=1,"duplicate CH02 manifest identity")
+    if not target:return False
+    record=target[0]
+    require(record.get("public",{}).get("sha256")=="293c7514c1fcb1dd4fd7ed4d2285b51320c5dba4aed3ac32127cfc9390c3b43d",
+            "CH02 retained source identity differs")
+    rows=[row for row in record.get("justice_slalom",{}).get("recipients",[])
+          if row.get("institution_id")=="CZ-MSP"]
+    require(len(rows)<=1,"duplicate CH02 MSp recipient")
+    if not rows:return False
+    row=rows[0]
+    old="MSP-898/2026-OP-OSV/16"
+    if row.get("reference")==old:
+        require(row.get("role")=="simultaneous" and row.get("basis")=="owner_attestation",
+                "CH02 historical recipient proof differs")
+        return False
+    if not row.get("reference"):
+        require(row.get("role")=="simultaneous" and row.get("basis")=="owner_attestation",
+                "CH02 corrected recipient proof differs")
+    return True
 
 
 def date_runtime_enabled(manifest_raw):
@@ -1605,7 +1644,7 @@ def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_
             require(not date_runtime or code_commit==sync.SLALOM_CODE,"date runtime requires the existing typed Slalom code anchor")
             thematic_files=install_live_thematic_views(work,code_commit,date_runtime=date_runtime)
             install_cover_chronology(work,code_commit,editorial_module)
-            install_context_chronology(work,editorial_module)
+            install_context_chronology(work,editorial_module,ch_revised=ch01_ch02_revised_manifest(candidate_bytes))
             restoration_manifest=json.loads(candidate_bytes,object_pairs_hook=sync.capsule_contract.unique)
             restoration_files=set()
             if restoration_contract.validate_manifest(restoration_manifest):
