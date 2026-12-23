@@ -218,7 +218,17 @@ class Typed(unittest.TestCase):
   ns={"SHA":re.compile("[a-f0-9]{40}"),"re":re,"hashlib":hashlib,"json":json}
   exec(compile(ast.Module(body=selected,type_ignores=[]),"routine_publication.py","exec"),ns)
   base=ns["ARCHIVE_RESTORE_BOOTSTRAP_BASE"];head="d"*40;paths=ns["ARCHIVE_RESTORE_BOOTSTRAP_PATHS"]
+  # This is a behavioral fixture, not a reconstruction of the one-shot
+  # deployed bootstrap. Later approved commits necessarily change its bytes.
   payloads={path:(root/path).read_bytes() for path in paths}
+  digest_rows=[]
+  for path,payload in sorted(payloads.items()):
+   if path=="scripts/routine_publication.py":
+    payload,n=re.subn(rb'(?m)^ARCHIVE_RESTORE_BOOTSTRAP_DELTA = "[0-9a-f]{64}"$',
+                       b'ARCHIVE_RESTORE_BOOTSTRAP_DELTA = "'+b'0'*64+b'"',payload)
+    self.assertEqual(n,1)
+   digest_rows.append([path,hashlib.sha256(payload).hexdigest()])
+  ns["ARCHIVE_RESTORE_BOOTSTRAP_DELTA"]=hashlib.sha256(json.dumps(digest_rows,ensure_ascii=True,separators=(",",":")).encode()).hexdigest()
   changes=[("A" if path in ("cannainsider3/archive-restoration.mjs","cannainsider3/restoration_contract.py","cannainsider3/test_archive_restoration.py") else "M",path) for path in paths]
   def git(*args):
    if args==("rev-parse",head+"^1"):return (base+"\n").encode()

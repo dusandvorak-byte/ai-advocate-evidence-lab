@@ -24,6 +24,22 @@ COVER_SCHEMA="retained-editorial-v9-cover-v1"
 COVER_PATH="assets/editorial/charta-77-redakcni-ilustrace.webp"
 COVER_SHA="5a58ce8ed5ef306bce8dd45fa54d40b69f2f06e42d2eb7cfd89e8c266d7c39fa"
 COVER_SIZE=527204
+CATALOG_SCHEMA="retained-institution-catalog-v1"
+A35_SCHEMA="retained-translation-a35-v1"
+A35_PATH="auto-translate.js"
+A35_SHA="9ea7b29900b204275e1082964e953f29ad5d619c7cad51e46474b9e2c569ebbd"
+EXACT_EXTENSION_PATHS={CATALOG_SCHEMA:"data/institutions.json",A35_SCHEMA:A35_PATH}
+
+def exact_a35(raw):
+    require(type(raw) is bytes and digest(raw)==A35_SHA,"exact approved A35 script differs")
+    return raw
+CATALOG_PATH="data/institutions.json"
+CATALOG_SHA="041b6bf4e68ee8126c7aa8dd765dd1aebcd62a5d2e72c7d5ef36ee18d5828d65"
+
+def exact_catalog(raw):
+    require(type(raw) is bytes and 0<len(raw)<=16384 and digest(raw)==CATALOG_SHA,
+            "exact reviewed institution catalog differs")
+    return raw
 
 def exact_cover(raw):
     require(len(raw)==COVER_SIZE and digest(raw)==COVER_SHA and raw[:4]==b"RIFF"
@@ -236,6 +252,25 @@ def verify_first_parent(repo,before,after):
     require(parents and parents[0]==before.encode(),"successor must be the immediate first child of the reviewed base")
 
 
+def verify_catalog_source(repo,before,after,intent):
+    require(exact(intent,{"schema","base_sha","prior_receipt_run"}) and intent["schema"] in EXACT_EXTENSION_PATHS
+            and intent["base_sha"]==before and type(intent["prior_receipt_run"]) is int
+            and intent["prior_receipt_run"]>0,"invalid exact catalog-only protected intent")
+    verify_first_parent(repo,before,after)
+    path=EXACT_EXTENSION_PATHS[intent["schema"]]
+    verify=exact_catalog if path==CATALOG_PATH else exact_a35
+    expected={INTENT,"web/"+path,PIN+path}
+    changed=git(repo,"diff","--name-only","--no-renames","-z",before,after).split(b"\0")[:-1]
+    require(len(changed)==len(expected) and set(changed)=={p.encode() for p in expected},
+            "catalog-only source changes unapproved paths")
+    require(read_blob(repo,before,PIN+path,optional=True) is None,
+            "extension enrollment must not replace an existing pin")
+    for alias in ("web/"+path,PIN+path):
+        verify(read_blob(repo,after,alias))
+    for prefix in ("web/",PIN):
+        exact_cover(read_blob(repo,before,prefix+COVER_PATH))
+    return intent
+
 def verify_source_delta(repo,before,after):
     require(matches(COMMIT,before) and matches(COMMIT,after) and before!=after,
             "invalid exact successor source range")
@@ -245,7 +280,11 @@ def verify_source_delta(repo,before,after):
         d=dict(pairs)
         require(len(d)==len(pairs),"duplicate successor intent key")
         return d
-    intent=check_intent(json.loads(raw,object_pairs_hook=unique_pairs))
+    candidate=json.loads(raw,object_pairs_hook=unique_pairs)
+    if isinstance(candidate,dict) and candidate.get("schema") in EXACT_EXTENSION_PATHS:
+        require(len(raw)<=4096,"invalid bounded catalog intent")
+        return verify_catalog_source(repo,before,after,candidate)
+    intent=check_intent(candidate)
     require(len(raw)<=({V2_SCHEMA:MAX_V2_INTENT,COVER_SCHEMA:MAX_COVER_INTENT}.get(intent["schema"],8192)),
             "invalid schema-specific successor intent size")
     require(intent["base_sha"]==before,"successor base not exact")
@@ -261,6 +300,13 @@ def verify_source_delta(repo,before,after):
             exact_cover(read_blob(repo,after,prefix+COVER_PATH))
             if old is None:expected.add(prefix+COVER_PATH)
             else:exact_cover(old)
+    extensions={path:verify for path,verify in ((CATALOG_PATH,exact_catalog),(A35_PATH,exact_a35))
+                if read_blob(repo,before,PIN+path,optional=True) is not None}
+    if extensions:
+        for prefix in ("web/",PIN):
+            for path,verify in {**extensions,COVER_PATH:exact_cover}.items():
+                require(verify(read_blob(repo,before,prefix+path))==verify(read_blob(repo,after,prefix+path)),
+                        "successor changed a retained extension")
     tc=intent["explorer_test_change"]
     if tc is not None:
         expected.add(EXPLORER_TEST)
@@ -314,11 +360,14 @@ def projection(paths,intent,prior_receipt,receipt_bytes,read_prior,read_pinned,r
             and prior_receipt.get("target_sha")==intent["prior_release_sha"]
             and prior_receipt.get("status")=="live_readback_verified","successor prior protected receipt differs")
     desc=prior_receipt.get("editorial_overlay") or {}
-    cover=intent["schema"]==COVER_SCHEMA
     prior_inventory=set(desc.get("files") or {})
-    require(set(paths)==V2_PATHS|( {COVER_PATH} if cover else set()),"successor target inventory differs")
+    extensions={k for k in (CATALOG_PATH,A35_PATH) if k in prior_inventory}
+    cover=intent["schema"]==COVER_SCHEMA or bool(extensions)
+    prior_required=V2_PATHS|{COVER_PATH}|extensions if extensions else V2_PATHS
+    target_inventory=V2_PATHS|({COVER_PATH} if cover else set())|extensions
+    require(set(paths)==target_inventory,"successor target inventory differs")
     require(matches(COMMIT,desc.get("payload_source_sha"))
-            and prior_inventory in ((V2_PATHS,V2_PATHS|{COVER_PATH}) if cover else (V2_PATHS,)),
+            and prior_inventory in ((V2_PATHS,V2_PATHS|{COVER_PATH}) if cover and not extensions else (prior_required,)),
             "missing prior audited editorial descriptor")
     result={}
     charter_styles=[]
@@ -334,7 +383,11 @@ def projection(paths,intent,prior_receipt,receipt_bytes,read_prior,read_pinned,r
                 and digest(old)==record["sha256"] and len(old)==record["size"]
                 and old==immutable_reader(PIN+p,desc["payload_source_sha"],record["git_blob"]),
                 "successor current snapshot differs from prior sealed payload "+p)
-        if intent["schema"] in (V2_SCHEMA,COVER_SCHEMA):
+        if p in (CATALOG_PATH,A35_PATH):
+            verify=exact_catalog if p==CATALOG_PATH else exact_a35
+            next_bytes=verify(old)
+            require(next_bytes==verify(read_source(p)),"retained extension source differs")
+        elif intent["schema"] in (V2_SCHEMA,COVER_SCHEMA):
             if p in intent["changes"]:
                 require(callable(read_base_source),"missing exact v2 prior source")
                 next_bytes=v2_projection(p,intent["changes"][p],read_base_source(p),old,read_source(p))

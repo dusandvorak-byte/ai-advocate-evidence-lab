@@ -115,7 +115,8 @@ def verify_no_r2_readback(contract, cap, context, target_registry, target_snapsh
         and numbered(prior_slalom["rows"]),"invalid prior Slalom numbering or counters")
     old_rows={r["id"]:{k:v for k,v in r.items() if k!="number"} for r in prior_slalom["rows"]}
     req(len(old_rows)==len(prior_slalom["rows"]),"ambiguous old Slalom row IDs")
-    expected_add={k+"--"+v["recipient"]["institution_id"] for k,v in changes.items()}
+    expected_add={k+"--"+r["institution_id"]:(k,v,order,r)
+                  for k,v in changes.items() for order,r in enumerate(contract.correction_recipients(v))}
     for h in HOSTS:
         version,release,registry_raw,canonical_raw,new_slalom=observed[h]
         req(version==activated_worker==release.get("version")
@@ -130,15 +131,15 @@ def verify_no_r2_readback(contract, cap, context, target_registry, target_snapsh
         req(len(rows)==len(new_slalom["rows"]) and numbered(new_slalom["rows"])
             and all(count(new_slalom.get(k)) for k in ("filings","projection_pending_count","projection_new_rows"))
             and {k:v for k,v in new_slalom.items() if k not in mutable_fields}==unchanged
-            and set(rows)-set(old_rows)==expected_add and all(rows.get(k)==v for k,v in old_rows.items())
+            and set(rows)-set(old_rows)==set(expected_add) and all(rows.get(k)==v for k,v in old_rows.items())
             and new_slalom["filings"]==prior_slalom["filings"]+len(changes)
             and new_slalom["projection_pending_count"]==prior_slalom["projection_pending_count"]-len(changes)
-            and new_slalom["projection_new_rows"]==prior_slalom["projection_new_rows"]+len(changes),
+            and new_slalom["projection_new_rows"]==prior_slalom["projection_new_rows"]+len(expected_add),
             "unexpected Slalom recipient changes")
-        for key,row in changes.items():
-            r=row["recipient"]; projected=rows[key+"--"+r["institution_id"]]
+        for new_id,(key,row,order,r) in expected_add.items():
+            projected=rows[new_id]
             req(projected["document_id"]==key and projected["recipient_id"]==r["institution_id"]
-                and projected["recipient_order"]==0 and projected["role"]==r["role"]
+                and projected["recipient_order"]==order and projected["role"]==r["role"]
                 and projected["date"]==row["issue_date"] and projected["pdf"]==row["pdf"][1:]
                 and projected["pdf_sha256"]==row["sha256"]
                 and (projected.get("reference") or "")==(r.get("reference") or ""),

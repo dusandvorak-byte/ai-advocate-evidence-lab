@@ -1308,7 +1308,7 @@ def recipient_git_live_anchor(cap, receipt, read=None):
             "runtime_snapshot_sha256":release_snapshot,"registry_sha256":digest(public_registry)},public
 
 
-def recipient_git_entries(cap, predecessor_tree, public_registry):
+def recipient_git_entries(cap, predecessor_tree, public_registry, *, prior_receipt=None):
     """Read only four pinned JSON blobs. Generate one canonical blob and exactly two aliases."""
     def aliases(paths):
         require(all(predecessor_tree.get(p,{}).get("type")=="blob"
@@ -1319,7 +1319,23 @@ def recipient_git_entries(cap, predecessor_tree, public_registry):
         return json.loads(left,object_pairs_hook=capsule_contract.unique)
     p=("data/documents-2026.json","web/data/documents-2026.json")
     prior=aliases(p)
-    institutions=aliases(("data/institutions.json","web/data/institutions.json"))["institutions"]
+    institution_paths=("data/institutions.json","web/data/institutions.json")
+    institutions=aliases(institution_paths)["institutions"]
+    catalog_bytes=None
+    if "recipient_corrections" in cap and capsule_contract.multi_recipient_review(cap["recipient_corrections"]):
+        previous=(prior_receipt or {}).get("editorial_overlay") or {}
+        proof=(previous.get("files") or {}).get("data/institutions.json") or {}
+        require(proof.get("sha256")==capsule_contract.REVIEWED_MULTI_CATALOG_SHA256
+                and COMMIT.fullmatch(previous.get("payload_source_sha") or "")
+                and COMMIT.fullmatch(proof.get("git_blob") or ""),
+                "exact reviewed catalog is not sealed in the protected predecessor receipt")
+        source_tree=release_tree(previous["payload_source_sha"])
+        path=".release/cannainsider-web-source/data/institutions.json"
+        require(source_tree.get(path,{}).get("sha")==proof["git_blob"],"retained catalog Git blob differs")
+        catalog_bytes=git_blob(path,source_tree)
+        require(len(catalog_bytes)==proof.get("size") and digest(catalog_bytes)==proof["sha256"],
+                "retained catalog Git bytes differ")
+        institutions=json.loads(catalog_bytes,object_pairs_hook=capsule_contract.unique)["institutions"]
     ids=[r["id"] for r in institutions]
     require(all(isinstance(id,str) and id for id in ids) and len(ids)==len(set(ids)),
             "recipient Git institution dictionary has invalid identifiers")
@@ -1333,7 +1349,11 @@ def recipient_git_entries(cap, predecessor_tree, public_registry):
     target=capsule_contract.metadata_corrected_registry(cap,prior,set(ids))
     payload=(json.dumps(target,ensure_ascii=False,indent=2)+"\n").encode()
     oid=git_object_sha(payload)
-    return dict.fromkeys(p,oid),{oid:payload}
+    entries=dict.fromkeys(p,oid); blobs={oid:payload}
+    if catalog_bytes is not None:
+        catalog_oid=git_object_sha(catalog_bytes);blobs[catalog_oid]=catalog_bytes
+        entries.update(dict.fromkeys(institution_paths,catalog_oid))
+    return entries,blobs
 
 
 def plan_recipient_git_revision(auth,capsule_bytes,receipt_run):
@@ -1344,7 +1364,7 @@ def plan_recipient_git_revision(auth,capsule_bytes,receipt_run):
     receipt=receipt_for(receipt_run)
     live,public=recipient_git_live_anchor(cap,receipt)
     tree=release_tree(live["runtime_revision"])
-    entries,objects=recipient_git_entries(cap,tree,public)
+    entries,objects=recipient_git_entries(cap,tree,public,prior_receipt=receipt)
     report={"status":"recipient_metadata_only","prior_receipt_run":receipt_run,
             "source_sha":cap["source_sha"],"capsule_sha256":digest(capsule_bytes),
             "prior_runtime_module_sha256":receipt["runtime_module_sha256"],
@@ -1425,7 +1445,7 @@ def verify_recipient_git_recovery(auth,capsule_bytes,receipt_run,target,recovery
         docs.append({"id":key,"issue_date":row.get("issue_date"),
                      "pdf":"/"+path.lstrip("/") if isinstance(path,str) else None,"sha256":public.get("sha256")})
     base=release_tree(prior_revision)
-    entries,blobs=recipient_git_entries(cap,base,{"documents":docs})
+    entries,blobs=recipient_git_entries(cap,base,{"documents":docs},prior_receipt=prior)
     def guard():
         verify_direct_revision(auth,target,prior_revision,base,entries,recovery_head=recovery_head)
         tree=release_tree(target)
