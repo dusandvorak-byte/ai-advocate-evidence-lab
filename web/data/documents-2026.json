@@ -19459,6 +19459,94 @@
         "verification_status": "published",
         "approval_receipt": "Authenticated owner authorization 2026-12-23 for exact unchanged PDF SHA-256 8e5416db42449620d48f59071cc0cb964e783f257dfd2618a4b0e23dded0d14d and neutral Czech/English metadata after compatible authenticated bound private structural receipt, independent verified signature and individual contextual review. No independently verified delivery date."
       }
+    },
+    {
+      "id": "doc-cz-2026-12-03-kuok-140824-2026",
+      "issue_date": "2026-12-03",
+      "received_date": null,
+      "institution_id": "CZ-KU-OLK",
+      "reference": "KUOK 140824/2026; KÚOK/138960/2026/ODSH-DSA/7693",
+      "document_type": "state_record",
+      "submission_side": "incoming_from_state_or_public_institution",
+      "user_title": "Krajský úřad Olomouckého kraje – Žádost o delegaci věci, vyrozumění",
+      "title_en": "Olomouc Regional Authority – Notice concerning request to transfer proceedings",
+      "submission_side_basis": "Source PDF and approved dated owner inventory; date alone does not establish service.",
+      "public": {
+        "pdf": "documents/2026-12-03/2026-12-03-kuok-140824-2026.pdf",
+        "sha256": "e04bfca5660271aac0f4a4bab9aa0ca921a24af660893bab3d1053b77212b751",
+        "source_public_size_bytes": 157677,
+        "source_public_page_count": 2,
+        "source_original_sha256": "e04bfca5660271aac0f4a4bab9aa0ca921a24af660893bab3d1053b77212b751",
+        "public_copy_note": "Bitově totožný dodaný PDF originál. Datum podle záhlaví. Samostatné datum doručení nedoloženo.",
+        "verification_status": "published",
+        "approval_receipt": "Authenticated owner authorization 2026-12-23 for exact unchanged PDF SHA-256 e04bfca5660271aac0f4a4bab9aa0ca921a24af660893bab3d1053b77212b751 and neutral Czech/English metadata after compatible authenticated bound private structural receipt, independent verified signature and individual contextual review. No independently verified delivery date."
+      }
+    },
+    {
+      "id": "doc-cz-2026-11-26-kon-27102-2026",
+      "issue_date": "2026-11-26",
+      "received_date": null,
+      "institution_id": "CZ-MU-KONICE",
+      "reference": "KON 27102/2026",
+      "document_type": "state_record",
+      "submission_side": "incoming_from_state_or_public_institution",
+      "user_title": "Městský úřad Konice – Sdělení k žádosti",
+      "title_en": "Konice Municipal Authority – Communication concerning the request",
+      "submission_side_basis": "Source PDF and approved dated owner inventory; date alone does not establish service.",
+      "public": {
+        "pdf": "documents/2026-11-26/2026-11-26-kon-27102-2026.pdf",
+        "sha256": "021babfa9d2b5b8a625ded418b646c1522e120466ba134ce851ded2fbe436368",
+        "source_public_size_bytes": 222306,
+        "source_public_page_count": 1,
+        "source_original_sha256": "021babfa9d2b5b8a625ded418b646c1522e120466ba134ce851ded2fbe436368",
+        "public_copy_note": "Bitově totožný dodaný PDF originál. Datum podle záhlaví. Samostatné datum doručení nedoloženo.",
+        "verification_status": "published",
+        "approval_receipt": "Authenticated owner authorization 2026-12-23 for exact unchanged PDF SHA-256 021babfa9d2b5b8a625ded418b646c1522e120466ba134ce851ded2fbe436368 and neutral Czech/English metadata after compatible authenticated bound private structural receipt, independent verified signature and individual contextual review. No independently verified delivery date."
+      }
+    },
+    {
+      "id": "doc-cz-pcr-krpo-2026-11-09-krpm-109647-14",
+      "issue_date": "2026-11-09",
+      "received_date": null,
+      "institution_id": "CZ-PCR-KRPO",
+      "reference": "KRPM-109647-14/PŘ-2026-141211",
+      "document_type": "state_record",
+      "submission_side": "incoming_from_state_or_public_institution",
+      "user_title": "Policie České republiky – Vyřízení podání ze dne 19. 10. 2026",
+      "title_en": "Police of the Czech Republic – Response to submission dated 19 October 2026",
+      "submission_side_basis": "Source PDF and approved dated owner inventory; date alone does not establish service.",
+      "public": {
+        "pdf": "documents/2026-11-09/2026-11-09-krpm-109647-14.pdf",
+        "sha256": "b548fcf2b04c17b6c5fbb4d20c4e6024511c75ca0792cf89394eec47e8ee1719",
+        "source_public_size_bytes": 142007,
+        "source_public_page_count": 2,
+        "source_original_sha256": "b548fcf2b04c17b6c5fbb4d20c4e6024511c75ca0792cf89394eec47e8ee1719",
+        "public_copy_note": "Bitově totožný dodaný PDF originál. Datum podle záhlaví. Samostatné datum doručení nedoloženo.",
+        "verification_status": "published",
+        "approval_receipt": "Authenticated owner authorization 2026-12-23 for exact unchanged PDF SHA-256 b548fcf2b04c17b6c5fbb4d20c4e6024511c75ca0792cf89394eec47e8ee1719 and neutral Czech/English metadata after compatible authenticated bound private structural receipt, independent verified signature and individual contextual review. No independently verified delivery date."
+      }
+    },
+    {
+      "id": "doc-cz-pcr-krpo-2026-11-08-krpm-135431-32",
+      "issue_date": "2026-11-08",
+      "received_date": null,
+      "institution_id": "CZ-PCR-KRPO",
+      "reference": "KRPM-135431-32/TČ-2026-140506",
+      "document_type": "state_record",
+      "submission_side": "incoming_from_state_or_public_institution",
+      "user_title": "Policie České republiky – Vyrozumění o odevzdání věci",
+      "title_en": "Police of the Czech Republic – Notice of referral of the matter",
+      "submission_side_basis": "Source PDF and approved dated owner inventory; date alone does not establish service.",
+      "public": {
+        "pdf": "documents/2026-11-08/2026-11-08-krpm-135431-32.pdf",
+        "sha256": "5368d92c09eadd130afa566e54ab7c0b4bffd7cc2608514eadfe818bc7ca8a35",
+        "source_public_size_bytes": 126348,
+        "source_public_page_count": 1,
+        "source_original_sha256": "5368d92c09eadd130afa566e54ab7c0b4bffd7cc2608514eadfe818bc7ca8a35",
+        "public_copy_note": "Bitově totožný dodaný PDF originál. Záhlaví listiny uvádí 8. 11. 2026, text popisuje odevzdání věci dne 9. 11. 2026. Tento časový rozpor není nezávisle vysvětlen. Samostatné datum doručení nedoloženo.",
+        "verification_status": "published",
+        "approval_receipt": "Authenticated owner authorization 2026-12-23 for exact unchanged PDF SHA-256 5368d92c09eadd130afa566e54ab7c0b4bffd7cc2608514eadfe818bc7ca8a35 and neutral Czech/English metadata after compatible authenticated bound private structural receipt, independent verified signature and individual contextual review. No independently verified delivery date."
+      }
     }
   ],
   "reconciliation": {
