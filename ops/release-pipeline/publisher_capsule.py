@@ -213,12 +213,54 @@ REVIEWED_MULTI_CATALOG_SHA256 = "041b6bf4e68ee8126c7aa8dd765dd1aebcd62a5d2e72c7d
 def multi_recipient_review(changes):
     return any(isinstance(row, dict) and "recipients" in row for row in changes)
 
+# Exact source-reviewed three-record party repair, one addressee attested by owner.
+# This code is not an authorization; the existing protected capsule and receipt gates still apply.
+REVIEWED_PARTY_CORRECTION_SHA256 = "c9104932de268fbc60a7847ad212de7af47015a1b8617b3728960f538db3f2a4"
+
+def party_review(changes):
+    return isinstance(changes,list) and len(changes)==3 and digest(json.dumps(
+        changes,ensure_ascii=False,sort_keys=True,separators=(",",":"),allow_nan=False
+    ).encode("utf-8"))==REVIEWED_PARTY_CORRECTION_SHA256
+
+
 def correction_recipients(row):
-    return row["recipients"] if "recipients" in row else [row["recipient"]]
+    return row["recipients"] if "recipients" in row else [row["recipient"]] if "recipient" in row else []
+
+
+def apply_reviewed_party_row(row,patch,known_institutions):
+    p=row.get("public") or {}
+    require(row["id"]==patch["id"] and row.get("issue_date")==patch["issue_date"]
+            and p.get("pdf")==patch["pdf"][1:] and p.get("sha256")==patch["sha256"]
+            and row.get("release_excluded") is not True
+            and re.match(r"^published(?:;|$)",p.get("verification_status") or ""),
+            "party review source identity differs")
+    update={}
+    for field in ("author_cs","author_en","recipient_id"):
+        if field in patch:
+            require(row.get(field) in (None,"",patch[field]),"party review would overwrite established metadata")
+            if field=="recipient_id":
+                require(row.get("submission_side")=="incoming_from_state_or_public_institution"
+                        and patch[field] in known_institutions,"invalid incoming addressee")
+            else:
+                require(row.get("submission_side")=="outgoing_from_user_or_alliance","invalid outgoing author")
+            update[field]=patch[field]
+    if "recipients" in patch:
+        slalom=row.get("justice_slalom",{})
+        require(row.get("submission_side")=="outgoing_from_user_or_alliance"
+            and row.get("document_type") in RECIPIENT_FILING_TYPES
+            and isinstance(slalom,dict) and not slalom.get("recipients") and not row.get("recipients")
+            and len(patch["recipients"])==5
+            and all(r["institution_id"] in known_institutions for r in patch["recipients"]),
+            "party review was not an unassigned eligible five-addressee record")
+        update["justice_slalom"]={**slalom,"recipients":patch["recipients"]}
+    return {**row,**update}
+
 
 def validate_recipient_corrections(changes):
     require(isinstance(changes, list) and 1 <= len(changes) <= 30,
             "invalid recipient correction count")
+    if party_review(changes):
+        return {r["id"] for r in changes}
     reviewed = multi_recipient_review(changes)
     if reviewed:
         exact = json.dumps(changes, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
@@ -266,9 +308,12 @@ def verify_recipient_correction(capsule, prior, target, known_institutions):
                 {k:v for k,v in target.items() if k!="documents"},
             "recipient correction changed registry structure or identifiers")
     patches={row["id"]:row for row in changes}
+    exact_party=party_review(changes)
     for key, row in old.items():
         updated=row
-        if key in patches:
+        if key in patches and exact_party:
+            updated=apply_reviewed_party_row(row,patches[key],known_institutions)
+        elif key in patches:
             patch=patches[key]; pv=row.get("public") or {}; proposed=correction_recipients(patch)
             require(row.get("submission_side")=="outgoing_from_user_or_alliance"
                     and row.get("document_type") in RECIPIENT_FILING_TYPES and row.get("release_excluded") is not True
@@ -291,6 +336,12 @@ def recipient_corrected_registry(capsule, prior, known_institutions):
     """Build from this specific predecessor, never substitute a different snapshot."""
     require(isinstance(capsule,dict) and "recipient_corrections" in capsule,"missing recipient correction")
     validate_recipient_corrections(capsule["recipient_corrections"])
+    if party_review(capsule["recipient_corrections"]):
+        patches={row["id"]:row for row in capsule["recipient_corrections"]}
+        target={**prior,"documents":[apply_reviewed_party_row(row,patches[row["id"]],known_institutions)
+            if row["id"] in patches else row for row in prior["documents"]]}
+        verify_recipient_correction(capsule,prior,target,known_institutions)
+        return target
     patches={row["id"]:correction_recipients(row) for row in capsule["recipient_corrections"]}
     documents=[]
     for row in prior["documents"]:

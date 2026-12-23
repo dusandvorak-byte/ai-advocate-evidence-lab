@@ -55,7 +55,7 @@ export function projectSlalom(registry, baseline, manifest, institutionRegistry)
     const newRows=recipients.map((r,i)=>{
       const institution=names.get(r.institution_id);
       const oldName=old.find(x=>x.recipient_id===r.institution_id);
-      return {id:d.id+"--"+r.institution_id,document_id:d.id,archive_number:d.justice_slalom?.archive_number??null,recipient_order:i,date:d.issue_date,recipient_id:r.institution_id,recipient_cs:institution.name_cs||institution.name,recipient_en:institution.name_en||institutionEn[r.institution_id]||oldName?.recipient_en||institution.name,role:r.role,reference:r.reference||"","subject_cs":r.subject_cs||d.user_title,subject_en:r.subject_en||d.title_en||titleEn[d.id]||null,pdf:d.public.pdf,pdf_sha256:d.public.sha256,pdf_kind:kind,projection_only:true,date_basis:"issue_date"};
+      return {id:d.id+"--"+r.institution_id,document_id:d.id,archive_number:d.justice_slalom?.archive_number??null,recipient_order:i,date:d.issue_date,recipient_id:r.institution_id,recipient_cs:institution.name_cs||institution.name,recipient_en:institution.name_en||institutionEn[r.institution_id]||oldName?.recipient_en||institution.name,role:r.role,reference:r.reference||"",...(r.basis==="owner_attestation"?{recipient_basis:r.basis}:{}),...(typeof r.unit_cs==="string"&&r.unit_cs?{recipient_unit_cs:r.unit_cs}:{}),"subject_cs":r.subject_cs||d.user_title,subject_en:r.subject_en||d.title_en||titleEn[d.id]||null,pdf:d.public.pdf,pdf_sha256:d.public.sha256,pdf_kind:kind,projection_only:true,date_basis:"issue_date"};
     });
     require(newRows.every(r=>!rowIds.has(r.id)),"duplicate addressee row");
     for(const r of newRows){rowIds.add(r.id);rows.push(r);}
