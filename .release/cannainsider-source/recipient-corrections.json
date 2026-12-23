@@ -1,0 +1,108 @@
+{
+  "schema_version": 1,
+  "recipient_corrections": [
+    {
+      "id": "doc-cz-2026-12-06-kuok-stiznost-delegace-dopravni-rizeni",
+      "issue_date": "2026-12-06",
+      "pdf": "/documents/2026-12-06/kuok-stiznost-delegace-dopravni-rizeni.pdf",
+      "sha256": "03e850e15a64abc40c14692065499a6ef87b9adb6b7fab3392070ed7b66633aa",
+      "recipients": [
+        {
+          "institution_id": "CZ-KU-OLK",
+          "reference": "KUOK 140824/2026; KÚOK/138960/2026/ODSH-DSA/7693",
+          "role": "primary"
+        },
+        {
+          "institution_id": "CZ-MU-KONICE",
+          "reference": "DOP 4440/2026",
+          "role": "copy"
+        },
+        {
+          "institution_id": "CZ-MM-OLO",
+          "reference": "S-SMOL/541720/2026/OARMV",
+          "role": "copy"
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-2026-11-28-smol-541720-2026-odpor",
+      "issue_date": "2026-11-28",
+      "pdf": "/documents/2026-11-28/smol-541720-2026-odpor.pdf",
+      "sha256": "bed5cca4ac5cc15619ef4f17e7e2e1e8e2024953441f0ee1dda6209e3f6e08cb",
+      "recipients": [
+        {
+          "institution_id": "CZ-MM-OLO",
+          "reference": "S-SMOL/541720/2026/OARMV; SMOL/546848/2026/OARMV/PDI/Hoš",
+          "role": "primary"
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-2026-11-28-konice-dop-4440-2026-stiznost",
+      "issue_date": "2026-11-28",
+      "pdf": "/documents/2026-11-28/konice-dop-4440-2026-stiznost.pdf",
+      "sha256": "40eede184200882f6201deaa35fc57effc4d21c558feed95624d005c0ee610c3",
+      "recipients": [
+        {
+          "institution_id": "CZ-MU-KONICE",
+          "reference": "DOP 4440/2026",
+          "role": "primary"
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-2026-11-28-kuok-zadost-delegace-dopravni-rizeni",
+      "issue_date": "2026-11-28",
+      "pdf": "/documents/2026-11-28/kuok-zadost-delegace-dopravni-rizeni.pdf",
+      "sha256": "f24831bcaf431958dcffa29edf8064cf9d261b5c03f8c4553f0b0fe5fdff87c8",
+      "recipients": [
+        {
+          "institution_id": "CZ-KU-OLK",
+          "reference": "DOP 4440/2026; S-SMOL/541720/2026/OARMV",
+          "role": "primary"
+        },
+        {
+          "institution_id": "CZ-MU-KONICE",
+          "reference": "DOP 4440/2026",
+          "role": "copy"
+        },
+        {
+          "institution_id": "CZ-MM-OLO",
+          "reference": "S-SMOL/541720/2026/OARMV",
+          "role": "copy"
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-2026-11-19-konice-dop-4440-2026-odpor",
+      "issue_date": "2026-11-19",
+      "pdf": "/documents/2026-11-19/konice-dop-4440-2026-odpor.pdf",
+      "sha256": "142419209e98eb6d33c6d601d03db559bde4c36fc9e9ed1e5ba270c6af5823a9",
+      "recipients": [
+        {
+          "institution_id": "CZ-MU-KONICE",
+          "reference": "DOP 4440/2026; KON 25901/2026",
+          "role": "primary"
+        },
+        {
+          "institution_id": "CZ-PCR-KRPO",
+          "reference": "KRPM-148490/ČJ-2026-14000SE",
+          "role": "simultaneous"
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-2026-11-12-konice-dop-4440-2026-zpristupneni-spisu",
+      "issue_date": "2026-11-12",
+      "pdf": "/documents/2026-11-12/konice-dop-4440-2026-zpristupneni-spisu.pdf",
+      "sha256": "324e904680b1f4294c734537ed357219ea3ff166fb61b42807b1a496cc26b0dc",
+      "recipients": [
+        {
+          "institution_id": "CZ-MU-KONICE",
+          "reference": "DOP 4440/2026; KRPM-109647/PŘ-2026-141211",
+          "role": "primary"
+        }
+      ]
+    }
+  ]
+}
