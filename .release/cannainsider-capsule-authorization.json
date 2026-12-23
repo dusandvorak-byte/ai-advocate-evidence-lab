@@ -2,6 +2,6 @@
   "schema_version": 1,
   "authorization_scope": "publish-cannainsider-capsule",
   "authorized": true,
-  "authorized_target_sha": "f757617dd53aec485c5884cbaf632ceedb9ba4b5",
-  "capsule_sha256": "d666ef5b8979385be5414067ff4ddedd7519fbdd77f0e61cb6aab7fd23b1d8ff"
+  "authorized_target_sha": "3b1bd72326c68ee3cf8a26efafb4686483e6f62f",
+  "capsule_sha256": "ffe75aa15b35a0727a6ab939c5ec169e5d79eb502a140e51cd5f9944539edebc"
 }
