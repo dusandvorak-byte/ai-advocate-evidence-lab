@@ -21,6 +21,23 @@ V2_PATHS=frozenset(HOMES+EXPLORER+("explorer/registry.mjs","explorer/spisovna.cs
 V2_DYNAMIC=frozenset(HOMES+("news/index.html","zpravy/index.html"))|CHARTA
 V2_SCHEMA="retained-editorial-review-v2"
 COVER_SCHEMA="retained-editorial-v9-cover-v1"
+HOME_LAYOUT_SCHEMA="retained-editorial-home-layout-v1"
+V2_SCHEMAS=(V2_SCHEMA,COVER_SCHEMA,HOME_LAYOUT_SCHEMA)
+HOME_LAYOUT_PATH="home-layout.css"
+HOME_LAYOUT_CHANGES=frozenset((*HOMES,HOME_LAYOUT_PATH,"explorer/app.mjs","explorer/case-cards.mjs","explorer/index.html","explorer/registry.mjs","explorer/spisovna.css","explorer/thematic.mjs","live-dockets.js"))
+HOME_LAYOUT_SHA="5741450478cc1bc2961f1584e2d663a59df4b9725986abcc13c010fb8160ba74"
+HOME_LAYOUT_EMPTY=hashlib.sha256(b"").hexdigest()
+HOME_LAYOUT_LINK=b'<link id="ci-v7-home-layout" rel="stylesheet" href="/home-layout.css">'
+HOME_LAYOUT_PATTERN=re.compile(rb'<style id="ci-v7-home-layout">(.*?)</style>',re.S)
+def exact_home_layout(raw):
+    require(type(raw) is bytes and len(raw)==30206 and digest(raw)==HOME_LAYOUT_SHA,"exact home layout CSS changed")
+    return raw
+def extract_home_layout(raw):
+    found=list(HOME_LAYOUT_PATTERN.finditer(raw))
+    require(len(found)==1 and raw.count(b'ci-v7-home-layout')==1,"shared home style anchor differs")
+    hit=found[0]
+    return raw[:hit.start()]+HOME_LAYOUT_LINK+raw[hit.end():],exact_home_layout(hit[1])
+
 COVER_PATH="assets/editorial/charta-77-redakcni-ilustrace.webp"
 COVER_SHA="5a58ce8ed5ef306bce8dd45fa54d40b69f2f06e42d2eb7cfd89e8c266d7c39fa"
 COVER_SIZE=527204
@@ -183,7 +200,7 @@ def digest(b):return hashlib.sha256(b).hexdigest()
 def exact(value,fields):return isinstance(value,dict) and set(value)==fields
 def matches(pattern,x):return isinstance(x,str) and pattern.fullmatch(x) is not None
 def check_intent(intent):
-    require(exact(intent,FIELDS) and intent["schema"] in ("explorer-housekeeping-v1",V2_SCHEMA,COVER_SCHEMA)
+    require(exact(intent,FIELDS) and intent["schema"] in ("explorer-housekeeping-v1",*V2_SCHEMAS)
             and matches(COMMIT,intent["base_sha"]) and matches(COMMIT,intent["prior_release_sha"])
             and matches(UUID,intent["prior_worker_version"]) and matches(SHA,intent["prior_receipt_sha256"])
             and type(intent["prior_receipt_run"]) is int and intent["prior_receipt_run"]>0,
@@ -193,8 +210,12 @@ def check_intent(intent):
             and all(matches(SHA,v) for v in test_change.values()) and test_change["before_sha256"]!=test_change["after_sha256"]),
             "invalid exact Explorer test change")
     changes=intent["changes"]
-    v2=intent["schema"] in (V2_SCHEMA,COVER_SCHEMA)
-    require((isinstance(changes,dict) and bool(changes) and set(changes)<=V2_PATHS) if v2 else
+    v2=intent["schema"] in V2_SCHEMAS
+    shared=intent["schema"]==HOME_LAYOUT_SCHEMA
+    require(not shared or (isinstance(changes,dict) and set(changes)==HOME_LAYOUT_CHANGES),
+            "shared home layout requires both exact homepage changes and one exact CSS path")
+    allowed=V2_PATHS|({HOME_LAYOUT_PATH} if shared else set())
+    require((isinstance(changes,dict) and bool(changes) and set(changes)<=allowed) if v2 else
             (exact(changes,PATHS) or exact(changes,PATHS|CHARTA)),"wrong successor change set")
     for p in changes:
         row=changes[p]
@@ -204,6 +225,12 @@ def check_intent(intent):
                 and row["prior_source_sha256"]!=row["next_source_sha256"],"invalid successor file identities "+p)
         if v2:
             edits=row["splices"]
+            if shared and p in HOMES:
+                require(edits==[],"R8.1 homepage mutation outside exact CSS extraction is prohibited")
+            if p==HOME_LAYOUT_PATH:
+                require(row["prior_payload_sha256"]==row["prior_source_sha256"]==HOME_LAYOUT_EMPTY
+                   and row["next_payload_sha256"]==row["next_source_sha256"]==HOME_LAYOUT_SHA and edits==[],
+                   "shared home layout exact identity differs")
             require(isinstance(edits,list) and len(edits)<=16 and (not edits or p in V2_DYNAMIC),
                     "invalid successor splice set "+p)
             for edit in edits:
@@ -213,11 +240,19 @@ def check_intent(intent):
                         "invalid successor splice "+p)
     return intent
 
-def v2_projection(p,record,before_source,before_payload,after_source):
+def v2_projection(p,record,before_source,before_payload,after_source,*,move_home_layout=False):
     """Apply identical unambiguous spans in both independently sealed bytes."""
     require(digest(before_source)==record["prior_source_sha256"]
             and digest(before_payload)==record["prior_payload_sha256"]
             and digest(after_source)==record["next_source_sha256"],"v2 source identity mismatch "+p)
+    if move_home_layout and p in HOMES:
+        before_source,source_css=extract_home_layout(before_source)
+        before_payload,pinned_css=extract_home_layout(before_payload)
+        require(source_css==pinned_css,"shared home source and prior payload disagree")
+        if not record["splices"]:
+            require(before_source==after_source,"shared home extraction changed other authored bytes")
+            require(digest(before_payload)==record["next_payload_sha256"],"shared home extraction changed other retained bytes")
+            return before_payload
     if not record["splices"]:
         require(before_source==before_payload,"v2 diverging source requires reviewed splices "+p)
         result=after_source
@@ -285,7 +320,7 @@ def verify_source_delta(repo,before,after):
         require(len(raw)<=4096,"invalid bounded catalog intent")
         return verify_catalog_source(repo,before,after,candidate)
     intent=check_intent(candidate)
-    require(len(raw)<=({V2_SCHEMA:MAX_V2_INTENT,COVER_SCHEMA:MAX_COVER_INTENT}.get(intent["schema"],8192)),
+    require(len(raw)<=({V2_SCHEMA:MAX_V2_INTENT,COVER_SCHEMA:MAX_COVER_INTENT,HOME_LAYOUT_SCHEMA:MAX_V2_INTENT}.get(intent["schema"],8192)),
             "invalid schema-specific successor intent size")
     require(intent["base_sha"]==before,"successor base not exact")
     verify_first_parent(repo,before,after)
@@ -315,16 +350,35 @@ def verify_source_delta(repo,before,after):
                 "successor Explorer test bytes differ from intent")
     require(len(changed)==len(expected) and set(changed)=={p.encode() for p in expected},
             "successor source commit changes unapproved paths")
+    shared=intent["schema"]==HOME_LAYOUT_SCHEMA
+    if not shared:
+        for prefix in ("web/",PIN):
+            existing=read_blob(repo,before,prefix+HOME_LAYOUT_PATH,optional=True)
+            if existing is not None:
+                require(exact_home_layout(existing)==exact_home_layout(read_blob(repo,after,prefix+HOME_LAYOUT_PATH)),
+                        "ordinary successor changed existing shared home layout")
     for p in intent["changes"]:
         r=intent["changes"][p]
+        if p==HOME_LAYOUT_PATH:
+            require(shared,"shared home stylesheet path not approved")
+            for prefix in ("web/",PIN):
+                require(read_blob(repo,before,prefix+p,optional=True) is None,"shared home layout already enrolled")
+                exact_home_layout(read_blob(repo,after,prefix+p))
+            continue
         for prefix,kind in (("web/","source"),(PIN,"payload")):
             for ref,name in ((before,"prior"),(after,"next")):
                 require(digest(read_blob(repo,ref,prefix+p))==r[name+"_"+kind+"_sha256"],
                         "successor Git bytes differ from intent "+prefix+p)
-        if intent["schema"] in (V2_SCHEMA,COVER_SCHEMA):
+        if intent["schema"] in V2_SCHEMAS:
             require(v2_projection(p,r,read_blob(repo,before,"web/"+p),read_blob(repo,before,PIN+p),
-                                 read_blob(repo,after,"web/"+p))==read_blob(repo,after,PIN+p),
+                                 read_blob(repo,after,"web/"+p),move_home_layout=shared)==read_blob(repo,after,PIN+p),
                     "v2 proposed pin differs from source projection "+p)
+    if shared or read_blob(repo,before,PIN+HOME_LAYOUT_PATH,optional=True) is not None:
+        for name in HOMES:
+            for pre in ("web/",PIN):
+                retained=read_blob(repo,after,pre+name)
+                require(retained.count(HOME_LAYOUT_LINK)==1 and retained.count(b"ci-v7-home-layout")==1,
+                        "shared home link must remain at the released stylesheet identity")
     return intent
 def approved_push(repo,before,after):
     try:return bool(verify_source_delta(repo,before,after))
@@ -364,7 +418,13 @@ def projection(paths,intent,prior_receipt,receipt_bytes,read_prior,read_pinned,r
     extensions={k for k in (CATALOG_PATH,A35_PATH) if k in prior_inventory}
     cover=intent["schema"]==COVER_SCHEMA or bool(extensions)
     prior_required=V2_PATHS|{COVER_PATH}|extensions if extensions else V2_PATHS
-    target_inventory=V2_PATHS|({COVER_PATH} if cover else set())|extensions
+    shared=intent["schema"]==HOME_LAYOUT_SCHEMA
+    previous_layout=HOME_LAYOUT_PATH in prior_inventory
+    if shared:
+        require(not previous_layout and extensions=={CATALOG_PATH,A35_PATH},"shared home layout needs exact 18-path A35/catalog predecessor")
+    elif previous_layout:
+        prior_required|={HOME_LAYOUT_PATH}
+    target_inventory=V2_PATHS|({COVER_PATH} if cover else set())|extensions|({HOME_LAYOUT_PATH} if previous_layout or shared else set())
     require(set(paths)==target_inventory,"successor target inventory differs")
     require(matches(COMMIT,desc.get("payload_source_sha"))
             and prior_inventory in ((V2_PATHS,V2_PATHS|{COVER_PATH}) if cover and not extensions else (prior_required,)),
@@ -372,6 +432,10 @@ def projection(paths,intent,prior_receipt,receipt_bytes,read_prior,read_pinned,r
     result={}
     charter_styles=[]
     for p in paths:
+        if p==HOME_LAYOUT_PATH and shared:
+            result[p]=exact_home_layout(read_source(p))
+            require(result[p]==exact_home_layout(read_pinned(p)),"shared home source and pin mismatch")
+            continue
         if p==COVER_PATH:
             next_bytes=exact_cover(read_source(p))
             require(next_bytes==exact_cover(read_pinned(p)),"cover source and pin differ")
@@ -387,10 +451,13 @@ def projection(paths,intent,prior_receipt,receipt_bytes,read_prior,read_pinned,r
             verify=exact_catalog if p==CATALOG_PATH else exact_a35
             next_bytes=verify(old)
             require(next_bytes==verify(read_source(p)),"retained extension source differs")
-        elif intent["schema"] in (V2_SCHEMA,COVER_SCHEMA):
+        elif p==HOME_LAYOUT_PATH:
+            next_bytes=exact_home_layout(old)
+            require(next_bytes==exact_home_layout(read_source(p)),"old shared home layout source differs")
+        elif intent["schema"] in V2_SCHEMAS:
             if p in intent["changes"]:
                 require(callable(read_base_source),"missing exact v2 prior source")
-                next_bytes=v2_projection(p,intent["changes"][p],read_base_source(p),old,read_source(p))
+                next_bytes=v2_projection(p,intent["changes"][p],read_base_source(p),old,read_source(p),move_home_layout=shared)
             else:next_bytes=old
         elif p in HOMES:
             next_bytes=exact_home_variant(p,old)
@@ -408,6 +475,10 @@ def projection(paths,intent,prior_receipt,receipt_bytes,read_prior,read_pinned,r
             require(digest(old)==row["prior_payload_sha256"] and digest(next_bytes)==row["next_payload_sha256"],
                     "successor projected digests differ from intent "+p)
         result[p]=next_bytes
+    if HOME_LAYOUT_PATH in result:
+        for name in HOMES:
+            require(result[name].count(HOME_LAYOUT_LINK)==1 and result[name].count(b"ci-v7-home-layout")==1,
+                    "shared home stylesheet absent or duplicated")
     if cover:
         link=('/'+COVER_PATH).encode()
         require(all(link in result[p] for p in CHARTA),"approved cover must be linked by both Charter payloads")

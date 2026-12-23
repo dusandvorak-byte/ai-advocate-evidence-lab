@@ -143,6 +143,8 @@ def main():
         prior_paths=payload.inventory(receipt["editorial_overlay"]["files"])
         paths=(prior_paths if set(prior_paths).intersection((payload.CATALOG_PATH,payload.A35_PATH)) else
                payload.COVER_PATHS if intent["schema"]==successor.COVER_SCHEMA else payload.PATHS)
+        if intent["schema"]==successor.HOME_LAYOUT_SCHEMA:
+            paths=payload.HOME_LAYOUT_PATHS
         pairs=[(h,p) for h in sync.HOSTS for p in prior_paths]
         seen=dict(zip(pairs,sync.parallel_reads(read_endpoint,pairs,workers=4)))
         def checked(p):

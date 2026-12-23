@@ -1,0 +1,189 @@
+import {CURATED} from './curated-labels.mjs';
+const ID=/^[a-zA-Z0-9_-]{1,200}$/;
+const CASE_ID=/^[^\x00-\x1f\x7f]{1,250}$/u;
+const DATE=/^\d{4}-\d{2}-\d{2}$/;
+const TYPES=new Set(['state_record','user_submission','state_record_attachment','appeal','official_response','user_submission_attachment','court_order','alliance_submission','private_institution_reply','author_analysis']);
+const LABELS=new Map(CURATED.map(d=>[d.id,d]));
+const WORKER_VERSION=/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
+const LINK_TYPES=new Set(['priloha_k','reakce_na','navazuje_na']);
+function requireValue(value,message){if(!value)throw Error(message);}
+function verifiedDate(value) {
+  if(value==null||value==='')return null;
+  requireValue(typeof value==='string' && DATE.test(value), 'Invalid date');
+  const d=new Date(value+'T00:00:00Z');
+  requireValue(Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===value,'Invalid date');
+  return value;
+}
+// Only explicit publication verification metadata may be shown. It is not
+// the first-publication date. Missing, inconsistent or non-UTC values are
+// omitted without changing the document date or blocking the registry.
+export function verifiedPublicationDate(canonical,unified){
+ const sources=[canonical,canonical?.public,unified].filter(Boolean);
+ const supplied=key=>sources.filter(x=>Object.hasOwn(x,key)).map(x=>x[key]);
+ const at=supplied('publication_verified_at'),day=supplied('publication_verified_date');
+ if(!at.length||!day.length||!at.every(v=>v===at[0])||!day.every(v=>v===day[0]))return null;
+ const timestamp=at[0],date=day[0];
+ if(typeof timestamp!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|\+00:00)$/.test(timestamp)||typeof date!=='string'||!DATE.test(date))return null;
+ try{
+  const instant=new Date(timestamp);if(!Number.isFinite(instant.getTime())||instant.toISOString().slice(0,19)!==timestamp.slice(0,19))return null;
+  verifiedDate(date);
+  const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Prague',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(instant);
+  const fields=Object.fromEntries(parts.map(p=>[p.type,p.value]));if(`${fields.year}-${fields.month}-${fields.day}`!==date)return null;
+  return {at:timestamp,date};
+ }catch{return null;}
+}
+function index(registry) {
+  const rows=registry?.documents;
+  requireValue(Array.isArray(rows)&&rows.length>0&&rows.length<=10000,'Incomplete or oversized registry');
+  const map=new Map();
+  for(const row of rows){
+    requireValue(typeof row?.id==='string'&&ID.test(row.id)&&!map.has(row.id),'Malformed or duplicate ID');
+    map.set(row.id,row);
+  }
+  return map;
+}
+const text=(value,n)=>typeof value==='string'?value.trim().slice(0,n):'';
+function pdfPath(value){
+  if(!value)return null;
+  requireValue(typeof value==='string'&&/^\/documents\/[\p{L}\p{N}_./%-]+\.pdf$/iu.test(value),'Unexpected PDF URL');
+  let decoded;try{decoded=decodeURIComponent(value)}catch{throw Error('Invalid PDF encoding')}
+  requireValue(/^\/documents\/[\p{L}\p{N}_./-]+\.pdf$/iu.test(decoded)&&!decoded.split('/').slice(1).some(x=>!x||x==='.'||x==='..'),'Unexpected PDF URL');
+  return value;
+}
+function publicHtml(value){
+  if(!value)return null;
+  requireValue(typeof value==='string','Invalid HTML URL');
+  const path='/'+value.replace(/^\/+/, '').replace(/^web\//,'');
+  requireValue(/^\/listiny\/[\p{L}\p{N}_./%-]+\.html$/iu.test(path)&&/^\/listiny\/[\p{L}\p{N}_./-]+\.html$/iu.test(decodeURIComponent(path))&&!decodeURIComponent(path).split('/').slice(1).some(x=>!x||x==='.'||x==='..'),'Unexpected HTML URL');
+  return path;
+}
+// Display only: canonical institution IDs remain the keys for filtering.
+export function institutionDisplay(doc,language='cs'){
+ const value=doc.institutionDisplay;
+ if(value?.cs){
+  const name=language==='en'?(value.en||value.cs):value.cs;
+  return value.short&&value.short!==name?name+' ('+value.short+')':name;
+ }
+ return doc.institutionId?(language==='en'?'Institution name not recorded':'Název instituce nedoložen'):(language==='en'?'Institution not recorded':'Instituce neuvedena');
+}
+export function project(api,canonical,institutionSource=null){
+  const a=index(api),b=index(canonical);
+  requireValue(a.size===b.size,'Source versions disagree');
+  for(const id of a.keys())requireValue(b.has(id),'Source versions disagree');
+  const institutionNames=new Map();
+  for(const [id,r] of a){const d=LABELS.get(id);if(d&&r.institution_id)institutionNames.set(r.institution_id,d.agency);}
+  // Optional existing public institution labels are joined only by exact ID.
+  // A missing or malformed dictionary never blocks the authenticated registry.
+  const searchableInstitutions=new Map(), institutionLabels=new Map(), institutionRows=institutionSource?.institutions;
+  if(Array.isArray(institutionRows)&&institutionRows.length<=1000){
+    const seen=new Set();let valid=true;
+    for(const inst of institutionRows){if(typeof inst?.id!=='string'||!ID.test(inst.id)||seen.has(inst.id)||typeof inst.name!=='string'){valid=false;break;}seen.add(inst.id);const cs=text(inst.name,300),short=text(inst.short_name,150),en=text(inst.name_en,300);institutionLabels.set(inst.id,{cs,short,en});searchableInstitutions.set(inst.id,[cs,short,en].filter(Boolean));}
+    if(!valid){searchableInstitutions.clear();institutionLabels.clear();}
+  }
+  return [...a].map(([id,r])=>{
+    const m=b.get(id), curated=LABELS.get(id);
+    const url=pdfPath(r.pdf);
+    // Source API is the visibility authority, including records that deliberately lack a public PDF.
+    requireValue(Boolean(url)===Boolean(m?.public?.pdf),'Sources disagree about PDF availability');
+    if(url){requireValue(m?.public?.pdf===url.slice(1)||m?.public?.pdf===url,'Sources disagree about PDF');requireValue(/^[a-f0-9]{64}$/.test(r.sha256??'')&&m.public?.sha256===r.sha256,'Sources disagree about PDF hash');}
+    const html=publicHtml(m.public?.html);
+    const caseIds=m.case_ids??[];
+    requireValue(Array.isArray(caseIds)&&caseIds.every(x=>typeof x==='string'&&CASE_ID.test(x)),'Malformed canonical case membership');
+    requireValue(r.institution_id===m.institution_id,'Institution mismatch');
+    requireValue(r.document_type===m.document_type,'Document type mismatch');
+    // The unified API publishes the long canonical enum as side. Any
+    // supplied alias must agree independently; missing fields are not inferred.
+    for(const key of ['side','submission_side'])if(Object.hasOwn(r,key))
+      requireValue(r[key]===(m.submission_side??null),'Submission side mismatch');
+    const date=verifiedDate(m.issue_date), receivedDate=verifiedDate(m.received_date);
+    let timelineDate=null;try{timelineDate=verifiedDate(m.timeline_date)}catch{/* optional context date is not evidence if malformed */}
+    const timelineDateBasis=text(m.timeline_date_basis,1000);
+    // Preserve the exact registry issue_date for source parity; its
+    // display meaning is narrower for these explicitly identified records.
+    const policeBatch=/^doc-cz-pcr-ku-2026-11-04-rr-ku-54-2021-priloha-[2-5]$/.test(id)&&date==='2026-11-04'&&[2,3,4,5].includes(m.annex_index)&&m.evidence_note==='Datum označuje dávku policejní odpovědi, nikoli samostatné datum vydání přílohy. Nezávislý produkční audit dosud nepotvrzen.';
+    const pdfCreation=id==='doc-cz-dd-charta-77-50-let-pote'&&date==='2026-12-15'&&timelineDate===date&&timelineDateBasis==='Datum vytvoření PDF podle metadat (15. 12. 2026); datum podpisu nebo odeslání není v listině výslovně uvedeno. Výroční setkání 6. 1. 2027 je předmětem dopisu.';
+    const coveringLetter=!date&&timelineDate==='2026-12-09'&&timelineDateBasis==='dated covering letter MSP-898/2026-OP-OSV/16, not issue or receipt date';
+    // An undated attachment can carry its recorded parent's issue date as
+    // context only. A matching explicit parent identity and source date are
+    // required; no missing attachment issue/receipt date is synthesized.
+    const parent=typeof m.parent_document_id==='string'&&m.parent_document_id!==id?b.get(m.parent_document_id):null;
+    const parentContext=!date&&timelineDate&&r.document_type==='state_record_attachment'&&m.document_type==='state_record_attachment'
+      &&m.timeline_date_basis==='parent_document_issue_date'&&parent?.issue_date===timelineDate;
+    // This exact public transcription preserves the source date printed in the
+    // underlying RŘ KÚ 54/2021; the 2026 registry fields record police evidence.
+    const methodologyHash='e48f9ef213cc03f3151cf5cf863d6a79e4d510e2d039e3d8aa5b792df7ec2c14';
+    const dateProof=m.issue_date_evidence;
+    const typedMethodology=date==='2021-11-11'&&timelineDate===receivedDate
+      &&timelineDateBasis==='recorded_received_date_and_covering_police_reply_not_issue_date'
+      &&dateProof?.basis==='verified_public_text_transcription_not_original'&&dateProof?.page===1
+      &&dateProof?.quote==='ze dne 11. listopadu 2021,'&&dateProof?.pdf_sha256===methodologyHash;
+    const datedMethodology=id==='doc-cz-pcr-krpt-2026-08-20-rr-ku-54-2021'
+      &&(date==='2026-08-20'||typedMethodology)&&receivedDate==='2026-08-20'&&m.public?.sha256===methodologyHash
+      &&m.public?.verification_status==='generated_public_copy_from_verified_text; not_byte_identical_original';
+    const verifiedIssueDate=datedMethodology?'2021-11-11':null;
+    const dateContext=datedMethodology?{date:receivedDate,label:'Datum evidence policejní odpovědi',note:'20. srpna 2026 je datum evidence, nikoli datum původního rozkazu. Veřejné PDF je ověřený textový přepis, nikoli originál ani faksimile.'}:policeBatch?{date,label:'Datum dávky policejní odpovědi',note:'Samostatné datum vydání přílohy nedoloženo.'}:pdfCreation?{date,label:'Datum vytvoření PDF',note:'Datum podpisu nebo odeslání nedoloženo.'}:coveringLetter?{date:timelineDate,label:'Datum průvodní listiny MSp',note:'Datum vydání ani doručení přílohy nedoloženo.'}:parentContext?{date:timelineDate,label:'Datum průvodní (rodičovské) listiny',note:'Nejde o datum vydání ani doručení přílohy.'}:null;
+
+    requireValue(date===verifiedDate(r.issue_date),'Issue date mismatch');
+    const reference=text(m.reference,250);
+    const links=new Map();
+    const add=(type,target)=>{if(LINK_TYPES.has(type)&&a.has(target)&&target!==id)links.set(type+':'+target,{type,target});};
+    const recorded=new Map();
+    for(const relation of Array.isArray(m.relations)?m.relations:[]){
+      const type=relation?.type, target=relation?.target_id??relation?.target;
+      requireValue(typeof type==='string'&&/^[^\x00-\x1f\x7f]{1,250}$/u.test(type)&&typeof target==='string'&&CASE_ID.test(target)&&target!==id,'Malformed recorded relation');
+      recorded.set(JSON.stringify([type,target]),{type,target});
+      add(type,target);
+    }
+    if(m.annex_index)add('priloha_k',m.parent_document_id);
+    return {id,pilotId:curated?.pilotId??id,caseId:curated?.caseId??'',agency:institutionLabels.get(r.institution_id)?.cs||institutionNames.get(r.institution_id)||'Instituce neuvedena',kind:TYPES.has(r.document_type)?r.document_type:'other',
+      title:curated?.title??(text(r.title_cs,400)||text(r.title_en,400)||id),
+      titleCs:text(r.title_cs,400),titleEn:text(r.title_en,400),
+      topics:Array.isArray(m.topics)?m.topics.filter(x=>typeof x==='string').map(x=>text(x,250)).filter(Boolean):[],
+      institutionDisplay:institutionLabels.get(r.institution_id)??null,
+      institutionId:text(r.institution_id,150),institutionNames:searchableInstitutions.get(r.institution_id)??[],
+      caseIds:[...caseIds],
+      submissionSide:text(m.submission_side,100),registerLinks:[...recorded.values()],
+      publicSha:url&&typeof r.sha256==='string'&&/^[a-f0-9]{64}$/.test(r.sha256)&&m.public?.sha256===r.sha256?r.sha256:null,
+      differentFromSource:Boolean(url&&typeof r.sha256==='string'&&/^[a-f0-9]{64}$/.test(r.sha256)&&m.public?.sha256===r.sha256&&/^[a-f0-9]{64}$/.test(m.public?.source_original_sha256??'')&&m.public.source_original_sha256!==r.sha256),
+      reference:reference==='sine'?'':reference,searchAlias:curated?.searchAlias??'',links:[...links.values()],date,receivedDate,url,html,
+      publicationVerification:verifiedPublicationDate(m,r),
+      source:'Veřejný registr CannaInsideru',
+      summary:'Název a metadata pocházejí z veřejného registru nebo jsou zkráceným pracovním popisem. Nejde o ověření obsahu ani závěrů.',
+      timelineDate,timelineDateBasis,dateContext,verifiedIssueDate,group:/\b54\/2021\b/.test(reference)?'54/2021':null};
+  });
+}
+export const sourcePaths=['/api/registry','/data/documents-2026.json'];
+async function getJSON(fetcher,path,signal,bound=8_000_000){
+  const res=await fetcher(path,{method:'GET',credentials:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json'},signal});
+  requireValue(res.ok&&/^application\/json\b/i.test(res.headers.get('content-type')||''),'Registry is unavailable');
+  requireValue(Number(res.headers.get('content-length'))<=bound,'Registry response is too large');
+  const reader=res.body.getReader(), decoder=new TextDecoder('utf-8',{fatal:true});
+  let text='',size=0;
+  try {
+    while(true){
+      const {done,value}=await reader.read();
+      if(done)break;
+      size+=value.byteLength;requireValue(size<=bound,'Registry response is too large');
+      text+=decoder.decode(value,{stream:true});
+    }
+    const version=res.headers.get('x-cannainsider-version');
+    requireValue(version===null||WORKER_VERSION.test(version),'Invalid registry Worker version');
+    return {data:JSON.parse(text+decoder.decode()),version};
+  } finally {await reader.cancel().catch(()=>{});}
+}
+export async function acquire(fetcher=globalThis.fetch){
+  const ctrl=new AbortController(), timer=setTimeout(()=>ctrl.abort(),10000);
+  const labelsController=new AbortController(), labelsTimer=setTimeout(()=>labelsController.abort(),2500);
+  const labels=getJSON(fetcher,'/data/institutions.json',labelsController.signal,262144).catch(()=>null).finally(()=>clearTimeout(labelsTimer));
+  try{
+    const responses=await Promise.all(sourcePaths.map(path=>getJSON(fetcher,path,ctrl.signal)));
+    const [api,canonical]=responses;
+    requireValue(api.version===canonical.version,'Registry Worker versions disagree');
+    requireValue(api.version!==null,'Missing registry Worker version');
+    const catalog=await labels;
+    // Optional labels must belong to the same edition; retain stable IDs on fallback.
+    const docs=project(api.data,canonical.data,catalog?.version===api.version?catalog.data:null);
+    Object.defineProperty(docs,'sourceVersion',{value:api.version});
+    return docs;
+  }finally{clearTimeout(timer);ctrl.abort();clearTimeout(labelsTimer);labelsController.abort();}
+}

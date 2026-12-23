@@ -8,7 +8,7 @@ on:
         type: boolean
         default: false
       retained_editorial:
-        description: 'Audit exact 15-path retained editorial projection only (no PDFs or publication)'
+        description: 'Audit exact retained editorial projection only (no PDFs or publication)'
         type: boolean
         default: false
       prior_production_receipt:
@@ -163,6 +163,34 @@ jobs:
               except (subprocess.SubprocessError,ValueError,IndexError):
                   return False
 
+          R81_BOOTSTRAP_BASE = "fbb274df4c866ae069bc84f1d217e8fd1ebbed5b"
+          R81_BOOTSTRAP_DELTA = "28949ecb8156bf4292f009a2dc4a464b25a88ee689cb64572d520c7c79cb14f7"
+          def exact_r81_bootstrap(before, after):
+              if before!=R81_BOOTSTRAP_BASE or not re.fullmatch(r"[a-f0-9]{40}",after):
+                  return False
+              expected=('.github/workflows/trusted-pdf-shard-diagnostic.yml', 'cannainsider3/activate-public-mirror.py', 'cannainsider3/editorial-retained-payload.py', 'cannainsider3/editorial-retained-successor.py', 'cannainsider3/global-scroll.mjs', 'cannainsider3/global-scroll.test.mjs', 'cannainsider3/home-layout-assets.mjs', 'cannainsider3/prepare-retained-editorial-audit.py', 'cannainsider3/test_activate_public_mirror.py', 'cannainsider3/test_r81_home_layout.py', 'ops/release-pipeline/publisher_capsule.py', 'ops/release-pipeline/r8.1-authored/app.mjs', 'ops/release-pipeline/r8.1-authored/live-dockets.js', 'ops/release-pipeline/r8.1-authored/registry.mjs', 'ops/release-pipeline/r8.1-authored/thematic.mjs')
+              def git(*args):
+                  return subprocess.check_output(["git",*args],stderr=subprocess.DEVNULL,timeout=10)
+              try:
+                  if git("rev-parse",after+"^1").strip()!=before.encode():return False
+                  changed=git("diff","--name-only","--no-renames","-z",before,after).split(b"\0")[:-1]
+                  if len(changed)!=len(expected) or set(changed)!={p.encode() for p in expected}:
+                      return False
+                  rows=[]
+                  for path in sorted(expected):
+                      entry=git("ls-tree","-z",after,"--",path)
+                      if not re.fullmatch(rb"100644 blob [a-f0-9]{40}\t"+re.escape(path.encode())+b"\0",entry):
+                          return False
+                      payload=git("show",after+":"+path)
+                      if path==EDITORIAL_WORKFLOW:
+                          payload,n=re.subn(rb'(?m)^          R81_BOOTSTRAP_DELTA = "[0-9a-f]{64}"$',
+                                           b'          R81_BOOTSTRAP_DELTA = "'+b'0'*64+b'"',payload)
+                          if n!=1:return False
+                      rows.append([path,hashlib.sha256(payload).hexdigest()])
+                  return hashlib.sha256(json.dumps(rows,ensure_ascii=True,separators=(",",":")).encode()).hexdigest()==R81_BOOTSTRAP_DELTA
+              except (subprocess.SubprocessError,ValueError,IndexError):
+                  return False
+
           before,after=os.environ.get("BEFORE",""),os.environ["AFTER"]
           # This branch can only skip a legacy audit, never mint a release
           # artifact; the existing protected manual job verifies the prior
@@ -197,7 +225,7 @@ jobs:
               except (subprocess.SubprocessError,ValueError,KeyError,IndexError):
                   pass
           skip = (os.environ["GITHUB_EVENT_NAME"] == "push"
-                  and (exact_retained_editorial_push(before,after) or exact_retained_editorial_bootstrap(before,after) or exact_catalog_bootstrap(before,after) or successor_push or date_push or cloud_only_push(before,after)))
+                  and (exact_retained_editorial_push(before,after) or exact_retained_editorial_bootstrap(before,after) or exact_catalog_bootstrap(before,after) or exact_r81_bootstrap(before,after) or successor_push or date_push or cloud_only_push(before,after)))
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
               out.write("audit_required=" + ("false" if skip else "true") + "\n")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
@@ -207,7 +235,15 @@ jobs:
 
       - name: Verify the exact Explorer successor UI regression
         if: steps.classify.outputs.editorial_successor == 'true'
-        run: node --test test/spisovna-thematic.test.mjs
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -d ops/release-pipeline/r8.1-authored ]]; then
+            npm install --prefix "$RUNNER_TEMP/r81-esbuild" --no-audit --no-fund --save-exact --ignore-scripts esbuild@0.28.2
+            export CANNAINSIDER_REVIEW_ESBUILD="$RUNNER_TEMP/r81-esbuild/node_modules/.bin/esbuild"
+            [[ "$("$CANNAINSIDER_REVIEW_ESBUILD" --version)" == "0.28.2" ]]
+          fi
+          node --test test/spisovna-thematic.test.mjs
 
   explorer-ui-contract:
     if: github.event_name == 'pull_request'
@@ -218,8 +254,76 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          fetch-depth: 0
           persist-credentials: false
-      - run: node --test test/spisovna-thematic.test.mjs
+      - name: Verify exact review-only R8.1 parent delta
+        env:
+          R81_HEAD: ${{ github.event.pull_request.head.sha }}
+          R81_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          python3 - <<'PY'
+          import json,os,re,subprocess
+          from pathlib import Path
+          import importlib.util
+          head,base=os.environ["R81_HEAD"],os.environ["R81_BASE"]
+          if not all(re.fullmatch(r"[0-9a-f]{40}",x) for x in (head,base)):raise SystemExit("invalid review head or base")
+          intent_path=".release/cannainsider-web-successor.json"
+          merge_base=subprocess.check_output(["git","merge-base",base,head]).decode().strip()
+          changed=subprocess.check_output(["git","diff","--name-only",merge_base,head,"--",intent_path]).decode().splitlines()
+          if not changed:raise SystemExit(0)  # inherited intent is not a new successor
+          try:
+              raw=subprocess.check_output(["git","show",head+":.release/cannainsider-web-successor.json"],stderr=subprocess.DEVNULL)
+          except subprocess.CalledProcessError:
+              raise SystemExit(0)
+          intent=json.loads(raw)
+          if intent.get("schema")!="retained-editorial-home-layout-v1":raise SystemExit(0)
+          before=subprocess.check_output(["git","rev-parse",head+"^1"]).decode().strip()
+          if subprocess.check_output(["git","diff","--name-only",before,head,"--",intent_path]).decode().splitlines()!=[intent_path]:
+              raise SystemExit("reviewed R8.1 source intent must be the exact head commit")
+          if before!=merge_base:
+              import hashlib
+              workflow=".github/workflows/trusted-pdf-shard-diagnostic.yml"
+              def git(*args):return subprocess.check_output(["git",*args],stderr=subprocess.DEVNULL)
+              parents=git("rev-list","--parents","-n","1",before).decode().split()
+              if parents!=[before,merge_base]:raise SystemExit("mixed R8.1 review must have exactly the sealed code parent")
+              expected=('.github/workflows/trusted-pdf-shard-diagnostic.yml', 'cannainsider3/activate-public-mirror.py', 'cannainsider3/editorial-retained-payload.py', 'cannainsider3/editorial-retained-successor.py', 'cannainsider3/global-scroll.mjs', 'cannainsider3/global-scroll.test.mjs', 'cannainsider3/home-layout-assets.mjs', 'cannainsider3/prepare-retained-editorial-audit.py', 'cannainsider3/test_activate_public_mirror.py', 'cannainsider3/test_r81_home_layout.py', 'ops/release-pipeline/publisher_capsule.py', 'ops/release-pipeline/r8.1-authored/app.mjs', 'ops/release-pipeline/r8.1-authored/live-dockets.js', 'ops/release-pipeline/r8.1-authored/registry.mjs', 'ops/release-pipeline/r8.1-authored/thematic.mjs')
+              if set(git("diff","--name-only","--no-renames","-z",merge_base,before).split(b"\0")[:-1])!={p.encode() for p in expected}:
+                  raise SystemExit("R8.1 code parent path set differs")
+              rows=[];declared=None
+              for path in sorted(expected):
+                  entry=git("ls-tree","-z",before,"--",path)
+                  if not re.fullmatch(rb"100644 blob [a-f0-9]{40}\t"+re.escape(path.encode())+b"\0",entry):raise SystemExit("R8.1 code parent mode differs")
+                  raw=git("show",before+":"+path)
+                  if path==workflow:
+                      base_pin=re.findall(rb'(?m)^          R81_BOOTSTRAP_BASE = "([0-9a-f]{40})"$',raw)
+                      seal=re.findall(rb'(?m)^          R81_BOOTSTRAP_DELTA = "([0-9a-f]{64})"$',raw)
+                      if base_pin!=[merge_base.encode()] or len(seal)!=1:raise SystemExit("R8.1 code parent anchor differs")
+                      declared=seal[0].decode()
+                      raw,n=re.subn(rb'(?m)^          R81_BOOTSTRAP_DELTA = "[0-9a-f]{64}"$',b'          R81_BOOTSTRAP_DELTA = "'+b'0'*64+b'"',raw)
+                      if n!=1:raise SystemExit("R8.1 code parent normalization differs")
+                  rows.append([path,hashlib.sha256(raw).hexdigest()])
+              if hashlib.sha256(json.dumps(rows,ensure_ascii=True,separators=(",",":")).encode()).hexdigest()!=declared:raise SystemExit("R8.1 code parent seal differs")
+          spec=importlib.util.spec_from_file_location("r81_successor","cannainsider3/editorial-retained-successor.py")
+          mod=importlib.util.module_from_spec(spec);spec.loader.exec_module(mod)
+          if mod.verify_source_delta(Path("."),before,head)!=intent:raise SystemExit("R8.1 exact source delta differs")
+          print("Exact review-only R8.1 parent gate PASS",head)
+          PY
+      - name: Verify authored and compact Explorer properties
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -d ops/release-pipeline/r8.1-authored ]]; then
+            npm install --prefix "$RUNNER_TEMP/r81-esbuild" --no-audit --no-fund --save-exact --ignore-scripts esbuild@0.28.2
+            export CANNAINSIDER_REVIEW_ESBUILD="$RUNNER_TEMP/r81-esbuild/node_modules/.bin/esbuild"
+            [[ "$("$CANNAINSIDER_REVIEW_ESBUILD" --version)" == "0.28.2" ]]
+          fi
+          node --test test/spisovna-thematic.test.mjs
+
+      - name: Verify R8.1 exact retained and scroll guards
+        if: ${{ hashFiles('cannainsider3/test_r81_home_layout.py') != '' }}
+        run: |
+          (cd cannainsider3 && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -q test_retained_editorial test_retained_editorial_successor test_retained_editorial_cover test_r81_home_layout)
+          node --test cannainsider3/global-scroll.test.mjs
 
   retained-editorial:
     needs: route
@@ -232,7 +336,7 @@ jobs:
           fetch-depth: 2
           ref: ${{ github.sha }}
           persist-credentials: false
-      - name: Verify the exact 15 asset projection against both anchored snapshots
+      - name: Verify the exact retained projection against both anchored snapshots
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -241,6 +345,12 @@ jobs:
           set -euo pipefail
           [[ "$PRIOR_RECEIPT" =~ ^[1-9][0-9]*$ ]]
           (cd cannainsider3 && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -q test_retained_editorial test_retained_editorial_successor test_retained_editorial_cover)
+          if [[ -f cannainsider3/test_r81_home_layout.py ]]; then (cd cannainsider3 && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -q test_r81_home_layout); node --test cannainsider3/global-scroll.test.mjs; fi
+          if [[ -d ops/release-pipeline/r8.1-authored ]]; then
+            npm install --prefix "$RUNNER_TEMP/r81-esbuild" --no-audit --no-fund --save-exact --ignore-scripts esbuild@0.28.2
+            export CANNAINSIDER_REVIEW_ESBUILD="$RUNNER_TEMP/r81-esbuild/node_modules/.bin/esbuild"
+            [[ "$("$CANNAINSIDER_REVIEW_ESBUILD" --version)" == "0.28.2" ]]
+          fi
           if [[ -f .release/cannainsider-web-successor.json ]]; then node --test test/spisovna-thematic.test.mjs; fi
           python3 cannainsider3/prepare-retained-editorial-audit.py --prior-receipt-run "$PRIOR_RECEIPT" --output "$RUNNER_TEMP/editorial-payload.zip" --proof "$RUNNER_TEMP/editorial-proof.json"
       - name: Retain the protected editorial artifact (no activation)

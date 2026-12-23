@@ -19,9 +19,10 @@ WEB_PATH = re.compile(r"(?:(?:live\-dockets\.js|explorer/app\.mjs|explorer/case\
 V9_COVER_PATH="assets/editorial/charta-77-redakcni-ilustrace.webp"
 REVIEWED_CATALOG_PATH="data/institutions.json"
 REVIEWED_A35_PATH="auto-translate.js"
+REVIEWED_HOME_LAYOUT_PATH="home-layout.css"
 V9_COVER_INVENTORY=frozenset(('en.html', 'explorer/app.mjs', 'explorer/case-cards.mjs', 'explorer/curated-labels.mjs', 'explorer/document-evidence.mjs', 'explorer/index.html', 'explorer/registry.mjs', 'explorer/spisovna.css', 'explorer/thematic.mjs', 'index.html', 'live-dockets.js', 'news/15122026-014.html', 'news/index.html', 'zpravy/15122026-014.html', 'zpravy/index.html')+(V9_COVER_PATH,))
 V9_EXACT_EXTENSION_INVENTORIES=tuple(V9_COVER_INVENTORY|addition for addition in
-   (set(),{REVIEWED_CATALOG_PATH},{REVIEWED_A35_PATH},{REVIEWED_CATALOG_PATH,REVIEWED_A35_PATH}))
+   (set(),{REVIEWED_CATALOG_PATH},{REVIEWED_A35_PATH},{REVIEWED_CATALOG_PATH,REVIEWED_A35_PATH},{REVIEWED_CATALOG_PATH,REVIEWED_A35_PATH,REVIEWED_HOME_LAYOUT_PATH}))
 
 ARTIFACT_SHA = re.compile(r"[0-9a-f]{64}")
 SCOPE = "publish-cannainsider-capsule"
@@ -136,8 +137,8 @@ def verify_capsule(raw, trusted_authorization, *, date_ledger_raw=None):
                 and matches(ARTIFACT_SHA,web["artifact_sha256"])
                 and isinstance(web["paths"],list) and 0 < len(web["paths"]) <= 20
                 and len(set(web["paths"]))==len(web["paths"])
-                and all(matches(WEB_PATH,p) or p in (V9_COVER_PATH,REVIEWED_CATALOG_PATH,REVIEWED_A35_PATH) for p in web["paths"])
-                and (not {V9_COVER_PATH,REVIEWED_CATALOG_PATH,REVIEWED_A35_PATH}.intersection(web["paths"])
+                and all(matches(WEB_PATH,p) or p in (V9_COVER_PATH,REVIEWED_CATALOG_PATH,REVIEWED_A35_PATH,REVIEWED_HOME_LAYOUT_PATH) for p in web["paths"])
+                and (not {V9_COVER_PATH,REVIEWED_CATALOG_PATH,REVIEWED_A35_PATH,REVIEWED_HOME_LAYOUT_PATH}.intersection(web["paths"])
                      or (set(web["paths"]) in V9_EXACT_EXTENSION_INVENTORIES and c["documents"]==[])),
                 "invalid audited web asset anchor")
     docs = c["documents"]
