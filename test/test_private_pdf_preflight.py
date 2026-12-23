@@ -109,5 +109,51 @@ class StructuralPreflightTests(unittest.TestCase):
             self.check()
 
 
+
+import re,zlib
+def base_pdf():
+ b=bytearray(b'%PDF-1.7\n');objs={1:b'<< /Producer (Synthetic) >>',2:b'<< /Type /Catalog /Pages 3 0 R >>',3:b'<< /Type /Pages /Kids [4 0 R] /Count 1 >>',4:b'<< /Type /Page /Parent 3 0 R /MediaBox [0 0 612 792] /Resources << >> /Contents 5 0 R >>',5:b'<< /Length 0 >>\nstream\n\nendstream'};offsets={}
+ for n,o in objs.items():offsets[n]=len(b);b.extend(f'{n} 0 obj\n'.encode()+o+b'\nendobj\n')
+ off=len(b);b.extend(b'xref\n0 6\n0000000000 65535 f \n');
+ for n in range(1,6):b.extend(f'{offsets[n]:010} 00000 n \n'.encode())
+ b.extend(f'trailer\n<< /Size 6 /Root 2 0 R /Info 1 0 R /ID [<0123456789ABCDEF><0123456789ABCDEF>] >>\nstartxref\n{off}\n%%EOF\n'.encode());return bytes(b),off
+
+def fixture(*,visible=False,nonempty_ap=False,wrong_prev=False,bad_range=False,extra_key=False,change_page=False,extra_entry=False,wrong_filter=False,bad_offset=False,hidden_object=False):
+ prior,prev=base_pdf();b=bytearray(prior);br=b'[0000000000 1111111111 2222222222 3333333333]';objs={2:b'<< /Type /Catalog /Pages 3 0 R /AcroForm << /Fields [6 0 R] /SigFlags 3 >> /Extensions << /ADBE << /BaseVersion /1.7 /ExtensionLevel 8 >> >> >>',4:b'<< /Type /Page /Parent 3 0 R /MediaBox [0 0 '+(b'600 792' if change_page else b'612 792')+b'] /Resources << >> /Contents 5 0 R /Annots [6 0 R] >>',6:b'<< /Type /Annot /Subtype /Widget /FT /Sig /T (S) /V 7 0 R /Rect '+(b'[0 0 1 1]' if visible else b'[0 0 0 0]')+b' /P 4 0 R /F 132 /AP 8 0 R >>',7:b'<< /Type /Sig /Filter /Adobe.PPKLite /SubFilter /ETSI.CAdES.detached /M (D:20260101000000Z) /ByteRange '+br+b' /Contents <'+b'9f'*64+b'> >>',8:b'<< /N 9 0 R '+(b'/AA << >>' if extra_key else b'')+b' >>',9:b'<< /Type /XObject /Subtype /Form /BBox [0 0 0 0] /Length '+(b'1' if nonempty_ap else b'0')+b' >>\nstream\n'+(b'q' if nonempty_ap else b'')+b'\nendstream'};offsets={}
+ for n,o in objs.items():offsets[n]=len(b);b.extend(f'{n} 0 obj\n'.encode()+o+b'\nendobj\n')
+ if hidden_object:b.extend(b'18 0 obj\n<< /Type /Example >>\nendobj\n')
+ offset=len(b);decoded=bytearray(b'\x00'*4)
+ for n in [2,4,6,7,8,9]:decoded.extend(b'\x01'+int(offsets[n]+int(bad_offset and n==6)).to_bytes(3,'big'))
+ if extra_entry:decoded.extend(b'\x01'+offset.to_bytes(3,'big'))
+ packed=zlib.compress(decoded);idx='[0 1 2 1 4 1 6 '+('5' if extra_entry else '4')+']';fil='ASCIIHexDecode' if wrong_filter else 'FlateDecode';b.extend(f'10 0 obj\n<< /Type /XRef /Size 11 /W [1 3 0] /Index {idx} /Root 2 0 R /Info 1 0 R /ID [<0123456789ABCDEF><0123456789ABCDEF>] /Prev {prev+int(wrong_prev)} /Length {len(packed)} /Filter /{fil} >>\nstream\n'.encode()+packed+b'\nendstream\nendobj\n'+f'startxref\n{offset}\n%%EOF\n'.encode());a=b.index(b'/Contents <',offsets[7])+len(b'/Contents ');c=a+130;d=len(b)-c;rep=f'[0000000000 {a+int(bad_range):010} {c:010} {d:010}]'.encode();assert len(rep)==len(br);i=b.index(br);b[i:i+len(br)]=rep;return bytes(b)
+class TestProfile(unittest.TestCase):
+ def test_valid_structural_only(self):
+  x=PRE.signed_xref_validate(fixture(),check_actions=PRE.check_raw_pdf_actions,check_navigation=PRE.check_navigation,check_signature_fields=PRE.check_signature_fields,signature_inventory=PRE.signature_inventory);self.assertEqual(x['profile'],'one_inactive_xref_stream_signature_v1');self.assertFalse(x['bound_preflight'])
+ def test_rejects_malicious_or_unknown_variants(self):
+  for name in ['visible','nonempty_ap','wrong_prev','bad_range','extra_key','change_page','extra_entry','wrong_filter','bad_offset','hidden_object']:
+   with self.subTest(name=name):
+    with self.assertRaises((ValueError,RuntimeError,__import__("pypdf").errors.PdfReadError)):PRE.signed_xref_validate(fixture(**{name:True}),check_actions=PRE.check_raw_pdf_actions,check_navigation=PRE.check_navigation,check_signature_fields=PRE.check_signature_fields,signature_inventory=PRE.signature_inventory)
+
+ def test_exact_native_warning_only(self):
+  path='/proc/123/fd/4';proof={'profile':'one_inactive_xref_stream_signature_v1','reported_object_count':11,'highest_indexed_object':9}
+  err=(f"WARNING: {path}: reported number of objects (11) is not one plus the highest object number (9)\nqpdf: operation succeeded with warnings\n").encode()
+  self.assertEqual(PRE.signed_xref_qpdf_result(3,b'ok',err,path,proof),b'ok')
+  self.assertEqual(PRE.signed_xref_qpdf_result(0,b'ok',b'',path,proof),b'ok')
+  for code,warning,pr in [(2,err,proof),(3,err+b'WARNING: damaged PDF\n',proof),(3,err.replace(b'(11)',b'(12)'),proof),(3,err,{}),(0,err,proof)]:
+      with self.assertRaises(ValueError):PRE.signed_xref_qpdf_result(code,b'bad',warning,path,pr)
+ def test_full_bound_candidate_still_not_authorized(self):
+  import shutil
+  if shutil.which('qpdf') is None:self.skipTest('QPDF CLI required for bound-profile test')
+  policy=SOURCE.with_name('private-pdf-policy-publisher-bound.json')
+  raw=fixture()
+  with tempfile.TemporaryDirectory() as d:
+      path=Path(d)/'signed-synthetic.pdf';path.write_bytes(raw)
+      result=PRE.inspect_structure(path,expected_sha=PRE.sha(raw),expected_size=len(raw),declared_pages=1,policy_sha=PRE.sha(policy.read_bytes()),policy_path=policy,publisher_poppler_free=True)
+      self.assertEqual(result['revision_profile'],'signed_xref_stream_candidate')
+      self.assertTrue(result['navigation']['signature_trust_review_required'])
+      self.assertFalse(result['publication_authorized'])
+      self.assertFalse(result['policy_authenticated'])
+      self.assertEqual(path.read_bytes(),raw)
+
 if __name__ == '__main__':
     unittest.main()

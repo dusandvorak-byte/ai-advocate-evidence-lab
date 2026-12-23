@@ -773,11 +773,12 @@ def check_raw_pdf_actions(reader, max_objects):
     }
 
 
-def crosscheck_qpdf_pypdf(path, reader, pages, text_pages):
+def crosscheck_qpdf_pypdf(path, reader, pages, text_pages, *, signed_proof=None):
     """Development-only comparison; does not replace contextual review."""
-    require(run(['qpdf', '--show-npages', path]).strip() == str(pages).encode('ascii'),
+    choose=lambda args: signed_xref_qpdf(path,args,signed_proof) if signed_proof is not None else run(['qpdf',*args,path])
+    require(choose(['--show-npages']).strip() == str(pages).encode('ascii'),
             'qpdf page count mismatch')
-    inventory = json.loads(run(['qpdf', '--json', '--json-key=attachments', path]))
+    inventory = json.loads(choose(['--json', '--json-key=attachments']))
     require(inventory.get('version') == 2 and inventory.get('attachments') == {},
             'qpdf attachment disagreement')
     present = False
@@ -804,6 +805,97 @@ def inspect(pdf, intake, *, policy_sha, policy_path=POLICY, qpdf_library=None,
         publisher_poppler_free=publisher_poppler_free)
     return {**result, 'document_id':intake['document_id'],
             'source_revision_id':candidate['revision_id']}
+
+
+import io,re,zlib,hashlib
+from pypdf import PdfReader
+from pypdf.generic import IndirectObject,DictionaryObject,ArrayObject
+import pymupdf as fitz
+
+def signed_xref_digest(b):return hashlib.sha256(b).hexdigest()
+def signed_xref_ref(v):
+ require(isinstance(v,IndirectObject) and v.generation==0 and 0<v.idnum<=20000,'invalid signed reference');return v.idnum
+def signed_xref_keys(obj,exact):require(isinstance(obj,DictionaryObject) and set(map(str,obj.keys()))==set(exact),'unexpected signature dictionary fields')
+def signed_xref_markers(raw,t):return list(re.finditer(rb'(?:\A|(?<=[\r\n]))'+re.escape(t)+rb'[ \t]*(?:\r(?=\n|\Z))?(?=[\r\n]|\Z)',raw))
+def signed_xref_arr(doc,xref,name):
+ typ,value=doc.xref_get_key(xref,name);require(typ=='array' and re.fullmatch(r'\[\s*(?:\d+\s*)+\]',value),'invalid xref integer array');return list(map(int,re.findall(r'\d+',value)))
+def signed_xref_intval(doc,n,key):
+ t,v=doc.xref_get_key(n,key);require(t=='int' and re.fullmatch(r'\d+',v),'noninteger xref field');return int(v)
+def signed_xref_refnum(doc,n,key):
+ t,v=doc.xref_get_key(n,key);require(t=='xref' and re.fullmatch(r'[1-9]\d* 0 R',v),'xref reference invalid');return int(v.split()[0])
+def signed_xref_zero_array(v):return isinstance(v,ArrayObject) and len(v)==4 and all(float(k)==0 for k in v)
+def signed_xref_read_revision(raw):
+ require(0<len(raw)<=32*1024*1024 and raw.startswith(b'%PDF-'),'invalid input identity/size');s=signed_xref_markers(raw,b'startxref');e=signed_xref_markers(raw,b'%%EOF');require(len(s)==len(e)==2 and s[0].start()<e[0].start()<s[1].start()<e[1].start(),'unsupported revision count/order');p=raw[:e[0].end()];before=re.fullmatch(rb'startxref\s+(\d{1,10})\s+%%EOF[ \t\r]*',p[s[0].start():]);after=re.fullmatch(rb'startxref\s+(\d{1,10})\s+%%EOF[ \t\r\n]*',raw[s[1].start():]);require(before and after,'malformed signature revision boundaries');prev,offset=int(before.group(1)),int(after.group(1));require(0<prev<len(p)<offset<s[1].start(),'signature offset bounds');return p,prev,offset,s[1].start()
+
+def signed_xref_validate(raw,*,check_actions,check_navigation,check_signature_fields,signature_inventory):
+ prefix,prev,offset,end=signed_xref_read_revision(raw)
+ # Both parsers independently interpret the same immutable byte string.
+ before=PdfReader(io.BytesIO(prefix),strict=True);reader=PdfReader(io.BytesIO(raw),strict=True);require(not before.is_encrypted and not reader.is_encrypted,'encrypted signature PDF');
+ with fitz.open(stream=prefix,filetype='pdf') as a,fitz.open(stream=raw,filetype='pdf') as b:
+  require(not a.is_repaired and not b.is_repaired and not a.is_encrypted and not b.is_encrypted,'native PDF repair/encryption');require(a.embfile_count()==b.embfile_count()==0,'embedded file');require(1<=len(a)==len(b)<=300 and a.xref_length()+5==b.xref_length()<=20000,'signed page/object budget');
+  # Final stream is a new bounded xref-stream, not an arbitrary extra object.
+  n=b.xref_length()-1;xs=raw[offset:end];head=re.match(rb'%d 0 obj[ \t\r\n]+<<'%n,xs);require(head is not None,'final xref object boundary');m=re.search(rb'>>[ \t]*[\r\n]+stream(?:\r\n|\n|\r)',xs);require(m is not None,'xref stream boundary');
+  expected={'Type','Size','W','Index','Root','Info','ID','Prev','Length','Filter'};head_names=re.findall(rb'/([A-Za-z][A-Za-z0-9]*)\b',xs[:m.start()]);require(all(head_names.count(k.encode())==1 for k in expected) and set(head_names)=={k.encode() for k in expected}|{b'XRef',b'FlateDecode'},'duplicate or extra raw xref names');require(set(b.xref_get_keys(n))==expected and b.xref_get_key(n,'Type')==('name','/XRef') and b.xref_get_key(n,'Filter')==('name','/FlateDecode'),'unsupported xref stream keys/filter');require(signed_xref_intval(b,n,'Size')==b.xref_length() and signed_xref_intval(b,n,'Prev')==prev,'xref stream Prev/Size');
+  require(signed_xref_arr(b,n,'W')==[1,3,0],'unsupported xref stream W');idx=signed_xref_arr(b,n,'Index');require(2<=len(idx)<=12 and len(idx)%2==0,'xref index budget');length=signed_xref_intval(b,n,'Length');require(0<length<=4096,'xref stream raw budget');packed=xs[m.end():m.end()+length];require(len(packed)==length and re.fullmatch(rb'(?:\r\n|\n|\r)endstream[ \t\r\n]+endobj[ \t\r\n]*',xs[m.end()+length:]),'unexpected xref stream suffix');
+  decomp=zlib.decompressobj();decoded=decomp.decompress(packed,129);require(decomp.eof and not decomp.unconsumed_tail and not decomp.unused_data and len(decoded)<=128 and b.xref_stream(n)==decoded,'xref decode mismatch or limit');nums=[]
+  for start,count in zip(idx[::2],idx[1::2]):
+   require(1<=count<=12 and 0<=start<start+count<=n,'xref subsection limits');nums.extend(range(start,start+count))
+  require(len(nums)==7 and nums==sorted(set(nums)) and nums[0]==0 and len(decoded)==4*len(nums),'xref index cardinality or overlap');offsets={}
+  for i,num in enumerate(nums):
+   typ=decoded[i*4];off=int.from_bytes(decoded[i*4+1:i*4+4],'big');
+   if num==0:require(typ==0 and off==0,'noncanonical free entry');continue
+   require(typ==1 and len(prefix)<off<offset and re.match(rb'%d 0 obj\b'%num,raw[off:]) is not None and raw[off-1:off] in (b'\r',b'\n'),'invalid appended object offset');offsets[num]=off
+  require(len(set(offsets.values()))==6 and {i:v for i,v in reader.xref.get(0,{}).items() if v>=len(prefix)}==offsets,'independent xref offsets disagree');require(not any(i>=a.xref_length() for i in reader.xref_objStm),'compressed appended objects prohibited');ordered=sorted((v,k) for k,v in offsets.items());require(not raw[len(prefix):ordered[0][0]].strip(),'unindexed appended preamble');
+  # Exact identity of prior catalog, page and metadata. No active action mechanism or content edits.
+  prior_root=before.trailer['/Root'];root=reader.trailer['/Root'];rid=signed_xref_ref(reader.trailer.raw_get('/Root'));require(signed_xref_ref(before.trailer.raw_get('/Root'))==rid==signed_xref_refnum(b,n,'Root'),'root moved');require(signed_xref_ref(before.trailer.raw_get('/Info'))==signed_xref_ref(reader.trailer.raw_get('/Info'))==signed_xref_refnum(b,n,'Info'),'Info moved');require(len(before.trailer['/ID'])==len(reader.trailer['/ID'])==2 and before.trailer['/ID'][0]==reader.trailer['/ID'][0],'document ID changed');require('/AcroForm' not in prior_root and '/Extensions' not in prior_root and '/Perms' not in prior_root and '/Perms' not in root,'unsupported prior signature form or permissions');
+  ext=root['/Extensions'];signed_xref_keys(ext,{'/ADBE'});signed_xref_keys(ext['/ADBE'],{'/BaseVersion','/ExtensionLevel'});require(str(ext['/ADBE']['/BaseVersion'])=='/1.7' and int(ext['/ADBE']['/ExtensionLevel'])==8,'unsupported PDF extension');
+  form=root.raw_get('/AcroForm');signed_xref_keys(form,{'/Fields','/SigFlags'});require(int(form['/SigFlags'])==3 and len(form['/Fields'])==1,'unsupported signature form');wid=signed_xref_ref(form['/Fields'][0]);widget=form['/Fields'][0].get_object();signed_xref_keys(widget,{'/AP','/F','/FT','/P','/Rect','/Subtype','/T','/Type','/V'});require(str(widget['/Type'])=='/Annot' and str(widget['/Subtype'])=='/Widget' and str(widget['/FT'])=='/Sig' and int(widget['/F'])==132 and signed_xref_zero_array(widget['/Rect']) and len(str(widget['/T']))<=256,'unsupported inactive signature widget');
+  apid=signed_xref_ref(widget.raw_get('/AP'));ap=widget['/AP'];signed_xref_keys(ap,{'/N'});appid=signed_xref_ref(ap.raw_get('/N'));appearance=ap['/N'];signed_xref_keys(appearance,{'/Type','/Subtype','/BBox'});require(str(appearance['/Type'])=='/XObject' and str(appearance['/Subtype'])=='/Form' and signed_xref_zero_array(appearance['/BBox']) and b.xref_is_stream(appid) and b.xref_stream_raw(appid)==b'' and b.xref_stream(appid)==b'' and set(b.xref_get_keys(appid))=={'Type','Subtype','BBox','Length'},'signature appearance must be empty');
+  sid=signed_xref_ref(widget.raw_get('/V'));sig=widget['/V'];signed_xref_keys(sig,{'/ByteRange','/Contents','/Filter','/M','/SubFilter','/Type'});require(str(sig['/Type'])=='/Sig' and str(sig['/Filter'])=='/Adobe.PPKLite' and str(sig['/SubFilter'])=='/ETSI.CAdES.detached','unsupported signature type');br=list(map(int,sig['/ByteRange']));require(len(br)==4 and br[0]==0 and 0<br[1]<br[2]<len(raw) and br[2]+br[3]==len(raw),'signature range not complete');
+  check_actions(before,20000);check_actions(reader,20000);check_navigation(a);check_navigation(b);check_signature_fields(form,len(raw));inv=signature_inventory(b,len(raw));require(not signature_inventory(a,len(prefix)) and len(inv)==1 and inv[0]['xref']==sid and inv[0]['byte_range']==br and inv[0]['covers_document_end'],'native signature range mismatch');
+  physical_end=raw.find(b'endobj',br[2]);pos=offsets.get(sid,0);require(len(prefix)<pos<br[1]<br[2]<physical_end<offset,'signature physical object mismatch');contents=list(re.finditer(rb'/Contents[ \t\r\n]*(<([0-9A-Fa-f]+)>)',raw[pos:physical_end]));require(len(contents)==1 and pos+contents[0].start(1)==br[1] and pos+contents[0].end(1)==br[2] and bytes.fromhex(contents[0].group(2).decode())==bytes(sig['/Contents']),'unsigned gap not the exact CMS token');
+  page=None
+  for bp,fp in zip(before.pages,reader.pages):
+   pid=signed_xref_ref(fp.indirect_reference);require(pid==signed_xref_ref(bp.indirect_reference),'page reference moved');fann=fp['/Annots'] if '/Annots' in fp else [];bann=bp['/Annots'] if '/Annots' in bp else [];x=[signed_xref_ref(v) for v in fann];y=[signed_xref_ref(v) for v in bann];
+   if x!=y:require(page is None and x==y+[wid],'non-signature annotations changed');page=pid
+  require(page is not None and signed_xref_ref(widget.raw_get('/P'))==page,'signature widget not on expected page');new={wid,sid,apid,appid};require(new==set(range(a.xref_length(),a.xref_length()+4)) and set(offsets)==new|{rid,page},'signature appended object inventory mismatch');
+  # Confirm no hidden physical objects between table offsets. Only one empty form stream is allowed.
+  for j,(pos,num) in enumerate(ordered):
+   stop=ordered[j+1][0] if j+1<len(ordered) else offset;chunk=raw[pos:stop];require(re.search(rb'\bendobj\s*\Z',chunk) and len(re.findall(rb'(?:^|[\r\n])\s*\d+\s+\d+\s+obj\b',chunk))==1 and len(re.findall(rb'(?:^|[\r\n])\s*endobj\b',chunk))==1,'unindexed/extra physical object');
+   streams=len(re.findall(rb'(?:^|[\r\n])\s*stream\b',chunk));require(streams==int(num==appid),'unexpected appended stream');
+  require(a.metadata==b.metadata and a.get_toc()==b.get_toc(),'metadata or outline changed');decoded_total=0
+  for i in range(1,a.xref_length()):
+   x=a.xref_object(i,compressed=False);y=b.xref_object(i,compressed=False);require(bool(x and x!='null')==bool(y and y!='null'),'historical object changed presence');
+   if not x or x=='null':continue
+   if i in (rid,page):
+    allowance={'AcroForm','Extensions'} if i==rid else {'Annots'};ak=set(a.xref_get_keys(i));bk=set(b.xref_get_keys(i));require(ak-allowance==bk-allowance and all(a.xref_get_key(i,k)==b.xref_get_key(i,k) for k in ak-allowance),'historical dictionary changed outside signature wiring')
+   else:require(x==y,'historical object changed')
+   require(a.xref_is_stream(i)==b.xref_is_stream(i),'historical stream type changed');
+   if a.xref_is_stream(i):
+    old=a.xref_stream(i);newstream=b.xref_stream(i);require(old is not None and newstream is not None and signed_xref_digest(old)==signed_xref_digest(newstream),'historical decoded stream changed');decoded_total+=len(old);require(decoded_total<=134217728,'historical stream budget')
+  for pa,pb in zip(a,b):
+   require(pa.rect==pb.rect and 0<pa.rect.width<=10000 and 0<pa.rect.height<=10000 and pa.rect.width*pa.rect.height<=20000000,'page geometry mismatch');require(pa.get_text()==pb.get_text() and signed_xref_digest(pa.get_pixmap(alpha=False).samples)==signed_xref_digest(pb.get_pixmap(alpha=False).samples),'page rendering or text changed')
+ return {'profile':'one_inactive_xref_stream_signature_v1','sha256':signed_xref_digest(raw),'bound_preflight':False,'certificate_trust':'separate proof required','reported_object_count':n+1,'highest_indexed_object':n-1}
+
+
+
+def signed_xref_qpdf_result(code, stdout, stderr, path, proof):
+    """Only permit the exact missing-self-entry warning after independent profile proof.
+    No general warning exemption; any repair, additional warning or different exit is rejected.
+    """
+    require(isinstance(proof,dict) and proof.get('profile')=='one_inactive_xref_stream_signature_v1'
+            and type(proof.get('reported_object_count')) is int and type(proof.get('highest_indexed_object')) is int
+            and proof['reported_object_count']==proof['highest_indexed_object']+2,'missing validated signed xref proof')
+    if code==0 and not stderr.strip():return stdout
+    expected=(f"WARNING: {path}: reported number of objects ({proof['reported_object_count']}) is not one plus the highest object number ({proof['highest_indexed_object']})\nqpdf: operation succeeded with warnings\n").encode()
+    require(code==3 and stderr==expected,'external parser rejected or warned outside exact signed xref form')
+    return stdout
+
+
+def signed_xref_qpdf(path, argv, proof):
+    require(argv in (['--check'],['--show-npages'],['--json','--json-key=attachments']), 'unexpected signed xref QPDF operation')
+    code,stdout,stderr=run_bounded(['qpdf',*argv,path],timeout=30,stdout_limit=16*1024*1024,stderr_limit=1024*1024)
+    return signed_xref_qpdf_result(code,stdout,stderr,path,proof)
 
 
 def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
@@ -834,7 +926,14 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
     require(len(raw) <= max_input_bytes,
             'input byte budget exceeded')
     require(0 < len(raw) <= profile['max_bytes'] and sha(raw) == expected_sha and len(raw) == expected_size, 'candidate bytes differ')
-    revision_profile, prefix = revision_envelope(raw)
+    signed_xref_enabled=(publisher_poppler_free and profile.get('signed_incremental_profile')=='one_inactive_xref_stream_signature_v1'
+        and 'signed_xref_stream_candidate' in profile.get('revision_profiles',[]))
+    try:
+        revision_profile, prefix = revision_envelope(raw)
+    except ValueError:
+        if not signed_xref_enabled: raise
+        prefix,_,_,_=signed_xref_read_revision(raw)
+        revision_profile='signed_xref_stream_candidate' 
     # All parsers read a private immutable Linux memfd snapshot, never the
     # mutable Drive path or a copied file in public Git.
     import fcntl
@@ -857,7 +956,25 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
         require(not reader.is_encrypted, 'encrypted PDF')
         require(prefix is not None or '/Prev' not in reader.trailer,
                 'unexpected incremental PDF')
-        qpdf_backend = qpdf_check(path, library=qpdf_library)
+        signed_proof=None
+        if revision_profile=='signed_xref_stream_candidate':
+            require(Path(path).read_bytes()==raw,'signed sealed input mismatch')
+            signed_proof=signed_xref_validate(raw,check_actions=check_raw_pdf_actions,check_navigation=check_navigation,
+                check_signature_fields=check_signature_fields,signature_inventory=signature_inventory)
+            require(signed_proof['sha256']==expected_sha,'signed proof hash mismatch')
+            prefix_fd=os.memfd_create('cannainsider-signed-prefix',os.MFD_ALLOW_SEALING|getattr(os,'MFD_CLOEXEC',0))
+            try:
+                with os.fdopen(os.dup(prefix_fd),'wb') as fp: fp.write(prefix)
+                fcntl.fcntl(prefix_fd,getattr(fcntl,'F_ADD_SEALS',1033),seals)
+                require(fcntl.fcntl(prefix_fd,getattr(fcntl,'F_GET_SEALS',1034))&seals==seals,'signed prefix snapshot not sealed')
+                prefix_path=f'/proc/{os.getpid()}/fd/{prefix_fd}'
+                require(Path(prefix_path).read_bytes()==prefix,'signed prefix differs')
+                require(qpdf_check(prefix_path)=='qpdf_cli','signed prefix native check failed')
+            finally: os.close(prefix_fd)
+            signed_xref_qpdf(path,['--check'],signed_proof)
+            qpdf_backend='qpdf_cli'
+        else:
+            qpdf_backend = qpdf_check(path, library=qpdf_library)
         doc = fitz.open(stream=raw, filetype='pdf')
         try:
             pages = len(doc)
@@ -869,7 +986,7 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
             raw_action_info = check_raw_pdf_actions(
                 reader, profile['max_objects']
             )
-            if prefix is not None:
+            if prefix is not None and signed_proof is None:
                 compare_hybrid_prefix(prefix, doc)
             signature_info = {'signature_fields': 0, 'signed_values': 0}
             root = reader.trailer['/Root']; form = root.get('/AcroForm')
@@ -909,7 +1026,7 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
                 page.get_pixmap(matrix=fitz.Matrix(1,1), alpha=False)
                 if page.get_text().strip(): text_pages += 1
             if development_without_poppler or publisher_poppler_free:
-                crosscheck_qpdf_pypdf(path, reader, pages, text_pages)
+                crosscheck_qpdf_pypdf(path, reader, pages, text_pages, signed_proof=signed_proof)
                 crosscheck = ('qpdf_pypdf_text_and_structure_bound' if publisher_poppler_free
                               else 'qpdf_pypdf_text_and_structure_development')
             else:

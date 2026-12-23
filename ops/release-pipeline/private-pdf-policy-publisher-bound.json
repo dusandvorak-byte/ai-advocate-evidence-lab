@@ -13,7 +13,8 @@
     "Development navigation profile: internal destinations, HTTPS links and signature-only fields may be examined. External destinations and signature trust require separate contextual review. Active actions remain prohibited.",
     "Inspect signature dictionaries independently of visible page widgets. Validate structural byte ranges and require separate cryptographic and certificate-trust review. Never rewrite signed originals.",
     "Inspect raw PDF action dictionaries with an explicit GoTo and HTTPS URI allowlist. Reject automatic actions, chained actions, unsupported annotations and unexpected action parameters. Structural inspection is not publication authorization.",
-    "Publisher-bound Poppler-free policy candidate; binding approval, genuine private intake, contextual review of every page and the existing publication gates remain mandatory."
+    "Publisher-bound Poppler-free policy candidate; binding approval, genuine private intake, contextual review of every page and the existing publication gates remain mandatory.",
+    "Review candidate: one inactive appended CAdES xref-stream signature, exact independently verified xref inventory, unchanged historical objects/render/text, native QPDF checks on sealed prefix and final PDF. Only exact missing self-entry count warning after full independent proof is allowed; all other warning/repair remains HOLD. Independent certificate trust and privacy gates unchanged."
   ],
   "simple_pdf_profile": {
     "max_bytes": 67108864,
@@ -32,8 +33,10 @@
     "unsupported": "hold affected candidate; never downgrade to a successful inspection",
     "revision_profiles": [
       "single_revision",
-      "hybrid_xref_candidate"
-    ]
+      "hybrid_xref_candidate",
+      "signed_xref_stream_candidate"
+    ],
+    "signed_incremental_profile": "one_inactive_xref_stream_signature_v1"
   },
   "development_candidate": true,
   "runtime_backend": "qpdf-pypdf-pymupdf-poppler-free-v1"
