@@ -888,7 +888,12 @@ def signed_xref_qpdf_result(code, stdout, stderr, path, proof):
             and proof['reported_object_count']==proof['highest_indexed_object']+2,'missing validated signed xref proof')
     if code==0 and not stderr.strip():return stdout
     expected=(f"WARNING: {path}: reported number of objects ({proof['reported_object_count']}) is not one plus the highest object number ({proof['highest_indexed_object']})\nqpdf: operation succeeded with warnings\n").encode()
-    require(code==3 and stderr==expected,'external parser rejected or warned outside exact signed xref form')
+    # QPDF 12.4.4 describes this exact missing-self-entry condition directly,
+    # rather than reporting the equivalent object-count mismatch as QPDF 11.
+    # Neither wording is accepted until the proof above has established the
+    # exact omitted-self-entry profile, and no additional output is permitted.
+    expected_missing_self=(f"WARNING: {path}: xref entry for the xref stream itself is missing - a common error handled correctly by qpdf and most other applications\nqpdf: operation succeeded with warnings\n").encode()
+    require(code==3 and stderr in (expected,expected_missing_self),'external parser rejected or warned outside exact signed xref form')
     return stdout
 
 
