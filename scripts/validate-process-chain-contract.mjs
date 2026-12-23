@@ -1,3 +1,4 @@
+import { validateV9CourtReader } from './validate-v9-home-dockets.mjs';
 import { readFile } from 'node:fs/promises';
 
 const read = path => readFile(path, 'utf8');
@@ -19,14 +20,7 @@ const [script, styles, courtStyles, home, englishHome, timerBuilder, czechGodot,
 
 const fail = message => { throw new Error(`PROCESS-CHAIN-CONTRACT: ${message}`); };
 
-for (const label of [
-  'Godot online – rozhodnutí státních a veřejných institucí od 1. května 2026. Přijde Státu lásky čas?',
-  'Aktivní soudní řízení od 1. května 2026',
-  'justicni-slalom',
-  "Godot online – decisions of state and public institutions since 1 May 2026. Will the State's time for love come?",
-  'Active court proceedings since 1 May 2026',
-  'justicni-slalom'
-]) if (!script.includes(label)) fail(`chybí hlavní lišta ${label}`);
+validateV9CourtReader(script);
 
 const courtRows = courtRegistry.rows || [];
 if (courtRows.length < 13 || !courtRows.some(r=>r.id==='court-nsz-prelitigation-6nzn1737'&&r.phase==='prelitigation_not_a_court_case')) fail(`chybí předžalobní NSZ v křížovém registru; větví ${courtRows.length}`);
@@ -39,7 +33,6 @@ for (const required of [
 for (const token of ['position:sticky','.live-dockets .active-courts-table th:nth-child(1){width:42%}','overflow-x:auto']) {
   if (!courtStyles.includes(token)) fail(`soudní CSS postrádá ${token}`);
 }
-if (!script.includes("const registryUrl = '/ai-advocate-evidence-lab/data/active-court-dockets.json'")) fail('live-dockets.js nečte kanonický soudní registr');
 if (!Array.isArray(timerRegistry.timers)) fail('web/data/process-timers.json nemá timers');
 const expectedTimerCount = timerRegistry.timers.length;
 if (expectedTimerCount < 1) fail('interní procesní registr je prázdný');
