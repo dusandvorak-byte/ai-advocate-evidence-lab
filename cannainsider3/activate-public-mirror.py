@@ -27,6 +27,8 @@ import uuid
 HERE=Path(__file__).resolve().parent
 spec=importlib.util.spec_from_file_location("public_sync",HERE/"sync-public-mirrors.py")
 sync=importlib.util.module_from_spec(spec);spec.loader.exec_module(sync)
+restoration_spec=importlib.util.spec_from_file_location("restoration_contract",HERE/"restoration_contract.py")
+restoration_contract=importlib.util.module_from_spec(restoration_spec);restoration_spec.loader.exec_module(restoration_contract)
 ep_spec=importlib.util.spec_from_file_location("editorial_payload",HERE/"editorial-retained-payload.py")
 editorial_payload=importlib.util.module_from_spec(ep_spec);ep_spec.loader.exec_module(editorial_payload)
 REPO=sync.REPO
@@ -51,7 +53,13 @@ def git_file(path,ref,expected_blob=None):
     return b
 def version_tag(manifest_bytes):
     return "mirror-"+sha(manifest_bytes)[:40]
-def select_append(prior,candidate,receipt,published,canonical,unified,*,web_only=False):
+def select_append(prior,candidate,receipt,published,canonical,unified,*,web_only=False,restoring=False):
+    if restoring:
+        restoration_contract.verify_transition(prior,candidate)
+        restoration_contract.verify_live_registry(canonical,unified)
+        restoration_contract.validate_staged_receipt(receipt)
+        return select_append(prior,prior,receipt,published,canonical,unified,web_only=True)
+
     old=prior["documents"];new=candidate["documents"]
     require({k:v for k,v in prior.items() if k!="documents"}=={k:v for k,v in candidate.items() if k!="documents"}
             and new[:len(old)]==old,"existing public descriptors changed")
@@ -182,6 +190,19 @@ def read_public(host,path,version,*,recipient_peer=None):
         b=r.read(64*1024*1024+1)
         require(len(b)<=64*1024*1024,"response too large")
         return b,r.headers
+def restoration_http_read(host,path,method,version,*,get=None,peer=None):
+    if method=="GET":return (get or read_public)(host,path,version)
+    require(method=="HEAD" and host in sync.HOSTS and any(path in restoration_contract.aliases(r["path"]) for r in restoration_contract.ROWS),
+            "restoration HEAD outside exact public aliases")
+    req=urllib.request.Request(host+path,method="HEAD",headers={"Cache-Control":"no-cache","User-Agent":"CannaInsider-public-sync-readback/1.0"})
+    with urllib.request.build_opener(NoRedirect()).open(req,timeout=30) as resp:
+        actual=resp.headers.get("X-CannaInsider-Version")
+        if peer and peer!=version and actual==peer and resp.status==200 and resp.geturl()==host+path:
+            raise RecipientPropagationPending(host+path)
+        require(resp.status==200 and resp.geturl()==host+path and actual==version,
+                "restoration HEAD version/status mismatch")
+        return resp.read(),resp.headers
+
 @sync.timed("activation.live_verification")
 def verify_live(previous_c,previous_u,delta,version,expected_revision=None,*,verify_pdf_bytes=True,read=None):
     read=read_public if read is None else read
@@ -1483,6 +1504,16 @@ def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_
             thematic_files=install_live_thematic_views(work,code_commit,date_runtime=date_runtime)
             install_cover_chronology(work,code_commit,editorial_module)
             install_context_chronology(work,editorial_module)
+            restoration_manifest=json.loads(candidate_bytes,object_pairs_hook=sync.capsule_contract.unique)
+            restoration_files=set()
+            if restoration_contract.validate_manifest(restoration_manifest):
+                adapter=work/"cannainsider3/archive-restoration.mjs"
+                require(not adapter.exists(),"restoration adapter already exists in pinned runtime")
+                adapter.write_bytes((HERE/"archive-restoration.mjs").read_bytes())
+                worker=work/"cannainsider3/unified-preview-worker.mjs"
+                worker.write_text(restoration_contract.install_worker(worker.read_text(),restoration_manifest))
+                restoration_files.add("cannainsider3/archive-restoration.mjs")
+
             date_tracked=set()
             if date_runtime:
                 active_renderers={"scripts/render-latest-records.mjs":"7b4d1ee15cd16224edd26e172b7a8f9c63574214",
@@ -1505,6 +1536,7 @@ def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_
             expected_changed.add("cannainsider3/unified-preview-worker.mjs")
             expected_changed.update(thematic_files)
             expected_changed.update(date_tracked)
+            expected_changed.update(restoration_files)
             expected_changed.update({
                 "cannainsider3/runtime-registry-contract.mjs",
                 "cannainsider3/runtime-registry-contract.test.mjs",
@@ -1513,7 +1545,7 @@ def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_
             if cli(["git","-C",work,"show",code_commit+":"+MANIFEST])!=candidate_bytes:expected_changed.add(MANIFEST)
             if (work/TEST_FILE).read_bytes()!=test_bytes:expected_changed.add(TEST_FILE)
             (work/TEST_FILE).write_bytes(test_bytes)
-            added={"cannainsider3/runtime-registry-contract.mjs","cannainsider3/runtime-registry-contract.test.mjs","cannainsider3/runtime-authority-integration.test.mjs"}|thematic_files
+            added={"cannainsider3/runtime-registry-contract.mjs","cannainsider3/runtime-registry-contract.test.mjs","cannainsider3/runtime-authority-integration.test.mjs"}|thematic_files|restoration_files
             untracked=set(cli(["git","-C",work,"ls-files","--others","--exclude-standard"]).decode().splitlines())
             require(untracked==added,"unexpected generated runtime files")
             require((set(cli(["git","-C",work,"diff","--name-only"]).decode().splitlines())|untracked)==expected_changed,
@@ -2341,6 +2373,14 @@ def authenticate_web_recovery_approval(authorization,raw_capsule,head,*,resume=F
 
 
 def web_resume_record(capsule,attempt,receipt,mode,delta,probes):
+    if "archive_restoration_v1" in capsule:
+        require(not capsule["documents"] and mode=="nothing_new" and not delta
+                and attempt["target_sha"]==capsule["prior_release_sha"]
+                and attempt["prior_version"]==capsule["prior_worker_version"],"restoration resume anchor differs")
+        restoration_contract.validate_staged_receipt(receipt)
+        return {"attempt":attempt,"archive_restoration_v1":capsule["archive_restoration_v1"],
+                "restoration_readback":receipt["restoration_readback"],"restoration_registry_hashes":receipt["restoration_registry_hashes"],
+                "snapshots":[[h,p,probes[h,p]] for h,p in sorted(probes)]}
     web=capsule["web_assets"]
     require(not capsule["documents"] and mode=="nothing_new" and not delta
             and receipt["status"]=="no_append_delta"
@@ -2458,6 +2498,42 @@ def reconcile_active_web_snapshot(query,active,latest,source_guard,public_releas
             "web production receipt not verified")
     require(verify_current()==before,"web D1 snapshot changed during receipt reconciliation")
     return result
+
+
+def reconcile_archive_restoration_active(query,active,latest,guard,readback,target,new,snapshot):
+    """Exact restoration may follow a prior web-only receipt; D1 still pins last document release."""
+    def verify():
+        guard();require(active()==latest()==new,"restoration active version drift")
+        return verified_web_activation_pointer(query(WEB_ACTIVATION_POINTER_SQL),target,snapshot)
+    before=verify()
+    result=readback(new)
+    require(result.get("status")=="live_readback_verified" and result.get("runtime_version")==new
+            and result.get("target_sha")==target and result.get("runtime_snapshot_sha256")==snapshot
+            and result.get("archive_restoration_v1")==restoration_contract.VALUE,
+            "restoration active receipt identity differs")
+    require(verify()==before,"restoration active D1 snapshot changed")
+    return result
+
+def archive_restoration_recovery_callbacks(query,active,latest,guard,target,new,snapshot,check_objects,readback,rollback_readback):
+    """Read-only guards shared by exact interrupted restoration recovery."""
+    def verify(v):
+        guard()
+        require(active()==v and latest()==new,"restoration recovery provider changed")
+        verified_web_activation_pointer(query(WEB_ACTIVATION_POINTER_SQL),target,snapshot)
+    def checked_new(v):
+        verify(v)
+        # New objects are required only to accept active-new readback. Missing
+        # or corrupt objects must never prevent authenticated rollback.
+        check_objects()
+        result=recipient_wait_for_propagation(lambda:readback(v),lambda:verify(v))
+        verify(v)
+        return result
+    def checked_old(v):
+        verify(v)
+        result=recipient_wait_for_propagation(lambda:rollback_readback(v),lambda:verify(v))
+        verify(v)
+        return result
+    return checked_new,checked_old
 
 
 def recipient_local_module(filename):
@@ -3319,8 +3395,13 @@ def cloud_ci_plan(args):
         sync.verify_recovery_approval(args.authorization_ref,args.capsule.read_bytes(),head)
     recovery_head=head if recovering else None
     web_resume_renewal=None
+    restoring=bool(args.direct_capsule and sync.archive_restoration_mode(args.capsule.read_bytes()))
     if args.direct_capsule:
-        if recovering and args.authorization_ref!=head and json.loads(args.capsule.read_bytes()).get("web_assets") and not json.loads(args.capsule.read_bytes())["documents"]:
+        if restoring:
+            sync.archive_restoration_protected(args.authorization_ref)
+            require(not orphan and not optimized and args.authorization_ref==head,"restoration may recover only its exact retained current authorization")
+            capsule,auth=sync.direct_authorization(args.authorization_ref,args.capsule.read_bytes(),archive_restoration_plan=True)
+        elif recovering and args.authorization_ref!=head and json.loads(args.capsule.read_bytes()).get("web_assets") and not json.loads(args.capsule.read_bytes())["documents"]:
             capsule,web_resume_renewal=authenticate_web_recovery_approval(
                 args.authorization_ref,args.capsule.read_bytes(),head,resume=args.resume)
             auth=sync.raw(sync.AUTH_PATH,args.authorization_ref)
@@ -3396,7 +3477,7 @@ def cloud_ci_plan(args):
         return json.loads(cli(["node",args.wrangler.resolve(),*cmd,"--name",WORKER],
                               cwd=args.checkout.resolve(),env=env))
     active=parse_active(wr("deployments","status","--json"))
-    reconcile_web=bool(reconcile_active and recovering and args.direct_capsule and retained_editorial_scope(capsule))
+    reconcile_web=bool(reconcile_active and recovering and args.direct_capsule and (restoring or retained_editorial_scope(capsule)))
     require(not reconcile_active or (recovering and (optimized_resume or reconcile_web)
             and active==recovered_attempt["new_version"]),"reconcile requires exact already-active reviewed version")
     if recovering:
@@ -3437,14 +3518,14 @@ def cloud_ci_plan(args):
     tree={e["path"]:e for e in tree["tree"] if e["type"]=="blob"}
     read=(lambda rel:sync.git_blob(rel,tree)) if args.direct_capsule else (lambda rel:sync.public_blob(rel,target,tree))
     source=read(".source-commit").decode().strip()
-    web_only=bool(args.direct_capsule and not capsule["documents"] and capsule.get("web_assets"))
+    web_only=bool(restoring or (args.direct_capsule and not capsule["documents"] and capsule.get("web_assets")))
     require_retained_editorial_scope(capsule)
-    retained_web=web_only and retained_editorial_scope(capsule)
+    retained_web=web_only and not restoring and retained_editorial_scope(capsule)
     previous_editorial=prior_receipt.get("editorial_overlay")
-    require(not (previous_editorial and web_only and not retained_web),"legacy full-tree web release cannot replace retained editorial assets")
+    require(not (previous_editorial and web_only and not retained_web and not restoring),"legacy full-tree web release cannot replace retained editorial assets")
     require(not (retained_web and (orphan or optimized or optimized_resume)),
             "orphan modes require an exact document append, not an editorial release")
-    require(not reconcile_web or retained_web,"receipt-only editorial reconciliation scope differs")
+    require(not reconcile_web or retained_web or restoring,"receipt-only editorial reconciliation scope differs")
     require(sync.COMMIT.fullmatch(source) and read("web/.source-commit").decode().strip()==source,
             "source aliases differ")
     if args.direct_capsule:
@@ -3463,7 +3544,10 @@ def cloud_ci_plan(args):
             require(target==prior_receipt["target_sha"] and not entries,"web-only changed document revision")
     target_registry=json.loads(b)
     prior_registry=sync.json_raw("data/documents-2026.json",prior_receipt["target_sha"])
-    mode=sync.capsule_contract.verify_append(capsule,prior_registry,target_registry)
+    if restoring:
+        require(prior_registry==target_registry and target==prior_receipt["target_sha"],"restoration changed document registry")
+        mode="nothing_new"
+    else:mode=sync.capsule_contract.verify_append(capsule,prior_registry,target_registry)
     if mode=="nothing_new" and not web_only:
         require(receipt["status"]=="no_append_delta" and
                 not any(receipt[k] for k in ("added","pending_activation","deferred","r2_readback")),
@@ -3505,6 +3589,15 @@ def cloud_ci_plan(args):
         release_guard()
         require(parse_active(wr("deployments","status","--json"))==anchor and sync.live_registry()[0]==anchor
                 and sync.branch("main")==head,"production changed before staging")
+        if restoring:
+            token_d1=os.environ.get("CLOUDFLARE_D1_API_TOKEN")
+            require(token_d1,"dedicated D1 token required for restoration")
+            verified_web_activation_pointer(cf_d1_query(account,token_d1,cfg["d1_databases"][0]["database_id"],WEB_ACTIVATION_POINTER_SQL),
+                                            target,receipt["restoration_runtime_snapshot_sha256"])
+            restoration_contract.exact_public_readback(restoration_http_read,anchor,
+                receipt["restoration_registry_hashes"]["/data/documents-2026.json"],
+                receipt["restoration_registry_hashes"]["/api/registry"],target,
+                receipt["restoration_runtime_snapshot_sha256"],restored=False)
         print(json.dumps({"status":"provider_preflight_verified","prior_version":anchor,"target_sha":target}))
         return
     candidate=recovered_candidate if recovering else (args.sync_dir/"legacy-public-mirror.json").read_bytes()
@@ -3512,7 +3605,8 @@ def cloud_ci_plan(args):
     if args.candidate_manifest_ref:
         require(sync.COMMIT.fullmatch(args.candidate_manifest_ref) and
                 candidate==git_file(MANIFEST,args.candidate_manifest_ref),"candidate manifest differs from pinned public revision")
-    delta=select_append(json.loads(prior_bytes),json.loads(candidate),receipt,target_registry,c,u,web_only=web_only)
+    delta=select_append(json.loads(prior_bytes),json.loads(candidate),receipt,target_registry,c,u,web_only=web_only,restoring=restoring)
+    if restoring and (not recovering or args.resume or reconcile_active):restoration_contract.verify_staged_objects(sync)
     require({m["canonical"]["id"] for m in delta}=={d["id"] for d in capsule["documents"]},
             "staged append differs from authorized capsule")
     release_guard()
@@ -3649,6 +3743,13 @@ def cloud_ci_plan(args):
                     require(v in (anchor,new) and active_version()==(anchor if v==new else new),"unexpected active version before switch")
                     cli(["node",args.wrangler.resolve(),"versions","deploy",v+"@100","--yes","--name",WORKER],
                         cwd=args.checkout.resolve(),env=env)
+                def exact_restoration_proof(v,restored):
+                    def read(h,p,method,ver):
+                        return restoration_http_read(h,p,method,ver,get=web_scoped_read,peer=(anchor if ver==new else new) if web_scoped_read else None)
+                    return restoration_contract.exact_public_readback(read,v,
+                        receipt["restoration_registry_hashes"]["/data/documents-2026.json"],
+                        receipt["restoration_registry_hashes"]["/api/registry"],target,
+                        receipt["restoration_runtime_snapshot_sha256"],restored=restored)
                 def readback(v):
                     # The mandatory independent final verifier below downloads
                     # every new PDF on both hosts and aliases and checks hash,
@@ -3669,12 +3770,21 @@ def cloud_ci_plan(args):
                             and result.get("hosts")==[{"host":h,"registry_count":len(c["documents"])+len(delta),
                                                       "verified_documents":len(delta)} for h in sync.HOSTS],
                             "final production receipt mismatch")
+                    if restoring:
+                        result={**result,"archive_restoration_v1":restoration_contract.VALUE,
+                                "restoration_verified":exact_restoration_proof(v,True),
+                                "restoration_readback":receipt["restoration_readback"],
+                                "restored_pdf_count":2,"restored_alias_count":16,
+                                "restoration_r2_writes":sum(p["action"]=="uploaded" for p in receipt["restoration_readback"]),
+                                "runtime_revision":target,"runtime_snapshot_sha256":receipt["restoration_runtime_snapshot_sha256"],
+                                "restoration_registry_hashes":receipt["restoration_registry_hashes"]}
                     return {**result,"manifest_sha256":sha(candidate),"authorization_sha":args.authorization_ref,
                             "capsule_sha256":sha(args.capsule.read_bytes()),"source_sha":capsule["source_sha"],"code_commit":code_commit}
                 def rollback_readback(v):
                     verify_live(c,u,[],v,target if web_scoped_read else None,read=web_scoped_read);check_assets(v)
                     if "slalom" in context:
                         verify_slalom_history(context["slalom"],capture_live_slalom(v,read=web_scoped_read),[])
+                    if restoring:exact_restoration_proof(v,False)
                     return True
                 if reconcile_active and not reconcile_web:
                     require(not web_only and mode=="append" and not capsule.get("web_assets"),"reconcile supports exact document append only")
@@ -3705,7 +3815,11 @@ def cloud_ci_plan(args):
                     return
                 # Preserve document authority during web-only activation.
                 if web_only and (not recovering or args.resume):
-                    require_exact_web_only_baseline(capsule,delta,receipt,target,prior_receipt["target_sha"],candidate,prior_bytes)
+                    if restoring:
+                        require(target==prior_receipt["target_sha"] and not delta,"restoration changed prior release")
+                        restoration_contract.verify_transition(json.loads(prior_bytes),json.loads(candidate))
+                        restoration_contract.validate_staged_receipt(receipt)
+                    else:require_exact_web_only_baseline(capsule,delta,receipt,target,prior_receipt["target_sha"],candidate,prior_bytes)
 
                     web_d1_token=os.environ.get("CLOUDFLARE_D1_API_TOKEN")
                     require(web_d1_token,"dedicated D1 token required")
@@ -3715,7 +3829,7 @@ def cloud_ci_plan(args):
                     def current_web_pointer():
                         return cf_d1_query(account,web_d1_token,web_dbid,WEB_ACTIVATION_POINTER_SQL)
                     web_pointer=verified_web_activation_pointer(current_web_pointer(),target,
-                                                               prior_receipt.get("runtime_snapshot_sha256"))
+                                                               receipt["restoration_runtime_snapshot_sha256"] if restoring else prior_receipt.get("runtime_snapshot_sha256"))
                     def verify_web_activation_pointer():
                         rows=cf_d1_query(
                             account,web_d1_token,web_dbid,
@@ -3766,16 +3880,22 @@ def cloud_ci_plan(args):
 
                 if reconcile_web:
                     web_resume_record(capsule,expected,receipt,mode,delta,target_probes)
-                    require(next_editorial and target==prior_receipt["target_sha"] and candidate==prior_bytes,
+                    require(next_editorial and target==prior_receipt["target_sha"] and (restoring or candidate==prior_bytes),
                             "web reconciliation changed authenticated document manifest")
+                    if restoring:
+                        restoration_contract.verify_transition(json.loads(prior_bytes),json.loads(candidate))
                     d1_token=os.environ.get("CLOUDFLARE_D1_API_TOKEN")
                     require(d1_token,"dedicated D1 token required for web receipt reconciliation")
                     dbid=cfg["d1_databases"][0]["database_id"]
                     def query_web_receipt(sql):
                         require(sql.startswith("SELECT ") and ";" not in sql,"web receipt reconciliation is read only")
                         return cf_d1_query(account,d1_token,dbid,sql)
-                    result=reconcile_active_web_snapshot(query_web_receipt,active_version,latest_version,source_guard,
-                        lambda host:json.loads(read_public(host,"/api/release",new)[0]),readback,target,new,prior_receipt)
+                    if restoring:
+                        result=reconcile_archive_restoration_active(query_web_receipt,active_version,latest_version,source_guard,
+                            readback,target,new,receipt["restoration_runtime_snapshot_sha256"])
+                    else:
+                        result=reconcile_active_web_snapshot(query_web_receipt,active_version,latest_version,source_guard,
+                            lambda host:json.loads(read_public(host,"/api/release",new)[0]),readback,target,new,prior_receipt)
                     result={**result,"recovery_head":head,"recovered_run":args.attempt_run,
                         "recovered_attempt":args.attempt_number,"recovered_head":producer_head}
                     args.sync_dir.mkdir()
@@ -3941,16 +4061,25 @@ def cloud_ci_plan(args):
 
                         def verify_web_pointer():
                             source_guard()
-                            rows=cf_d1_query(
-                                account,d1_token,dbid,
-                                "SELECT revision FROM runtime_pointer WHERE singleton=1"
-                            )
-                            require(
-                                rows==[{"revision":target}],
-                                "web-only D1 pointer mismatch"
-                            )
+                            if restoring:
+                                verified_web_activation_pointer(
+                                    cf_d1_query(account,d1_token,dbid,WEB_ACTIVATION_POINTER_SQL),
+                                    target,receipt["restoration_runtime_snapshot_sha256"])
+                            else:
+                                rows=cf_d1_query(
+                                    account,d1_token,dbid,
+                                    "SELECT revision FROM runtime_pointer WHERE singleton=1"
+                                )
+                                require(rows==[{"revision":target}],"web-only D1 pointer mismatch")
 
                         verify_web_pointer()
+                        if restoring:
+                            def web_scoped_read(host,path,version):
+                                return read_web_activation_pair(host,path,version,anchor,new,target,receipt["restoration_runtime_snapshot_sha256"])
+                            restoration_new,restoration_old=archive_restoration_recovery_callbacks(
+                                lambda sql:cf_d1_query(account,d1_token,dbid,sql),active_version,latest_version,source_guard,
+                                target,new,receipt["restoration_runtime_snapshot_sha256"],
+                                lambda:restoration_contract.verify_staged_objects(sync),readback,rollback_readback)
 
                         original_deploy=deploy
 
@@ -4055,6 +4184,12 @@ def cloud_ci_plan(args):
                             return original_deploy(v)
 
                     def checked_readback(v):
+                        if restoring:
+                            # Only active-new reconciliation needs the new R2
+                            # objects. A failed/missing object must not disable
+                            # rollback to the authenticated previous bytes.
+                            recovered.update(restoration_new(v))
+                            return True
                         if web_only:
                             verify_web_pointer()
                         last=None
@@ -4065,6 +4200,8 @@ def cloud_ci_plan(args):
                             except Exception as e:last=e;time.sleep(5)
                         raise ValueError("recovered release readback not confirmed") from last
                     def checked_rollback(v):
+                        if restoring:
+                            return restoration_old(v)
                         if web_only:
                             verify_web_pointer()
                         if recovery_restore is not None:
@@ -4095,6 +4232,13 @@ def cloud_ci_plan(args):
                 print(json.dumps({"status":"published","target_sha":target,"runtime_version":new}))
                 return
         require(args.attempt_output and not args.attempt_output.exists(),"new attempt output path required")
+        if restoring:
+            token_d1=os.environ.get("CLOUDFLARE_D1_API_TOKEN")
+            require(token_d1,"dedicated D1 token required for restoration")
+            verified_web_activation_pointer(cf_d1_query(account,token_d1,cfg["d1_databases"][0]["database_id"],WEB_ACTIVATION_POINTER_SQL),
+                                            target,receipt["restoration_runtime_snapshot_sha256"])
+
+
         web_anchor,web_artifact=audited_web_anchor(capsule,args.authorization_ref if args.direct_capsule else None,
                                                    args.capsule.read_bytes())
         asset_mode="approved-web-change" if web_anchor else "document-only"

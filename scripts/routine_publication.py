@@ -430,6 +430,42 @@ def legacy_source_delta(base, head, changes):
     return retained
 
 
+# One exact code-only restoration bootstrap, never a document or capsule bypass.
+ARCHIVE_RESTORE_BOOTSTRAP_BASE = "5a56d214d1de9a67642c1acf054008e4c718535d"
+ARCHIVE_RESTORE_BOOTSTRAP_DELTA = "c6277a0c5883f6f9460c7b7ebc22b5e4b67a51abb939bdb41bc25e4d2826c26d"
+ARCHIVE_RESTORE_BOOTSTRAP_PATHS = (
+    ".github/workflows/cannainsider-publish.yml",
+    "cannainsider3/activate-public-mirror.py",
+    "cannainsider3/archive-restoration.mjs",
+    "cannainsider3/restoration_contract.py",
+    "cannainsider3/sync-public-mirrors.py",
+    "cannainsider3/test_archive_restoration.py",
+    "ops/release-pipeline/publisher_capsule.py",
+    "scripts/routine_publication.py",
+)
+
+def exact_archive_restore_bootstrap(base,head,changes):
+    if base!=ARCHIVE_RESTORE_BOOTSTRAP_BASE or not SHA.fullmatch(head):
+        return False
+    if len(changes)!=len(ARCHIVE_RESTORE_BOOTSTRAP_PATHS) or {p for _,p in changes}!=set(ARCHIVE_RESTORE_BOOTSTRAP_PATHS):
+        return False
+    if any(status not in ("A","M") for status,_ in changes):
+        return False
+    if git("rev-parse",head+"^1").strip()!=base.encode():
+        return False
+    rows=[]
+    for path in sorted(ARCHIVE_RESTORE_BOOTSTRAP_PATHS):
+        entry=git("ls-tree",head,"--",path)
+        if not re.fullmatch(rb"100644 blob [a-f0-9]{40}\t"+re.escape(path.encode())+rb"\n",entry):
+            return False
+        payload=git("show",head+":"+path)
+        if path=="scripts/routine_publication.py":
+            payload,n=re.subn(rb'(?m)^ARCHIVE_RESTORE_BOOTSTRAP_DELTA = "[0-9a-f]{64}"$',
+                              b'ARCHIVE_RESTORE_BOOTSTRAP_DELTA = "'+b'0'*64+b'"',payload)
+            if n!=1:return False
+        rows.append([path,hashlib.sha256(payload).hexdigest()])
+    return hashlib.sha256(json.dumps(rows,ensure_ascii=True,separators=(",",":")).encode()).hexdigest()==ARCHIVE_RESTORE_BOOTSTRAP_DELTA
+
 def cloud_only_push(base, head):
     """No-secret preflight for the actual push, not an audit or approval.
 
@@ -444,6 +480,8 @@ def cloud_only_push(base, head):
             return False
         git("merge-base","--is-ancestor",base,head)
         changes = changes_between(base,head)
+        if exact_archive_restore_bootstrap(base,head,changes):return True
+        if archive_restore_authorization_delta(base,head,changes):return True
         return bool(changes) and all(rel in CLOUD_ONLY_CODE for _,rel in changes) and not legacy_source_delta(base,head,changes)
     except (OSError, ValueError, UnicodeError, subprocess.SubprocessError):
         return False
@@ -468,6 +506,39 @@ PUBLISHER_AUTH = ".release/cannainsider-capsule-authorization.json"
 PUBLISHER_CAPSULE = ".release/cannainsider-public-capsule.json"
 PUBLISHER_SOURCE = ".release/cannainsider-source/"
 
+def archive_restore_authorization_delta(base,head,changes):
+    """Recognize only the two-file typed authorization, never grant deployment.
+
+    No PDF source is involved: the exact historic bytes are authenticated by
+    the existing restoration planner before any public ref or R2 stage.
+    """
+    paths={PUBLISHER_AUTH,PUBLISHER_CAPSULE}
+    if len(changes)!=2 or {rel for _,rel in changes}!=paths or any(status not in ("A","M") for status,_ in changes):
+        return False
+    if not (SHA.fullmatch(base) and SHA.fullmatch(head)):
+        return False
+    if git("rev-list","--parents","-n","1",head).decode().split()!=[head,base]:
+        return False
+    raw={}
+    for status,rel in changes:
+        prior=git("ls-tree",base,"--",rel)
+        regular=rb"100644 blob [a-f0-9]{40}\t"+re.escape(rel.encode())+rb"\n"
+        if not ((status=="A" and not prior) or (status=="M" and re.fullmatch(regular,prior))):
+            return False
+        raw[rel]=git("show",head+":"+rel)
+        blob=hashlib.sha1(b"blob "+str(len(raw[rel])).encode()+b"\0"+raw[rel]).hexdigest()
+        if git("ls-tree",head,"--",rel)!=f"100644 blob {blob}\t{rel}\n".encode():
+            return False
+    capsule_contract=import_at("publisher_capsule_contract",ROOT/"ops/release-pipeline/publisher_capsule.py")
+    try:
+        if "archive_restoration_v1" not in capsule_contract.parse(raw[PUBLISHER_CAPSULE]):
+            return False
+        cap=capsule_contract.verify_capsule(raw[PUBLISHER_CAPSULE],raw[PUBLISHER_AUTH])
+        return cap["source_sha"]==base and cap["documents"]==[]
+    except (ValueError,TypeError,KeyError):
+        return False
+
+
 def verified_publisher_handoff(base,head,changes):
     """Return only paths proven by the existing Publisher capsule contract.
 
@@ -491,6 +562,10 @@ def verified_publisher_handoff(base,head,changes):
             raw_auth=git("show",commit+":"+PUBLISHER_AUTH)
             cap=capsule_contract.verify_capsule(raw_capsule,raw_auth)
             source=cap["source_sha"]
+            if "archive_restoration_v1" in cap:
+                require(archive_restore_authorization_delta(parent,commit,delta),"invalid exact archive restoration authorization delta")
+                covered.update(paths)
+                continue
             require(parent==source and source in sources,"authorization is not immediate child of a verified source handoff")
             registry=json.loads(git("show",source+":"+PUBLISHER_SOURCE+"data/documents-2026.json"))
             rows=capsule_contract.by_id(registry)
