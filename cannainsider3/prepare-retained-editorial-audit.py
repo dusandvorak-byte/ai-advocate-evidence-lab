@@ -43,13 +43,43 @@ def build_verified_package(repo,scope,prior_read,*,successor_payload=None):
     with zipfile.ZipFile(raw,"w",compression=zipfile.ZIP_STORED) as z:
         def add(name,b):
             i=zipfile.ZipInfo(name,date_time=(1980,1,1,0,0,0));i.external_attr=0o100644<<16
-            z.writestr(i,b)
+            # A35 is a new schema: deterministic compression affects only its
+            # sealed package bytes, never limits or legacy receipt reproduction.
+            if payload.A35_PATH in paths:i.compress_type=zipfile.ZIP_DEFLATED
+            z.writestr(i,b,compresslevel=9 if payload.A35_PATH in paths else None)
         add(payload.MARKER,(scope+"\n").encode())
         for p in paths:
             for a in ("","web/"):add(payload.PREFIX+a+p,pinned[p])
     body=raw.getvalue()
     payload.verify_artifact(body,scope,payload.digest(body),paths)
     return body
+
+def make_catalog_successor(receipt,read_previous,read_old_catalog,read_source,read_pin,git_file,*,extension=None):
+    old=(receipt.get("editorial_overlay") or {})
+    extension=extension or payload.CATALOG_PATH
+    if extension not in (payload.A35_PATH,payload.CATALOG_PATH):
+        raise ValueError("unapproved retained extension")
+    old_paths=payload.inventory(old.get("files",{}))
+    if payload.COVER_PATH not in old_paths or extension in old_paths:
+        raise ValueError("exact prior editorial inventory required before enrollment")
+    prior_sha=(payload.A35_PRIOR_SHA256 if extension==payload.A35_PATH else payload.CATALOG_PRIOR_SHA256)
+    if payload.digest(read_old_catalog())!=prior_sha:
+        raise ValueError("exact prior shared asset bytes differ")
+    out={}
+    for path in old_paths:
+        d=old["files"][path]
+        raw=read_previous(path)
+        retained=git_file(payload.GIT_PREFIX+path,old["payload_source_sha"],d["git_blob"])
+        if (len(raw)!=d["size"] or payload.digest(raw)!=d["sha256"]
+                or raw!=retained or raw!=read_pin(path)):
+            raise ValueError("catalog-only predecessor asset differs "+path)
+        out[path]=raw
+    path=extension
+    raw=read_source(path)
+    if raw!=read_pin(path):raise ValueError("extension source and immutable pin differ")
+    payload.text_or_cover(path,raw)
+    out[path]=raw
+    return out
 
 def main():
     parser=argparse.ArgumentParser()
@@ -73,8 +103,8 @@ def main():
         if intent_path.is_symlink():raise ValueError("successor intent is not a regular Git blob")
         raw=intent_path.read_bytes()
         if not 0<len(raw)<=successor.MAX_COVER_INTENT:raise ValueError("invalid bounded successor intent size")
-        preliminary=successor.check_intent(json.loads(raw))
-        intent=successor.verify_source_delta(repo,preliminary["base_sha"],scope)
+        item=json.loads(raw,object_pairs_hook=activation.sync.capsule_contract.unique)
+        intent=successor.verify_source_delta(repo,item["base_sha"],scope)
         if args.prior_receipt_run!=intent["prior_receipt_run"]:
             raise ValueError("editorial successor prior receipt run differs from reviewed intent")
         evidence=sync.receipt_for(args.prior_receipt_run,evidence=True)
@@ -92,10 +122,27 @@ def main():
         return r[0]
     identity()
     if intent is None:data=build_verified_package(repo,scope,prior)
+    elif intent["schema"] in successor.EXACT_EXTENSION_PATHS:
+        extension=successor.EXACT_EXTENSION_PATHS[intent["schema"]]
+        path="/"+extension
+        def prior_extension():
+            if extension==payload.CATALOG_PATH:
+                reads=[activation.read_recipient_public(host,path) for host in sync.HOSTS]
+                if any(version!=anchor for _,version in reads):raise ValueError("prior catalog version differs")
+                bodies=[raw for raw,_ in reads]
+            else:
+                bodies=[activation.read_public(h,path,anchor)[0] for h in sync.HOSTS]
+            if bodies[0]!=bodies[1]:raise ValueError("prior shared asset differs across hosts")
+            return bodies[0]
+        projected=make_catalog_successor(receipt,prior,prior_extension,
+            lambda p:(repo/"web"/p).read_bytes(),lambda p:(repo/payload.GIT_PREFIX/p).read_bytes(),activation.git_file,
+            extension=extension)
+        data=build_verified_package(repo,scope,prior,successor_payload=projected)
     else:
         def read_endpoint(pair):return activation.read_public(pair[0],"/snapshot/"+pair[1],anchor)[0]
-        paths=payload.COVER_PATHS if intent["schema"]==successor.COVER_SCHEMA else payload.PATHS
         prior_paths=payload.inventory(receipt["editorial_overlay"]["files"])
+        paths=(prior_paths if set(prior_paths).intersection((payload.CATALOG_PATH,payload.A35_PATH)) else
+               payload.COVER_PATHS if intent["schema"]==successor.COVER_SCHEMA else payload.PATHS)
         pairs=[(h,p) for h in sync.HOSTS for p in prior_paths]
         seen=dict(zip(pairs,sync.parallel_reads(read_endpoint,pairs,workers=4)))
         def checked(p):

@@ -222,5 +222,47 @@ await assert.rejects(verify((_,lang)=>'<html lang="'+lang+'">legacy</html>'), /C
             with self.subTest(kwargs=kwargs,raw=raw):
                 with self.assertRaises(ValueError):verify(raw,**kwargs)
 
+class InstitutionCatalogTest(unittest.TestCase):
+    def test_exact_generation_alias_and_runtime_seam(self):
+        old={p:p.encode() for p in payload.PATHS}
+        cover=b"RIFF"+(8).to_bytes(4,"little")+b"WEBPtest"
+        catalog=b'{"version":2,"institutions":[]}'
+        base={**old,payload.COVER_PATH:cover}
+        files={**base,payload.CATALOG_PATH:catalog}
+        self.assertEqual(payload.CATALOG_SHA256,
+                         "041b6bf4e68ee8126c7aa8dd765dd1aebcd62a5d2e72c7d5ef36ee18d5828d65")
+        def verify(rows,paths):
+            z=bundle(rows)
+            m,f=payload.verify_artifact(z,"a"*40,payload.digest(z),paths)
+            return payload.payload_module("a"*40,m,f)
+        with patch.object(payload,"COVER_SIZE",len(cover)),patch.object(payload,"COVER_SHA256",payload.digest(cover)),patch.object(payload,"CATALOG_SHA256",payload.digest(catalog)):
+            cover_only=verify(base,payload.COVER_PATHS)
+            expanded=verify(files,payload.CATALOG_PATHS)
+            self.assertNotIn(payload.CATALOG_MODULE_MARKER,cover_only)
+            self.assertTrue(expanded.endswith(payload.CATALOG_MODULE_MARKER+payload.COVER_MODULE_MARKER))
+            with self.assertRaises(ValueError):
+                verify({**files,payload.CATALOG_PATH:catalog+b" "},payload.CATALOG_PATHS)
+            with self.assertRaises(ValueError):
+                verify({**files,"data/unreviewed.json":b"{}"},(*payload.CATALOG_PATHS,"data/unreviewed.json"))
+            for body,uses_catalog in ((cover_only,False),(expanded,True)):
+                with tempfile.TemporaryDirectory() as d:
+                    here=Path(d); entry=activation.install_editorial_entry(here,body)
+                    self.assertEqual((here/"institution-catalog-assets.mjs").exists(),uses_catalog)
+                    self.assertEqual(b"institution-catalog-assets.mjs" in (here/entry).read_bytes(),uses_catalog)
+
+class A35ExactScopeTest(unittest.TestCase):
+    def test_a35_marker_preserves_both_existing_cover_modes(self):
+        for catalog in (False,True):
+            suffix=(payload.CATALOG_MODULE_MARKER if catalog else b"")+payload.COVER_MODULE_MARKER
+            original=b"prior\n"+suffix
+            current=b"next\n"+payload.A35_MODULE_MARKER+suffix
+            self.assertFalse(payload.a35_module(original))
+            self.assertTrue(payload.a35_module(current))
+            for body,enabled in ((original,False),(current,True)):
+                with tempfile.TemporaryDirectory() as d:
+                    here=Path(d); entry=activation.install_editorial_entry(here,body)
+                    self.assertEqual((here/"a35-translation-assets.mjs").exists(),enabled)
+                    self.assertEqual(b"a35-translation-assets.mjs" in (here/entry).read_bytes(),enabled)
+
 if __name__=="__main__":unittest.main()
 

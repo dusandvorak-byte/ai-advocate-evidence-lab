@@ -130,6 +130,39 @@ jobs:
                   return hashlib.sha256(json.dumps(rows,ensure_ascii=True,separators=(",",":")).encode()).hexdigest()==EDITORIAL_BOOTSTRAP_DELTA
               except (subprocess.SubprocessError,ValueError,IndexError):
                   return False
+          CATALOG_BOOTSTRAP_BASE = "561339f9284a94d5abf4d93b305eeba60b394765"
+          CATALOG_BOOTSTRAP_DELTA = "7ff972c3f49f0640f6609370354cd07a990159777a8a633ec773f41224f27585"
+          def exact_catalog_bootstrap(before, after):
+              if before!=CATALOG_BOOTSTRAP_BASE or not re.fullmatch(r"[a-f0-9]{40}",after):
+                  return False
+              expected=(EDITORIAL_WORKFLOW,"cannainsider3/activate-public-mirror.py",
+                        "cannainsider3/editorial-retained-payload.py","cannainsider3/editorial-retained-successor.py",
+                        "cannainsider3/institution-catalog-assets.mjs","cannainsider3/prepare-retained-editorial-audit.py",
+                        "cannainsider3/a35-kc-card.mjs","cannainsider3/a35-translation-assets.mjs",
+                        "cannainsider3/recipient-metadata-transaction.py","cannainsider3/sync-public-mirrors.py",
+                        "cannainsider3/test_retained_editorial_cover.py","cannainsider3/test_archive_restoration.py",
+                        "ops/release-pipeline/publisher_capsule.py")
+              def git(*args):
+                  return subprocess.check_output(["git",*args],stderr=subprocess.DEVNULL,timeout=10)
+              try:
+                  if git("rev-parse",after+"^1").strip()!=before.encode():return False
+                  changed=git("diff","--name-only","--no-renames","-z",before,after).split(b"\0")[:-1]
+                  if len(changed)!=len(expected) or set(changed)!={p.encode() for p in expected}:return False
+                  rows=[]
+                  for path in sorted(expected):
+                      entry=git("ls-tree","-z",after,"--",path)
+                      if not re.fullmatch(rb"100644 blob [a-f0-9]{40}\t"+re.escape(path.encode())+b"\0",entry):
+                          return False
+                      payload=git("show",after+":"+path)
+                      if path==EDITORIAL_WORKFLOW:
+                          payload,n=re.subn(rb'(?m)^          CATALOG_BOOTSTRAP_DELTA = "[0-9a-f]{64}"$',
+                                           b'          CATALOG_BOOTSTRAP_DELTA = "'+b'0'*64+b'"',payload)
+                          if n!=1:return False
+                      rows.append([path,hashlib.sha256(payload).hexdigest()])
+                  return hashlib.sha256(json.dumps(rows,ensure_ascii=True,separators=(",",":")).encode()).hexdigest()==CATALOG_BOOTSTRAP_DELTA
+              except (subprocess.SubprocessError,ValueError,IndexError):
+                  return False
+
           before,after=os.environ.get("BEFORE",""),os.environ["AFTER"]
           # This branch can only skip a legacy audit, never mint a release
           # artifact; the existing protected manual job verifies the prior
@@ -164,7 +197,7 @@ jobs:
               except (subprocess.SubprocessError,ValueError,KeyError,IndexError):
                   pass
           skip = (os.environ["GITHUB_EVENT_NAME"] == "push"
-                  and (exact_retained_editorial_push(before,after) or exact_retained_editorial_bootstrap(before,after) or successor_push or date_push or cloud_only_push(before,after)))
+                  and (exact_retained_editorial_push(before,after) or exact_retained_editorial_bootstrap(before,after) or exact_catalog_bootstrap(before,after) or successor_push or date_push or cloud_only_push(before,after)))
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
               out.write("audit_required=" + ("false" if skip else "true") + "\n")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:

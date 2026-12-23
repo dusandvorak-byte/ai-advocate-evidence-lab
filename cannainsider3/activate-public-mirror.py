@@ -1425,7 +1425,8 @@ def context_chronology_enabled(editorial_module):
     lines=[line for line in editorial_module.splitlines() if line.startswith(prefix)]
     require(len(lines)==1 and lines[0].endswith(b";"),"invalid exact chronology editorial generation")
     files=json.loads(lines[0][len(prefix):-1])
-    require(isinstance(files,dict) and set(files)==set(editorial_payload.COVER_PATHS),"chronology generation inventory differs")
+    require(isinstance(files,dict) and set(files) in tuple(map(set,editorial_payload.CURRENT_PATHS)),
+            "chronology generation inventory differs")
     counts={p:raw.count(CONTEXT_CHRONOLOGY_MARKER.decode('ascii')) for p,raw in files.items()}
     require({p for p,n in counts.items() if n}==CONTEXT_CHRONOLOGY_HOMES and all(counts[p]==1 for p in CONTEXT_CHRONOLOGY_HOMES),
             "chronology opt-in must occur exactly once in both sealed home files")
@@ -1482,6 +1483,20 @@ def date_runtime_enabled(manifest_raw):
         found=True
     return found
 
+def install_a35_church_card(work,editorial_module):
+    if not editorial_payload.a35_module(editorial_module):return set()
+    worker=work/"cannainsider3/unified-preview-worker.mjs"
+    text=worker.read_text()
+    import_line="import {hasAttachmentContext} from '../scripts/attachment-record-date.mjs';"
+    boundary="   return send(await renderSlalomSurface(html,env,url,lang,()=>context),method,'text/html; charset=utf-8');\n  }\n  return frozen.fetch(request,env);"
+    require(text.count(import_line)==text.count(boundary)==1,"A35 exact KC render seam differs")
+    text=text.replace(import_line,import_line+"\nimport {countFreeChurchGodotCard} from './a35-kc-card.mjs';",1)
+    text=text.replace(boundary,"   html=countFreeChurchGodotCard(html,path);\n"+boundary,1)
+    rel="cannainsider3/a35-kc-card.mjs"
+    with (work/rel).open("xb") as f:f.write((HERE/"a35-kc-card.mjs").read_bytes())
+    worker.write_text(text)
+    return {rel}
+
 @sync.timed("worker.build")
 def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_CODE,*,editorial_module=None):
     """Build only the proven runtime plus the new manifest, never the asset tree."""
@@ -1513,7 +1528,7 @@ def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_
                 worker=work/"cannainsider3/unified-preview-worker.mjs"
                 worker.write_text(restoration_contract.install_worker(worker.read_text(),restoration_manifest))
                 restoration_files.add("cannainsider3/archive-restoration.mjs")
-
+            thematic_files=thematic_files|install_a35_church_card(work,editorial_module)
             date_tracked=set()
             if date_runtime:
                 active_renderers={"scripts/render-latest-records.mjs":"7b4d1ee15cd16224edd26e172b7a8f9c63574214",
@@ -1572,6 +1587,7 @@ def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_
 def install_editorial_entry(work,contents):
     require(type(contents) is bytes and 0<len(contents)<=3*1024*1024,"invalid generated editorial module")
     has_cover=contents.endswith(editorial_payload.COVER_MODULE_MARKER)
+    has_catalog=contents.endswith(editorial_payload.CATALOG_MODULE_MARKER+editorial_payload.COVER_MODULE_MARKER)
     paths={"editorial-projection-data.mjs":contents,
            "editorial-retained-assets.mjs":(HERE/"editorial-retained-assets.mjs").read_bytes(),
            "versioned-editorial-worker.mjs":b"""import app from './versioned-preview-worker.mjs';
@@ -1590,6 +1606,20 @@ export default {fetch(request,env,ctx){
             b"import {makeEditorialProjection,withEditorialAssets} from './editorial-retained-assets.mjs';",
             b"import {withEditorialAssets} from './editorial-retained-assets.mjs';\n"
             b"import {makeCoverProjection as makeEditorialProjection} from './editorial-retained-cover.mjs';")
+    if has_catalog:
+        paths["institution-catalog-assets.mjs"]=(HERE/"institution-catalog-assets.mjs").read_bytes()
+        paths["versioned-editorial-worker.mjs"]=paths["versioned-editorial-worker.mjs"].replace(
+            b"import {makeCoverProjection as makeEditorialProjection} from './editorial-retained-cover.mjs';",
+            b"import {makeCatalogProjection as makeEditorialProjection} from './institution-catalog-assets.mjs';")
+    if editorial_payload.a35_module(contents):
+        paths["a35-translation-assets.mjs"]=(HERE/"a35-translation-assets.mjs").read_bytes()
+        if not has_catalog:paths["institution-catalog-assets.mjs"]=(HERE/"institution-catalog-assets.mjs").read_bytes()
+        keep=(b"makeCatalogProjection as makeEditorialProjection} from './institution-catalog-assets.mjs';" if has_catalog else
+              b"makeCoverProjection as makeEditorialProjection} from './editorial-retained-cover.mjs';")
+        entry=paths["versioned-editorial-worker.mjs"]
+        require(entry.count(keep)==1,"A35 exact editorial adapter seam differs")
+        paths["versioned-editorial-worker.mjs"]=entry.replace(keep,
+            b"makeA35Projection as makeEditorialProjection} from './a35-translation-assets.mjs';",1)
     for path,b in paths.items():
         with (work/path).open("xb") as f:f.write(b)
     return "versioned-editorial-worker.mjs"
@@ -1783,11 +1813,12 @@ def capture_failed_editorial_319():
 
 def retained_editorial_scope(capsule):
     web=capsule.get("web_assets")
-    return bool(web and not capsule.get("documents") and set(web["paths"]) in (set(editorial_payload.PATHS),set(editorial_payload.COVER_PATHS)))
+    return bool(web and not capsule.get("documents") and set(web["paths"]) in
+                tuple(map(set,(editorial_payload.PATHS,*editorial_payload.CURRENT_PATHS))))
 
 def require_retained_editorial_scope(capsule):
     web=capsule.get("web_assets")
-    if web and EDITORIAL_DISTINCT_PATHS.intersection(web["paths"]):
+    if web and ((EDITORIAL_DISTINCT_PATHS|{editorial_payload.CATALOG_PATH,editorial_payload.A35_PATH}).intersection(web["paths"])):
         require(retained_editorial_scope(capsule),"editorial assets may not enter the broad/full or document upload path")
 
 
@@ -1811,7 +1842,7 @@ def predecessor_editorial_digest(prior,run_id,head,rebuild):
     return sha(rebuilt)
 
 
-def read_editorial_overlay(web,artifact,prior_version,prior_release,prior_run,git_reader=git_file):
+def read_editorial_overlay(web,artifact,prior_version,prior_release,prior_run,git_reader=git_file,*,prior_overlay=None,catalog_read=None,a35_read=None):
     raw=sync.api("actions/artifacts/"+str(artifact["id"])+"/zip",raw=True)
     require(0<len(raw)<=8*1024*1024 and sha(raw)==web["artifact_sha256"],"protected editorial ZIP digest differs")
     with zipfile.ZipFile(io.BytesIO(raw)) as z:
@@ -1825,6 +1856,31 @@ def read_editorial_overlay(web,artifact,prior_version,prior_release,prior_run,gi
                     "prior_receipt_run":prior_run,"payload_sha256":sha(inner)},
             "protected editorial proof does not bind the exact production anchor")
     manifest,files=editorial_payload.verify_artifact(inner,source,sha(inner),web["paths"])
+    catalog=editorial_payload.CATALOG_PATH
+    a35=editorial_payload.A35_PATH
+    previous=(prior_overlay or {}).get("files") or {}
+    extensions={catalog,a35}
+    require((set(previous)&extensions)<=set(manifest),"retained extension cannot be removed")
+    added=(set(manifest)-set(previous))&extensions
+    if added:
+        require(len(added)==1 and set(previous) in tuple(map(set,editorial_payload.CURRENT_PATHS))
+                and set(manifest)==set(previous)|added
+                and all(previous[p]["sha256"]==manifest[p]["sha256"] and previous[p]["size"]==manifest[p]["size"]
+                        for p in previous),
+                "extension-only asset release would alter previously retained content")
+    if catalog in manifest:
+        read=catalog_read or read_recipient_public
+        expected=editorial_payload.CATALOG_SHA256 if catalog in previous else editorial_payload.CATALOG_PRIOR_SHA256
+        for host in sync.HOSTS:
+            raw,version=read(host,"/"+catalog)
+            require(version==prior_version and sha(raw)==expected,"prior live institution catalog differs")
+    if a35 in manifest:
+        read=a35_read or read_public
+        expected=editorial_payload.A35_SHA256 if a35 in previous else editorial_payload.A35_PRIOR_SHA256
+        for host in sync.HOSTS:
+            raw,headers=read(host,"/"+a35,prior_version)
+            require(sha(raw)==expected and "javascript" in headers.get("Content-Type","").lower(),
+                    "prior live translation script differs")
     descriptor={"design_source_sha":source,"payload_source_sha":source,"audit_run":web["audit_run"],
                 "artifact_sha256":web["artifact_sha256"],"files":{}}
     for path in editorial_payload.inventory(web["paths"]):
@@ -1888,7 +1944,7 @@ def editorial_readback(probes,version,descriptor,*,read=None):
     read=read_public if read is None else read
     require(probes==editorial_target_probes(descriptor),"retained editorial probe inventory differs")
     paths=editorial_payload.inventory(descriptor["files"])
-    verify_web_readback({k:v for k,v in probes.items() if not k[1].endswith("/"+editorial_payload.COVER_PATH)},
+    verify_web_readback({k:v for k,v in probes.items() if not k[1].endswith(("/"+editorial_payload.COVER_PATH,"/"+editorial_payload.CATALOG_PATH,"/"+editorial_payload.A35_PATH))},
                         version,web={"paths":list(editorial_payload.PATHS)},read=read)
     if editorial_payload.COVER_PATH in paths:
         cover=editorial_payload.COVER_PATH
@@ -1898,6 +1954,28 @@ def editorial_readback(probes,version,descriptor,*,read=None):
                 editorial_payload.text_or_cover(cover,data)
                 require(head.get("Content-Type","").split(";",1)[0].strip().lower()=="image/webp",
                         "approved Charter cover MIME mismatch")
+    if editorial_payload.CATALOG_PATH in paths:
+        catalog=editorial_payload.CATALOG_PATH
+        for host in sync.HOSTS:
+            for path in ("/"+catalog,"/web/"+catalog,"/snapshot/"+catalog):
+                data,head=read(host,path,version)
+                editorial_payload.text_or_cover(catalog,data)
+                require(head.get("Content-Type","").split(";",1)[0].strip().lower()=="application/json",
+                        "approved institution catalog MIME mismatch")
+    if editorial_payload.A35_PATH in paths:
+        path="/"+editorial_payload.A35_PATH
+        for host in sync.HOSTS:
+            for alias in (path,"/web"+path,"/ai-advocate-evidence-lab"+path,"/snapshot"+path):
+                data,head=read(host,alias,version)
+                editorial_payload.text_or_cover(editorial_payload.A35_PATH,data)
+                require("javascript" in head.get("Content-Type","").lower(),"A35 script MIME differs")
+            for name,lang,label,stale in (("index.html","cs","Státu lásky čas: ověřený přehled","197 státních a veřejných listin"),
+                                          ("en.html","en","State Love Time: verified overview","197 state and public-institution records")):
+                live,_=read(host,"/kc/"+name,version)
+                article='<article><span>GODOT ONLINE</span><h3>'
+                expected=(article+'<a href="/explorer/?view=godot&amp;lang='+lang+'">'+label+'</a></h3></article>').encode()
+                obsolete=(article+stale+'</h3></article>').encode()
+                require(live.count(expected)==1 and obsolete not in live,"A35 live KC count-free card differs")
     for (host,path),digest in probes.items():
         alias="/snapshot/web/"+path.removeprefix("/snapshot/")
         response,headers=read(host,alias,version)
@@ -2615,6 +2693,9 @@ def capture_recipient_inputs(*, capsule_raw,authorization_raw,authorization,revi
         require(dictionary is None or dictionary==institutions,"recipient institution dictionaries differ")
         dictionary=institutions
         obs[host]=(version,json.loads(release,object_pairs_hook=contract.unique),registry,canonical)
+    if "recipient_corrections" in cap and contract.multi_recipient_review(cap["recipient_corrections"]):
+        require(sha(dictionary)==contract.REVIEWED_MULTI_CATALOG_SHA256,
+                "exact reviewed multi-recipient catalog is not live")
     institution_ids=[r["id"] for r in json.loads(dictionary,object_pairs_hook=contract.unique)["institutions"]]
     ctx=tx.capture_context(contract,capsule_bytes=capsule_raw,authorization_bytes=authorization_raw,
         authorization_commit=authorization,target_revision=revision,manifest_sha256=sha(prior_manifest_raw),
@@ -4351,7 +4432,7 @@ def cloud_ci_plan(args):
                     cfg,candidate,code_commit,editorial_module=data),
                 strict_upload,git_file,
                 first=(lambda:read_editorial_overlay(web_anchor,web_artifact,anchor,prior_receipt["target_sha"],
-                                                    receipt["prior_receipt_run"])) if retained_web else None,
+                                                    receipt["prior_receipt_run"],prior_overlay=previous_editorial)) if retained_web else None,
                 prior_digest=editorial_prior_digest)
         elif asset_mode=="approved-web-change":
             new,target_probes=upload_audited_web_assets(args,cfg,web_anchor,web_artifact,version_tag(candidate),guard,

@@ -21,6 +21,24 @@ COVER_SHA256="5a58ce8ed5ef306bce8dd45fa54d40b69f2f06e42d2eb7cfd89e8c266d7c39fa"
 COVER_SIZE=527204
 COVER_PATHS=tuple(sorted((*PATHS,COVER_PATH)))
 COVER_MODULE_MARKER=b"export const editorialCoverV9=true;\n"
+CATALOG_PATH="data/institutions.json"
+CATALOG_PATHS=tuple(sorted((*COVER_PATHS,CATALOG_PATH)))
+CATALOG_PRIOR_SHA256="92bf853fa4a2f93b71f5e956752c5cf258b3aa4ffdbb2f973cc7b54d1198adb4"
+CATALOG_SHA256="041b6bf4e68ee8126c7aa8dd765dd1aebcd62a5d2e72c7d5ef36ee18d5828d65"
+CATALOG_LIMIT=16*1024
+A35_PATH="auto-translate.js"
+A35_PRIOR_SHA256="486b0100c46d4127b4cc5ded2a007e7fb53b295d888c3f31f3023e1d26da3ea3"
+A35_SHA256="9ea7b29900b204275e1082964e953f29ad5d619c7cad51e46474b9e2c569ebbd"
+A35_PATHS=tuple(sorted((*COVER_PATHS,A35_PATH)))
+A35_CATALOG_PATHS=tuple(sorted((*CATALOG_PATHS,A35_PATH)))
+CURRENT_PATHS=(COVER_PATHS,CATALOG_PATHS,A35_PATHS,A35_CATALOG_PATHS)
+A35_MODULE_MARKER=b"export const reviewedTranslationA35=true;\n"
+
+def a35_module(data):
+    return bool(data and data.endswith((A35_MODULE_MARKER+COVER_MODULE_MARKER,
+                                        A35_MODULE_MARKER+CATALOG_MODULE_MARKER+COVER_MODULE_MARKER)))
+
+CATALOG_MODULE_MARKER=b"export const reviewedInstitutionCatalog=true;\n"
 PREFIX='editorial-site/'
 MARKER=PREFIX+'.editorial-source-commit'
 LIMIT=1024*1024
@@ -31,7 +49,8 @@ def digest(data):
 
 def inventory(paths):
     if len(paths)==len(PATHS) and set(paths)==set(PATHS):return PATHS
-    if len(paths)==len(COVER_PATHS) and set(paths)==set(COVER_PATHS):return COVER_PATHS
+    for allowed in CURRENT_PATHS:
+        if len(paths)==len(allowed) and set(paths)==set(allowed):return allowed
     raise ValueError("unapproved retained editorial inventory")
 
 def text_or_cover(path,raw):
@@ -40,6 +59,10 @@ def text_or_cover(path,raw):
                 or raw[8:12]!=b"WEBP" or int.from_bytes(raw[4:8],"little")!=len(raw)-8):
             raise ValueError("exact reviewed Charter cover bytes differ")
         return base64.b64encode(raw).decode("ascii")
+    if path==CATALOG_PATH and (not 0<len(raw)<=CATALOG_LIMIT or digest(raw)!=CATALOG_SHA256):
+        raise ValueError("exact reviewed institution catalog bytes differ")
+    if path==A35_PATH and digest(raw)!=A35_SHA256:
+        raise ValueError("exact reviewed A35 language menu bytes differ")
     return raw.decode("utf-8")
 
 def source_bytes(path,text):
@@ -47,7 +70,9 @@ def source_bytes(path,text):
         raw=base64.b64decode(text,validate=True)
         if text_or_cover(path,raw)!=text:raise ValueError("noncanonical Charter cover encoding")
         return raw
-    return text.encode("utf-8")
+    raw=text.encode("utf-8")
+    if path in (CATALOG_PATH,A35_PATH):text_or_cover(path,raw)
+    return raw
 
 
 def verify_artifact(data,source,artifact_sha,paths):
@@ -67,13 +92,13 @@ def verify_artifact(data,source,artifact_sha,paths):
             if e.is_dir() or stat.S_IFMT(e.external_attr>>16) not in (0,stat.S_IFREG) or not 1<=e.file_size<=LIMIT:
                 raise ValueError('nonregular, empty, or oversized editorial member')
             total+=e.file_size
-        allowed_total=2*(TOTAL+(COVER_SIZE if COVER_PATH in paths else 0))+41
+        allowed_total=2*(TOTAL+(COVER_SIZE if COVER_PATH in paths else 0)+(CATALOG_LIMIT if CATALOG_PATH in paths else 0))+41
         if total>allowed_total or archive.read(MARKER)!=source.encode('ascii')+b'\n':
             raise ValueError('editorial source marker or total size differs')
         text_total=0
         for path in paths:
             raw=archive.read(PREFIX+path)
-            if path!=COVER_PATH:
+            if path not in (COVER_PATH,CATALOG_PATH):
                 text_total+=len(raw)
                 if text_total>TOTAL:raise ValueError("editorial text payload too large")
             if raw!=archive.read(PREFIX+'web/'+path):
@@ -91,7 +116,7 @@ def payload_module(source,manifest,files):
     canonical=lambda value:json.dumps(value,ensure_ascii=True,separators=(',',':'),sort_keys=True)
     return ('export const editorialSource='+canonical(source)+';\n'+
             'export const editorialManifest='+canonical(manifest)+';\n'+
-            'export const editorialFiles='+canonical(files)+';\n').encode('ascii')+(COVER_MODULE_MARKER if COVER_PATH in files else b'')
+            'export const editorialFiles='+canonical(files)+';\n').encode('ascii')+(A35_MODULE_MARKER if A35_PATH in files else b'')+(CATALOG_MODULE_MARKER if CATALOG_PATH in files else b'')+(COVER_MODULE_MARKER if COVER_PATH in files else b'')
 
 GIT_PREFIX='.release/cannainsider-web-source/'
 
@@ -131,7 +156,7 @@ def immutable_overlay_from_verified_receipt(prior_receipt,anchor,actual_module_s
         oid=hashlib.sha1(b'blob '+str(len(data)).encode('ascii')+b'\0'+data).hexdigest()
         if oid!=entry['git_blob'] or digest(data)!=entry['sha256'] or len(data)!=entry['size']:
             raise ValueError('prior editorial Git bytes differ '+p)
-        if p!=COVER_PATH:total+=len(data)
+        if p not in (COVER_PATH,CATALOG_PATH):total+=len(data)
         if total>TOTAL:raise ValueError('prior editorial payload too large')
         texts[p]=text_or_cover(p,data)
         manifest[p]={'sha256':entry['sha256'],'size':entry['size']}
