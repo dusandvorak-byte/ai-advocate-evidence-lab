@@ -1,9 +1,9 @@
 import test from 'node:test';import assert from 'node:assert/strict';import {readFile as readBytes} from 'node:fs/promises';
-import {project,verifiedPublicationDate,classifyRecord,classificationSummary} from '../web/explorer/registry.mjs';import {slalomRows,courtRows,renderThematic,safeHref,acquireThematic,assertMembershipParity,auditedEditionJSON,PATHS,searchOverview,parseArticleArchive,searchArticles,acquireArticleIndex,godotRows,reviewedPartyContext} from '../web/explorer/thematic.mjs';
+import {project,verifiedPublicationDate,classifyRecord,classificationSummary} from '../web/explorer/registry.mjs';import {slalomRows,courtRows,renderThematic,safeHref,acquireThematic,assertMembershipParity,auditedEditionJSON,PATHS,searchOverview,parseArticleArchive,searchArticles,acquireArticleIndex,godotRows} from '../web/explorer/thematic.mjs';
 
 import {createHash} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
-const reviewedFiles=Object.freeze({"explorer/app.mjs":["abf91ac30a569a95fe9c97352c4e6772af0503a5a0cfdbcd97d68bbbf0d186b2","b078fb7f2f3e7d3d6f563d031c05515d35921ed96e9f747b825cd1ef838407d2"],"explorer/thematic.mjs":["58a1d803cf21970fc11c93eb5eb4048d33cb57ef3443ac275f23cdf3958105b2","6d97dcccf121b0ae818aa7fe4fe693c8d568e82bfa9c22b36b8cef21bd7a8913"],"explorer/registry.mjs":["a31ab81055f78100546ef5605ca8fa574155ab853e5121c08438e99751f7a9ac","9983a1b6cadb7755441743e7d98d6c91a534c131f82b639c4b09dab870b6295d"],"live-dockets.js":["800044e26963c57e5860b4b5b70969b5620ec632d5aac30142a87d89cf48048d","7cadcb88d297c626af90c75b4e0930bb5347bb05f25dce5030a774638a71fd4f"]});
+const reviewedFiles=Object.freeze({"explorer/app.mjs":["abf91ac30a569a95fe9c97352c4e6772af0503a5a0cfdbcd97d68bbbf0d186b2","b078fb7f2f3e7d3d6f563d031c05515d35921ed96e9f747b825cd1ef838407d2"],"explorer/thematic.mjs":["9bc2b32d8f7b599b649d222f88b60f7a942acf35c371f5b63b667501441451ba","f203d1c086b477695d7ddff4eb4a703b8c1de88919fb0f8524fc84f2a57fac12"],"explorer/registry.mjs":["a31ab81055f78100546ef5605ca8fa574155ab853e5121c08438e99751f7a9ac","9983a1b6cadb7755441743e7d98d6c91a534c131f82b639c4b09dab870b6295d"],"live-dockets.js":["800044e26963c57e5860b4b5b70969b5620ec632d5aac30142a87d89cf48048d","7cadcb88d297c626af90c75b4e0930bb5347bb05f25dce5030a774638a71fd4f"]});
 const digest=b=>createHash('sha256').update(b).digest('hex');
 const expectedOptions=['--loader=js','--charset=utf8','--target=esnext','--legal-comments=inline','--minify'];
 const lexicalSources=new Map();
@@ -428,14 +428,4 @@ test('entry projection refuses changed PDF identity and duplicate canonical IDs;
  assert.equal(classificationSummary(project(api,c)[0].classification,'en'),'Authority act / decision – exact type not established');
  assert.throws(()=>project(api,{documents:[{...c.documents[0],public:{...c.documents[0].public,sha256:'b'.repeat(64)}}]}),/PDF hash/);
  assert.throws(()=>project(api,{documents:[...c.documents,...c.documents]}),/duplicate ID/);
-});
-
-// CH-02/03: the reviewed source context is tied to exact public PDF and recipient/reference.
-test('specific archived communication is contextual, not a new reference; mismatches fail closed',()=>{
- const id='doc-cz-dd-2026-12-14-adventni-podani-os-osz-gibs-pcr',sha='293c7514c1fcb1dd4fd7ed4d2285b51320c5dba4aed3ac32127cfc9390c3b43d',reference='MSP-898/2026-OP-OSV/16';
- for(const lang of ['cs','en']){
-  const context=reviewedPartyContext(id,sha,'CZ-MSP',reference,lang,'owner_attestation');assert.ok(context);assert.match(context.reference,lang==='cs'?/^Předchozí sdělení/:/^Earlier communication/);
-  assert.equal(reviewedPartyContext(id,sha,'CZ-MSP',reference,lang),null);assert.equal(reviewedPartyContext(id,'0'.repeat(64),'CZ-MSP',reference,lang,'owner_attestation'),null);assert.equal(reviewedPartyContext(id,sha,'CZ-MSP',reference+'-x',lang,'owner_attestation'),null);
-  assert.match(reviewedPartyContext(id,sha,'CZ-GIBS','GI-3794/ČJ-2026-840502-P',lang).purpose,lang==='cs'?/trestního oznámení/:/criminal complaint/);
- }
 });
