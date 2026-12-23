@@ -1,1 +1,27 @@
-{"documents":[],"prior_release_sha":"06336a038bee1e20bfa58edc6686eeda32f1c827","prior_worker_version":"2ca39255-fd70-48c0-b253-96b190ec31e6","schema_version":1,"source_sha":"b859fec6e594074846f7ad29bde45c22c6168f65","web_assets":{"artifact_sha256":"40452e99369c36a1285658ccfbacd781035bc413b20ffc5f1dc8fec7b5dac884","audit_run":51202845817,"paths":["assets/editorial/charta-77-redakcni-ilustrace.webp","en.html","explorer/app.mjs","explorer/case-cards.mjs","explorer/curated-labels.mjs","explorer/document-evidence.mjs","explorer/index.html","explorer/registry.mjs","explorer/spisovna.css","explorer/thematic.mjs","index.html","live-dockets.js","news/15122026-014.html","news/index.html","zpravy/15122026-014.html","zpravy/index.html"],"source_sha":"b859fec6e594074846f7ad29bde45c22c6168f65"}}
+{
+  "schema_version": 1,
+  "source_sha": "4b923b0082cb398d8badba7adf413437bc98c4ed",
+  "prior_release_sha": "06336a038bee1e20bfa58edc6686eeda32f1c827",
+  "prior_worker_version": "d9e691c9-a3aa-44e1-82fa-89993a058d6a",
+  "documents": [],
+  "archive_restoration_v1": {
+    "schema_version": 1,
+    "source_commit": "69a15a580ad403ad425ac23cf13986e3224a87b5",
+    "rows": [
+      {
+        "id": "doc-cz-batch-2026-11-24-29-ks-brno-doplneni-zasahove-zaloby",
+        "path": "/documents/2026-11-19/29-ks-brno-doplneni-zasahove-zaloby-verejna-kopie.pdf",
+        "sha256": "6a3ed6b1fd3ce14dc5ddfb76cd969f2e04a5c332825e4419c28cafdd2a18e83c",
+        "size": 1423438,
+        "git_blob": "f9b5fbb25a8c6d6cfd6dc800323cb0bdcf4cb0b5"
+      },
+      {
+        "id": "doc-cz-uoou-2026-08-26-uoou-05841-26-3",
+        "path": "/documents/report-04082026-010/77-uoou-05841-26-3-2026-08-26.pdf",
+        "sha256": "276b1be00614fcae3987ca15a9293591cdeb297f5031204142fbef1e2dfa56d9",
+        "size": 26936,
+        "git_blob": "567ec062bcc0178903b72386a549ac9a3893c667"
+      }
+    ]
+  }
+}
