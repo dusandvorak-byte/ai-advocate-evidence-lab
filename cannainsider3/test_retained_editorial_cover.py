@@ -104,6 +104,12 @@ class EditorialCoverTest(unittest.TestCase):
                 pair={**base,"index.html":marker,"en.html":marker}
                 body=module(pair)
                 self.assertTrue(activation.context_chronology_enabled(body))
+                self.assertFalse(activation.actor_chronology_enabled(body))
+                actor=activation.ACTOR_CHRONOLOGY_MARKER
+                both={**pair,"index.html":marker+actor,"en.html":marker+actor}
+                self.assertTrue(activation.actor_chronology_enabled(module(both)))
+                for invalid in ({**both,"en.html":marker},{**both,"index.html":marker+actor*2}, {**both,"news/index.html":actor}):
+                    with self.assertRaises(ValueError):activation.actor_chronology_enabled(module(invalid))
                 desc=seal_pins(root,pair)
                 self.assertTrue(activation.context_chronology_expected(root,desc))
                 (root/payload.GIT_PREFIX/"en.html").write_bytes(b"wrong")

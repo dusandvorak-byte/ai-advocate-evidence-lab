@@ -1474,6 +1474,58 @@ def install_context_chronology(work,editorial_module):
         require(src.count(old)==1,"chronology context replacement boundary differs")
         src=src.replace(old,new,1)
     worker.write_text(src)
+    install_actor_chronology(work,editorial_module)
+
+ACTOR_CHRONOLOGY_MARKER=b'<meta name="ci-chronology-actor-generation" content="actor-v2">'
+
+def actor_chronology_enabled(editorial_module):
+    if not editorial_module or ACTOR_CHRONOLOGY_MARKER.replace(b'"', b'\\"') not in editorial_module:
+        return False
+    require(context_chronology_enabled(editorial_module), "actor presentation requires chronology context")
+    prefix=b"export const editorialFiles="
+    lines=[line for line in editorial_module.splitlines() if line.startswith(prefix)]
+    require(len(lines)==1 and lines[0].endswith(b";"), "actor chronology generation invalid")
+    files=json.loads(lines[0][len(prefix):-1])
+    counts={p:raw.count(ACTOR_CHRONOLOGY_MARKER.decode('ascii')) for p,raw in files.items()}
+    require({p for p,n in counts.items() if n}==CONTEXT_CHRONOLOGY_HOMES and all(counts[p]==1 for p in CONTEXT_CHRONOLOGY_HOMES), "actor opt-in must occur exactly once in both sealed homes")
+    return True
+
+
+def install_actor_chronology(work,editorial_module):
+    if not actor_chronology_enabled(editorial_module):return
+    worker=work/"cannainsider3/unified-preview-worker.mjs"
+    projection=work/"cannainsider3/runtime-live-slalom-projection.mjs"
+    src=worker.read_text()
+    sl=projection.read_text()
+    require(src.count("import {projectLiveSlalom,attachProjectedSlalom}")==1,"actor projection import boundary differs")
+    src=src.replace("import {projectLiveSlalom,attachProjectedSlalom}","import {projectLiveSlalom,attachProjectedSlalom,reviewedPartyContext}",1)
+    pairs=(
+        (" const institutionalIds=new Set(recipients.map(r=>r.id));\n if((incoming||outgoing&&owners)&&senderInstitution)institutionalIds.add(c.institution_id);\n if(outgoing&&ownerAuthored&&byInstitution.has('CZ-DD'))institutionalIds.add('CZ-DD');", ' const senderIds=new Set();\n const alias={"Dušan Dvořák":"CZ-DD","Mgr. Dušan Dvořák":"CZ-DD","Edukativní konopná klinika, z. s., zastoupená Mgr. Dušanem Dvořákem":"CZ-EKK","Educational Cannabis Clinic, represented by Mgr. Dušan Dvořák":"CZ-EKK","Ganja For All Animals, z. s.":"CZ-GFAA"};\n if(incoming&&senderInstitution)senderIds.add(c.institution_id);\n if(outgoing){\n  if(explicitAuthor){\n   const exact=new Set();\n   if(Object.hasOwn(alias,explicitAuthor)&&byInstitution.has(alias[explicitAuthor]))exact.add(alias[explicitAuthor]);\n   for(const [id,actor] of byInstitution)if([\'person\',\'ngo\',\'association\'].includes(actor.type)&&[actor.name,actor.name_cs,actor.name_en].includes(explicitAuthor))exact.add(id);\n   if(exact.size===1)senderIds.add([...exact][0]);\n  }else if(owners&&senderInstitution)senderIds.add(c.institution_id);\n  else if(ownerAuthored&&byInstitution.has(\'CZ-DD\'))senderIds.add(\'CZ-DD\');\n }\n const institutionalIds=new Set([...recipients.map(r=>r.id),...senderIds]);'),
+        ('recipients,institutionalIds:[...institutionalIds]', 'recipients,senderIds:[...senderIds],institutionalIds:[...institutionalIds]'),
+        ('seen.add(id);\n  recipients.push(', 'seen.add(id);\n  const context=reviewedPartyContext(c.id,c.public?.sha256,id,reference,lang,basis);\n  recipients.push('),
+        ("reference:typeof reference==='string'?reference:'',", "reference:typeof reference==='string'?(context?.reference||reference):'',purpose:context?.purpose||'',source:context?.source||'',"),
+        ("(r.basis?' · '+r.basis:'')", "(r.basis?' · '+r.basis:'')+(r.purpose?' · '+r.purpose+' ('+r.source+')':'')"),
+        ("esc(d.people.sender)+' · '+when", '\'<span data-sender-ids="\'+esc(d.people.senderIds.join(\' \'))+\'">\'+esc(d.people.sender)+\'</span> · \'+when'),
+        ("const when=date(t('Kdy (datum listiny):','When (document date):'),d.issue_date);", "const when=date(t('Kdy (datum listiny):','When (document date):'),d.issue_date)||t('Datum listiny nedoloženo','Document date unrecorded');"),
+        ("const when=date(t('Kdy (datum listiny):','When (document date):'),d.issue_date)||t('Datum listiny nedoloženo','Document date unrecorded');", "const when=d.issue_date?date(t('Kdy (datum listiny):','When (document date):'),d.issue_date):t('Datum listiny nedoloženo','Document date unrecorded');"),
+        ("(en?'Institution':'Instituce')", "(en?'Actor (sender or addressee)':'Aktér (odesílatel nebo adresát)')"),
+        ("(en?'All institutions':'Všechny instituce')", "(en?'All actors':'Všichni aktéři')"),
+    )
+    for old,new in pairs:
+        require(src.count(old)==1,"actor chronology replacement boundary differs")
+        src=src.replace(old,new,1)
+    slalom_pairs=(
+        (' const role=roleNames[r.role];', ' const role=roleNames[r.role];\n const context=reviewedPartyContext(r.document_id,r.pdf_sha256,r.recipient_id,r.reference,lang,r.recipient_basis);'),
+        ('const detail=(r.recipient_unit_cs?', 'const detail=(context?\'<br><small class="ci-party-purpose">\'+esc(context.purpose+\' (\'+context.source+\')\')+\'</small>\':\'\')+(r.recipient_unit_cs?'),
+        ("esc(r.reference||t('Bez ověřeného č. j.','No verified reference'))", "esc(context?.reference||r.reference||t('Bez ověřeného č. j.','No verified reference'))"),
+    )
+    for old,new in slalom_pairs:
+        require(sl.count(old)==1,"actor Slalom replacement boundary differs")
+        sl=sl.replace(old,new,1)
+    sl+="\n// Reviewed public copy, 14 Dec 2026, p.1 and p.25 (purpose of the filing, not delivery).\n// Exact identity plus exact reference; no aliases of a different document or guesses.\nexport function reviewedPartyContext(docId,sha,id,reference,lang,basis){\n if(docId!=='doc-cz-dd-2026-12-14-adventni-podani-os-osz-gibs-pcr'||sha!=='293c7514c1fcb1dd4fd7ed4d2285b51320c5dba4aed3ac32127cfc9390c3b43d')return null;\n const en=lang==='en',t=(cs,e)=>en?e:cs;\n const rows={\n 'CZ-PCR-KRPO':['KRPM-155553-3/ČJ-2026-141271; KRPM-100092/ČJ-2026-1412UO',t('Stížnost a žádost podle zákona č. 106/1999 Sb.','Complaint and request under Act No. 106/1999')],\n 'CZ-GIBS':['GI-3794/ČJ-2026-840502-P',t('Přímý adresát trestního oznámení','Direct addressee of criminal complaint')],\n 'CZ-OS-PRO':['15 Nt 3103/2026; 15 Nt 3104/2026; 15 Nt 3105/2026; 15 Nt 3106/2026',t('Hlavní adresát soudní stížnosti; čtyři spisy','Main addressee of court complaint; four files')],\n 'CZ-OSZ-PV':['1 ZT 11/2010; ZN 4/2026',t('Hlavní adresát stížnosti státnímu zastupitelství','Main addressee of complaint to public prosecutor')],\n 'CZ-MSP':['MSP-898/2026-OP-OSV/16',t('Procesní účel adresování nedoložen','Purpose of addressing not established')]\n };\n if(!Object.hasOwn(rows,id)||rows[id][0]!==reference||(id==='CZ-MSP'&&basis!=='owner_attestation'))return null;\n return {purpose:rows[id][1],reference:id==='CZ-MSP'?t('Předchozí sdělení z 9. 12. 2026, č. j. ','Earlier communication dated 9 Dec 2026, ref. ')+reference:reference,source:id==='CZ-MSP'?t('kontext: str. 1; adresát potvrzen autorem','context: p. 1; addressee confirmed by author'):t('zdroj: str. 1, 25','source: pp. 1, 25')};\n}\n"
+    worker.write_text(src)
+    projection.write_text(sl)
+
 
 
 def date_runtime_enabled(manifest_raw):
