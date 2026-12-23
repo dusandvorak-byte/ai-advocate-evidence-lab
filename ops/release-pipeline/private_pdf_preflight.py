@@ -680,9 +680,10 @@ def signature_inventory(doc, raw_size, *, verified_absent=()):
 
 
 
-def check_raw_pdf_actions(reader, max_objects, *, allow_reviewed_legacy_uris=False, verified_classic_proof=None):
-    require(not (allow_reviewed_legacy_uris and verified_classic_proof is not None),'signature profile exceptions cannot be combined')
+def check_raw_pdf_actions(reader, max_objects, *, allow_reviewed_legacy_uris=False, verified_classic_proof=None, verified_c2pa_proof=None):
+    require(sum((bool(allow_reviewed_legacy_uris),verified_classic_proof is not None,verified_c2pa_proof is not None))<=1,'profile exceptions cannot be combined')
     verified_classic_root=classic_raw_action_identity(reader,verified_classic_proof) if verified_classic_proof is not None else None
+    verified_c2pa_roots=c2pa_raw_action_identity(reader,verified_c2pa_proof) if verified_c2pa_proof is not None else ()
     from pypdf.generic import (
         DictionaryObject, ArrayObject,
         IndirectObject, NameObject
@@ -796,7 +797,8 @@ def check_raw_pdf_actions(reader, max_objects, *, allow_reviewed_legacy_uris=Fal
 
             require('/AA' not in value, 'automatic PDF action prohibited')
             if '/OpenAction' in value:
-                require(verified_classic_root is not None and value is reader.trailer['/Root'] and signed_xref_ref(reader.trailer.raw_get('/Root'))==verified_classic_root and classic_internal_destination(value,reader),'automatic PDF action prohibited')
+                require((verified_classic_root is not None and value is reader.trailer['/Root'] and signed_xref_ref(reader.trailer.raw_get('/Root'))==verified_classic_root and classic_internal_destination(value,reader)) or
+                        (any(value is root for root in verified_c2pa_roots) and c2pa_exact_destination(value)),'automatic PDF action prohibited')
 
             action_type = str(value.get('/S', ''))
 
@@ -1447,6 +1449,395 @@ def signed_xref_qpdf(path, argv, proof):
     return signed_xref_qpdf_result(code,stdout,stderr,path,proof)
 
 
+# Development candidate, not an installed policy. The two exact reviewed files
+# are Adobe linearized, not incrementally appended; startxref=0 is the structural
+# first-section sentinel and final startxref=116 addresses the first xref
+# stream. The complete raw sequential index is independently cross-checked.
+# QPDF --check still emits exact linearization warnings (exit 3); this optional
+# profile records that fact, requires explicit policy adoption, and never
+# represents a warning-free final inspection.
+LINEARIZED_SIGNED_PROFILE = 'exact_adobe_linearized_signed_hint_warning_v1'
+LINEARIZED_SIGNED_INPUTS = {
+    # (size, split, total, front, tail, tailoff, hint, hintoff, hintlen,
+    # firstend, pages, sigxref, fieldxref, check warning count, normalized hash)
+    'fc73ed0c958ef3c5c296e5d22a0da406da9153ab2809264f97e4e4480c97a4ce': (
+        169236,46,74,64,24,168862,73,495,283,45919,4,14,31,24,
+        '4a25e9f053bd46a93a5a17f9c6922b8905fe88ca7f9f62e60be1920db56e8d56'),
+    '0f76707a63f4c8db8f7dfda02d5f5cc5c33c2543b079a7cfb82faf402a2ccd0d': (
+        182992,48,80,68,26,182615,79,502,298,56724,6,20,37,25,
+        '55b59c1d747c96fc00a784052f5512cf12d8f629802f497c1b40c8c3afde313d'),
+}
+
+def exact_linearized_profile_enabled(profile, publisher_poppler_free, expected_sha):
+    return (publisher_poppler_free and expected_sha in LINEARIZED_SIGNED_INPUTS
+            and profile.get('exact_linearized_signed_profile') == LINEARIZED_SIGNED_PROFILE
+            and LINEARIZED_SIGNED_PROFILE in profile.get('revision_profiles', []))
+
+def linearized_qpdf_check_result(code, stdout, stderr, path, proof):
+    # No generic warning or exit-code exception. Only the exact QPDF 12.4.4
+    # diagnostic bytes after replacing its actual path prefix are eligible.
+    require(isinstance(proof, dict) and proof.get('profile') == LINEARIZED_SIGNED_PROFILE
+            and proof.get('sha256') in LINEARIZED_SIGNED_INPUTS, 'linearized proof identity')
+    bounds = LINEARIZED_SIGNED_INPUTS[proof['sha256']]
+    path = os.fsencode(path)
+    require(proof.get('xref_rows') == bounds[2] and proof.get('full_signed_range') is True
+            and proof.get('warning_count') == bounds[-2] and proof.get('warning_sha256') == bounds[-1],
+            'linearized proof mismatch')
+    require(code == 3 and stdout == (b'checking ' + path + b'\nPDF Version: 1.7\nFile is not encrypted\nFile is linearized\n'),
+            'expected exact linearized warning exit/output')
+    lines = stderr.splitlines(keepends=True)
+    prefix = b'WARNING: ' + path + b': '
+    require(len(lines) == bounds[-2] + 1 and lines[-1] == b'qpdf: operation succeeded with warnings\n'
+            and all(line.startswith(prefix) and line.endswith(b'\n') for line in lines[:-1]),
+            'unexpected linearized warning shape')
+    normalized = b''.join(b'WARNING: <PDF>: ' + line[len(prefix):] for line in lines[:-1]) + lines[-1]
+    require(sha(normalized) == bounds[-1], 'unexpected linearized warning bytes')
+    return 'qpdf_cli_exact_linearization_warning'
+
+def exact_linearized_signed_validate(raw, path, reader):
+    # The caller runs this on the full sealed original before any warning
+    # exception; path/raw/strict reader identities must agree. No bytes altered.
+    digest=sha(raw); require(digest in LINEARIZED_SIGNED_INPUTS,'not an exact pinned linearized candidate')
+    size,split,total,front,tail,tailoff,hint,hintoff,hintlen,firstend,pages,sigx,fieldx,wcount,wsha=LINEARIZED_SIGNED_INPUTS[digest]
+    require(len(raw)==size and Path(path).read_bytes()==raw,'linearized sealed input mismatch')
+    where=reader.stream.tell()
+    try:
+        reader.stream.seek(0); require(reader.stream.read(size+1)==raw,'linearized strict reader input mismatch')
+    finally: reader.stream.seek(where)
+    a=reader
+    marker=list(re.finditer(rb'(?:(?<=\r)|(?<=\n)|\A)startxref[\r\n]+(\d+)[\r\n]+%%EOF[\r\n]',raw))
+    require(len(marker)==2 and [int(x[1]) for x in marker]==[0,116]
+            and not raw[marker[-1].end():].strip(),'linearized structural markers')
+    require(not a.is_encrypted and len(a.pages)==pages and set(a.trailer)=={'/Root','/Info','/ID','/Size'}
+            and int(a.trailer['/Size'])==total,'linearized parser and merged trailer')
+    lin=a.get_object(split)
+    signed_xref_keys(lin,{'/Linearized','/L','/O','/E','/N','/T','/H'})
+    require(int(lin['/Linearized'])==1 and int(lin['/L'])==len(raw) and int(lin['/O'])==signed_xref_ref(a.pages[0].indirect_reference)
+            and int(lin['/E'])==firstend and int(lin['/N'])==pages and int(lin['/T'])==tailoff-1 and list(lin['/H'])==[hintoff,hintlen],
+            'linearized fields')
+    require(a.xref[0][split]==16 and a.xref[0][front]==116 and a.xref[0][tail]==tailoff and a.xref[0][hint]==hintoff
+            and raw[hintoff:hintoff+hintlen].rstrip().endswith(b'endobj'),'linearized indexed structures')
+    rows={}; physical={}
+    with fitz.open(stream=raw,filetype='pdf') as d:
+        require(not d.is_encrypted and not d.is_repaired and len(d)==pages and d.xref_length()==total and d.embfile_count()==0,
+                'linearized native parser')
+        for xid,start,count,widths,expected_prev in ((front,split,total-split,[1,2,1],tailoff),(tail,0,split,[1,3,1],None)):
+            x=a.get_object(xid)
+            signed_xref_keys(x,{'/DecodeParms','/Filter','/ID','/Info','/Root','/Size','/Type','/W'} |
+                             ({'/Index','/Prev'} if xid==front else set()))
+            require(x['/Type']=='/XRef' and x['/Filter']=='/FlateDecode' and list(x.get('/Index',[0,x['/Size']]))==[start,count]
+                    and int(x['/Size'])==start+count and list(x['/W'])==widths,'linearized xref shape')
+            signed_xref_keys(x['/DecodeParms'],{'/Columns','/Predictor'})
+            require(int(x['/DecodeParms']['/Columns'])==sum(widths) and int(x['/DecodeParms']['/Predictor'])==12,'linearized predictor')
+            require(x.get('/Prev')==expected_prev and signed_xref_ref(x.raw_get('/Root'))==signed_xref_ref(a.trailer.raw_get('/Root'))
+                    and signed_xref_ref(x.raw_get('/Info'))==signed_xref_ref(a.trailer.raw_get('/Info'))
+                    and list(x['/ID'])==list(a.trailer['/ID']),'linearized xref identity/linkage')
+            data=x.get_data();width=sum(widths);require(len(data)==count*width and data==d.xref_stream(xid),'linearized xref decode agreement')
+            for i in range(count):
+                off=i*width;line=[];k=start+i
+                for w in widths:line.append(int.from_bytes(data[off:off+w],'big'));off+=w
+                require(k not in rows,'linearized xref coverage overlap');rows[k]=tuple(line)
+                typ,loc,gen=line
+                if typ==0: require(k==0 and loc==0 and gen==0,'linearized unexpected free row')
+                elif typ==1:
+                    require(k>0 and gen==0 and 0<loc<len(raw) and re.match(rb'%d 0 obj\b'%k,raw[loc:]) is not None,'linearized physical object')
+                    physical[k]=loc
+                elif typ==2: require(k>0 and loc>0 and gen>=0,'linearized compressed entry')
+                else: raise ValueError('unsupported linearized xref type')
+        require(set(rows)==set(range(total)) and len(set(physical.values()))==len(physical),'linearized xref closure')
+        require(a.xref=={0:physical} and a.xref_objStm=={k:v[1:] for k,v in rows.items() if v[0]==2},
+                'linearized strict pypdf xref mismatch')
+        scanned={}
+        for m in re.finditer(rb'(?:\A|(?<=[\r\n]))(\d+) 0 obj\b',raw):
+            k=int(m[1]);require(k not in scanned,'linearized duplicate physical header');scanned[k]=m.start(1)
+        require(scanned==physical,'linearized physical xref closure')
+        require(raw[:16].startswith(b'%PDF-1.7'),'linearized original header')
+        ordered=sorted((v,k) for k,v in physical.items())
+        for j,(offset,k) in enumerate(ordered):
+            stop=ordered[j+1][0] if j+1<len(ordered) else len(raw);chunk=raw[offset:stop]
+            ends=list(re.finditer(rb'(?:\A|(?<=[\r\n]))endobj\b',chunk))
+            require(len(ends)==1,'linearized physical object end')
+            ending=chunk[ends[0].end():]
+            if k in (front,tail):
+                require(re.fullmatch(rb'\s*startxref\s+\d+\s+%%EOF\s*',ending) is not None,'linearized trailer closure')
+            else: require(not ending.strip(),'linearized unindexed content')
+        qrows={}
+        for line in run(['qpdf','--show-xref',path]).decode('ascii').splitlines():
+            m=re.fullmatch(r'(\d+)/0: uncompressed; offset = (\d+)',line)
+            if m:k,loc=map(int,m.groups());v=(1,loc,0)
+            else:
+                m=re.fullmatch(r'(\d+)/0: compressed; stream = (\d+), index = (\d+)',line)
+                require(m is not None,'unexpected linearized qpdf xref row');k,loc,i=map(int,m.groups());v=(2,loc,i)
+            require(k not in qrows,'duplicate linearized qpdf xref');qrows[k]=v
+        require(qrows=={k:v for k,v in rows.items() if k},'linearized independent QPDF xref mismatch')
+        from pypdf.generic import StreamObject
+        for objstm in sorted(set(v[1] for v in rows.values() if v[0]==2)):
+            o=a.get_object(objstm);require(isinstance(o,StreamObject) and o['/Type']=='/ObjStm' and o['/Filter']=='/FlateDecode','linearized object stream')
+            signed_xref_keys(o,{'/Filter','/First','/N','/Type'})
+            stream=o.get_data();cnt=int(o['/N']);first=int(o['/First'])
+            require(0<cnt<=total and 0<first<len(stream) and d.xref_stream(objstm)==stream,'linearized object stream decode')
+            header=stream[:first]
+            require(re.fullmatch(rb'(?:\s*\d+\s+\d+){%d}\s*'%cnt,header) is not None,'linearized object stream header')
+            nums=list(map(int,re.findall(rb'\d+',header)));pairs=list(zip(nums[::2],nums[1::2]));offs=[t[1] for t in pairs]
+            require(len(set(x[0] for x in pairs))==cnt and offs==sorted(set(offs)) and offs[0]==0 and offs[-1]<len(stream)-first,'linearized object stream offsets')
+            require({k:(2,objstm,j) for j,(k,off) in enumerate(pairs)}=={k:v for k,v in rows.items() if v[0]==2 and v[1]==objstm},'linearized compressed index closure')
+        # Strictly establish physical signature contents-only exclusion and
+        # exact full-file signed range. Ordinary action/navigation/widget scans
+        # still run in inspect_structure unmodified, after this proof.
+        form=a.trailer['/Root']['/AcroForm'];require(len(form['/Fields'])==1,'linearized field count')
+        field=form['/Fields'][0];require(signed_xref_ref(field)==fieldx,'linearized exact field')
+        sig=field.get_object().raw_get('/V');require(signed_xref_ref(sig)==sigx,'linearized exact signature')
+        sig=sig.get_object();require(sig['/SubFilter']=='/adbe.pkcs7.detached','linearized signature subfilter')
+        br=list(map(int,sig['/ByteRange']));require(len(br)==4 and br[0]==0 and 0<br[1]<br[2]<len(raw)
+                    and br[2]+br[3]==len(raw),'linearized full ByteRange')
+        inv=signature_inventory(d,len(raw))
+        require(len(inv)==1 and inv[0]['xref']==sigx and inv[0]['byte_range']==br and inv[0]['covers_document_end'],'linearized native signature inventory')
+        pos=physical[sigx];end=raw.find(b'endobj',br[2]);match=list(re.finditer(rb'/Contents[ \r\n\t]*(<([A-Fa-f0-9]+)>)',raw[pos:end]))
+        require(len(match)==1 and pos+match[0].start(1)==br[1] and pos+match[0].end(1)==br[2]
+                and bytes.fromhex(match[0][2].decode())==bytes(sig['/Contents']),'linearized physical Contents gap')
+        require(all(bool(d.xref_object(k,compressed=False)) and d.xref_object(k,compressed=False)!='null' for k in range(1,total)),
+                'linearized native xref closure')
+    return {'profile':LINEARIZED_SIGNED_PROFILE,'sha256':digest,'xref_rows':total,
+            'full_signed_range':True,'warning_count':wcount,'warning_sha256':wsha}
+
+def exact_linearized_qpdf(path,proof):
+    require(proof.get('sha256') in LINEARIZED_SIGNED_INPUTS
+            and sha(Path(path).read_bytes())==proof['sha256'],'linearized QPDF exact source mismatch')
+    return linearized_qpdf_check_result(*run_bounded(['qpdf','--check',path],timeout=30,
+              stdout_limit=16*1024*1024,stderr_limit=1024*1024),path,proof)
+
+
+
+# Exactly one owner-reviewed C2PA append candidate. This profile asserts
+# structural evidence only; separate independently authenticated C2PA
+# signature, issuer revocation, untrusted-time limitation, provenance, privacy
+# and owner review remain mandatory. No generic embedded-file exception.
+from pypdf.generic import StreamObject, TextStringObject, ByteStringObject, BooleanObject
+import struct
+C2PA_OUT49_PROFILE='exact_out49_c2pa_append_v1'
+C2PA_OUT49_SHA='ff64c35f15aaebf60ab7f2df236ee6ac907bff4ef747f8936d74544168e1055c'
+C2PA_OUT49_PREFIX_SHA='b299d071e476bc7ea3771eb5c88dff93ad6c78e79149ba78d932d8e9d386c22b'
+C2PA_OUT49_MANIFEST_SHA='bb906625f11c912c3f838da443a0b7cb11952df836d8febf9424f16730a18402'
+C2PA_OUT49_GRAPH_SHA='1d9bd2920ed83423dbe77f8aa6afd5bc3cac4f1294b840531c9cf4f3f3596fb4'
+C2PA_OUT49_ASSET_SHA='de3f3d767b3642c67fcfde37e867cee1b53b6453bbda0dcfb3edf4df0d212bd5'
+C2PA_OUT49_EXTERNAL_VALIDATOR_REPORT_SHA='61118352b5d648a6f4ea5de1f0ee08e19649348fb44e14a9db7597e4342520b6'
+
+def c2pa_canon(v):
+    if isinstance(v, IndirectObject):return ['ref', v.idnum, v.generation]
+    if isinstance(v, DictionaryObject):return ['dict', [[k,c2pa_canon(v.raw_get(k))] for k in sorted(v.keys(), key=str)], [sha(v.get_data()),sha(v._data)] if isinstance(v,StreamObject) else None]
+    if isinstance(v, ArrayObject):return ['array',[c2pa_canon(x) for x in v]]
+    if isinstance(v, BooleanObject):return ['bool',v.value]
+    if isinstance(v, NullObject):return ['null']
+    if isinstance(v, NameObject):return ['name',str(v)]
+    if isinstance(v, TextStringObject):return ['text',str(v),sha(v.original_bytes)]
+    if isinstance(v, ByteStringObject):return ['bytes',sha(bytes(v))]
+    if isinstance(v, NumberObject):return ['int',int(v)]
+    if isinstance(v, FloatObject):return ['float',str(v)]
+    raise ValueError('unsupported graph primitive '+type(v).__name__)
+def c2pa_exactref(ref,n,g):return isinstance(ref,IndirectObject) and (ref.idnum,ref.generation)==(n,g)
+def c2pa_digest(v):return sha(json.dumps(v,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode())
+def c2pa_jumbf_boxes(b):
+    ans=[]
+    def walk(p,q,depth):
+        require(depth<=8,'JUMBF depth')
+        while p<q:
+            require(len(ans)<64 and q-p>=8,'JUMBF count/header')
+            n,t=struct.unpack_from('>I4s',b,p)
+            require(n>=8 and p+n<=q and t in (b'jumb',b'jumd',b'bfdb',b'bidb',b'cbor'),'JUMBF type/length')
+            ans.append([depth,p,n,t.decode()])
+            if t==b'jumb':walk(p+8,p+n,depth+1)
+            p+=n
+        require(p==q,'JUMBF trailing bytes')
+    walk(0,len(b),0)
+    require(len(ans)==22 and ans[0]==[0,0,24296,'jumb'],'JUMBF shape')
+    return ans
+def c2pa_exact_destination(root):
+    a=root.raw_get('/OpenAction')
+    return isinstance(a,ArrayObject) and len(a)==5 and c2pa_exactref(a[0],1,0) and str(a[1])=='/XYZ' and isinstance(a[2],NullObject) and isinstance(a[3],NullObject) and isinstance(a[4],NumberObject) and int(a[4])==0
+
+
+def c2pa_raw_action_identity(reader, proof):
+    require(proof=={'profile':C2PA_OUT49_PROFILE,'sha256':C2PA_OUT49_SHA,'prefix_sha256':C2PA_OUT49_PREFIX_SHA},'exact C2PA proof missing')
+    where=reader.stream.tell()
+    try:
+        reader.stream.seek(0); data=reader.stream.read(125163)
+    finally: reader.stream.seek(where)
+    full=len(data)==125162 and sha(data)==C2PA_OUT49_SHA
+    prior=len(data)==99997 and sha(data)==C2PA_OUT49_PREFIX_SHA
+    require(full or prior,'exact C2PA action reader identity mismatch')
+    require(c2pa_exactref(reader.trailer.raw_get('/Root'),216,1 if full else 0),'exact C2PA root binding mismatch')
+    require(c2pa_exactref(reader.pages[0].indirect_reference,1,0),'exact C2PA first page binding')
+    roots=(reader.trailer['/Root'], reader.get_object(IndirectObject(216,0,reader))) if full else (reader.trailer['/Root'],)
+    require(all(c2pa_exact_destination(r) for r in roots),'exact C2PA internal destination')
+    return roots
+
+def c2pa_validate_graph(raw, profile):
+    require(len(raw)==125162 and sha(raw)==C2PA_OUT49_SHA,'candidate bytes differ')
+    pfx=raw[:99997];require(sha(pfx)==C2PA_OUT49_PREFIX_SHA,'prefix differs')
+    require([(m.start(),int(m.group(1))) for m in re.finditer(rb'startxref\s*(\d+)\s*%%EOF',raw)]==[(99975,95429),(125139,124934)],'revision pointers')
+    require(raw[95429:95429+11]==b'xref\n0 218\n','prefix xref header')
+    old_entries={}
+    lines=raw[95440:99800].splitlines()
+    require(len(lines)==218,'prefix entry count')
+    for n,line in enumerate(lines):
+        m=re.fullmatch(rb'(\d{10}) (\d{5}) ([fn]) ?',line)
+        require(m is not None,'prefix xref row')
+        off,g,status=int(m[1]),int(m[2]),m[3]
+        if n==0:require((off,g,status)==(0,65535,b'f'),'prefix free entry')
+        else:
+            require(g==0 and status==b'n' and raw[off:off+len(f'{n} 0 obj')]==f'{n} 0 obj'.encode(),'prefix xref points to wrong object')
+            old_entries[n]=off
+    tail=raw[124934:]
+    require(tail.startswith(b'xref\n216 1\n0000099997 00001 n \n218 2\n0000100336 00000 n \n0000124736 00000 n \ntrailer\n<< /Size 220 /Root 216 1 R /Prev 95429 /ID ['),'append xref/trailer exact shape')
+    require([(99997+m.start(),m.group(0)) for m in re.finditer(rb'(?m)^\d+ \d+ obj\r?$',raw[99997:])]==[(99997,b'216 1 obj'),(100336,b'218 0 obj'),(124736,b'219 0 obj')],'append object inventory')
+    old=PdfReader(io.BytesIO(pfx),strict=True);new=PdfReader(io.BytesIO(raw),strict=True)
+    require(not old.is_encrypted and not new.is_encrypted and len(old.pages)==len(new.pages)==5,'pypdf page/crypto')
+    require(old.xref[0]==old_entries and new.xref[0]=={**old_entries,218:100336,219:124736} and new.xref[1]=={216:99997} and not old.xref_objStm and not new.xref_objStm,'independent xref disagreement')
+    require(c2pa_exactref(old.trailer.raw_get('/Root'),216,0) and c2pa_exactref(new.trailer.raw_get('/Root'),216,1),'root generation')
+    require(c2pa_exactref(old.trailer.raw_get('/Info'),217,0) and c2pa_exactref(new.trailer.raw_get('/Info'),217,0),'pypdf inherited Info')
+    require(c2pa_canon(old.trailer.raw_get('/ID'))==c2pa_canon(new.trailer.raw_get('/ID')) and c2pa_canon(old.trailer.raw_get('/DocChecksum'))==c2pa_canon(new.trailer.raw_get('/DocChecksum')),'ID/checksum changed')
+    oldroot=old.trailer['/Root'];newroot=new.trailer['/Root'];historical=new.get_object(IndirectObject(216,0,new))
+    require(c2pa_canon(oldroot)==c2pa_canon(historical),'historical root changed')
+    require(set(newroot.keys())-set(oldroot.keys())=={'/AF','/Names'} and not set(oldroot.keys())-set(newroot.keys()),'root changed outside manifest edges')
+    require(all(c2pa_canon(oldroot.raw_get(k))==c2pa_canon(newroot.raw_get(k)) for k in oldroot.keys()),'root prior values changed')
+    require(c2pa_exact_destination(oldroot) and c2pa_exact_destination(newroot) and c2pa_exact_destination(historical),'non-internal destination')
+    entries=[]
+    for n in range(1,218):
+        x=old.get_object(IndirectObject(n,0,old));y=new.get_object(IndirectObject(n,0,new))
+        require(c2pa_canon(x)==c2pa_canon(y),'old raw graph object changed '+str(n))
+        entries.append([n,0,c2pa_digest(c2pa_canon(x))])
+    af=newroot.raw_get('/AF');names=newroot.raw_get('/Names')
+    require(isinstance(af,ArrayObject) and len(af)==1 and c2pa_exactref(af[0],219,0),'bad AF edge')
+    require(set(names.keys())=={'/EmbeddedFiles'} and set(names['/EmbeddedFiles'].keys())=={'/Names'},'unexpected name trees')
+    namearr=names['/EmbeddedFiles'].raw_get('/Names')
+    require(isinstance(namearr,ArrayObject) and len(namearr)==2 and str(namearr[0])=='Content Credentials' and c2pa_exactref(namearr[1],219,0),'bad names edge')
+    filespec=new.get_object(IndirectObject(219,0,new));stream=new.get_object(IndirectObject(218,0,new))
+    require(set(filespec)=={'/AFRelationship','/Desc','/F','/EF','/Subtype','/Type','/UF'} and str(filespec['/AFRelationship'])=='/C2PA_Manifest' and str(filespec['/Type'])=='/Filespec' and str(filespec['/Subtype'])=='application/c2pa' and all(str(filespec[x])=='Content Credentials' for x in ('/Desc','/F','/UF')),'filespec exact dictionary')
+    require(set(filespec['/EF'])=={'/F'} and c2pa_exactref(filespec['/EF'].raw_get('/F'),218,0),'filespec stream edge')
+    require(isinstance(stream,StreamObject) and set(stream)=={'/Type','/Subtype'} and str(stream['/Type'])=='/EmbeddedFile' and str(stream['/Subtype'])=='/application/c2pa','manifest stream exact fields')
+    manifest=stream.get_data();require(len(manifest)==24296 and sha(manifest)==C2PA_OUT49_MANIFEST_SHA and manifest==stream._data==raw[100422:124718],'manifest bytes/offset')
+    require(list(new.attachments)==['Content Credentials'] and new.attachments['Content Credentials']==[manifest] and not list(old.attachments),'pypdf sole expected attachment')
+    boxes=c2pa_jumbf_boxes(manifest)
+    with fitz.open(stream=pfx,filetype='pdf') as a, fitz.open(stream=raw,filetype='pdf') as b:
+        require(220<=profile['max_objects'] and 5<=profile['max_pages'],'exact C2PA object/page budget')
+        require(not a.is_encrypted and not b.is_encrypted and not a.is_repaired and not b.is_repaired and a.page_count==b.page_count==5 and a.xref_length()==218 and b.xref_length()==220,'native structure')
+        require(a.embfile_count()==0 and b.embfile_count()==1 and b.embfile_get(0)==manifest,'native sole attachment')
+        require(all(a.xref_object(n,compressed=False)==b.xref_object(n,compressed=False) and (not a.xref_is_stream(n) or a.xref_stream_raw(n)==b.xref_stream_raw(n)) for n in old_entries if n!=216),'old native object changed')
+        require(a.get_xml_metadata()==b.get_xml_metadata() and a.get_toc(simple=False)==b.get_toc(simple=False),'XMP/TOC disagreement')
+        diffs=[k for k in a.metadata.keys()|b.metadata.keys() if a.metadata.get(k)!=b.metadata.get(k)]
+        require(set(diffs)=={'author','title','creator','producer','creationDate'} and all(a.metadata[k] and b.metadata[k]=='' for k in diffs),'unexpected native metadata distinction')
+        require(c2pa_canon(old.trailer['/Info'])==c2pa_canon(new.trailer['/Info']),'Info object identity changed')
+        pages=[];text_pages=0;text_bytes=0
+        for n in range(5):
+            pa,pb=a[n],b[n];require(0<pa.rect.width<=10000 and 0<pa.rect.height<=10000 and pa.rect.width*pa.rect.height<=20000000,'page render budget exceeded');ta,tb=pa.get_text(),pb.get_text();pix=pa.get_pixmap(matrix=fitz.Matrix(1,1),alpha=False);qix=pb.get_pixmap(matrix=fitz.Matrix(1,1),alpha=False)
+            require(pa.rect==pb.rect and ta==tb and pix.samples==qix.samples and old.pages[n].extract_text()==new.pages[n].extract_text(),'page content changed')
+            require(not list(pa.annots() or []) and not list(pb.annots() or []) and not list(pa.widgets() or []) and not list(pb.widgets() or []),'unexpected page annotation/widget')
+            text_bytes+=len(ta.encode('utf-8'));require(text_bytes<=16*1024*1024,'text budget exceeded');text_pages+=bool(ta.strip())
+            pages.append({'page':n+1,'pixels_sha256':sha(pix.samples),'text_sha256':sha(ta.encode()),'visible_geometry_equal':True})
+        nav=check_navigation(b)
+        require(check_navigation(a)==nav and nav['https_links']==0 and nav['signature_widgets']==0 and nav['outline_entries']==10 and signature_inventory(a,len(pfx))==signature_inventory(b,len(raw))==[],'navigation/signature inventory')
+        require('/AcroForm' not in oldroot and '/AcroForm' not in newroot,'unexpected signature form')
+        proof={'profile':C2PA_OUT49_PROFILE,'sha256':C2PA_OUT49_SHA,'prefix_sha256':C2PA_OUT49_PREFIX_SHA}
+        raw_checks=[check_raw_pdf_actions(old,profile['max_objects'],verified_c2pa_proof=proof),check_raw_pdf_actions(new,profile['max_objects'],verified_c2pa_proof=proof)]
+        require([x['raw_pdf_action_checks'] for x in raw_checks]==[0,0] and [x['raw_pdf_references'] for x in raw_checks]==[217,220],'unexpected exact action inventory')
+        # Use exactly current native dictionary name scans, allowing only known
+        # exact edges after independent complete object binding above.
+        for d,exc in ((a,{216:({'OpenAction'},set())}),(b,{216:({'OpenAction','AF','EmbeddedFiles'},set()),218:({'EmbeddedFile'},{'/EmbeddedFile'}),219:({'EF'},{'/Filespec'})})):
+            total=streams=metadata_streams=0
+            for n in range(1,d.xref_length()):
+                obj=d.xref_object(n,compressed=False)
+                require(obj and obj!='null','missing native xref object')
+                names={re.sub(r'#([0-9A-Fa-f]{2})',lambda m:chr(int(m.group(1),16)),v) for v in re.findall(r'/([^\s/<>()\[\]{}%]+)',obj)}
+                flags=(names&ACTIVE_KEYS,{'/'+v for v in names}&ACTIVE_VALUES)
+                require(flags==exc.get(n,(set(),set())),'unsupported native active name '+str(n))
+                if d.xref_is_stream(n):
+                    dec=d.xref_stream(n);require(dec is not None,'undecodable stream')
+                    total+=len(dec);streams+=1
+                    require(total<=min(profile['max_decoded_bytes'],64*1024*1024),'decoded stream budget')
+                    if d.xref_get_key(n,'Type')[1]=='/Metadata' or d.xref_get_key(n,'Subtype')[1]=='/XML': metadata_streams+=1
+        require(d is b,'exact native scan order')
+        require(c2pa_digest(entries)==C2PA_OUT49_GRAPH_SHA,'historical graph digest mismatch')
+        # The independent official signed C2PA report bound this exact manifest
+        # to this exact asset-exclusion interval. We rederive the asset hash
+        # locally without calling a validator/network or claiming certificate trust.
+        require(sha(raw[:100422]+raw[124718:])==C2PA_OUT49_ASSET_SHA,'asset hash mismatch')
+        require(manifest.count(bytes.fromhex(C2PA_OUT49_ASSET_SHA))==1 and manifest[3074:3106]==bytes.fromhex(C2PA_OUT49_ASSET_SHA),'manifest asset digest binding mismatch')
+        return {'prefix':pfx,'final_reader':new,'prefix_reader':old,'navigation':nav,
+                'raw_actions':raw_checks[1],'streams':streams,'metadata_streams':metadata_streams,
+                'decoded_bytes':total,'text_pages':text_pages,'pages':len(pages),
+                'graph_sha256':c2pa_digest(entries),'jumbf_box_count':len(boxes),
+                'projection_fields':sorted(diffs)}
+
+
+def c2pa_inspect_structure(raw, *, declared_pages, profile, policy_sha):
+    require(len(raw)==125162 and sha(raw)==C2PA_OUT49_SHA and declared_pages==5,'exact C2PA candidate identity/page mismatch')
+    import fcntl
+    require(sys.platform=='linux','Linux sealed snapshot required')
+    seals=(getattr(fcntl,'F_SEAL_WRITE',0x0008)|getattr(fcntl,'F_SEAL_GROW',0x0004)|
+           getattr(fcntl,'F_SEAL_SHRINK',0x0002)|getattr(fcntl,'F_SEAL_SEAL',0x0001))
+    fds=[]
+    try:
+        for label,data in (('cannainsider-c2pa-full',raw),('cannainsider-c2pa-prefix',raw[:99997])):
+            fd=os.memfd_create(label,os.MFD_ALLOW_SEALING|getattr(os,'MFD_CLOEXEC',0));fds.append(fd)
+            with os.fdopen(os.dup(fd),'wb') as fp:fp.write(data)
+            fcntl.fcntl(fd,getattr(fcntl,'F_ADD_SEALS',1033),seals)
+            require(fcntl.fcntl(fd,getattr(fcntl,'F_GET_SEALS',1034))&seals==seals,'exact C2PA snapshot not sealed')
+        full_path,prefix_path=(f'/proc/{os.getpid()}/fd/{f}' for f in fds)
+        require(Path(full_path).read_bytes()==raw and sha(Path(prefix_path).read_bytes())==C2PA_OUT49_PREFIX_SHA,'exact C2PA sealed bytes mismatch')
+        # Native QPDF must pass without any warnings for BOTH revisions.
+        require(qpdf_check(prefix_path)=='qpdf_cli' and qpdf_check(full_path)=='qpdf_cli','exact C2PA QPDF check')
+        proof=c2pa_validate_graph(Path(full_path).read_bytes(),profile)
+        require(proof['prefix']==Path(prefix_path).read_bytes(),'exact C2PA prefix binding mismatch')
+        crosscheck_qpdf_pypdf(prefix_path,proof['prefix_reader'],5,proof['text_pages'])
+        require(run(['qpdf','--show-npages',full_path]).strip()==b'5','exact C2PA QPDF page count')
+        inventory=json.loads(run(['qpdf','--json','--json-key=attachments',full_path]))
+        c2pa_check_attachments(inventory)
+        total=0;present=False
+        for page in proof['final_reader'].pages:
+            x=page.extract_text()
+            total+=len(x.encode('utf-8'));require(total<=16*1024*1024,'secondary text budget exceeded')
+            present=present or bool(x.strip())
+        require(present==bool(proof['text_pages']),'exact C2PA secondary text disagreement')
+        require(sha(Path(full_path).read_bytes())==C2PA_OUT49_SHA,'exact C2PA sealed bytes differ')
+        markers={
+            'verified_c2pa_attachment_count':1,'verified_c2pa_manifest_bytes':24296,
+            'verified_c2pa_jumbf_boxes':proof['jumbf_box_count'],
+            'verified_c2pa_manifest_sha256':C2PA_OUT49_MANIFEST_SHA,
+            'verified_c2pa_asset_sha256':C2PA_OUT49_ASSET_SHA,
+            'verified_c2pa_prefix_sha256':C2PA_OUT49_PREFIX_SHA,
+            'verified_c2pa_historical_graph_sha256':proof['graph_sha256'],
+            'verified_c2pa_old_objects_equal':217,'verified_c2pa_page_content_equal':5,
+            'verified_c2pa_raw_info_xmp_equal':True,
+            'verified_c2pa_native_metadata_equal':False,
+            'verified_c2pa_native_info_projection_omits':proof['projection_fields'],
+            'verified_c2pa_internal_destination':True,
+            'c2pa_external_validator_report_sha256_required':C2PA_OUT49_EXTERNAL_VALIDATOR_REPORT_SHA,
+            'c2pa_signature_and_revocation_review_required':True,
+            'c2pa_context_review_required':True,'c2pa_trusted_signing_time_asserted':False
+        }
+        return {'schema':'cannainsider-cloud-simple-pdf-preflight-v1','status':'development_preflight_completed',
+                'candidate_sha256':C2PA_OUT49_SHA,'candidate_size_bytes':len(raw),'qpdf_backend':'qpdf_cli',
+                'policy_sha256':policy_sha,'pages':proof['pages'],'decoded_streams':proof['streams'],
+                'metadata_streams':proof['metadata_streams'],'decoded_bytes':proof['decoded_bytes'],
+                'text_pages':proof['text_pages'],'revision_profile':C2PA_OUT49_PROFILE,
+                'checks':['qpdf_check','pypdf_strict','pymupdf_no_repair','qpdf_pypdf_text_and_structure_bound','sealed_exact_bytes'],
+                'navigation':{**proof['navigation'],**proof['raw_actions'],**markers,
+                              'signature_fields':0,'signed_values':0,'signature_objects':[],
+                              'signature_trust_review_required':True},
+                'development_candidate':True,'contextual_review_required':True,
+                'policy_authenticated':False,'publication_authorized':False,'published':False}
+    finally:
+        for fd in fds:os.close(fd)
+
+
+def c2pa_check_attachments(inventory):
+    require(inventory.get('version')==2 and inventory.get('attachments')=={
+        'Content Credentials':{'description':'Content Credentials','filespec':'219 0 R',
+        'names':{'/F':'Content Credentials','/UF':'Content Credentials'},
+        'preferredcontents':'218 0 R','preferredname':'Content Credentials',
+        'streams':{'/F':{'checksum':None,'creationdate':None,'mimetype':'application/c2pa','modificationdate':None}}}},
+        'exact C2PA QPDF attachment disagreement')
+
 def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
                       policy_sha, policy_path=POLICY, qpdf_library=None,
                       development_without_poppler=False, publisher_poppler_free=False):
@@ -1475,6 +1866,10 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
     require(len(raw) <= max_input_bytes,
             'input byte budget exceeded')
     require(0 < len(raw) <= profile['max_bytes'] and sha(raw) == expected_sha and len(raw) == expected_size, 'candidate bytes differ')
+    if expected_sha==C2PA_OUT49_SHA:
+        require(publisher_poppler_free and profile.get('exact_c2pa_append_profile')==C2PA_OUT49_PROFILE
+                and C2PA_OUT49_PROFILE in profile.get('revision_profiles',[]),'exact C2PA profile not authorized by bound policy')
+        return c2pa_inspect_structure(raw,declared_pages=declared_pages,profile=profile,policy_sha=policy_sha)
     signed_xref_enabled=(publisher_poppler_free and profile.get('signed_incremental_profile')=='one_inactive_xref_stream_signature_v1'
         and 'signed_xref_stream_candidate' in profile.get('revision_profiles',[]))
     visible_enabled=(publisher_poppler_free and profile.get('signed_visible_incremental_profile')==VISIBLE_PROFILE
@@ -1484,10 +1879,14 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
         and profile.get('reviewed_signature_overlap_profile')=='exact_in20_horizontal_rule_110_pixels_v1'
         and 'signed_visible_in20_xref_candidate' in profile.get('revision_profiles',[]) and expected_sha==VISIBLE_IN20_SHA)
     classic_enabled=(publisher_poppler_free and profile.get('exact_classic_signed_profile')=='exact_itext_visible_classic_signature_v1' and 'exact_itext_visible_classic_signature_v1' in profile.get('revision_profiles',[]) and expected_sha in VISIBLE_CLASSIC_INPUTS)
+    linearized_enabled=exact_linearized_profile_enabled(profile,publisher_poppler_free,expected_sha)
     try:
         revision_profile, prefix = revision_envelope(raw)
     except ValueError:
-        if classic_enabled:
+        if linearized_enabled:
+            prefix=None
+            revision_profile=LINEARIZED_SIGNED_PROFILE
+        elif classic_enabled:
             prefix=raw[:VISIBLE_CLASSIC_INPUTS[expected_sha][1]]
             revision_profile='exact_itext_visible_classic_signature_v1'
         else:
@@ -1517,8 +1916,11 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
         require(not reader.is_encrypted, 'encrypted PDF')
         require(prefix is not None or '/Prev' not in reader.trailer,
                 'unexpected incremental PDF')
-        signed_proof=None; classic_proof=None
-        if revision_profile=='exact_itext_visible_classic_signature_v1':
+        signed_proof=None; classic_proof=None; linearized_proof=None
+        if revision_profile==LINEARIZED_SIGNED_PROFILE:
+            linearized_proof=exact_linearized_signed_validate(raw,path,reader)
+            qpdf_backend=exact_linearized_qpdf(path,linearized_proof)
+        elif revision_profile=='exact_itext_visible_classic_signature_v1':
             require(Path(path).read_bytes()==raw,'classic sealed input mismatch')
             classic_proof=classic_visible_validate(raw)
             require(classic_proof['sha256']==expected_sha,'classic proof hash mismatch')
@@ -1575,6 +1977,8 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
             require(doc.embfile_count() == 0, 'embedded files')
             navigation = check_navigation(doc,allow_reviewed_legacy_uris=revision_profile=='signed_visible_in20_xref_candidate')
             signature_objects = signature_inventory(doc, len(raw), verified_absent=classic_proof['verified_absent'] if classic_proof else ())
+            if linearized_proof is not None:
+                require(raw_action_info['raw_pdf_action_checks']==0 and raw_action_info['raw_pdf_references']==linearized_proof['xref_rows']-1 and navigation['signature_widgets']==1 and navigation['https_links']==0 and navigation['outline_entries']==0 and navigation['uri_context_review_required'] is False and navigation['signature_trust_review_required'] is True and signature_info=={'signature_fields':1,'signed_values':1} and len(signature_objects)==1 and signature_objects[0]['covers_document_end'],'linearized active/navigation/signature mismatch')
             # Object budget already enforced.
             total_decoded = streams = metadata_streams = 0
             # Inspect every xref object's actual dictionary and decode streams.
@@ -1621,11 +2025,12 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
                 require(bool(text.strip()) == bool(text_pages), 'text extraction disagreement')
                 crosscheck = 'poppler_text_and_structure'
             require(sha(Path(path).read_bytes()) == expected_sha, 'sealed bytes differ')
-            return {'schema':'cannainsider-cloud-simple-pdf-preflight-v1','status':'development_preflight_completed','candidate_sha256':expected_sha,'candidate_size_bytes':len(raw),'qpdf_backend':qpdf_backend,'policy_sha256':policy_sha,'pages':pages,'decoded_streams':streams,'metadata_streams':metadata_streams,'decoded_bytes':total_decoded,'text_pages':text_pages,'revision_profile':revision_profile,'checks':['qpdf_check','pypdf_strict','pymupdf_no_repair',crosscheck,'sealed_exact_bytes'],'navigation':{
+            return {'schema':'cannainsider-cloud-simple-pdf-preflight-v1','status':'development_preflight_completed','candidate_sha256':expected_sha,'candidate_size_bytes':len(raw),'qpdf_backend':qpdf_backend,'policy_sha256':policy_sha,'pages':pages,'decoded_streams':streams,'metadata_streams':metadata_streams,'decoded_bytes':total_decoded,'text_pages':text_pages,'revision_profile':revision_profile,'checks':['qpdf_check','pypdf_strict','pymupdf_no_repair',crosscheck,'sealed_exact_bytes']+(['qpdf_exact_linearization_warning_reviewed'] if linearized_proof else []),'navigation':{
                 **navigation,
                 **({'reviewed_horizontal_rule_overlap_pixels':signed_proof['reviewed_horizontal_rule_overlap_pixels']}
                    if revision_profile=='signed_visible_in20_xref_candidate' else {}),
                 **({'verified_classic_internal_destination':True,'verified_classic_absent_xref_count':len(classic_proof['verified_absent'])} if classic_proof else {}),
+                **({'exact_linearized_xref_rows':linearized_proof['xref_rows'],'exact_linearized_full_signed_range':True,'qpdf_final_exit_code':3,'qpdf_linearization_warning_count':linearized_proof['warning_count'],'qpdf_linearization_warning_sha256':linearized_proof['warning_sha256'],'qpdf_strict_final_pass':False} if linearized_proof else {}),
                 **raw_action_info,
                 **signature_info,
                 'signature_objects':signature_objects,

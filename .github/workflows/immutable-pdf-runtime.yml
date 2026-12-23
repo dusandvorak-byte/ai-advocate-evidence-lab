@@ -1,10 +1,10 @@
 name: Build one immutable PDF runtime
 on:
   pull_request:
-    paths: ['ops/pdf-runtime/**', 'ops/release-pipeline/*pdf_preflight.py', 'ops/release-pipeline/private-pdf-policy*.json', 'test/test_*runtime_binding.py', 'test/test_pdf_structure_backend.py', 'ops/release-pipeline/compare_public_inspector.py', 'ops/release-pipeline/rehearse_inspector_ci.py', 'ops/release-pipeline/verified_runtime_reuse.py', 'test/test_verified_runtime_reuse.py', 'test/publication_redaction.test.py', '.github/workflows/immutable-pdf-runtime.yml']
+    paths: ['ops/pdf-runtime/**', 'ops/release-pipeline/*pdf_preflight.py', 'ops/release-pipeline/private-pdf-policy*.json', 'test/test_*runtime_binding.py', 'test/test_pdf_structure_backend.py', 'test/test_exact_out49_c2pa_profile.py', 'ops/release-pipeline/compare_public_inspector.py', 'ops/release-pipeline/rehearse_inspector_ci.py', 'ops/release-pipeline/verified_runtime_reuse.py', 'test/test_verified_runtime_reuse.py', 'test/publication_redaction.test.py', '.github/workflows/immutable-pdf-runtime.yml']
   push:
     branches: [main]
-    paths: ['ops/pdf-runtime/**', 'ops/release-pipeline/*pdf_preflight.py', 'ops/release-pipeline/private-pdf-policy*.json', 'test/test_*runtime_binding.py', 'test/test_pdf_structure_backend.py', 'ops/release-pipeline/compare_public_inspector.py', 'ops/release-pipeline/rehearse_inspector_ci.py', 'ops/release-pipeline/verified_runtime_reuse.py', 'test/test_verified_runtime_reuse.py', 'test/publication_redaction.test.py', '.github/workflows/immutable-pdf-runtime.yml']
+    paths: ['ops/pdf-runtime/**', 'ops/release-pipeline/*pdf_preflight.py', 'ops/release-pipeline/private-pdf-policy*.json', 'test/test_*runtime_binding.py', 'test/test_pdf_structure_backend.py', 'test/test_exact_out49_c2pa_profile.py', 'ops/release-pipeline/compare_public_inspector.py', 'ops/release-pipeline/rehearse_inspector_ci.py', 'ops/release-pipeline/verified_runtime_reuse.py', 'test/test_verified_runtime_reuse.py', 'test/publication_redaction.test.py', '.github/workflows/immutable-pdf-runtime.yml']
   workflow_dispatch:
     inputs:
       expected_main_sha:
@@ -170,6 +170,12 @@ jobs:
             --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777 \
             --mount "type=bind,source=$GITHUB_WORKSPACE,target=/repo,readonly" \
             --entrypoint python "$image_id" -IB /repo/test/test_private_pdf_preflight.py TestProfile
+          docker run --rm --pull=never --init --read-only --network none \
+            --user 65534:65534 --cap-drop ALL --security-opt no-new-privileges \
+            --memory 768m --memory-swap 768m --cpus 1 --pids-limit 32 \
+            --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777 \
+            --mount "type=bind,source=$GITHUB_WORKSPACE,target=/repo,readonly" \
+            --entrypoint python "$image_id" -IB /repo/test/test_exact_out49_c2pa_profile.py
           python3 ops/release-pipeline/rehearse_inspector_ci.py \
             --image-id "$image_id" --archive-sha256 "$EXPECTED_ARCHIVE" \
             --development-without-poppler --output "$RUNNER_TEMP/inspector-poppler-free-ci.json"
