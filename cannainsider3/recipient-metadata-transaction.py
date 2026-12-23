@@ -104,6 +104,43 @@ def verify_no_r2_readback(contract, cap, context, target_registry, target_snapsh
         return verify_date_readback(contract,cap,context,target_registry,target_snapshot_sha,prior_slalom,observed,
                                     activated_worker,verified_module_sha256)
 
+    if contract.party_reference_review(cap["recipient_corrections"]):
+        patch=cap["recipient_corrections"][0]
+        key=patch["id"]+"--CZ-MSP"
+        prior_rows=prior_slalom["rows"]
+        req(isinstance(prior_rows,list) and len({r["id"] for r in prior_rows})==len(prior_rows)
+            and [r.get("number") for r in prior_rows]==list(range(len(prior_rows),0,-1))
+            and all(type(r.get("number")) is int for r in prior_rows)
+            and all(type(prior_slalom.get(k)) is int and prior_slalom[k]>=0
+                    for k in ("filings","projection_pending_count","projection_new_rows"))
+            and len({r["document_id"] for r in prior_rows})==prior_slalom["filings"],
+            "invalid prior Slalom identity or counters")
+        found=[r for r in prior_rows if r["id"]==key]
+        req(len(found)==1,"exact prior Slalom reference row missing")
+        row=found[0]
+        req(row.get("document_id")==patch["id"] and row.get("recipient_id")=="CZ-MSP"
+            and row.get("recipient_order")==4 and row.get("recipient_basis")=="owner_attestation"
+            and row.get("role")=="simultaneous" and row.get("date")==patch["issue_date"]
+            and row.get("pdf")==patch["pdf"][1:] and row.get("pdf_sha256")==patch["sha256"]
+            and row.get("projection_only") is True and row.get("reference")=="MSP-898/2026-OP-OSV/16",
+            "prior Slalom reference identity differs")
+        expected={**prior_slalom,"rows":[{**r,"reference":""} if r["id"]==key else r for r in prior_rows]}
+        public_before=json.loads(context["prior_public_canonical_json"],object_pairs_hook=contract.unique)
+        for h in HOSTS:
+            version,release,registry_raw,canonical_raw,new_slalom=observed[h]
+            req(version==activated_worker==release.get("version")
+                and release.get("runtime_revision")==context["target_revision"]
+                and release.get("runtime_snapshot_sha256")==target_snapshot_sha
+                and release.get("scope")=="d1-authoritative"
+                and sha(registry_raw)==context["registry_sha256"],"reference-only readback changed release or registry")
+            contract.verify_recipient_correction(cap,public_before,
+                json.loads(canonical_raw,object_pairs_hook=contract.unique),set(context["institution_ids"]))
+            req(new_slalom==expected,"reference-only Slalom readback differs from exact one-cell delta")
+        return {"status":"recipient_metadata_live_readback_verified","target_sha":context["target_revision"],
+                "worker_version":activated_worker,"runtime_module_sha256":verified_module_sha256,
+                "runtime_snapshot_sha256":target_snapshot_sha,"registry_sha256":context["registry_sha256"],
+                "changed_metadata_records":1,"changed_documents":0,"downloaded_pdfs":0,"r2_writes":0}
+
     changes={r["id"]:r for r in cap["recipient_corrections"]}
     mutable_fields={"rows","filings","projection_pending_count","projection_new_rows"}
     unchanged= {k:v for k,v in prior_slalom.items() if k not in mutable_fields}
