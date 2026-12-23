@@ -1,1 +1,61 @@
-{"documents":[],"prior_release_sha":"929c7acf0082c96ec888b0f1548c7dce26685e45","prior_worker_version":"15cb4d08-aa94-4fdd-b72f-138c365196d2","schema_version":1,"source_sha":"49db6956e082bc41b664e6e9fdd8f4689f332af1","web_assets":{"artifact_sha256":"e281995235fefd113e4f1ee179053dd7f7067c83bb3e01da2962c9c383ffbb69","audit_run":51240744794,"paths":["assets/editorial/charta-77-redakcni-ilustrace.webp","auto-translate.js","data/institutions.json","en.html","explorer/app.mjs","explorer/case-cards.mjs","explorer/curated-labels.mjs","explorer/document-evidence.mjs","explorer/index.html","explorer/registry.mjs","explorer/spisovna.css","explorer/thematic.mjs","home-layout.css","index.html","live-dockets.js","news/15122026-014.html","news/index.html","zpravy/15122026-014.html","zpravy/index.html"],"source_sha":"49db6956e082bc41b664e6e9fdd8f4689f332af1"}}
+{
+  "schema_version": 1,
+  "source_sha": "990de330b2a31f4a44402adbd7b9cbcc34a5abb5",
+  "prior_release_sha": "929c7acf0082c96ec888b0f1548c7dce26685e45",
+  "prior_worker_version": "7c3e75df-715a-4f5d-a5f8-159213da3374",
+  "documents": [],
+  "recipient_corrections": [
+    {
+      "id": "doc-cz-2026-12-16-uoou-05032-26-8",
+      "sha256": "dbfc5779423e42a1434012f2b50daeb0df28edf69fef4c4f25f8159c7c370581",
+      "recipient_id": "CZ-DD",
+      "issue_date": "2026-12-16",
+      "pdf": "/documents/2026-12-16/2026-12-16-uoou-05032-26-8.pdf"
+    },
+    {
+      "id": "doc-cz-2026-12-14-msp-stav-ctyr-spz",
+      "sha256": "452baecae1ee4a05648113c7b8423e1e987a64f91391ae070aa98ae090ab34b6",
+      "author_cs": "Dušan Dvořák",
+      "author_en": "Dušan Dvořák",
+      "issue_date": "2026-12-14",
+      "pdf": "/documents/2026-12-14/2026-12-14-msp-stav-ctyr-spz.pdf"
+    },
+    {
+      "id": "doc-cz-dd-2026-12-14-adventni-podani-os-osz-gibs-pcr",
+      "sha256": "293c7514c1fcb1dd4fd7ed4d2285b51320c5dba4aed3ac32127cfc9390c3b43d",
+      "author_cs": "Dušan Dvořák",
+      "author_en": "Dušan Dvořák",
+      "issue_date": "2026-12-14",
+      "pdf": "/documents/2026-12-14/adventni-podani-verejna-kopie.pdf",
+      "recipients": [
+        {
+          "institution_id": "CZ-PCR-KRPO",
+          "role": "primary",
+          "reference": "KRPM-155553-3/ČJ-2026-141271; KRPM-100092/ČJ-2026-1412UO",
+          "unit_cs": "Územní odbor Prostějov, oddělení obecné kriminality"
+        },
+        {
+          "institution_id": "CZ-GIBS",
+          "role": "simultaneous",
+          "reference": "GI-3794/ČJ-2026-840502-P"
+        },
+        {
+          "institution_id": "CZ-OS-PRO",
+          "role": "simultaneous",
+          "reference": "15 Nt 3103/2026; 15 Nt 3104/2026; 15 Nt 3105/2026; 15 Nt 3106/2026"
+        },
+        {
+          "institution_id": "CZ-OSZ-PV",
+          "role": "simultaneous",
+          "reference": "1 ZT 11/2010; ZN 4/2026"
+        },
+        {
+          "institution_id": "CZ-MSP",
+          "role": "simultaneous",
+          "reference": "MSP-898/2026-OP-OSV/16",
+          "basis": "owner_attestation"
+        }
+      ]
+    }
+  ]
+}
