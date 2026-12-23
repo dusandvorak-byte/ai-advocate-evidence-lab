@@ -729,6 +729,12 @@ def plan(previous,target,manifest,frozen,canonical,unified,commit,source,run_id)
         restoration_contract=importlib.util.module_from_spec(restoration_spec);restoration_spec.loader.exec_module(restoration_contract)
         restoration_contract.validate_manifest(manifest)
         restoration_contract.verify_live_registry(canonical,unified)
+    if "pr367_public_copy_correction_v1" in manifest:
+        alias_spec=importlib.util.spec_from_file_location("public_copy_contract",HERE/"public_copy_contract.py")
+        alias=importlib.util.module_from_spec(alias_spec);alias_spec.loader.exec_module(alias)
+        alias.validate_manifest(manifest)
+        alias.verify_registry(canonical)
+        alias.verify_registry(target)
     old,new,c,u=map(by_id,(previous,target,canonical,unified))
     require(set(c)==set(u),"live registry mismatch")
     prior=manifest["documents"]
