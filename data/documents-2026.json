@@ -19140,6 +19140,25 @@
         "verification_status": "published",
         "approval_receipt": "Authenticated owner authorization 2026-12-22 for exact unchanged PDF SHA-256 03e850e15a64abc40c14692065499a6ef87b9adb6b7fab3392070ed7b66633aa and neutral Czech/English metadata after compatible bound private structural receipt and individual contextual review. Public record does not claim independent dispatch or delivery.",
         "source_original_sha256": "03e850e15a64abc40c14692065499a6ef87b9adb6b7fab3392070ed7b66633aa"
+      },
+      "justice_slalom": {
+        "recipients": [
+          {
+            "institution_id": "CZ-KU-OLK",
+            "reference": "KUOK 140824/2026; KÚOK/138960/2026/ODSH-DSA/7693",
+            "role": "primary"
+          },
+          {
+            "institution_id": "CZ-MU-KONICE",
+            "reference": "DOP 4440/2026",
+            "role": "copy"
+          },
+          {
+            "institution_id": "CZ-MM-OLO",
+            "reference": "S-SMOL/541720/2026/OARMV",
+            "role": "copy"
+          }
+        ]
       }
     },
     {
@@ -19162,6 +19181,15 @@
         "verification_status": "published",
         "approval_receipt": "Authenticated owner authorization 2026-12-22 for exact unchanged PDF SHA-256 bed5cca4ac5cc15619ef4f17e7e2e1e8e2024953441f0ee1dda6209e3f6e08cb and neutral Czech/English metadata after compatible bound private structural receipt and individual contextual review. Public record does not claim independent dispatch or delivery.",
         "source_original_sha256": "bed5cca4ac5cc15619ef4f17e7e2e1e8e2024953441f0ee1dda6209e3f6e08cb"
+      },
+      "justice_slalom": {
+        "recipients": [
+          {
+            "institution_id": "CZ-MM-OLO",
+            "reference": "S-SMOL/541720/2026/OARMV; SMOL/546848/2026/OARMV/PDI/Hoš",
+            "role": "primary"
+          }
+        ]
       }
     },
     {
@@ -19184,6 +19212,15 @@
         "verification_status": "published",
         "approval_receipt": "Authenticated owner authorization 2026-12-22 for exact unchanged PDF SHA-256 40eede184200882f6201deaa35fc57effc4d21c558feed95624d005c0ee610c3 and neutral Czech/English metadata after compatible bound private structural receipt and individual contextual review. Public record does not claim independent dispatch or delivery.",
         "source_original_sha256": "40eede184200882f6201deaa35fc57effc4d21c558feed95624d005c0ee610c3"
+      },
+      "justice_slalom": {
+        "recipients": [
+          {
+            "institution_id": "CZ-MU-KONICE",
+            "reference": "DOP 4440/2026",
+            "role": "primary"
+          }
+        ]
       }
     },
     {
@@ -19206,6 +19243,25 @@
         "verification_status": "published",
         "approval_receipt": "Authenticated owner authorization 2026-12-22 for exact unchanged PDF SHA-256 f24831bcaf431958dcffa29edf8064cf9d261b5c03f8c4553f0b0fe5fdff87c8 and neutral Czech/English metadata after compatible bound private structural receipt and individual contextual review. Public record does not claim independent dispatch or delivery.",
         "source_original_sha256": "f24831bcaf431958dcffa29edf8064cf9d261b5c03f8c4553f0b0fe5fdff87c8"
+      },
+      "justice_slalom": {
+        "recipients": [
+          {
+            "institution_id": "CZ-KU-OLK",
+            "reference": "DOP 4440/2026; S-SMOL/541720/2026/OARMV",
+            "role": "primary"
+          },
+          {
+            "institution_id": "CZ-MU-KONICE",
+            "reference": "DOP 4440/2026",
+            "role": "copy"
+          },
+          {
+            "institution_id": "CZ-MM-OLO",
+            "reference": "S-SMOL/541720/2026/OARMV",
+            "role": "copy"
+          }
+        ]
       }
     },
     {
@@ -19228,6 +19284,20 @@
         "verification_status": "published",
         "approval_receipt": "Authenticated owner authorization 2026-12-22 for exact unchanged PDF SHA-256 142419209e98eb6d33c6d601d03db559bde4c36fc9e9ed1e5ba270c6af5823a9 and neutral Czech/English metadata after compatible bound private structural receipt and individual contextual review. Public record does not claim independent dispatch or delivery.",
         "source_original_sha256": "142419209e98eb6d33c6d601d03db559bde4c36fc9e9ed1e5ba270c6af5823a9"
+      },
+      "justice_slalom": {
+        "recipients": [
+          {
+            "institution_id": "CZ-MU-KONICE",
+            "reference": "DOP 4440/2026; KON 25901/2026",
+            "role": "primary"
+          },
+          {
+            "institution_id": "CZ-PCR-KRPO",
+            "reference": "KRPM-148490/ČJ-2026-14000SE",
+            "role": "simultaneous"
+          }
+        ]
       }
     },
     {
@@ -19250,6 +19320,15 @@
         "verification_status": "published",
         "approval_receipt": "Authenticated owner authorization 2026-12-22 for exact unchanged PDF SHA-256 324e904680b1f4294c734537ed357219ea3ff166fb61b42807b1a496cc26b0dc and neutral Czech/English metadata after compatible bound private structural receipt and individual contextual review. Public record does not claim independent dispatch or delivery.",
         "source_original_sha256": "324e904680b1f4294c734537ed357219ea3ff166fb61b42807b1a496cc26b0dc"
+      },
+      "justice_slalom": {
+        "recipients": [
+          {
+            "institution_id": "CZ-MU-KONICE",
+            "reference": "DOP 4440/2026; KRPM-109647/PŘ-2026-141211",
+            "role": "primary"
+          }
+        ]
       }
     },
     {

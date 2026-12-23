@@ -512,6 +512,30 @@
       "type": "court",
       "name": "Ústavní soud",
       "short_name": "ÚS"
+    },
+    {
+      "id": "CZ-KU-OLK",
+      "country": "CZ",
+      "type": "public_institution",
+      "name": "Krajský úřad Olomouckého kraje",
+      "short_name": "KÚ Olomouckého kraje",
+      "name_en": "Olomouc Regional Authority"
+    },
+    {
+      "id": "CZ-MM-OLO",
+      "country": "CZ",
+      "type": "public_institution",
+      "name": "Magistrát města Olomouce",
+      "short_name": "MM Olomouc",
+      "name_en": "Olomouc City Hall"
+    },
+    {
+      "id": "CZ-MU-KONICE",
+      "country": "CZ",
+      "type": "public_institution",
+      "name": "Městský úřad Konice",
+      "short_name": "MÚ Konice",
+      "name_en": "Konice Municipal Office"
     }
   ]
 }
