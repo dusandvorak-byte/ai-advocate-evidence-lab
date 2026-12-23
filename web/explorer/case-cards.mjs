@@ -21,10 +21,10 @@ export const cards = [
     ]}],
   },{
     key:'18-a-17-2026', reference:'18 A 17/2026', type:'Soudní řízení · vybraný úsek',
-    title:'Podání a soudní přípisy k vyjádření NCOZ',
-    about:'Ukázka propojuje soudní přípis a podání z října 2026 v řízení 18 A 17/2026. Jedno z doplnění je společné i pro 18 A 23/2026.',
+    title:'18 A 17/2026: vybraný postup řízení od 1. května 2026',
+    about:'Zdrojově ověřená osa tohoto výřezu začíná 1. května 2026. Níže uvedené říjnové listiny jsou jen částí osy; jedno doplnění se týká i 18 A 23/2026.',
     authority:'Městský soud v Praze.',
-    unknown:'Tato karta pokrývá vybrané kroky na začátku října, nikoli celý spis ani aktuální stav řízení.',
+    unknown:'Nejde o úplný spis. Na této kartě není doložen výsledek řízení ani jeho aktuální stav.',
     exactCaseId:'case-cz-ms-praha-18a17-2026', graphId:jointFilingId,
     groups:[{title:'Vybrané kroky z října 2026', steps:[
       ['doc-cz-ms-pha-2026-10-02-18-a-17-2026-191','Přípis soudu','Soud ponechal lhůtu k vyjádření k podání NCOZ.'],
