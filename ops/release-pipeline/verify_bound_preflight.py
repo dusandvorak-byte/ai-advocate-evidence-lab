@@ -58,8 +58,33 @@ def check_receipt(receipt_raw, intake_raw, *, receipt_sha256, intake_sha256,
             raise ValueError(f"{f} not boolean")
     if nav["signature_objects"] or nav["signature_fields"] or nav["signed_values"]:
         exact(nav["signature_trust_review_required"], True, "signature gate")
-    if nav["https_links"]:
+    if nav["https_links"] or nav.get("reviewed_legacy_uri_links", 0):
         exact(nav["uri_context_review_required"], True, "URI gate")
+    if (r.get("revision_profile") == "signed_visible_in20_xref_candidate"
+            or "reviewed_legacy_uri_links" in nav or "reviewed_horizontal_rule_overlap_pixels" in nav):
+        exact(r["revision_profile"],"signed_visible_in20_xref_candidate","reviewed IN20 profile")
+        exact(r["candidate_sha256"],"021babfa9d2b5b8a625ded418b646c1522e120466ba134ce851ded2fbe436368","reviewed IN20 identity")
+        exact(r["candidate_size_bytes"],222306,"reviewed IN20 size")
+        exact(nav["reviewed_legacy_uri_links"],2,"reviewed IN20 links")
+        exact(nav["reviewed_horizontal_rule_overlap_pixels"],110,"reviewed IN20 overlap")
+        exact(nav["https_links"],0,"reviewed IN20 HTTPS count")
+        exact(nav["uri_context_review_required"],True,"reviewed IN20 URI gate")
+        exact(nav["signature_trust_review_required"],True,"reviewed IN20 signature gate")
+    if (r.get("revision_profile") == "exact_itext_visible_classic_signature_v1"
+            or "verified_classic_internal_destination" in nav or "verified_classic_absent_xref_count" in nav):
+        exact(r["revision_profile"],"exact_itext_visible_classic_signature_v1","classic reviewed profile")
+        allowed={"b548fcf2b04c17b6c5fbb4d20c4e6024511c75ca0792cf89394eec47e8ee1719":(142007,9),"5368d92c09eadd130afa566e54ab7c0b4bffd7cc2608514eadfe818bc7ca8a35":(126348,6)}
+        if r["candidate_sha256"] not in allowed: raise ValueError("classic reviewed identity mismatch")
+        size,count=allowed[r["candidate_sha256"]]
+        exact(r["candidate_size_bytes"],size,"classic reviewed size")
+        exact(nav["verified_classic_internal_destination"],True,"classic internal destination")
+        exact(nav["verified_classic_absent_xref_count"],count,"classic sparse xref count")
+        exact(nav["signature_trust_review_required"],True,"classic signature gate")
+        exact(nav["signature_fields"],1,"classic signature field")
+        exact(nav["signed_values"],1,"classic signed value")
+        exact(nav["signature_widgets"],1,"classic signature widget")
+        exact(nav["https_links"],0,"classic HTTPS count")
+        exact(nav["uri_context_review_required"],False,"classic URI gate")
     return {"schema":"cannainsider-publisher-bound-receipt-compatibility-v1",
             "status":"bound_structural_receipt_compatible",
             "document_id":r["document_id"],"candidate_sha256":r["candidate_sha256"],

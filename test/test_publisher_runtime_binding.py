@@ -150,5 +150,41 @@ class PublisherBindingTest(unittest.TestCase):
                 self.receipt[k] = previous
 
 
+import copy,json,runpy,unittest
+from pathlib import Path
+M=runpy.run_path(str(Path(__file__).resolve().parents[1] / 'ops/release-pipeline/verify_bound_preflight.py'))
+def raw(obj):return json.dumps(obj,sort_keys=True).encode()
+class BoundReceiptMarkerTests(unittest.TestCase):
+ def fixture(self,kind):
+  b={'schema':'cannainsider-publisher-runtime-binding-v1','backend':'qpdf-pypdf-pymupdf-poppler-free-v1','image':'example@sha256:'+'1'*64,'module_sha256':'2'*64,'policy_sha256':'3'*64}
+  ids={'29':('b548fcf2b04c17b6c5fbb4d20c4e6024511c75ca0792cf89394eec47e8ee1719',142007,9),'30':('5368d92c09eadd130afa566e54ab7c0b4bffd7cc2608514eadfe818bc7ca8a35',126348,6),'20':('021babfa9d2b5b8a625ded418b646c1522e120466ba134ce851ded2fbe436368',222306,0)}
+  digest,size,count=ids[kind]; i={'schema':'cannainsider-private-cloud-intake-v1','status':'intake_bytes_verified','connector_snapshot_match':True,'materialized_bytes_verified':True,'publication_authorized':False,'published':False,'document_id':'synthetic','candidate':{'sha256':digest,'size_bytes':size,'revision_id':'synthetic-rev'},'declared_page_count':2}
+  nav={'raw_pdf_action_checks_completed':True,'signature_trust_review_required':True,'uri_context_review_required':False,'https_links':0,'signature_fields':1,'signed_values':1,'signature_widgets':1,'signature_objects':[{'xref':30}]}
+  if kind=='20': nav.update(reviewed_legacy_uri_links=2,reviewed_horizontal_rule_overlap_pixels=110,uri_context_review_required=True); profile='signed_visible_in20_xref_candidate'
+  else: nav.update(verified_classic_internal_destination=True,verified_classic_absent_xref_count=count); profile='exact_itext_visible_classic_signature_v1'
+  r={'schema':'cannainsider-cloud-simple-pdf-preflight-v1','status':'development_preflight_completed','development_candidate':True,'contextual_review_required':True,'policy_authenticated':False,'document_id':i['document_id'],'candidate_sha256':digest,'candidate_size_bytes':size,'source_revision_id':i['candidate']['revision_id'],'pages':i['declared_page_count'],'policy_sha256':b['policy_sha256'],'publication_authorized':False,'published':False,'checks':['qpdf_check','pypdf_strict','pymupdf_no_repair','qpdf_pypdf_text_and_structure_bound','sealed_exact_bytes'],'publisher_runtime_binding':{'schema':'cannainsider-publisher-bound-structural-evidence-v1','binding_sha256':sha(raw(b)),'image':b['image'],'local_image_id':'4'*64,'module_sha256':b['module_sha256'],'intake_sha256':sha(raw(i)),'backend':b['backend'],'production_ready':False,'publication_authorized':False},'revision_profile':profile,'navigation':nav}
+  return r,i,b
+ def verify(self,r,i,b):return M['check_receipt'](raw(r),raw(i),receipt_sha256=sha(raw(r)),intake_sha256=sha(raw(i)),binding_raw=raw(b),binding_sha256=sha(raw(b)),config_sha256='4'*64)
+ def test_valid_markers_never_authorize(self):
+  for kind in ('29','30','20'):
+   x=self.verify(*self.fixture(kind)); self.assertFalse(x['publication_authorized']); self.assertFalse(x['production_ready']); self.assertTrue(x['signature_trust_review_required']);self.assertEqual(x['uri_context_review_required'],kind=='20')
+ def test_classic_markers_fail_closed(self):
+  for kind in ('29','30'):
+   r,i,b=self.fixture(kind)
+   for field,val in [('verified_classic_internal_destination',False),('verified_classic_absent_xref_count',0),('signature_trust_review_required',False),('signature_fields',0),('signature_widgets',0),('uri_context_review_required',True),('https_links',1),('reviewed_legacy_uri_links',2)]:
+    with self.subTest(kind=kind,field=field):
+     q=copy.deepcopy(r);q['navigation'][field]=val
+     with self.assertRaises((ValueError,KeyError)):self.verify(q,i,b)
+   for field in ('verified_classic_internal_destination','verified_classic_absent_xref_count'):
+    q=copy.deepcopy(r);del q['navigation'][field]
+    with self.assertRaises((ValueError,KeyError)):self.verify(q,i,b)
+   q=copy.deepcopy(r);q['revision_profile']='signed_visible_xref_candidate'
+   with self.assertRaises(ValueError):self.verify(q,i,b)
+ def test_in20_markers_preserve_uri_and_overlap_gate(self):
+  r,i,b=self.fixture('20')
+  for field,val in [('reviewed_horizontal_rule_overlap_pixels',0),('reviewed_legacy_uri_links',1),('uri_context_review_required',False),('signature_trust_review_required',False),('https_links',1),('verified_classic_internal_destination',True)]:
+   q=copy.deepcopy(r);q['navigation'][field]=val
+   with self.assertRaises((ValueError,KeyError)):self.verify(q,i,b)
+
 if __name__ == "__main__":
     unittest.main()

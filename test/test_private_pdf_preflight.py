@@ -194,6 +194,77 @@ class TestProfile(unittest.TestCase):
   with self.assertRaisesRegex(ValueError,'missing validated signed xref proof'):
    PRE.signed_xref_qpdf_result(3,b'',b'warning','/tmp/synthetic.pdf',{'profile':PRE.VISIBLE_PROFILE,'reported_object_count':12,'highest_indexed_object':10})
 
+ def test_in20_exact_identity_rejects_unrelated_bytes(self):
+  for raw in (b'',bytes(222306),b'X'*222306,fixture(),fixture(visible=True)):
+   with self.subTest(length=len(raw)):
+    with self.assertRaisesRegex(ValueError,'exact identity mismatch'):PRE.signed_visible_in20_validate(raw)
+
+ def test_in20_uri_flag_cannot_enable_arbitrary_actions(self):
+  import io
+  from pypdf import PdfReader
+  for uri in ('http://example.test/','mailto:test@example.test','http://www.konice.cz','mailto:test@konice.cz','https://example.test/'):
+   with self.subTest(uri=uri):
+    with pymupdf.open() as doc:
+     page=doc.new_page()
+     page.insert_link({'kind':pymupdf.LINK_URI,'from':pymupdf.Rect(1,1,30,20),'uri':uri})
+     raw=doc.tobytes()
+    with pymupdf.open(stream=raw,filetype='pdf') as doc:
+     r=PdfReader(io.BytesIO(raw),strict=True)
+     for fn,args in ((PRE.check_raw_pdf_actions,(r,20000)),(PRE.check_navigation,(doc,))):
+      with self.assertRaisesRegex(ValueError,'exact input mismatch'):fn(*args,allow_reviewed_legacy_uris=True)
+      if uri.startswith('https://'):fn(*args)
+      else:
+       with self.assertRaises(ValueError):fn(*args)
+
+ def test_in20_requires_explicit_distinct_profile_and_policies(self):
+  import json
+  p=json.loads(SOURCE.with_name('private-pdf-policy-publisher-bound.json').read_bytes())['simple_pdf_profile']
+  self.assertEqual(p['signed_visible_in20_incremental_profile'],PRE.VISIBLE_IN20_PROFILE)
+  self.assertEqual(p['reviewed_legacy_uri_profile'],'exact_in20_two_historical_institution_links_v1')
+  self.assertEqual(p['reviewed_signature_overlap_profile'],'exact_in20_horizontal_rule_110_pixels_v1')
+  self.assertIn('signed_visible_in20_xref_candidate',p['revision_profiles'])
+  self.assertNotEqual(PRE.VISIBLE_IN20_SHA,PRE.VISIBLE_IN13_SHA)
+
+ def test_in20_visible_proof_never_authorizes_warning_bypass(self):
+  with self.assertRaisesRegex(ValueError,'missing validated signed xref proof'):
+   PRE.signed_xref_qpdf_result(3,b'',b'warning','/tmp/synthetic.pdf',{'profile':PRE.VISIBLE_IN20_PROFILE,'reported_object_count':12,'highest_indexed_object':10})
+
+ def test_classic_exact_identity_rejects_all_unrelated_bytes(self):
+  for raw in (b'',bytes(142007),bytes(126348),fixture(),fixture(visible=True)):
+   with self.subTest(length=len(raw)):
+    with self.assertRaisesRegex(ValueError,'exact pinned classic signature candidate'): PRE.classic_visible_validate(raw)
+
+ def test_classic_warning_is_prior_exact_identity_only(self):
+  path='/proc/123/fd/4'; digest=next(iter(PRE.VISIBLE_CLASSIC_INPUTS)); fields=PRE.VISIBLE_CLASSIC_INPUTS[digest]
+  proof={'profile':'exact_itext_visible_classic_signature_v1','sha256':digest,'prefix_reported_size':fields[-1],'prefix_highest_indexed':fields[4]-1}
+  warning=(f"WARNING: {path}: reported number of objects ({fields[-1]}) is not one plus the highest object number ({fields[4]-1})\nqpdf: operation succeeded with warnings\n").encode()
+  self.assertEqual(PRE.classic_prefix_qpdf_result(3,b'ok',warning,path,proof),b'ok')
+  for code,err,p in [(0,warning,proof),(2,warning,proof),(3,warning+b'WARNING: repair\n',proof),(3,warning,{**proof,'sha256':'0'*64}),(3,warning,{**proof,'prefix_highest_indexed':1}),(3,warning.replace(path.encode(),b'/tmp/other'),proof)]:
+   with self.assertRaises(ValueError): PRE.classic_prefix_qpdf_result(code,b'bad',err,path,p)
+  with self.assertRaises(ValueError): PRE.signed_xref_qpdf_result(3,b'',warning,path,proof)
+
+ def test_classic_proof_cannot_enable_unrelated_raw_action_or_combine_uri_scope(self):
+  import io
+  from pypdf import PdfReader
+  from pypdf.generic import ArrayObject,NameObject,NullObject,NumberObject
+  r=PdfReader(io.BytesIO(fixture()),strict=True)
+  root=r.trailer['/Root']; root[NameObject('/OpenAction')]=ArrayObject([r.pages[0].indirect_reference,NameObject('/XYZ'),NullObject(),NullObject(),NumberObject(0)])
+  digest=next(iter(PRE.VISIBLE_CLASSIC_INPUTS)); fields=PRE.VISIBLE_CLASSIC_INPUTS[digest]
+  proof={'profile':'exact_itext_visible_classic_signature_v1','sha256':digest,'root':fields[6],'prefix_sha256':PRE.CLASSIC_PREFIX_SHA[digest]}
+  with self.assertRaisesRegex(ValueError,'automatic PDF action prohibited'): PRE.check_raw_pdf_actions(r,20000)
+  with self.assertRaisesRegex(ValueError,'reader identity mismatch'): PRE.check_raw_pdf_actions(r,20000,verified_classic_proof=proof)
+  with self.assertRaisesRegex(ValueError,'exceptions cannot be combined'): PRE.check_raw_pdf_actions(r,20000,allow_reviewed_legacy_uris=True,verified_classic_proof=proof)
+
+ def test_classic_policy_opt_in_keeps_all_earlier_routes(self):
+  import json
+  policy=SOURCE.with_name('private-pdf-policy-publisher-bound.json'); p=json.loads(policy.read_bytes())['simple_pdf_profile']; self.assertEqual(p['exact_classic_signed_profile'],'exact_itext_visible_classic_signature_v1'); self.assertIn('exact_itext_visible_classic_signature_v1',p['revision_profiles']); self.assertIn('signed_visible_in20_xref_candidate',p['revision_profiles']); self.assertIn('signed_visible_xref_candidate',p['revision_profiles']); self.assertIn('signed_xref_stream_candidate',p['revision_profiles'])
+  from unittest.mock import patch
+  raw=fixture(visible=True)
+  with tempfile.TemporaryDirectory() as d:
+   path=Path(d)/'signed-synthetic.pdf'; path.write_bytes(raw)
+   with patch.object(PRE,'classic_visible_validate',side_effect=AssertionError('unexpected classic route')):
+    with self.assertRaises(ValueError): PRE.inspect_structure(path,expected_sha=PRE.sha(raw),expected_size=len(raw),declared_pages=1,policy_sha=PRE.sha(policy.read_bytes()),policy_path=policy,publisher_poppler_free=True)
+
 if __name__ == '__main__':
     unittest.main()
 

@@ -400,11 +400,85 @@ def compare_hybrid_prefix(prefix, final):
 
 
 
-def check_navigation(doc):
+# Exact, separately reviewed historical URI profile. Never use as a generic
+# scheme allowlist. Production policy/profile and exact signed-original proof
+# must authorize the caller; both parsers also independently bind their input.
+_REVIEWED_URI_INPUTS = {
+    (222306, "021babfa9d2b5b8a625ded418b646c1522e120466ba134ce851ded2fbe436368"),
+    (129416, "635be14ab16965bd9da4e7cc3a71310dd237ed51841f7340d95b9248c863b14e"),
+}
+_REVIEWED_URI_LINKS = {
+    2: (3, 'mailto', '39385b784e6f7b16ad0ef5e5755b51282b9ac0bc7757aa658a55d55adaa48862'),
+    4: (5, 'http', 'df00ac34597e28898a4678bdeab830c07cd25755fe696fe8c5b5ef203a312cd6'),
+}
+
+def _reviewed_uri_identity(raw):
+    require(isinstance(raw, bytes) and (len(raw), sha(raw)) in _REVIEWED_URI_INPUTS,
+            'reviewed historical URI exact input mismatch')
+
+def _reviewed_uri_value(uri, spec):
+    from urllib.parse import urlsplit
+    parsed = urlsplit(uri)
+    require(uri.isascii() and all(33 <= ord(c) < 127 for c in uri)
+            and parsed.scheme == spec[1] and sha(uri.encode('ascii')) == spec[2]
+            and not parsed.query and not parsed.fragment
+            and parsed.username is None and parsed.password is None,
+            'reviewed historical URI exact destination mismatch')
+    if parsed.scheme == 'mailto':
+        require(not parsed.netloc and re.fullmatch(r'[A-Za-z0-9._+-]+@konice\.cz', parsed.path),
+                'historical mailto requires one reviewed recipient')
+    else:
+        require(parsed.netloc == 'www.konice.cz' and parsed.path in ('', '/'),
+                'historical HTTP requires reviewed root URL')
+
+def _reviewed_raw_uri_bindings(reader):
+    from pypdf.generic import DictionaryObject, IndirectObject
+    pos = reader.stream.tell()
+    try:
+        reader.stream.seek(0)
+        raw = reader.stream.read(222307)
+    finally:
+        reader.stream.seek(pos)
+    _reviewed_uri_identity(raw)
+    require(len(reader.pages) == 1, 'historical URI page count')
+    page = reader.pages[0]
+    links = {}
+    for ref in page.get('/Annots', []):
+        obj = ref.get_object()
+        if str(obj.get('/Subtype')) != '/Link':
+            require(str(obj.get('/Subtype')) == '/Widget' and str(obj.get('/FT')) == '/Sig',
+                    'historical URI unrelated annotation')
+            continue
+        require(isinstance(ref, IndirectObject) and ref.generation == 0
+                and ref.idnum in _REVIEWED_URI_LINKS and ref.idnum not in links,
+                'historical URI link identity')
+        require(set(obj.keys()) == {'/Type','/Subtype','/Rect','/Border','/F','/P','/A'}
+                and str(obj.get('/Type')) == '/Annot', 'historical URI link dictionary')
+        action_ref = obj.raw_get('/A')
+        spec = _REVIEWED_URI_LINKS[ref.idnum]
+        require(isinstance(action_ref, IndirectObject) and action_ref.generation == 0
+                and action_ref.idnum == spec[0], 'historical URI action identity')
+        action = action_ref.get_object()
+        require(isinstance(action, DictionaryObject) and set(action.keys()) == {'/S','/URI'}
+                and str(action.get('/S')) == '/URI', 'historical URI action dictionary')
+        _reviewed_uri_value(str(action.get('/URI')), spec)
+        links[ref.idnum] = (id(obj), id(action))
+    require(set(links) == set(_REVIEWED_URI_LINKS), 'historical URI complete link set')
+    return {action: parent for parent, action in links.values()}
+
+def _reviewed_native_uri_bindings(doc):
+    from urllib.parse import urlsplit
+    _reviewed_uri_identity(doc.stream)
+    require(len(doc) == 1, 'historical URI page count')
+    return dict(_REVIEWED_URI_LINKS)
+
+def check_navigation(doc, *, allow_reviewed_legacy_uris=False):
     from urllib.parse import urlsplit
 
     links = 0
     signatures = 0
+    reviewed_links = _reviewed_native_uri_bindings(doc) if allow_reviewed_legacy_uris else {}
+    seen_reviewed_links = set()
 
     for page in doc:
         require(not list(page.annots() or []),
@@ -430,6 +504,12 @@ def check_navigation(doc):
                 uri = link.get('uri', '')
                 parsed = urlsplit(uri)
 
+                xref = link.get('xref')
+                if xref in reviewed_links:
+                    require(xref not in seen_reviewed_links, 'duplicate historical URI link')
+                    _reviewed_uri_value(uri, reviewed_links[xref])
+                    seen_reviewed_links.add(xref)
+                    continue
                 require(
                     parsed.scheme.lower() == 'https'
                     and bool(parsed.hostname)
@@ -446,6 +526,7 @@ def check_navigation(doc):
             else:
                 raise ValueError('unsupported link action')
 
+    require(seen_reviewed_links == set(reviewed_links), 'historical URI native complete link set')
     outline = doc.get_toc(simple=False)
 
     for entry in outline:
@@ -465,9 +546,10 @@ def check_navigation(doc):
 
     return {
         'https_links': links,
+        **({'reviewed_legacy_uri_links': len(seen_reviewed_links)} if reviewed_links else {}),
         'outline_entries': len(outline),
         'signature_widgets': signatures,
-        'uri_context_review_required': bool(links),
+        'uri_context_review_required': bool(links or seen_reviewed_links),
         'signature_trust_review_required': bool(signatures)
     }
 
@@ -556,10 +638,11 @@ def check_signature_fields(form, raw_size):
 
 
 
-def signature_inventory(doc, raw_size):
+def signature_inventory(doc, raw_size, *, verified_absent=()):
     found = []
 
     for xref in range(1, doc.xref_length()):
+        if xref in verified_absent: continue
         if doc.xref_get_key(xref, 'Type')[1] != '/Sig':
             continue
 
@@ -597,13 +680,16 @@ def signature_inventory(doc, raw_size):
 
 
 
-def check_raw_pdf_actions(reader, max_objects):
+def check_raw_pdf_actions(reader, max_objects, *, allow_reviewed_legacy_uris=False, verified_classic_proof=None):
+    require(not (allow_reviewed_legacy_uris and verified_classic_proof is not None),'signature profile exceptions cannot be combined')
+    verified_classic_root=classic_raw_action_identity(reader,verified_classic_proof) if verified_classic_proof is not None else None
     from pypdf.generic import (
         DictionaryObject, ArrayObject,
         IndirectObject, NameObject
     )
     from urllib.parse import urlsplit
 
+    reviewed_actions = _reviewed_raw_uri_bindings(reader) if allow_reviewed_legacy_uris else {}
     seen_refs = set()
     seen_direct = set()
     nodes = 0
@@ -647,14 +733,14 @@ def check_raw_pdf_actions(reader, max_objects):
             parsed = urlsplit(uri)
 
             require(
-                parsed.scheme.lower() == 'https'
+                id(obj) in reviewed_actions or (parsed.scheme.lower() == 'https'
                 and bool(parsed.hostname)
                 and parsed.username is None
                 and parsed.password is None
                 and not any(
                     ord(c) < 32 or ord(c) == 127
                     for c in uri
-                ),
+                )),
                 'unsupported raw URI destination'
             )
 
@@ -708,9 +794,9 @@ def check_raw_pdf_actions(reader, max_objects):
 
         if isinstance(value, DictionaryObject):
 
-            require('/AA' not in value
-                    and '/OpenAction' not in value,
-                    'automatic PDF action prohibited')
+            require('/AA' not in value, 'automatic PDF action prohibited')
+            if '/OpenAction' in value:
+                require(verified_classic_root is not None and value is reader.trailer['/Root'] and signed_xref_ref(reader.trailer.raw_get('/Root'))==verified_classic_root and classic_internal_destination(value,reader),'automatic PDF action prohibited')
 
             action_type = str(value.get('/S', ''))
 
@@ -726,6 +812,8 @@ def check_raw_pdf_actions(reader, max_objects):
                 # as PDF actions here.
                 if (isinstance(action, DictionaryObject)
                         and '/S' in action):
+                    if id(action) in reviewed_actions:
+                        require(reviewed_actions[id(action)] == id(value), 'historical URI action has another parent')
                     validate_action(action)
 
                 elif str(value.get('/Subtype', '')) == '/Link':
@@ -1011,6 +1099,330 @@ def signed_visible_xref_validate(raw):
             'certificate_trust':'separate proof required'}
 
 
+# Separately gated original with exactly two historical institution URI links
+# and reviewed signature overlap of a thin horizontal vector rule.
+VISIBLE_IN20_SHA = "021babfa9d2b5b8a625ded418b646c1522e120466ba134ce851ded2fbe436368"
+VISIBLE_IN20_PROFILE = "one_exact_visible_xref_stream_signature_legacy_uri_v1"
+def signed_visible_in20_validate(raw):
+    require(sha(raw)==VISIBLE_IN20_SHA and len(raw)==222306,
+            'visible signature profile exact identity mismatch')
+    prefix,prev,off,end=signed_xref_read_revision(raw)
+    before=PdfReader(io.BytesIO(prefix),strict=True)
+    reader=PdfReader(io.BytesIO(raw),strict=True)
+    require(not before.is_encrypted and not reader.is_encrypted,'encrypted visible signature')
+    with fitz.open(stream=prefix,filetype='pdf') as a, fitz.open(stream=raw,filetype='pdf') as b:
+        require(not a.is_repaired and not b.is_repaired and not a.is_encrypted and not b.is_encrypted
+                and a.embfile_count()==b.embfile_count()==0 and len(a)==len(b)==1
+                and a.xref_length()==275 and b.xref_length()==295,'visible signature inventory')
+        n=294
+        require(set(b.xref_get_keys(n))=={'Root','Info','ID','Prev','Length','Index','W','Type','Size'}
+                and b.xref_get_key(n,'Type')==('name','/XRef')
+                and signed_xref_intval(b,n,'Prev')==prev
+                and signed_xref_intval(b,n,'Size')==295
+                and signed_xref_arr(b,n,'W')==[1,4,1]
+                and signed_xref_intval(b,n,'Length')==132,'visible xref exact shape')
+        nums=[1,270,*range(275,295)]
+        require(signed_xref_arr(b,n,'Index')==[v for num in nums for v in (num,1)],
+                'visible xref exact index')
+        data=b.xref_stream(n)
+        require(len(data)==132,'visible xref stream size')
+        offsets={}
+        for i,num in enumerate(nums):
+            entry=data[6*i:6*i+6];pos=int.from_bytes(entry[1:5],'big')
+            require(entry[0]==1 and entry[5]==0 and len(prefix)<pos<=off
+                    and re.match(rb'%d 0 obj\b'%num,raw[pos:]) is not None,'visible xref offset')
+            offsets[num]=pos
+        require(offsets[n]==off and len(set(offsets.values()))==22
+                and {i:v for i,v in reader.xref.get(0,{}).items() if v>=len(prefix)}==offsets
+                and not any(i>=275 for i in reader.xref_objStm),'visible parser offset disagreement')
+        require(signed_xref_ref(reader.trailer.raw_get('/Root'))==signed_xref_ref(before.trailer.raw_get('/Root'))==270
+                and signed_xref_refnum(b,n,'Root')==270
+                and signed_xref_ref(reader.trailer.raw_get('/Info'))==signed_xref_ref(before.trailer.raw_get('/Info'))==271
+                and signed_xref_refnum(b,n,'Info')==271
+                and reader.trailer['/ID']==before.trailer['/ID'],'visible trailer mismatch')
+        root=reader.trailer['/Root'];prior=before.trailer['/Root']
+        require('/AcroForm' not in prior and '/Perms' not in prior and '/Perms' not in root
+                and signed_xref_ref(root.raw_get('/AcroForm'))==275,'visible form wiring')
+        form=root['/AcroForm'];signed_xref_keys(form,{'/DA','/Fields','/SigFlags','/DR'})
+        require(int(form['/SigFlags'])==3 and signed_xref_ref(form.raw_get('/Fields'))==276
+                and len(form['/Fields'])==1 and signed_xref_ref(form['/Fields'][0])==280,'visible field wiring')
+        w=form['/Fields'][0].get_object()
+        signed_xref_keys(w,{'/FT','/T','/Type','/Subtype','/F','/P','/AP','/DA','/MK','/Rect','/V'})
+        require(str(w['/FT'])=='/Sig' and str(w['/Type'])=='/Annot' and str(w['/Subtype'])=='/Widget'
+                and int(w['/F'])==132 and list(map(float,w['/Rect']))==[10,10,110,60]
+                and signed_xref_ref(w.raw_get('/P'))==1
+                and signed_xref_ref(w.raw_get('/V'))==293,'visible widget mismatch')
+        signed_xref_keys(w['/AP'],{'/N'})
+        require(signed_xref_ref(w['/AP'].raw_get('/N'))==281,'visible appearance link')
+        # All new resource objects must have the previously reviewed types.
+        # Exact byte identity additionally prevents changed resource payloads,
+        # additional edges, hidden text/image replacement, or unknown fonts.
+        types={277:('/Encoding','null'),278:('/Font','/Type1'),279:('/Font','/Type1'),
+               281:('/XObject','/Form'),282:('/XObject','/Form'),283:('/XObject','/Form'),284:('/XObject','/Form'),
+               287:('/FontDescriptor','null'),290:('/Font','/CIDFontType2'),291:('/Font','/Type0'),292:('/XObject','/Image')}
+        for i,(typ,sub) in types.items():
+            require(b.xref_get_key(i,'Type')[1]==typ and b.xref_get_key(i,'Subtype')[1]==sub,'visible resource type')
+        streams={281:28,282:56,283:13,284:1211,286:60360,288:562,289:131072,292:15000}
+        require({i:len(b.xref_stream(i)) for i in range(275,294) if b.xref_is_stream(i)}==streams,
+                'visible resource stream inventory')
+        sig=w['/V'];signed_xref_keys(sig,{'/SubFilter','/Filter','/Type','/Contents','/ByteRange','/M'})
+        br=list(map(int,sig['/ByteRange']))
+        require(str(sig['/Type'])=='/Sig' and str(sig['/Filter'])=='/Adobe.PPKMS'
+                and str(sig['/SubFilter'])=='/ETSI.CAdES.detached'
+                and br==[0,188916,221698,608] and br[2]+br[3]==len(raw),'visible signature ByteRange')
+        pos=offsets[293]; stop=raw.find(b'endobj',br[2])
+        contents=list(re.finditer(rb'/Contents[ \t\r\n]*(<([0-9A-Fa-f]+)>)',raw[pos:stop]))
+        require(pos<br[1]<br[2]<stop<off and len(contents)==1
+                and pos+contents[0].start(1)==br[1] and pos+contents[0].end(1)==br[2]
+                and bytes.fromhex(contents[0].group(2).decode())==bytes(sig['/Contents']),'visible CMS token mismatch')
+        check_raw_pdf_actions(before,20000,allow_reviewed_legacy_uris=True);check_raw_pdf_actions(reader,20000,allow_reviewed_legacy_uris=True)
+        check_navigation(a,allow_reviewed_legacy_uris=True);check_navigation(b,allow_reviewed_legacy_uris=True);check_signature_fields(form,len(raw))
+        inv=signature_inventory(b,len(raw))
+        require(not signature_inventory(a,len(prefix)) and len(inv)==1 and inv[0]['xref']==293
+                and inv[0]['byte_range']==br and inv[0]['covers_document_end'],'visible signature inventory mismatch')
+        require(a.metadata==b.metadata and a.get_toc()==b.get_toc(),'visible metadata changed')
+        for i in range(1,275):
+            x=a.xref_object(i,compressed=False);y=b.xref_object(i,compressed=False)
+            if i in (1,270):
+                extra={'Annots'} if i==1 else {'AcroForm'}
+                ak=set(a.xref_get_keys(i));bk=set(b.xref_get_keys(i))
+                require(bk==ak|extra and all(a.xref_get_key(i,k)==b.xref_get_key(i,k) for k in ak-extra),
+                        'historical dictionary changed')
+            else:require(x==y,'historical object changed')
+            require(a.xref_is_stream(i)==b.xref_is_stream(i),'historical stream type')
+            if a.xref_is_stream(i):require(a.xref_stream(i)==b.xref_stream(i),'historical stream changed')
+        require([signed_xref_ref(v) for v in before.pages[0]['/Annots']]==[2,4]
+                and [signed_xref_ref(v) for v in reader.pages[0]['/Annots']]==[2,4,280],
+                'visible existing links or signature annotation changed')
+        for index,(pa,pb) in enumerate(zip(a,b)):
+            require(pa.rect==pb.rect and pa.rotation==pb.rotation==0 and pa.rect.width*pa.rect.height<=20000000,
+                    'visible page geometry')
+            require(pa.get_pixmap(annots=False,alpha=False).samples==pb.get_pixmap(annots=False,alpha=False).samples,
+                    'underlying page appearance changed')
+            old=pa.get_pixmap(alpha=False);new=pb.get_pixmap(alpha=False)
+            require(old.width==new.width and old.height==new.height and old.n==new.n==3,'visible raster geometry')
+            widget=pb.first_widget
+            require(widget is not None and widget.next is None and widget.field_type_string=='Signature','native widget type')
+            rect=widget.rect;require(pa.rect.contains(rect) and rect.width==100 and rect.height==50,'native widget bounds')
+            require(not any(fitz.Rect(v[:4]).intersects(rect) for v in pa.get_text('words')),
+                    'visible signature overlaps prior text')
+            # Unlike the IN-13 blank region, this exact signed original covers
+            # 110 antialiased pixels of one preexisting thin horizontal rule.
+            # No other nonwhite prior pixel may be within the widget.
+            prior_clip=pa.get_pixmap(clip=rect,alpha=False)
+            require(prior_clip.width==100 and prior_clip.height==51 and prior_clip.n==3,
+                    'reviewed rule raster geometry')
+            nonwhite={(i//3%100,i//3//100) for i in range(0,len(prior_clip.samples),3)
+                      if prior_clip.samples[i:i+3]!=b'\xff'*3}
+            require(nonwhite=={(x,y) for x in range(45,100) for y in (26,27)},
+                    'unexpected prior pixels under visible signature')
+            final_clip=pb.get_pixmap(clip=rect,alpha=False)
+            require(final_clip.width==prior_clip.width and final_clip.height==prior_clip.height
+                    and final_clip.n==prior_clip.n,'reviewed rule final raster geometry')
+            require(all(prior_clip.samples[(y*100+x)*3:(y*100+x)*3+3]!=final_clip.samples[(y*100+x)*3:(y*100+x)*3+3]
+                        for x,y in nonwhite),'reviewed rule overlap pixels mismatch')
+            drawings=[v for v in pa.get_drawings() if fitz.Rect(v['rect']).intersects(rect)]
+            require(len(drawings)==1 and drawings[0]['type']=='f' and len(drawings[0]['items'])==1
+                    and all(abs(x-y)<0.002 for x,y in zip(drawings[0]['rect'],
+                        (55.224,807.96,540.124,808.44))), 'reviewed horizontal rule mismatch')
+            require(not any(fitz.Rect(v['bbox']).intersects(rect) for v in pa.get_image_info()),
+                    'unexpected prior image under visible signature')
+            ox,oy,ex,ey=rect.irect
+            osamp=old.samples;nsamp=new.samples
+            changed=False
+            for y in range(old.height):
+                off0=y*old.width*3;off1=off0+old.width*3
+                if oy<=y<ey:
+                    a0=off0+ox*3;a1=off0+ex*3
+                    require(osamp[off0:a0]==nsamp[off0:a0] and osamp[a1:off1]==nsamp[a1:off1],
+                            'visible signature pixels outside rectangle')
+                    changed|=osamp[a0:a1]!=nsamp[a0:a1]
+                else:require(osamp[off0:off1]==nsamp[off0:off1],'visible signature pixels outside rectangle')
+            require(changed,'expected visible signature not rendered')
+            # Every prior word and coordinate must survive. Added word boxes
+            # are allowed exclusively inside the separately verified widget.
+            prev_words={(v[:4],v[4]) for v in pa.get_text('words')}
+            final_words={(v[:4],v[4]) for v in pb.get_text('words')}
+            require(prev_words<=final_words and all(fitz.Rect(rect.x0,rect.y0,rect.x1,rect.y1+0.25).contains(fitz.Rect(v[0])) for v in final_words-prev_words),
+                    'visible signature text outside widget')
+    return {'profile':VISIBLE_IN20_PROFILE,'sha256':sha(raw),'bound_preflight':False,
+            'certificate_trust':'separate proof required', 'reviewed_legacy_uri_links':2,
+            'reviewed_horizontal_rule_overlap_pixels':110}
+
+
+"""Candidate helpers for exactly two digest-pinned iText visible-signature PDFs.
+Not activated, not a certificate trust or publication approval mechanism.
+"""
+import xml.etree.ElementTree as ET
+from pypdf.generic import NameObject, NullObject, NumberObject, FloatObject, ContentStream
+
+VISIBLE_CLASSIC_INPUTS = {
+    'b548fcf2b04c17b6c5fbb4d20c4e6024511c75ca0792cf89394eec47e8ee1719': (142007,79131,78440,141451,27,49,20,4,21,23,36),
+    '5368d92c09eadd130afa566e54ab7c0b4bffd7cc2608514eadfe818bc7ca8a35': (126348,64383,63752,125796,24,43,17,1,18,20,30),
+}
+RDF_NS = '{http://www.w3.org/1999/02/22-rdf-syntax-ns#}'
+BOOKKEEP = {'{http://ns.adobe.com/xap/1.0/}ModifyDate','{http://ns.adobe.com/xap/1.0/}MetadataDate','{http://ns.adobe.com/pdf/1.3/}Producer'}
+
+CLASSIC_PREFIX_SHA = {
+    'b548fcf2b04c17b6c5fbb4d20c4e6024511c75ca0792cf89394eec47e8ee1719':'1ac35bb5c1a86f0590bab7b1995f91bbab92b5fb7145b70a6140da930f7ee055',
+    '5368d92c09eadd130afa566e54ab7c0b4bffd7cc2608514eadfe818bc7ca8a35':'418d9678d4111700a5fcb62d5625b9546dd37a5eed200b5dca48db46bff95154',
+}
+
+def classic_raw_action_identity(reader, proof):
+    require(isinstance(proof,dict) and proof.get('profile')=='exact_itext_visible_classic_signature_v1' and proof.get('sha256') in VISIBLE_CLASSIC_INPUTS,'classic action proof missing')
+    digest=proof['sha256']; size,cut,_,_,_,_,rid,*_=VISIBLE_CLASSIC_INPUTS[digest]
+    require(proof.get('prefix_sha256')==CLASSIC_PREFIX_SHA[digest] and proof.get('root')==rid,'classic action proof identity')
+    where=reader.stream.tell()
+    try:
+        reader.stream.seek(0); data=reader.stream.read(size+1)
+    finally: reader.stream.seek(where)
+    require((len(data)==size and sha(data)==digest) or (len(data)==cut and sha(data)==CLASSIC_PREFIX_SHA[digest]),'classic action reader identity mismatch')
+    return rid
+
+def classic_internal_destination(root, reader):
+    act=root.raw_get('/OpenAction')
+    require(isinstance(act,ArrayObject) and len(act)==5 and signed_xref_ref(act[0])==signed_xref_ref(reader.pages[0].indirect_reference) and isinstance(act[1],NameObject) and act[1]=='/XYZ' and all(isinstance(t,NullObject) for t in act[2:4]) and isinstance(act[4],NumberObject) and act[4]==0,'invalid exact internal destination')
+    return True
+
+def classic_xmp(xml):
+    # Strictly parse the known RDF/XML syntax, normalizing property shorthand
+    # into the same path-sensitive representation while retaining list ordering.
+    require(len(xml)<=32768 and '<!DOCTYPE' not in xml.upper() and '<!ENTITY' not in xml.upper(),'XMP unsafe syntax')
+    tree=ET.fromstring(xml); require(tree.tag=='{adobe:ns:meta/}xmpmeta' and set(tree.attrib)=={'{adobe:ns:meta/}xmptk'} and len(tree)==1,'XMP wrapper')
+    rdf=tree[0]; require(rdf.tag==RDF_NS+'RDF' and not rdf.attrib and len(rdf)==1 and rdf[0].tag==RDF_NS+'Description','XMP RDF shape')
+    def no_mixed(node):
+        require(not (node.text or '').strip() and all(not (c.tail or '').strip() for c in node),'unexpected RDF mixed text')
+    def props(node, top=False):
+        no_mixed(node); result={}
+        for k,v in node.attrib.items():
+            if k==RDF_NS+'about': require(top and v=='','unexpected RDF subject'); continue
+            require(k.startswith('{') and not k.startswith(RDF_NS),'unexpected RDF property attribute')
+            result[k]=('literal',v)
+        for c in node:
+            require(c.tag.startswith('{') and not c.tag.startswith(RDF_NS) and c.tag not in result and not c.attrib,'unexpected/duplicate RDF property')
+            if not len(c): result[c.tag]=('literal',c.text or '')
+            else:
+                no_mixed(c); require(len(c)==1,'complex RDF property shape'); result[c.tag]=sequence(c[0])
+        return tuple(sorted(result.items()))
+    def sequence(node):
+        no_mixed(node); require(not node.attrib and node.tag in {RDF_NS+'Alt',RDF_NS+'Seq',RDF_NS+'Bag'},'unsupported RDF array')
+        entries=[]
+        for li in node:
+            require(li.tag==RDF_NS+'li','unsupported RDF list child')
+            if not len(li) and set(li.attrib)<={'{http://www.w3.org/XML/1998/namespace}lang'}:
+                entries.append(('literal',tuple(sorted(li.attrib.items())),li.text or ''))
+            elif len(li)==1:
+                no_mixed(li); require(not li.attrib and li[0].tag==RDF_NS+'Description','unexpected RDF nested resource'); entries.append(('resource',props(li[0])))
+            else:
+                require(not len(li) and bool(li.attrib),'unexpected RDF list resource'); entries.append(('resource',props(li)))
+        return (node.tag,tuple(entries))
+    mapping=dict(props(rdf[0],True)); require(BOOKKEEP<=set(mapping),'missing bookkeeping fields')
+    return mapping
+
+def classic_stream_closure(reader, native, first, page, wid):
+    from pypdf.generic import StreamObject
+    def obj(i): return IndirectObject(first+i,0,reader).get_object()
+    def keys(o, s): signed_xref_keys(o,{'/'+k for k in s.split()})
+    def ref(o,k,i): require(signed_xref_ref(o.raw_get('/'+k))==first+i,'appearance reference')
+    def refmap(o, expected):
+        require(isinstance(o,DictionaryObject) and set(o.keys())=={'/'+k for k in expected},'appearance resource keys')
+        for k,i in expected.items(): ref(o,k,i)
+    def integer(o,k,v): require(isinstance(o['/'+k],NumberObject) and int(o['/'+k])==v,'numeric shape')
+    def name(o,k,v): require(isinstance(o['/'+k],NameObject) and o['/'+k]=='/'+v,'name shape')
+    def finite_seq(seq, length):
+        import math
+        require(isinstance(seq,ArrayObject) and len(seq)==length and all(isinstance(t,(NumberObject,FloatObject)) and math.isfinite(float(t)) and abs(float(t))<=1000000 for t in seq),'numeric array')
+    root=reader.trailer['/Root']; form=root.raw_get('/AcroForm'); keys(form,'Fields DA DR SigFlags'); integer(form,'SigFlags',3); require(str(form['/DA'])=='/Helv 0 Tf 0 g ' and len(form['/Fields'])==1 and signed_xref_ref(form['/Fields'][0])==wid,'signature form'); keys(form['/DR'],'Font XObject'); refmap(form['/DR']['/Font'],{'Helv':7,'ZaDb':8}); refmap(form['/DR']['/XObject'],{'FRM':4})
+    widget=obj(6); keys(widget,'AP DR F FT P Rect Subtype T Type V'); name(widget,'Type','Annot'); name(widget,'Subtype','Widget'); name(widget,'FT','Sig'); integer(widget,'F',132); require(str(widget['/T'])=='Signature1' and list(widget['/Rect'])==[54,27,194,97] and signed_xref_ref(widget.raw_get('/P'))==page,'widget fields'); ref(widget,'V',0); refmap(widget['/AP'],{'N':5}); keys(widget['/DR'],'XObject'); refmap(widget['/DR']['/XObject'],{'FRM':4})
+    sig=obj(0); keys(sig,'Type Filter SubFilter Reason Location Prop_Build ContactInfo M ByteRange Contents'); name(sig,'Type','Sig'); name(sig,'Filter','Adobe.PPKLite'); name(sig,'SubFilter','ETSI.CAdES.detached'); keys(sig['/Prop_Build'],'App'); keys(sig['/Prop_Build']['/App'],'Name');
+    ops_expected={1:[],2:[b'BT',b'Tm',b'Tf',b'rg',b'Tj',b'g',b'Tm',b'rg',b'Tj',b'g',b'Tm',b'rg',b'Tj',b'g',b'Tm',b'rg',b'Tj',b'g',b'ET'],4:[b'q',b'cm',b'Do',b'Q',b'q',b'cm',b'Do',b'Q'],5:[b'q',b'cm',b'Do',b'Q']}
+    for i,ops in ops_expected.items():
+        stream=obj(i); require(isinstance(stream,StreamObject),'appearance stream'); keys(stream,'Type Subtype Resources BBox FormType Matrix Filter'); name(stream,'Type','XObject'); name(stream,'Subtype','Form'); name(stream,'Filter','FlateDecode'); integer(stream,'FormType',1); finite_seq(stream['/BBox'],4); finite_seq(stream['/Matrix'],6); require(len(stream.get_data())<=8192 and stream.get_data()==native.xref_stream(first+i),'appearance decoded equality'); res=stream['/Resources']
+        if i==1: keys(res,'')
+        elif i==2: keys(res,'Font'); refmap(res['/Font'],{'F1':3})
+        elif i==4: keys(res,'XObject'); refmap(res['/XObject'],{'n0':1,'n2':2})
+        else: keys(res,'XObject'); refmap(res['/XObject'],{'FRM':4})
+        parsed=ContentStream(stream,reader).operations; require([op for operands,op in parsed]==ops,'appearance operator sequence');
+        for operands,op in parsed:
+            if op==b'Do': require(len(operands)==1 and operands[0] in ({'/n0','/n2'} if i==4 else {'/FRM'}),'unexpected XObject invocation')
+            if op==b'Tf': require(len(operands)==2 and operands[0]=='/F1','unexpected font invocation')
+    mainfont=obj(3); keys(mainfont,'Type Subtype BaseFont Encoding DescendantFonts ToUnicode'); name(mainfont,'Type','Font'); name(mainfont,'Subtype','Type0'); name(mainfont,'Encoding','Identity-H'); require(len(mainfont['/DescendantFonts'])==1 and signed_xref_ref(mainfont['/DescendantFonts'][0])==first+11,'descendant font'); ref(mainfont,'ToUnicode',12)
+    for i,base,tag in [(7,'Helvetica','Helv'),(8,'ZapfDingbats','ZaDb')]:
+        font=obj(i); keys(font,'Type BaseFont Name Subtype'+(' Encoding' if i==7 else '')); name(font,'Type','Font'); name(font,'Subtype','Type1'); name(font,'BaseFont',base); name(font,'Name',tag)
+        if i==7: name(font,'Encoding','WinAnsiEncoding')
+    fontstream=obj(9); keys(fontstream,'Length1 Filter'); name(fontstream,'Filter','FlateDecode'); require(isinstance(fontstream,StreamObject) and 0<len(fontstream.get_data())<=131072 and fontstream.get_data()==native.xref_stream(first+9) and int(fontstream['/Length1'])==len(fontstream.get_data()) and fontstream.get_data()[:4]==b'\0\1\0\0','embedded TrueType font')
+    descriptor=obj(10); keys(descriptor,'Type Ascent CapHeight Descent FontBBox FontName ItalicAngle StemV FontFile2 Flags'); name(descriptor,'Type','FontDescriptor'); ref(descriptor,'FontFile2',9)
+    desc=obj(11); keys(desc,'Type Subtype BaseFont FontDescriptor CIDToGIDMap CIDSystemInfo DW W'); name(desc,'Type','Font'); name(desc,'Subtype','CIDFontType2'); name(desc,'CIDToGIDMap','Identity'); keys(desc['/CIDSystemInfo'],'Registry Ordering Supplement'); ref(desc,'FontDescriptor',10)
+    require(mainfont['/BaseFont']==desc['/BaseFont']==descriptor['/FontName'] and re.fullmatch(r'/[A-Z]{6}\+Calibri-Light',str(mainfont['/BaseFont'])),'font identity')
+    cmap=obj(12); keys(cmap,'Filter'); name(cmap,'Filter','FlateDecode'); require(isinstance(cmap,StreamObject) and 0<len(cmap.get_data())<=4096 and cmap.get_data()==native.xref_stream(first+12),'CMap stream')
+    return sig
+
+def classic_visible_validate(raw):
+    digest=sha(raw); require(digest in VISIBLE_CLASSIC_INPUTS,'not an exact pinned classic signature candidate'); size,cut,prev,offset,sz0,sz1,rid,page,info,meta,first=VISIBLE_CLASSIC_INPUTS[digest]; require(len(raw)==size,'classic size'); prefix=raw[:cut]; require(sha(prefix)==CLASSIC_PREFIX_SHA[digest],'classic prefix hash changed'); wid=first+6
+    require(prefix[prev:prev+4]==b'xref' and raw[offset:offset+4]==b'xref','classic table markers'); ends=list(re.finditer(rb'(?m)^startxref\s+(\d+)\s+%%EOF',raw)); require([int(e[1]) for e in ends]==[prev,offset] and not raw[ends[-1].end():].strip(),'classic revision offsets'); lines=raw[offset:ends[-1].start()].splitlines(); require(lines.pop(0)==b'xref','classic table'); entries={}
+    while lines and lines[0]!=b'trailer':
+        m=re.fullmatch(rb'(\d+) (\d+)',lines.pop(0)); require(m is not None,'classic section'); start,count=map(int,m.groups()); require(0<count<=32,'classic subsection budget')
+        for n in range(start,start+count):
+            m=re.fullmatch(rb'(\d{10}) (\d{5}) ([nf]) ?',lines.pop(0)); require(m and n not in entries,'classic entry'); entries[n]=(int(m[1]),int(m[2]),m[3])
+    require(lines and lines.pop(0)==b'trailer' and lines[-1]==b'%iText-5.5.10','classic trailer suffix'); trailer=b'\n'.join(lines[:-1]); m=re.fullmatch(rb'<<\s*/Size\s+(\d+)\s*/Root\s+(\d+) 0 R\s*/Info\s+(\d+) 0 R\s*/ID\s*\[\s*<[0-9A-Fa-f]+>\s*<[0-9A-Fa-f]+>\s*\]\s*/Prev\s+(\d+)\s*>>',trailer); require(m and tuple(map(int,m.groups()))==(sz1,rid,info,prev),'exact classic trailer'); require(entries.get(0)==(0,65535,b'f') and all(v[1:]==(0,b'n') for k,v in entries.items() if k),'classic free/generation'); expected={rid,page,info,meta}|set(range(first,sz1)); require(set(entries)=={0}|expected,'classic appended set'); offsets={k:v[0] for k,v in entries.items() if k}; require(len(set(offsets.values()))==len(offsets),'classic duplicate offsets')
+    for k,off in offsets.items(): require(cut<=off<offset and re.match(rb'%d 0 obj\b'%k,raw[off:]) is not None,'classic offset header')
+    ordered=sorted((off,k) for k,off in offsets.items()); require(not raw[cut:ordered[0][0]].strip(),'unindexed preamble')
+    for i,(off,k) in enumerate(ordered):
+        stop=ordered[i+1][0] if i+1<len(ordered) else offset; chunk=raw[off:stop]; require(re.search(rb'\bendobj\s*\Z',chunk) and len(re.findall(rb'(?:^|[\r\n])\s*\d+\s+\d+\s+obj\b',chunk))==1 and len(re.findall(rb'(?:^|[\r\n])\s*endobj\b',chunk))==1,'unindexed physical object')
+    a,b=(PdfReader(io.BytesIO(s),strict=True) for s in (prefix,raw)); require(not a.is_encrypted and not b.is_encrypted and not a.xref_objStm and not b.xref_objStm,'classic prior parser'); require(offsets=={k:v for k,v in b.xref[0].items() if a.xref[0].get(k)!=v},'independent classic offsets'); require(set(a.trailer)=={'/Root','/Info','/ID','/Size'} and set(b.trailer)=={'/Root','/Info','/ID','/Size','/Prev'} and int(a.trailer['/Size'])==first and int(b.trailer['/Size'])==sz1 and int(b.trailer['/Prev'])==prev and a.trailer['/ID'][0]==b.trailer['/ID'][0],'classic trailer identity');
+    prior_table=prefix[prev:ends[0].start()].splitlines(); require(prior_table.pop(0)==b'xref' and prior_table.pop(0).strip()==f'0 {sz0}'.encode(),'prior classic table shape')
+    prior_offsets={}; prior_free=set()
+    for k in range(sz0):
+        entry=re.fullmatch(rb'(\d{10}) (\d{5}) ([nf]) ?',prior_table.pop(0)); require(entry is not None,'prior classic entry'); off,g,typ=int(entry[1]),int(entry[2]),entry[3]
+        if typ==b'f': require(off==0 and g==65535,'prior free entry'); prior_free.add(k)
+        else: require(k>0 and g==0 and 0<off<prev and re.match(rb'%d 0 obj\b'%k,prefix[off:]) is not None,'prior object header'); prior_offsets[k]=off
+    require(prior_table.pop(0)==b'trailer' and len(prior_table)==1 and 0 in prior_free and max(prior_offsets)==sz0-1 and prior_offsets==a.xref[0] and len(set(prior_offsets.values()))==len(prior_offsets),'prior independent xref agreement')
+    require(re.fullmatch(rb'<<\s*/Root\s+%d 0 R/Info\s+%d 0 R/ID\[<[0-9A-Fa-f]+><[0-9A-Fa-f]+>\]/Size\s+%d>>'%(rid,info,first),prior_table[0]) is not None,'prior exact trailer')
+    physical_prior={int(m[1]):m.start(1) for m in re.finditer(rb'(?m)^(\d+) 0 obj\b',prefix[:prev])}; require(physical_prior==prior_offsets,'prior physical xref closure')
+    gap=set(range(sz0,first)); require(not gap.intersection(a.xref[0]) and not gap.intersection(b.xref[0]) and not any(re.search(rb'(?:^|[\r\n])\s*%d\s+\d+\s+obj\b'%n,raw) for n in gap),'gap contains physical/indexed object')
+    for r in (a,b):
+        require(signed_xref_ref(r.trailer.raw_get('/Root'))==rid and signed_xref_ref(r.trailer.raw_get('/Info'))==info,'classic catalog identity'); classic_internal_destination(r.trailer['/Root'],r)
+    prior=a.trailer['/Root']; root=b.trailer['/Root']; require(set(root)-set(prior)=={'/AcroForm','/Version','/Extensions'} and set(prior)<=set(root) and root['/Version']=='/1.4','catalog update'); signed_xref_keys(root['/Extensions'],{'/ESIC'}); signed_xref_keys(root['/Extensions']['/ESIC'],{'/BaseVersion','/ExtensionLevel'}); require(root['/Extensions']['/ESIC']['/BaseVersion']=='/1.7' and root['/Extensions']['/ESIC']['/ExtensionLevel']==2,'extension shape')
+    require(set(a.metadata)==set(b.metadata) and {k for k in a.metadata if a.metadata[k]!=b.metadata[k]}=={'/Producer','/ModDate'},'Info change scope');
+    with fitz.open(stream=prefix,filetype='pdf') as old,fitz.open(stream=raw,filetype='pdf') as new:
+        require(not old.is_repaired and not new.is_repaired and not old.is_encrypted and not new.is_encrypted and old.embfile_count()==new.embfile_count()==0 and (old.xref_length(),new.xref_length())==(sz0,sz1) and len(old)==len(new)==len(a.pages)==len(b.pages),'classic native checks'); x,y=map(lambda d:classic_xmp(d.get_xml_metadata()),(old,new)); require(set(x)==set(y) and {k for k in x if x[k]!=y[k]}==BOOKKEEP,'XMP path-sensitive semantic difference'); require(old.get_toc()==new.get_toc(),'outline changed');
+        for n in range(1,sz0):
+            p=old.xref_object(n,compressed=False); q=new.xref_object(n,compressed=False); require(bool(p and p!='null')==bool(q and q!='null'),'historical presence changed');
+            if not p or p=='null': continue
+            if n in (rid,page,info,meta):
+                allowed={rid:{'AcroForm','Version','Extensions'},page:{'Annots'},info:{'Producer','ModDate'},meta:{'Length','Filter'}}[n]; pk=set(old.xref_get_keys(n)); qk=set(new.xref_get_keys(n)); require(pk-allowed==qk-allowed and all(old.xref_get_key(n,k)==new.xref_get_key(n,k) for k in pk-allowed),'historic object changed beyond scope')
+            else: require(p==q,'historical dictionary changed')
+            require(old.xref_is_stream(n)==new.xref_is_stream(n),'historical stream type');
+            if old.xref_is_stream(n) and n!=meta: require(old.xref_stream(n)==new.xref_stream(n),'historic content stream changed')
+        sig=classic_stream_closure(b,new,first,page,wid); br=list(map(int,sig['/ByteRange'])); require(len(br)==4 and br[0]==0 and 0<br[1]<br[2]<len(raw) and br[2]+br[3]==len(raw),'classic ByteRange'); physical_end=raw.find(b'endobj',br[2]); pos=offsets[first]; require(pos<br[1]<br[2]<physical_end<offset,'classic signature range physical'); contents=list(re.finditer(rb'/Contents[ \t\r\n]*(<([0-9A-Fa-f]+)>)',raw[pos:physical_end])); require(len(contents)==1 and pos+contents[0].start(1)==br[1] and pos+contents[0].end(1)==br[2] and bytes.fromhex(contents[0].group(2).decode())==bytes(sig['/Contents']),'classic unsigned gap');
+        for i,(pa,pb) in enumerate(zip(old,new)):
+            require(pa.rect==pb.rect and 0<pa.rect.width<=10000 and 0<pa.rect.height<=10000 and pa.rect.width*pa.rect.height<=20000000,'page geometry'); require(signed_xref_ref(a.pages[i].indirect_reference)==signed_xref_ref(b.pages[i].indirect_reference),'page ref changed'); oldann=a.pages[i].get('/Annots',[]); newann=b.pages[i].get('/Annots',[]); require(not oldann,'prior annotation'); widgets=list(pb.widgets()); oldwords=pa.get_text('words'); newwords=pb.get_text('words'); require(all(w in newwords for w in oldwords),'historic words changed'); p,q=pa.get_pixmap(alpha=False),pb.get_pixmap(alpha=False); require((p.width,p.height,p.n)==(q.width,q.height,q.n) and p.n==3,'render shape');
+            if i==len(old)-1:
+                rect=fitz.Rect(54,745,194,815); require(len(widgets)==1 and widgets[0].xref==wid and widgets[0].field_type==fitz.PDF_WIDGET_TYPE_SIGNATURE and widgets[0].rect==rect and len(newann)==1 and signed_xref_ref(newann[0])==wid and signed_xref_ref(b.pages[i].indirect_reference)==page,'widget page'); require(all((fitz.Rect(w[:4]) & rect).is_empty for w in oldwords) and all(not (fitz.Rect(w[:4]) & rect).is_empty for w in newwords if w not in oldwords),'signature text scope'); oldpix=p.samples; newpix=q.samples; stride=p.width*p.n; require(0<=54<194<=p.width and 0<=745<815<=p.height,'widget pixel bounds');
+                for row in range(p.height):
+                    x=row*stride; o=oldpix[x:x+stride]; z=newpix[x:x+stride]
+                    if 745<=row<815: require(o[:54*3]==z[:54*3] and o[194*3:]==z[194*3:] and all(v==255 for v in o[54*3:194*3]),'signature overlay outside blank area')
+                    else: require(o==z,'signature pixels outside area')
+                require(oldpix!=newpix,'missing visible signature')
+            else: require(not widgets and not newann and p.samples==q.samples and oldwords==newwords,'unaffected page changed')
+        check_navigation(old); check_navigation(new); check_signature_fields(root['/AcroForm'],len(raw)); inv=signature_inventory(new,len(raw),verified_absent=gap); require(not signature_inventory(old,len(prefix)) and len(inv)==1 and inv[0]['xref']==first and inv[0]['byte_range']==br and inv[0]['covers_document_end'],'native signature range')
+    return {'profile':'exact_itext_visible_classic_signature_v1','sha256':digest,'root':rid,'verified_absent':sorted(gap),'prefix_reported_size':first,'prefix_highest_indexed':sz0-1,'prefix_sha256':sha(prefix),'certificate_trust':'separate proof required','bound_preflight':False}
+
+
+def classic_prefix_qpdf_result(code,stdout,stderr,path,proof):
+    require(proof.get('profile')=='exact_itext_visible_classic_signature_v1' and proof.get('sha256') in VISIBLE_CLASSIC_INPUTS,'missing exact classic proof')
+    bounds=VISIBLE_CLASSIC_INPUTS[proof['sha256']]; require(proof.get('prefix_reported_size')==bounds[-1] and proof.get('prefix_highest_indexed')==bounds[4]-1,'classic prior inventory mismatch')
+    if code==0 and not stderr.strip(): return stdout
+    expected=(f"WARNING: {path}: reported number of objects ({proof['prefix_reported_size']}) is not one plus the highest object number ({proof['prefix_highest_indexed']})\nqpdf: operation succeeded with warnings\n").encode()
+    require(code==3 and stderr==expected,'unexpected classic prefix QPDF warning')
+    return stdout
+
+
+def classic_prefix_qpdf(path,proof):
+    require(proof.get('sha256') in CLASSIC_PREFIX_SHA and proof.get('prefix_sha256')==CLASSIC_PREFIX_SHA[proof['sha256']] and sha(Path(path).read_bytes())==proof['prefix_sha256'],'classic prefix hash changed')
+    return classic_prefix_qpdf_result(*run_bounded(['qpdf','--check',path],timeout=30,stdout_limit=16*1024*1024,stderr_limit=1024*1024),path,proof)
+
+
 def signed_xref_qpdf_result(code, stdout, stderr, path, proof):
     """Only permit the exact missing-self-entry warning after independent profile proof.
     No general warning exemption; any repair, additional warning or different exit is rejected.
@@ -1067,12 +1479,22 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
         and 'signed_xref_stream_candidate' in profile.get('revision_profiles',[]))
     visible_enabled=(publisher_poppler_free and profile.get('signed_visible_incremental_profile')==VISIBLE_PROFILE
         and 'signed_visible_xref_candidate' in profile.get('revision_profiles',[]) and expected_sha==VISIBLE_IN13_SHA)
+    visible_in20_enabled=(publisher_poppler_free and profile.get('signed_visible_in20_incremental_profile')==VISIBLE_IN20_PROFILE
+        and profile.get('reviewed_legacy_uri_profile')=='exact_in20_two_historical_institution_links_v1'
+        and profile.get('reviewed_signature_overlap_profile')=='exact_in20_horizontal_rule_110_pixels_v1'
+        and 'signed_visible_in20_xref_candidate' in profile.get('revision_profiles',[]) and expected_sha==VISIBLE_IN20_SHA)
+    classic_enabled=(publisher_poppler_free and profile.get('exact_classic_signed_profile')=='exact_itext_visible_classic_signature_v1' and 'exact_itext_visible_classic_signature_v1' in profile.get('revision_profiles',[]) and expected_sha in VISIBLE_CLASSIC_INPUTS)
     try:
         revision_profile, prefix = revision_envelope(raw)
     except ValueError:
-        if not (signed_xref_enabled or visible_enabled): raise
-        prefix,_,_,_=signed_xref_read_revision(raw)
-        revision_profile='signed_visible_xref_candidate' if visible_enabled else 'signed_xref_stream_candidate' 
+        if classic_enabled:
+            prefix=raw[:VISIBLE_CLASSIC_INPUTS[expected_sha][1]]
+            revision_profile='exact_itext_visible_classic_signature_v1'
+        else:
+            if not (signed_xref_enabled or visible_enabled or visible_in20_enabled): raise
+            prefix,_,_,_=signed_xref_read_revision(raw)
+            revision_profile=('signed_visible_in20_xref_candidate' if visible_in20_enabled else
+                              'signed_visible_xref_candidate' if visible_enabled else 'signed_xref_stream_candidate')
     # All parsers read a private immutable Linux memfd snapshot, never the
     # mutable Drive path or a copied file in public Git.
     import fcntl
@@ -1095,10 +1517,26 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
         require(not reader.is_encrypted, 'encrypted PDF')
         require(prefix is not None or '/Prev' not in reader.trailer,
                 'unexpected incremental PDF')
-        signed_proof=None
-        if revision_profile in ('signed_xref_stream_candidate','signed_visible_xref_candidate'):
+        signed_proof=None; classic_proof=None
+        if revision_profile=='exact_itext_visible_classic_signature_v1':
+            require(Path(path).read_bytes()==raw,'classic sealed input mismatch')
+            classic_proof=classic_visible_validate(raw)
+            require(classic_proof['sha256']==expected_sha,'classic proof hash mismatch')
+            check_raw_pdf_actions(PdfReader(io.BytesIO(prefix),strict=True),profile['max_objects'],verified_classic_proof=classic_proof)
+            prefix_fd=os.memfd_create('cannainsider-classic-prefix',os.MFD_ALLOW_SEALING|getattr(os,'MFD_CLOEXEC',0))
+            try:
+                with os.fdopen(os.dup(prefix_fd),'wb') as fp: fp.write(prefix)
+                fcntl.fcntl(prefix_fd,getattr(fcntl,'F_ADD_SEALS',1033),seals)
+                require(fcntl.fcntl(prefix_fd,getattr(fcntl,'F_GET_SEALS',1034))&seals==seals,'classic prefix snapshot not sealed')
+                prefix_path=f'/proc/{os.getpid()}/fd/{prefix_fd}'
+                require(Path(prefix_path).read_bytes()==prefix,'classic prefix snapshot differs')
+                classic_prefix_qpdf(prefix_path,classic_proof)
+            finally: os.close(prefix_fd)
+            qpdf_backend=qpdf_check(path)
+        elif revision_profile in ('signed_xref_stream_candidate','signed_visible_xref_candidate','signed_visible_in20_xref_candidate'):
             require(Path(path).read_bytes()==raw,'signed sealed input mismatch')
-            signed_proof=(signed_visible_xref_validate(raw) if revision_profile=='signed_visible_xref_candidate'
+            signed_proof=(signed_visible_in20_validate(raw) if revision_profile=='signed_visible_in20_xref_candidate'
+                else signed_visible_xref_validate(raw) if revision_profile=='signed_visible_xref_candidate'
                 else signed_xref_validate(raw,check_actions=check_raw_pdf_actions,check_navigation=check_navigation,
                 check_signature_fields=check_signature_fields,signature_inventory=signature_inventory))
             require(signed_proof['sha256']==expected_sha,'signed proof hash mismatch')
@@ -1111,7 +1549,7 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
                 require(Path(prefix_path).read_bytes()==prefix,'signed prefix differs')
                 require(qpdf_check(prefix_path)=='qpdf_cli','signed prefix native check failed')
             finally: os.close(prefix_fd)
-            if revision_profile=='signed_visible_xref_candidate':qpdf_check(path)
+            if revision_profile in ('signed_visible_xref_candidate','signed_visible_in20_xref_candidate'):qpdf_check(path)
             else:signed_xref_qpdf(path,['--check'],signed_proof)
             qpdf_backend='qpdf_cli'
         else:
@@ -1125,9 +1563,9 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
             )
             require(not doc.is_encrypted and not doc.is_repaired and pages == len(reader.pages) == declared_pages and 0 < pages <= profile['max_pages'], 'page count or parser disagreement')
             raw_action_info = check_raw_pdf_actions(
-                reader, profile['max_objects']
+                reader, profile['max_objects'],allow_reviewed_legacy_uris=revision_profile=='signed_visible_in20_xref_candidate', verified_classic_proof=classic_proof
             )
-            if prefix is not None and signed_proof is None:
+            if prefix is not None and signed_proof is None and classic_proof is None:
                 compare_hybrid_prefix(prefix, doc)
             signature_info = {'signature_fields': 0, 'signed_values': 0}
             root = reader.trailer['/Root']; form = root.get('/AcroForm')
@@ -1135,25 +1573,30 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
                 form = form.get_object()
                 signature_info = check_signature_fields(form, len(raw))
             require(doc.embfile_count() == 0, 'embedded files')
-            navigation = check_navigation(doc)
-            signature_objects = signature_inventory(doc, len(raw))
+            navigation = check_navigation(doc,allow_reviewed_legacy_uris=revision_profile=='signed_visible_in20_xref_candidate')
+            signature_objects = signature_inventory(doc, len(raw), verified_absent=classic_proof['verified_absent'] if classic_proof else ())
             # Object budget already enforced.
             total_decoded = streams = metadata_streams = 0
             # Inspect every xref object's actual dictionary and decode streams.
             # Textual values, metadata, all visible pages and image content are
             # still reviewed in context privately by the publisher.
             for i in range(1, doc.xref_length()):
+                if classic_proof and i in classic_proof['verified_absent']: continue
                 obj = doc.xref_object(i, compressed=False)
                 if not obj or obj == 'null': continue
                 keys = set(doc.xref_get_keys(i)) if obj.lstrip().startswith('<<') else set()
-                require(not (keys & ACTIVE_KEYS), 'active or embedded content')
+                active_keys=ACTIVE_KEYS
+                if classic_proof and i==classic_proof['root']:
+                    require(classic_internal_destination(reader.trailer['/Root'],reader) and len(re.findall(r'/OpenAction\b',obj))==1,'classic catalog action mismatch')
+                    active_keys=ACTIVE_KEYS-{'OpenAction'}
+                require(not (keys & active_keys), 'active or embedded content')
                 for name in ('Type', 'Subtype', 'S'):
                     require(doc.xref_get_key(i, name)[1] not in ACTIVE_VALUES, 'active or embedded object')
                 # PDF name escapes and nested dictionaries cannot evade the
                 # conservative name-token checks. False positives are holds.
                 names = re.findall(r'/([^\s/<>()\[\]{}%]+)', obj)
                 names = {re.sub(r'#([0-9A-Fa-f]{2})', lambda m: chr(int(m.group(1),16)), n) for n in names}
-                require(not (names & ACTIVE_KEYS) and not ({'/'+n for n in names} & ACTIVE_VALUES), 'unsupported active name')
+                require(not (names & active_keys) and not ({'/'+n for n in names} & ACTIVE_VALUES), 'unsupported active name')
                 if doc.xref_is_stream(i):
                     decoded = doc.xref_stream(i)
                     require(decoded is not None, 'undecodable stream')
@@ -1180,6 +1623,9 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
             require(sha(Path(path).read_bytes()) == expected_sha, 'sealed bytes differ')
             return {'schema':'cannainsider-cloud-simple-pdf-preflight-v1','status':'development_preflight_completed','candidate_sha256':expected_sha,'candidate_size_bytes':len(raw),'qpdf_backend':qpdf_backend,'policy_sha256':policy_sha,'pages':pages,'decoded_streams':streams,'metadata_streams':metadata_streams,'decoded_bytes':total_decoded,'text_pages':text_pages,'revision_profile':revision_profile,'checks':['qpdf_check','pypdf_strict','pymupdf_no_repair',crosscheck,'sealed_exact_bytes'],'navigation':{
                 **navigation,
+                **({'reviewed_horizontal_rule_overlap_pixels':signed_proof['reviewed_horizontal_rule_overlap_pixels']}
+                   if revision_profile=='signed_visible_in20_xref_candidate' else {}),
+                **({'verified_classic_internal_destination':True,'verified_classic_absent_xref_count':len(classic_proof['verified_absent'])} if classic_proof else {}),
                 **raw_action_info,
                 **signature_info,
                 'signature_objects':signature_objects,
