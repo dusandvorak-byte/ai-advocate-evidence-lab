@@ -1,3 +1,4 @@
+import { validateV9CourtReader } from './validate-v9-home-dockets.mjs';
 import { readFile } from 'node:fs/promises';
 
 const readJson = async path => JSON.parse(await readFile(path,'utf8'));
@@ -184,17 +185,7 @@ for(const id of ['case-cz-ms-praha-8ad9-2026','case-cz-ms-praha-15-ad-14-2026'])
     'Ukončená soudní větev MZ/SÚKL postrádá rozhodnutí: '+id);
 }
 
-for(const token of [
-  "const registryUrl = '/ai-advocate-evidence-lab/data/active-court-dockets.json'",
-  "data/nsz-prelitigation-timeline.json",
-  "className = 'active-nsz-timeline'",
-  "for (const group of nszTimeline.groups || [])",
-  "className = 'docket-bar-stack'",
-  "className = 'active-courts-table'",
-  "wrapper.append(controls, courtShell)",
-  "if (stateLoveShell) wrapper.append(stateLoveShell)",
-  "if (slalomShell) wrapper.append(slalomShell)"
-]) must(liveScript.includes(token),'live-dockets.js postrádá kontrakt: '+token);
+validateV9CourtReader(liveScript);
 
 for(const token of [
   'position:sticky',

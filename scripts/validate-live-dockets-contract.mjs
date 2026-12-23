@@ -1,3 +1,4 @@
+import { validateV9CourtReader } from './validate-v9-home-dockets.mjs';
 import { readFile, readdir } from 'node:fs/promises';
 import { validateCanonicalLatest } from './validate-public-navigation.mjs';
 import {versionHtml,versionDocketsJs,verifyHtml,verifyDocketsJs} from './release-cache-version.mjs';
@@ -54,23 +55,7 @@ for (const [label, page, lang] of [['CZ home',home,'cs'],['EN home',englishHome,
   if (!page.includes(title) || !page.includes(intro)) throw new Error(`${label}: titul nebo dynamický úvod Godota není aktuální`);
 }
 
-const requiredBars = [
-  'Godot online – rozhodnutí státních a veřejných institucí od 1. května 2026. Přijde Státu lásky čas?',
-  'Aktivní soudní řízení od 1. května 2026',
-  'justicni-slalom'
-];
-for (const label of requiredBars) {
-  if (!script.includes(label)) throw new Error(`Chybí hlavní lišta: ${label}`);
-}
-if (!script.includes("const stateLoveShell = document.querySelector('.state-love-shell')") || !script.includes('wrapper.append(stateLoveShell)')) {
-  throw new Error('Godot online není skutečný rozbalovací State Love panel přesunutý do hlavního stacku');
-}
-if (script.includes("document.createElement('a')") && script.includes("home-rollup-link godot")) {
-  throw new Error('Godot online se vrátil na pouhý odkaz místo rozbalovacího panelu');
-}
-for (const obsolete of ['Předžalobní řízení on-line od 1. května 2026', 'Státní láska online od 1. května 2026']) {
-  if (script.includes(obsolete)) throw new Error(`Vrátila se zrušená lišta: ${obsolete}`);
-}
+validateV9CourtReader(script);
 
 const courtRows = courtRegistry.rows || [];
 if (courtRows.length < 13 || !courtRows.some(r=>r.id==='court-nsz-prelitigation-6nzn1737'&&r.phase==='prelitigation_not_a_court_case')) throw new Error(`Očekáváno nejméně 13 větví včetně samostatně označené předžalobní NSZ, nalezeno ${courtRows.length}`);
@@ -83,14 +68,6 @@ for (const row of courtRows) {
     if (normalized === 'https://www.konopijelek.cz') throw new Error(`Obecný odkaz Konopí je lék je zakázán: ${row.id}`);
   }
 }
-for (const token of [
-  "const registryUrl = '/ai-advocate-evidence-lab/data/active-court-dockets.json'",
-  "className = 'docket-bar-stack'",
-  "className = 'active-courts-table'",
-  'wrapper.append(controls, courtShell)',
-  'if (stateLoveShell) wrapper.append(stateLoveShell)',
-  'if (slalomShell) wrapper.append(slalomShell)'
-]) if (!script.includes(token)) throw new Error(`live-dockets.js postrádá nový soudní kontrakt: ${token}`);
 for (const token of [
   'position:sticky',
   '.live-dockets .active-courts-table th:nth-child(1){width:42%}',
@@ -167,9 +144,6 @@ for (const tag of englishHome.match(/<a\b[^>]*href="zpravy\/\d{8}-\d{3}\.html"[^
   }
 }
 if (englishHome.includes('class="quick-memory"') || englishHome.includes('href="#memory"')) throw new Error('Anglická titulní stránka stále obsahuje zrušený vedlejší blok Case memory');
-for (const label of ["Godot online – decisions of state and public institutions since 1 May 2026. Will the State's time for love come?", 'Active court proceedings since 1 May 2026', 'justicni-slalom']) {
-  if (!script.includes(label)) throw new Error(`Chybí anglická hlavní lišta: ${label}`);
-}
 for (const id of ['07082026-011','04082026-010','28072026-009','25072026-007','24072026-006','24072026-005','23072026-004','22072026-002','20072026-001']) {
   if (!newsFeed.includes(`hrefEn: 'news/${id}.html'`)) throw new Error(`Zpráva ${id} nemá skutečnou anglickou stránku`);
 }

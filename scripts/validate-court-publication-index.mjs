@@ -1,3 +1,4 @@
+import { validateV9CourtReader } from './validate-v9-home-dockets.mjs';
 import {readFile} from 'node:fs/promises';
 const get=async p=>JSON.parse(await readFile(p,'utf8'));
 const [index,dockets,manifest,inst]=await Promise.all([
@@ -57,13 +58,6 @@ for(const court of dockets.rows) {
 }
 const script=await readFile('web/live-dockets.js','utf8');
 const css=await readFile('web/live-dockets.css','utf8');
-for(const token of ['court-publication-index.json','publicationRows.get(row.id)','active-case-publications-toggle','active-case-publication-groups','publication.external_archive_url','item.institution'])must(script.includes(token),'missing live display token '+token);
+validateV9CourtReader(script);
 for(const token of ['active-court-selected-documents','active-case-publications-toggle','active-case-publication-groups','grid-template-columns:repeat(2,minmax(0,1fr))'])must(css.includes(token),'missing responsive style '+token);
-must(script.includes("className = 'active-court-selected-documents'"),'missing full-width evidence reader inside courts');
-must(script.includes('courtBody.append(scroll, selectedDocuments)'), 'evidence reader not inside top-level court panel');
-must(script.includes('published.append(button)'), 'document buttons not placed in fifth column');
-must(script.includes('nszDetail = disclosure'), 'NSZ 29 chronology is missing');
-must(script.includes('disclosure.open = true'), 'NSZ chronology must open in the shared full-width reader');
-must(!script.includes("const extendedRow = document.createElement('tr')"),'regression: extra table rows wreck layout');
-must(!script.includes("tbody.append(extendedRow)"),'regression: publication rows leak into parent table');
 console.log('COURT_PUBLICATION_INDEX OK:',index.rows.length,'dockets; published direct entries',index.rows.reduce((a,x)=>a+x.counts.total,0));

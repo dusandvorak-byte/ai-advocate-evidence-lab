@@ -202,8 +202,8 @@ article = article
 await writeFile(output.article, article, 'utf8');
 const home = await readFile(output.home, 'utf8');
 const liveDockets = await readFile('web/live-dockets.js', 'utf8');
-for (const bar of ['Godot online – rozhodnutí státních a veřejných institucí od 1. května 2026. Přijde Státu lásky čas?','Aktivní soudní řízení od 1. května 2026','justicni-slalom']) if (!liveDockets.includes(bar)) throw new Error(`Generátor titulní stránky neobsahuje lištu: ${bar}`);
-for (const obsolete of ['Předžalobní řízení on-line od 1. května 2026','Státní láska online od 1. května 2026']) if (liveDockets.includes(obsolete)) throw new Error(`Generátor obsahuje zrušenou lištu: ${obsolete}`);
+const { validateV9HomeDockets } = await import('./validate-v9-home-dockets.mjs');
+validateV9HomeDockets(liveDockets);
 if (!home.includes('<script src="live-dockets.js" defer></script>')) throw new Error('Titulní stránka nenačítá kanonický generátor tří lišt');
 if (!home.includes('id="procesni-casovace"')) throw new Error('Mezikrok buildu neobsahuje procesní historii před finálním nahrazením');
 if (!article.includes('id="procesni-casovace"')) throw new Error('Mezikrok Godota neobsahuje procesní historii před finálním nahrazením');
