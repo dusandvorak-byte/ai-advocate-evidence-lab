@@ -67,7 +67,7 @@ class CH01(unittest.TestCase):
         js=context.replace('export function','function')+js
         driver=r'''
 const assert=require('node:assert/strict');
-const catalog=[{id:'CZ-DD',name:'Mgr. Dušan Dvořák',short_name:'Dušan Dvořák',type:'person'},{id:'CZ-MSP',name:'Ministerstvo spravedlnosti',type:'state'},{id:'CZ-ALLIANCE',name:'Aliance',type:'association'},{id:'CZ-EKK',name:'Edukativní konopná klinika',type:'ngo'},{id:'CZ-GFAA',name:'Ganja For All Animals, z. s.',type:'ngo'}];
+const catalog=[{id:'CZ-DD',name:'Mgr. Dušan Dvořák',short_name:'Dušan Dvořák',type:'person'},{id:'CZ-MSP',name:'Ministerstvo spravedlnosti',type:'state'},{id:'CZ-ALLIANCE',name:'Aliance',type:'association'},{id:'CZ-EKK',name:'Edukativní konopná klinika',type:'ngo'},{id:'CZ-GFAA',name:'Ganja For All Animals, z. s.',type:'ngo'},{id:'CZ-GF-JK',name:'Gabriela Foltová a Jan Kohout',short_name:'Foltová + Kohout',type:'person'}];
 const byInstitution=new Map(catalog.map(x=>[x.id,x])),authority=id=>byInstitution.get(id)?.name;
 const record={id:'doc-cz-2026-12-14-msp-stav-ctyr-spz',submission_side:'outgoing_from_user_or_alliance',submission_side_basis:'deterministic_document_type',institution_id:'CZ-MSP',author_cs:'Dušan Dvořák',author_en:'Dušan Dvořák',justice_slalom:{recipients:[{institution_id:'CZ-MSP',role:'primary'}]}};
 for(const lang of ['cs','en']){
@@ -81,6 +81,8 @@ for(const lang of ['cs','en']){
  assert.equal(p({...record,author_cs:'Dušan Dvořák',author_en:'Aliance',submission_side_basis:'owner_authored_document'}).institutionalIds.includes('CZ-DD'),false);
  assert.deepEqual(p({...record,author_cs:'Edukativní konopná klinika, z. s., zastoupená Mgr. Dušanem Dvořákem',author_en:'Educational Cannabis Clinic, represented by Mgr. Dušan Dvořák'}).senderIds,['CZ-EKK']);
  assert.deepEqual(p({...record,author_cs:'Ganja For All Animals, z. s.',author_en:null}).senderIds,['CZ-GFAA']);
+ assert.deepEqual(p({...record,author_cs:null,author_en:'Gabriela Foltová and Jan Kohout',institution_id:'CZ-GF-JK'}).senderIds,['CZ-GF-JK']);
+ assert.deepEqual(p({...record,author_cs:'Dušan Dvořák',author_en:'Gabriela Foltová and Jan Kohout',institution_id:'CZ-GF-JK'}).senderIds,[]);
  const d='doc-cz-dd-2026-12-14-adventni-podani-os-osz-gibs-pcr', sha='293c7514c1fcb1dd4fd7ed4d2285b51320c5dba4aed3ac32127cfc9390c3b43d';
  for (const ref of [undefined,'']) { const ctx=reviewedPartyContext(d,sha,'CZ-MSP',ref,lang,'owner_attestation'); assert.equal(ctx.reference,''); assert.match(ctx.source,lang==='cs'?/adresát potvrzen autorem/:/addressee confirmed by author/); assert.equal(reviewedPartyContext(d,sha,'CZ-MSP',ref,lang,null),null); }
  assert.equal(reviewedPartyContext(d,sha,'CZ-MSP','arbitrary',lang,'owner_attestation'),null);
