@@ -112,7 +112,7 @@ def verify_capsule(raw, trusted_authorization, *, date_ledger_raw=None):
     c = parse(raw)
     a = parse(trusted_authorization)
     base={"schema_version", "source_sha", "prior_release_sha", "prior_worker_version", "documents"}
-    require(set(c) in (base, base|{"web_assets"}, base|{"recipient_corrections"},base|{"date_corrections"}), "unexpected contract fields")
+    require(set(c) in (base, base|{"web_assets"}, base|{"recipient_corrections"},base|{"date_corrections"},base|{"archive_restoration_v1"}), "unexpected contract fields")
     exact_keys(a, ("schema_version", "authorization_scope", "authorized",
                    "authorized_target_sha", "capsule_sha256"))
     require(type(c["schema_version"]) is int and c["schema_version"] == 1
@@ -142,6 +142,9 @@ def verify_capsule(raw, trusted_authorization, *, date_ledger_raw=None):
                 "date metadata differs from exact reviewed proofs")
         return c
     require(date_ledger_raw is None,"date ledger cannot enter another Publisher lane")
+    if "archive_restoration_v1" in c:
+        require(docs==[],"archive restoration cannot append or change metadata")
+        return verify_archive_restoration(c)
     if "recipient_corrections" in c:
         require(docs==[], "recipient correction cannot append documents or web assets")
         validate_recipient_corrections(c["recipient_corrections"])
@@ -156,6 +159,14 @@ def verify_capsule(raw, trusted_authorization, *, date_ledger_raw=None):
         require(d["id"] not in ids and d["pdf"] not in paths
                 and d["sha256"] not in hashes, "duplicate public identity")
         ids.add(d["id"]); paths.add(d["pdf"]); hashes.add(d["sha256"])
+    return c
+
+def verify_archive_restoration(c):
+    import importlib.util
+    from pathlib import Path
+    spec=importlib.util.spec_from_file_location("archive_restoration_contract",Path(__file__).resolve().parents[2]/"cannainsider3/restoration_contract.py")
+    module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+    require(module.validate_manifest(c),"missing exact restoration intent")
     return c
 
 def by_id(registry):
@@ -272,6 +283,7 @@ def verify_metadata_correction(capsule, prior, target, known_institutions):
 def verify_append(capsule, prior, target):
     """No historical PDF download: compare exact rows and authorized delta."""
     require("recipient_corrections" not in capsule and "date_corrections" not in capsule, "metadata correction cannot enter the append lane")
+    require("archive_restoration_v1" not in capsule,"archive restoration cannot enter the append lane")
     old, new = by_id(prior), by_id(target)
     expected = {d["id"]: d for d in capsule["documents"]}
     require(set(old) <= set(new) and all(new[k] == v for k, v in old.items()),

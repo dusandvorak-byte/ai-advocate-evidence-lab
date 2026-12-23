@@ -6,7 +6,7 @@ on:
       operation:
         description: Authorized publication or one-time read-only configuration capture
         type: choice
-        options: [publish, capture_config, recover, resume, orphan, orphan_proof, orphan_optimized, reconcile_active, recipient_metadata_only]
+        options: [publish, capture_config, recover, resume, orphan, orphan_proof, orphan_optimized, reconcile_active, recipient_metadata_only, archive_restore]
         default: publish
         required: true
       authorization_sha:
@@ -112,6 +112,8 @@ jobs:
         run: python3 test/production_write_authority.test.py
       - name: Test canonical D1 runtime transaction
         run: python3 test/d1_runtime_state.test.py
+      - name: Test exact two-row archive restoration admission and rollback
+        run: python3 cannainsider3/test_archive_restoration.py
       - name: Test Publisher activation order
         run: python3 test/publisher_activation_order.test.py
       - name: Test interrupted Worker and D1 recovery
@@ -270,7 +272,7 @@ jobs:
           retention-days: 90
 
   verify-release:
-    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && (inputs.operation == 'publish' || inputs.operation == 'recipient_metadata_only' || inputs.operation == 'orphan' || inputs.operation == 'orphan_optimized')) || github.event_name == 'push')
+    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && (inputs.operation == 'publish' || inputs.operation == 'archive_restore' || inputs.operation == 'recipient_metadata_only' || inputs.operation == 'orphan' || inputs.operation == 'orphan_optimized')) || github.event_name == 'push')
     needs: verify-contract
     runs-on: ubuntu-24.04
     timeout-minutes: 8
@@ -340,7 +342,18 @@ jobs:
             export CANNAINSIDER_PUBLIC_PREFLIGHT=true
             export CANNAINSIDER_PUBLIC_PREFLIGHT_SHA256="$(sha256sum "$RUNNER_TEMP/public-preflight.json" | awk '{print $1}')"
           fi
-          if jq -e 'has("recipient_corrections") or has("date_corrections")' "$RUNNER_TEMP/capsule.json" >/dev/null; then
+          if jq -e 'has("archive_restoration_v1")' "$RUNNER_TEMP/capsule.json" >/dev/null; then
+            if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch || "$PUBLISH_OPERATION" != archive_restore ]]; then
+              echo "status=restoration_manual_only" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            test "$AUTH_SHA" = "$GITHUB_SHA"
+            [[ "$METADATA_PRIOR_RECEIPT" =~ ^[1-9][0-9]*$ ]]
+            python3 cannainsider3/sync-public-mirrors.py --direct-capsule --plan-revision --capsule "$RUNNER_TEMP/capsule.json" --authorization-ref "$AUTH_SHA" --receipt-run "$METADATA_PRIOR_RECEIPT" > "$RUNNER_TEMP/plan.json"
+            test "$(jq -er .status "$RUNNER_TEMP/plan.json")" = web_only
+            test "$(jq -er .restoration_plan.status "$RUNNER_TEMP/plan.json")" = archive_restoration_plan_verified
+            test "$(jq -er .prior_receipt_run "$RUNNER_TEMP/plan.json")" = "$METADATA_PRIOR_RECEIPT"
+          elif jq -e 'has("recipient_corrections") or has("date_corrections")' "$RUNNER_TEMP/capsule.json" >/dev/null; then
             if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch || "$PUBLISH_OPERATION" != recipient_metadata_only ]]; then
               echo "status=metadata_manual_only" >> "$GITHUB_OUTPUT"
               exit 0
@@ -352,6 +365,7 @@ jobs:
             test "$(jq -er .prior_receipt_run "$RUNNER_TEMP/plan.json")" = "$METADATA_PRIOR_RECEIPT"
           else
             test "$PUBLISH_OPERATION" != recipient_metadata_only
+            test "$PUBLISH_OPERATION" != archive_restore
             python3 cannainsider3/sync-public-mirrors.py --direct-capsule --plan-revision --capsule "$RUNNER_TEMP/capsule.json" --authorization-ref "$AUTH_SHA" > "$RUNNER_TEMP/plan.json"
             status="$(jq -er .status "$RUNNER_TEMP/plan.json")"
             [[ "$status" == prepared || "$status" == web_only || "$status" == nothing_new ]]
@@ -526,6 +540,9 @@ jobs:
             fi
           else
             python3 cannainsider3/sync-public-mirrors.py --direct-capsule --create-revision --capsule "$RUNNER_TEMP/capsule.json" --authorization-ref "$AUTH_SHA" --receipt-run "$PRIOR_RECEIPT_RUN" > "$RUNNER_TEMP/revision.json"
+            if [[ "$PUBLISH_OPERATION" == archive_restore ]]; then
+              test "$(jq -er .restoration_plan.status "$RUNNER_TEMP/revision.json")" = archive_restoration_plan_verified
+            fi
           fi
           test "$(jq -er .status "$RUNNER_TEMP/revision.json")" = revision_ready
           target="$(jq -er .target_sha "$RUNNER_TEMP/revision.json")"
@@ -967,6 +984,8 @@ jobs:
                             and release["scope"]=="d1-authoritative" and release["runtime_revision"]==target
                             and release["runtime_snapshot_sha256"]==receipt["runtime_snapshot_sha256"]
                             and s.digest(registry)==receipt["registry_sha256"],"recipient final host anchor differs: "+h)
+          if os.environ.get("PUBLISH_OPERATION")=="archive_restore":
+              s.validate_restoration_final_receipt(receipt,manifest)
           print("published "+target)
           PY
 

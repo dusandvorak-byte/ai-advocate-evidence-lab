@@ -260,6 +260,26 @@ def reuse_checked_receipt(run_id,evidence):
         require(direct_revision(receipt["authorization_sha"])==receipt["target_sha"],"prior public revision moved")
     return receipt
 
+def validate_restoration_final_receipt(receipt,manifest_bytes):
+    spec=importlib.util.spec_from_file_location("restoration_contract",HERE/"restoration_contract.py")
+    restoration=importlib.util.module_from_spec(spec);spec.loader.exec_module(restoration)
+    require(restoration.validate_manifest(json.loads(manifest_bytes,object_pairs_hook=capsule_contract.unique))
+            and receipt.get(restoration.KEY)==restoration.VALUE and receipt.get("manifest_sha256")==digest(manifest_bytes)
+            and receipt.get("changed_documents")==receipt.get("downloaded_pdfs")==0 and receipt.get("restored_pdf_count")==2 and receipt.get("restored_alias_count")==16
+            and receipt.get("runtime_revision")==receipt.get("target_sha") and SHA.fullmatch(receipt.get("runtime_snapshot_sha256") or ""),
+            "restoration final receipt identity differs")
+    expected=[{"host":h,"path":alias,"sha256":r["sha256"],"size":r["size"]}
+              for h in HOSTS for r in restoration.ROWS for alias in restoration.aliases(r["path"])]
+    require(receipt.get("restoration_verified")==expected,"restoration final exact alias coverage differs")
+    staged=receipt.get("restoration_readback")
+    require(isinstance(staged,list) and len(staged)==2 and len({p["id"] for p in staged})==2,"restoration final R2 coverage differs")
+    require(receipt.get("restoration_r2_writes")==sum(p.get("action")=="uploaded" for p in staged),"restoration R2 write count differs")
+    for row in restoration.ROWS:
+        proof=[p for p in staged if p["id"]==row["id"]]
+        require(len(proof)==1 and set(proof[0])=={"id","sha256","size","action"} and
+                proof[0]["sha256"]==row["sha256"] and proof[0]["size"]==row["size"] and
+                proof[0]["action"] in ("uploaded","retained"),"restoration final R2 proof differs")
+
 @timed("github.receipt")
 def receipt_for(run_id,*,evidence=False):
     run=api("actions/runs/"+str(run_id))
@@ -351,6 +371,11 @@ def receipt_for(run_id,*,evidence=False):
             capsule_contract.verify_durable_attempt(b,attempt)
             require(all(attempt[k]==r[k] for k in ("authorization_sha","target_sha","manifest_sha256","capsule_sha256","source_sha"))
                     and attempt["new_version"]==r["runtime_version"],"recovered receipt differs from original attempt")
+    if "archive_restoration_v1" in r:
+        require(run["path"]==DIRECT_PUBLISH and run.get("event")=="workflow_dispatch","restoration receipt is not the protected manual publisher")
+        cap=capsule_contract.verify_capsule(raw(CAPSULE_PATH,r["authorization_sha"]),raw(AUTH_PATH,r["authorization_sha"]))
+        require(cap.get("archive_restoration_v1")==r["archive_restoration_v1"],"restoration receipt lacks exact authorization")
+        validate_restoration_final_receipt(r,trusted_artifact(run_id,"cannainsider-public-mirror-manifest","legacy-public-mirror.json",8*1024*1024))
     return _ReceiptEvidence(run_id,receipt_run_identity(run),receipt_raw) if evidence else r
 def snapshot_digest(reg):
     return digest(json.dumps(reg,ensure_ascii=False,sort_keys=True,separators=(",",":")).encode())
@@ -697,6 +722,13 @@ def descriptor(d,commit,source,run_id):
 def canon_equal(d,c):
     return d=={k:v for k,v in c.items() if k!="publication_origin"}
 def plan(previous,target,manifest,frozen,canonical,unified,commit,source,run_id):
+    # Retain exactly authenticated typed restorations through future appends;
+    # reject malformed fields before any R2 or release mutation.
+    if "archive_restoration_v1" in manifest:
+        restoration_spec=importlib.util.spec_from_file_location("restoration_contract",HERE/"restoration_contract.py")
+        restoration_contract=importlib.util.module_from_spec(restoration_spec);restoration_spec.loader.exec_module(restoration_contract)
+        restoration_contract.validate_manifest(manifest)
+        restoration_contract.verify_live_registry(canonical,unified)
     old,new,c,u=map(by_id,(previous,target,canonical,unified))
     require(set(c)==set(u),"live registry mismatch")
     prior=manifest["documents"]
@@ -818,7 +850,22 @@ def stage_objects(items,payloads,wrangler,output):
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
         return list(pool.map(stage,items))
 
+def archive_restoration_mode(raw_capsule):
+    # Ordinary capsules retain their existing parse/authorization boundary.
+    return isinstance(raw_capsule,bytes) and b'"archive_restoration_v1"' in raw_capsule and "archive_restoration_v1" in capsule_contract.parse(raw_capsule)
+
+def archive_restoration_protected(auth):
+    env=os.environ
+    require(env.get("GITHUB_ACTIONS")=="true" and env.get("GITHUB_EVENT_NAME")=="workflow_dispatch"
+            and env.get("GITHUB_REF")=="refs/heads/main" and env.get("GITHUB_REPOSITORY")==REPO
+            and env.get("GITHUB_SHA")==auth
+            and (env.get("PUBLISH_OPERATION")=="archive_restore" or env.get("RECOVERY_OPERATION") in ("resume","recover","reconcile_active")),
+            "archive restoration requires explicit protected operation with exact current authorization")
+
 def authorized_release_source(capsule,prior_target,target,document_source):
+    if "archive_restoration_v1" in capsule:
+        require(not capsule["documents"] and target==prior_target,"restoration changed document revision")
+        return capsule["source_sha"]
     require(COMMIT.fullmatch(document_source),"invalid document source marker")
     if not capsule["documents"] and capsule.get("web_assets"):
         require(target==prior_target and capsule["web_assets"]["source_sha"]==capsule["source_sha"],
@@ -885,7 +932,7 @@ def date_ledger_for_capsule(raw_capsule):
     return capsule_contract.date_ledger_from_inventory(raw(capsule_contract.DATE_SOURCE_PATH,cap["source_sha"]),cap)
 
 @timed("github.authorization")
-def direct_authorization(auth,raw_capsule,*,recovery_head=None,recipient_git_plan=False,recipient_git_recovery=False):
+def direct_authorization(auth,raw_capsule,*,recovery_head=None,recipient_git_plan=False,recipient_git_recovery=False,archive_restoration_plan=False):
     require(COMMIT.fullmatch(auth) and branch("main")== (recovery_head or auth),"authorization is not current protected main")
     if recovery_head:
         require(COMMIT.fullmatch(recovery_head) and api("compare/"+auth+"..."+recovery_head)["status"] in ("identical","ahead"),"original authorization not retained on protected main")
@@ -897,6 +944,23 @@ def direct_authorization(auth,raw_capsule,*,recovery_head=None,recipient_git_pla
             "date metadata may only use the protected manual metadata lane")
     cap=capsule_contract.verify_capsule(raw_capsule,auth_bytes,date_ledger_raw=date_ledger_for_capsule(raw_capsule))
     recipient_mode="recipient_corrections" in cap or date_mode
+
+    restoration_mode="archive_restoration_v1" in cap
+    require(restoration_mode==archive_restoration_plan,
+            "archive restoration requires the exclusive typed plan; generic Publisher must not write")
+    if restoration_mode:
+        require(not recipient_git_plan and not recipient_git_recovery and recovery_head is None and not cap["documents"],
+                "restoration plan requires current-head independent authorization")
+        source=cap["source_sha"]
+        auth_commit=api("git/commits/"+auth)
+        require([p["sha"] for p in auth_commit["parents"]]==[source],
+                "restoration authorization must directly descend from exact reviewed main")
+        change=api("compare/"+source+"..."+auth)
+        require(change.get("status")=="ahead" and change.get("total_commits")==1 and
+                {f["filename"] for f in change["files"]}=={AUTH_PATH,CAPSULE_PATH} and
+                all(f["status"] in ("added","modified") for f in change["files"]),
+                "restoration authorization changed unrelated source paths")
+        return cap,auth_bytes
     require(not recipient_mode or recipient_git_plan or recipient_git_recovery,
             "recipient metadata transaction not wired; no writes permitted")
     require(not recipient_git_plan or (recipient_mode and recovery_head is None),
@@ -1017,10 +1081,46 @@ def direct_plan(cap,previous,source_registry,canonical,unified):
     require(capsule_contract.verify_append(cap,previous,target)=="append","not an exact append")
     return "prepared",target
 
+def direct_archive_restoration_plan(auth,raw_capsule,receipt_run,prior_manifest_ref):
+    """Authenticated read-only restoration plan. No Git revision, R2 write or activation."""
+    archive_restoration_protected(auth)
+    require(os.environ.get("PUBLISH_OPERATION")=="archive_restore","archive restoration plan requires explicit publish operation")
+    cap,_=direct_authorization(auth,raw_capsule,archive_restoration_plan=True)
+    require(type(receipt_run) is int and receipt_run>0,"exact predecessor receipt required")
+    prior_receipt=receipt_for(receipt_run)
+    version,c,u=live_registry()
+    capsule_contract.cold_start_anchor(cap,version,version,prior_receipt)
+    prior=prior_receipt["target_sha"]
+    require(prior==cap["prior_release_sha"],"restoration prior release mismatch")
+    prior_bytes=prior_manifest_bytes(receipt_run,prior_receipt,prior_manifest_ref)
+    spec=importlib.util.spec_from_file_location("restoration_contract",HERE/"restoration_contract.py")
+    restoration=importlib.util.module_from_spec(spec);spec.loader.exec_module(restoration)
+    restoration.verify_live_registry(c,u)
+    future=restoration.target_manifest(json.loads(prior_bytes,object_pairs_hook=capsule_contract.unique))
+    restoration.verify_transition(json.loads(prior_bytes,object_pairs_hook=capsule_contract.unique),future)
+    historical=release_tree(restoration.SOURCE)
+    def exact_blob(path,ref,expected):
+        require(ref==restoration.SOURCE and historical[path]["sha"]==expected,"restoration historical tree identity")
+        return git_blob(path,historical)
+    payloads=restoration.exact_payloads(exact_blob)
+    # No public mutation is possible through this planner.
+    require(branch("main")==auth and live_registry()==(version,c,u),"restoration source/live anchor changed during exact read-only plan")
+    candidate=(json.dumps(future,ensure_ascii=False,indent=2)+"\n").encode()
+    return {"status":"archive_restoration_plan_verified","authorization_sha":auth,"capsule_sha256":digest(raw_capsule),
+            "prior_receipt_run":receipt_run,"target_sha":prior,"runtime_version":version,
+            "prior_manifest_sha256":digest(prior_bytes),"manifest_sha256":digest(candidate),
+            "restorations":[{"id":r["id"],"sha256":r["sha256"],"size":len(payloads[r["sha256"]])} for r in restoration.ROWS],
+            "document_count":len(c["documents"]),"deployment_authorized":False},candidate,payloads
+
+
 @timed("github.direct_inputs")
 def direct_inputs(auth,raw_capsule,receipt_run=None,*,recovery_snapshot=None,recovery_head=None,validated_snapshot=None,receipt_evidence=None):
     recovery_head=recovery_head or dispatch_recovery_head(auth)
-    cap,auth_bytes=direct_authorization(auth,raw_capsule,recovery_head=recovery_head)
+    restoring=archive_restoration_mode(raw_capsule)
+    if restoring:
+        archive_restoration_protected(auth)
+        cap,auth_bytes=direct_authorization(auth,raw_capsule,archive_restoration_plan=True)
+    else:cap,auth_bytes=direct_authorization(auth,raw_capsule,recovery_head=recovery_head)
     if receipt_evidence is not None:
         require(receipt_run is not None,"receipt evidence requires exact run id")
         rr,receipt=receipt_run,reuse_checked_receipt(receipt_run,receipt_evidence)
@@ -1039,7 +1139,7 @@ def direct_inputs(auth,raw_capsule,receipt_run=None,*,recovery_snapshot=None,rec
     prev_bytes=git_blob("data/documents-2026.json",base)
     require(git_blob("web/data/documents-2026.json",base)==prev_bytes,"prior registry aliases differ")
     previous=json.loads(prev_bytes)
-    if not cap["documents"] and cap.get("web_assets") is not None:
+    if restoring or (not cap["documents"] and cap.get("web_assets") is not None):
         capsule_contract.cold_start_anchor(cap,version,version,receipt)
         return cap,rr,receipt,"web_only",previous,base,{},{}
     source=release_tree(cap["source_sha"])
@@ -1094,10 +1194,21 @@ def write_api(path,payload):
         input=json.dumps(payload).encode(),timeout=120)
     return json.loads(data)
 
-def make_direct_revision(auth,raw_capsule,receipt_run,create=False):
+def make_direct_revision(auth,raw_capsule,receipt_run,create=False,*,prior_manifest_ref=None):
+    restoration_plan=None
+    if archive_restoration_mode(raw_capsule):
+        # The protected verify-release CLI and the revision writer both run
+        # this exact, read-only gate before a Git tag can be written.
+        restoration_plan,_,_=direct_archive_restoration_plan(auth,raw_capsule,receipt_run,prior_manifest_ref)
     cap,rr,receipt,status,target,base,entries,new_blobs=direct_inputs(auth,raw_capsule,receipt_run)
     report={"status":status,"prior_receipt_run":rr,"prior_release_sha":receipt["target_sha"],
             "source_sha":cap["source_sha"],"capsule_sha256":digest(raw_capsule)}
+    if restoration_plan:
+        require(status=="web_only" and restoration_plan["target_sha"]==receipt["target_sha"]
+                and restoration_plan["runtime_version"]==receipt["runtime_version"]
+                and restoration_plan["prior_receipt_run"]==rr and restoration_plan["capsule_sha256"]==report["capsule_sha256"],
+                "restoration read-only plan changed before revision")
+        report["restoration_plan"]=restoration_plan
     if status=="nothing_new":return report
     if status=="web_only":
         target_sha=receipt["target_sha"]
@@ -1373,7 +1484,7 @@ def main():
                    create=args.create_revision,publication_run=args.publication_run)
             if args.plan_revision:result=result[0]
         else:
-            result=make_direct_revision(args.authorization_ref,capsule_bytes,args.receipt_run,args.create_revision)
+            result=make_direct_revision(args.authorization_ref,capsule_bytes,args.receipt_run,args.create_revision,prior_manifest_ref=args.prior_manifest_ref)
         print(json.dumps(result))
         return
     require(isinstance(commit,str) and COMMIT.fullmatch(commit) and args.publication_run and args.output,"missing exact sync target")
@@ -1396,8 +1507,11 @@ def main():
     if args.direct_capsule:
         require(args.capsule and args.authorization_ref and args.receipt_run,"direct capsule and exact prior receipt required")
         capsule_bytes=args.capsule.read_bytes()
+        restoring=archive_restoration_mode(capsule_bytes)
+        if restoring:archive_restoration_protected(args.authorization_ref)
         capsule,authorization_bytes=direct_authorization(args.authorization_ref,capsule_bytes,
-                                                         recovery_head=dispatch_recovery_head(args.authorization_ref))
+             recovery_head=None if restoring else dispatch_recovery_head(args.authorization_ref),
+             archive_restoration_plan=restoring)
         rr=args.receipt_run
         receipt_evidence=receipt_for(rr,evidence=True) if not args.verify_staged_r2 else None
         receipt=json.loads(receipt_evidence.raw) if receipt_evidence is not None else receipt_for(rr)
@@ -1456,7 +1570,34 @@ def main():
     release_source=source
     if args.direct_capsule:
         release_source=authorized_release_source(capsule,receipt["target_sha"],commit,source)
-    if cloud:
+    restoring=bool(args.direct_capsule and "archive_restoration_v1" in capsule)
+    restoration_readback=[]
+    restoration_registry_hashes={}
+    if restoring:
+        archive_restoration_protected(args.authorization_ref)
+        require(not args.verify_staged_r2 and target==previous and receipt["target_sha"]==commit and receipt.get("runtime_version")==version,
+                "restoration must retain exact live document revision")
+        spec=importlib.util.spec_from_file_location("restoration_contract",HERE/"restoration_contract.py")
+        restoration=importlib.util.module_from_spec(spec);spec.loader.exec_module(restoration)
+        restoration.verify_live_registry(c,u)
+        next_manifest=restoration.target_manifest(manifest)
+        historical=release_tree(restoration.SOURCE)
+        def exact_blob(rel,ref,expected):
+            require(ref==restoration.SOURCE and historical[rel]["sha"]==expected,"restoration historical tree identity")
+            return git_blob(rel,historical)
+        restoration_payloads=restoration.exact_payloads(exact_blob)
+        for endpoint,obj in (("/data/documents-2026.json",c),("/api/registry",u)):
+            pairs=[read_host_raw(host,endpoint) for host in HOSTS]
+            require(pairs[0]==pairs[1] and pairs[0][1]==version and json.loads(pairs[0][0])==obj,"restoration prior registry bytes differ")
+            restoration_registry_hashes[endpoint]=digest(pairs[0][0])
+        prior_release_pairs=[read_host_raw(host,"/api/release") for host in HOSTS]
+        require(prior_release_pairs[0]==prior_release_pairs[1] and prior_release_pairs[0][1]==version,"restoration prior release endpoint differs")
+        prior_live_release=json.loads(prior_release_pairs[0][0])
+        require(prior_live_release.get("version")==version and prior_live_release.get("runtime_revision")==commit
+                and SHA.fullmatch(prior_live_release.get("runtime_snapshot_sha256") or ""),"restoration D1 snapshot anchor missing")
+        restoration_runtime_snapshot_sha256=prior_live_release["runtime_snapshot_sha256"]
+        added=[];pending=[];deferred=[];already=[]
+    elif cloud:
         mode=capsule_contract.verify_append(capsule,previous,target)
         if mode=="append":
             capsule_contract.cold_start_anchor(capsule,version,version,receipt)
@@ -1481,6 +1622,13 @@ def main():
     if args.verify_staged_r2:
         require(payloads and not deferred,"orphan recovery requires exact nonempty retained batch")
         staged=verify_existing_objects(added+pending,payloads)
+    if args.stage_r2 and restoring:
+        lock=Path(tempfile.gettempdir())/"cannainsider-public-mirror-sync.lock"
+        fd=os.open(lock,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
+        try:
+            guard();require(live_registry()==(version,c,u),"restoration live state moved before R2 stage")
+            restoration_readback=restoration.stage(sys.modules[__name__],restoration_payloads,args.wrangler,output)
+        finally:os.close(fd);lock.unlink()
     if args.stage_r2 and payloads:
         # Exclusive local lock, plus exact source/staging checks. Never run
         # parallel deployment sessions; existing distributed writer policy remains.
@@ -1504,6 +1652,9 @@ def main():
                        "authorization_ref":args.authorization_ref,
                        "prior_manifest_ref":args.prior_manifest_ref})
     if args.direct_capsule:report.update({"direct_capsule":True,"prior_manifest_sha256":digest(manifest_bytes)})
+    if restoring:
+        report.update({"archive_restoration_v1":restoration.VALUE,"restoration_readback":restoration_readback,
+                       "restoration_registry_hashes":restoration_registry_hashes,"restoration_runtime_snapshot_sha256":restoration_runtime_snapshot_sha256})
     (output/"sync-receipt.json").write_text(json.dumps(report,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
     print(json.dumps(report,ensure_ascii=False))
 if __name__=="__main__":main()
