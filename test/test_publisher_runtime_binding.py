@@ -186,5 +186,41 @@ class BoundReceiptMarkerTests(unittest.TestCase):
    q=copy.deepcopy(r);q['navigation'][field]=val
    with self.assertRaises((ValueError,KeyError)):self.verify(q,i,b)
 
+
+ def linearized_fixture(self,n):
+  r,i,b=self.fixture('29')
+  allowed={
+   21:("fc73ed0c958ef3c5c296e5d22a0da406da9153ab2809264f97e4e4480c97a4ce",169236,74,24,"4a25e9f053bd46a93a5a17f9c6922b8905fe88ca7f9f62e60be1920db56e8d56",4,14),
+   22:("0f76707a63f4c8db8f7dfda02d5f5cc5c33c2543b079a7cfb82faf402a2ccd0d",182992,80,25,"55b59c1d747c96fc00a784052f5512cf12d8f629802f497c1b40c8c3afde313d",6,20)}
+  digest,size,count,wcount,wsha,pages,sigx=allowed[n]
+  i['candidate'].update(sha256=digest,size_bytes=size);i['declared_page_count']=pages
+  r.update(candidate_sha256=digest,candidate_size_bytes=size,pages=pages,revision_profile='exact_adobe_linearized_signed_hint_warning_v1',qpdf_backend='qpdf_cli_exact_linearization_warning')
+  r['publisher_runtime_binding']['intake_sha256']=sha(raw(i));r['checks'].append('qpdf_exact_linearization_warning_reviewed');nav=r['navigation']
+  del nav['verified_classic_internal_destination'];del nav['verified_classic_absent_xref_count']
+  nav.update(exact_linearized_xref_rows=count,exact_linearized_full_signed_range=True,qpdf_final_exit_code=3,qpdf_strict_final_pass=False,
+     qpdf_linearization_warning_count=wcount,qpdf_linearization_warning_sha256=wsha,
+     raw_pdf_action_checks=0,raw_pdf_references=count-1,signature_objects=[{'xref':sigx,'covers_document_end':True}])
+  return r,i,b
+
+ def test_linearized_warning_markers_preserve_strict_hold_fact(self):
+  for n in (21,22):
+   r,i,b=self.linearized_fixture(n);result=self.verify(r,i,b)
+   self.assertFalse(result['production_ready']);self.assertFalse(result['publication_authorized'])
+   self.assertEqual(result['qpdf_final_exit_code'],3);self.assertIs(result['qpdf_strict_final_pass'],False)
+   for f,val in [('exact_linearized_xref_rows',0),('exact_linearized_full_signed_range',False),('qpdf_final_exit_code',0),
+      ('qpdf_strict_final_pass',True),('qpdf_linearization_warning_count',0),('qpdf_linearization_warning_sha256','0'*64),
+      ('signature_trust_review_required',False),('https_links',1),('raw_pdf_action_checks',1),
+      ('verified_classic_absent_xref_count',0),('reviewed_legacy_uri_links',1)]:
+    q=copy.deepcopy(r);q['navigation'][f]=val
+    with self.assertRaises((ValueError,KeyError)):self.verify(q,i,b)
+   q=copy.deepcopy(r);q['revision_profile']='single_revision';q['qpdf_backend']='qpdf_cli'
+   q['checks'].remove('qpdf_exact_linearization_warning_reviewed')
+   for f in ('exact_linearized_xref_rows','exact_linearized_full_signed_range','qpdf_final_exit_code','qpdf_strict_final_pass','qpdf_linearization_warning_count','qpdf_linearization_warning_sha256'): del q['navigation'][f]
+   with self.assertRaises((ValueError,KeyError)):self.verify(q,i,b)
+   q=copy.deepcopy(r);q['candidate_sha256']='0'*64;ii=copy.deepcopy(i);ii['candidate']['sha256']='0'*64
+   q['publisher_runtime_binding']['intake_sha256']=sha(raw(ii))
+   with self.assertRaises((ValueError,KeyError)):self.verify(q,ii,b)
+
 if __name__ == "__main__":
     unittest.main()
+

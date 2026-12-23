@@ -7,6 +7,7 @@ QPDFJob backend instead of the CLI. This suite does not grant authorization.
 import hashlib
 import importlib.util
 import os
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -265,6 +266,37 @@ class TestProfile(unittest.TestCase):
    with patch.object(PRE,'classic_visible_validate',side_effect=AssertionError('unexpected classic route')):
     with self.assertRaises(ValueError): PRE.inspect_structure(path,expected_sha=PRE.sha(raw),expected_size=len(raw),declared_pages=1,policy_sha=PRE.sha(policy.read_bytes()),policy_path=policy,publisher_poppler_free=True)
 
+
+ def test_exact_linearized_policy_is_digest_and_lane_scoped(self):
+  p=json.loads(SOURCE.with_name('private-pdf-policy-publisher-bound.json').read_bytes())['simple_pdf_profile']
+  for digest in PRE.LINEARIZED_SIGNED_INPUTS:
+   self.assertTrue(PRE.exact_linearized_profile_enabled(p,True,digest))
+   self.assertFalse(PRE.exact_linearized_profile_enabled(p,False,digest))
+   self.assertFalse(PRE.exact_linearized_profile_enabled(p,True,'0'*64))
+   q=dict(p);q.pop('exact_linearized_signed_profile')
+   self.assertFalse(PRE.exact_linearized_profile_enabled(q,True,digest))
+   q=dict(p);q['revision_profiles']=[x for x in p['revision_profiles'] if x!=PRE.LINEARIZED_SIGNED_PROFILE]
+   self.assertFalse(PRE.exact_linearized_profile_enabled(q,True,digest))
+
+ def test_exact_linearized_warnings_are_never_generic(self):
+  fixtures={21: b'WARNING: <PDF>: linearized file contains an uncompressed object after a compressed one in a cross-reference stream\nWARNING: <PDF>: part 8 is empty but nshared_total > nshared_first_page\nWARNING: <PDF>: first shared object offset mismatch: hint table = 75153; computed = 74870\nWARNING: <PDF>: object count mismatch for page 0: hint table = 16; computed = 15\nWARNING: <PDF>: page 0 has shared identifier entries\nWARNING: <PDF>: page 0: shared object 48: in hint table but not computed list\nWARNING: <PDF>: page 1: shared object 19: in hint table but not computed list\nWARNING: <PDF>: page 1: shared object 49: in hint table but not computed list\nWARNING: <PDF>: object count mismatch for page 2: hint table = 2; computed = 4\nWARNING: <PDF>: page 2: shared object 8: in hint table but not computed list\nWARNING: <PDF>: page 2: shared object 9: in hint table but not computed list\nWARNING: <PDF>: page 2: shared object 19: in hint table but not computed list\nWARNING: <PDF>: page 2: shared object 49: in hint table but not computed list\nWARNING: <PDF>: page 3: shared object 10: in hint table but not computed list\nWARNING: <PDF>: page 3: shared object 11: in hint table but not computed list\nWARNING: <PDF>: page 3: shared object 12: in hint table but not computed list\nWARNING: <PDF>: page 3: shared object 13: in hint table but not computed list\nWARNING: <PDF>: page 3: shared object 14: in hint table but not computed list\nWARNING: <PDF>: page 3: shared object 15: in hint table but not computed list\nWARNING: <PDF>: page 3: shared object 16: in hint table but not computed list\nWARNING: <PDF>: page 3: shared object 17: in hint table but not computed list\nWARNING: <PDF>: page 3: shared object 18: in hint table but not computed list\nWARNING: <PDF>: page 3: shared object 19: in hint table but not computed list\nWARNING: <PDF>: page 3: shared object 49: in hint table but not computed list\nqpdf: operation succeeded with warnings\n', 22: b'WARNING: <PDF>: linearized file contains an uncompressed object after a compressed one in a cross-reference stream\nWARNING: <PDF>: part 8 is empty but nshared_total > nshared_first_page\nWARNING: <PDF>: first shared object offset mismatch: hint table = 95908; computed = 95609\nWARNING: <PDF>: object count mismatch for page 0: hint table = 18; computed = 17\nWARNING: <PDF>: page 0 has shared identifier entries\nWARNING: <PDF>: page 0: shared object 50: in hint table but not computed list\nWARNING: <PDF>: page 1: shared object 21: in hint table but not computed list\nWARNING: <PDF>: page 1: shared object 51: in hint table but not computed list\nWARNING: <PDF>: page 2: shared object 21: in hint table but not computed list\nWARNING: <PDF>: page 2: shared object 51: in hint table but not computed list\nWARNING: <PDF>: page 3: shared object 21: in hint table but not computed list\nWARNING: <PDF>: page 3: shared object 51: in hint table but not computed list\nWARNING: <PDF>: page 4: shared object 21: in hint table but not computed list\nWARNING: <PDF>: page 4: shared object 51: in hint table but not computed list\nWARNING: <PDF>: page 5: shared object 12: in hint table but not computed list\nWARNING: <PDF>: page 5: shared object 13: in hint table but not computed list\nWARNING: <PDF>: page 5: shared object 14: in hint table but not computed list\nWARNING: <PDF>: page 5: shared object 15: in hint table but not computed list\nWARNING: <PDF>: page 5: shared object 16: in hint table but not computed list\nWARNING: <PDF>: page 5: shared object 17: in hint table but not computed list\nWARNING: <PDF>: page 5: shared object 18: in hint table but not computed list\nWARNING: <PDF>: page 5: shared object 19: in hint table but not computed list\nWARNING: <PDF>: page 5: shared object 20: in hint table but not computed list\nWARNING: <PDF>: page 5: shared object 21: in hint table but not computed list\nWARNING: <PDF>: page 5: shared object 51: in hint table but not computed list\nqpdf: operation succeeded with warnings\n'}
+  path='/proc/123/fd/7'; out=b'checking '+path.encode()+b'\nPDF Version: 1.7\nFile is not encrypted\nFile is linearized\n'
+  for (digest,bounds),n in zip(PRE.LINEARIZED_SIGNED_INPUTS.items(),(21,22)):
+   proof={'profile':PRE.LINEARIZED_SIGNED_PROFILE,'sha256':digest,'xref_rows':bounds[2],
+          'full_signed_range':True,'warning_count':bounds[-2],'warning_sha256':bounds[-1]}
+   err=fixtures[n].replace(b'WARNING: <PDF>: ',b'WARNING: '+path.encode()+b': ')
+   self.assertEqual(PRE.linearized_qpdf_check_result(3,out,err,path,proof),'qpdf_cli_exact_linearization_warning')
+   for code,stdout,stderr in [(0,out,err),(2,out,err),(3,out+b'other\n',err),
+              (3,out,err.replace(b'hint table',b'other table',1)),
+              (3,out,err+b'WARNING: unexpected\n'),(3,out,err.replace(b'WARNING: '+path.encode(),b'WARNING: /wrong/path',1))]:
+    with self.assertRaises(ValueError):PRE.linearized_qpdf_check_result(code,stdout,stderr,path,proof)
+   for field,val in [('sha256','0'*64),('full_signed_range',False),('xref_rows',0),('warning_count',0),('warning_sha256','0'*64),('profile','single_revision')]:
+    with self.assertRaises(ValueError):PRE.linearized_qpdf_check_result(3,out,err,path,{**proof,field:val})
+   with tempfile.TemporaryDirectory() as td:
+    fake=Path(td)/'not-reviewed.pdf';fake.write_bytes(b'%PDF-1.7\n%%EOF\n')
+    with self.assertRaises(ValueError):PRE.exact_linearized_qpdf(fake,proof)
+
 if __name__ == '__main__':
     unittest.main()
+
 
