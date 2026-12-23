@@ -118,6 +118,10 @@ jobs:
         run: python3 -m unittest -v test_publisher_capsule
       - name: Test existing activation and capsule adapter
         run: python3 cannainsider3/test_activate_public_mirror.py -v
+      - name: Test exact historical public copy correction
+        run: |
+          python3 cannainsider3/test_public_copy_contract.py -v
+          node --test cannainsider3/public-copy-alias.test.mjs
       - name: Test private handoff boundary using synthetic data only
         run: python3 test/test_private_drive_handoff.py -v
       - name: Enforce Publisher-only production D1/R2 write authority

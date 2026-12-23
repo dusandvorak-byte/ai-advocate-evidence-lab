@@ -287,10 +287,28 @@ def apply_reviewed_party_row(row,patch,known_institutions):
     return {**row,**update}
 
 
+REVIEWED_COPY_NOTE_SHA256 = "059cff490f1d191f37478154d88ec1508b17e17fb4ee10b5cfad4573036e5c62"
+
+def copy_note_review(changes):
+    return isinstance(changes,list) and len(changes)==11 and digest(json.dumps(
+        changes,ensure_ascii=False,sort_keys=True,separators=(",",":"),allow_nan=False
+    ).encode("utf-8"))==REVIEWED_COPY_NOTE_SHA256
+
+def apply_reviewed_copy_note(row,patch,known_institutions):
+    pv=row.get("public") or {}
+    require(row["id"]==patch["id"] and row.get("issue_date")==patch["issue_date"]
+            and pv.get("pdf")==patch["pdf"][1:] and pv.get("sha256")==patch["sha256"]
+            and pv.get("source_original_sha256")==patch["source_original_sha256"]
+            and pv.get("public_copy_note")==patch["prior_public_copy_note"]
+            and row.get("release_excluded") is not True
+            and re.match(r"^published(?:;|$)",pv.get("verification_status") or ""),
+            "copy note correction source identity differs")
+    return {**row,"public":{**pv,"public_copy_note":patch["public_copy_note"]}}
+
 def validate_recipient_corrections(changes):
     require(isinstance(changes, list) and 1 <= len(changes) <= 30,
             "invalid recipient correction count")
-    if party_review(changes) or party_reference_review(changes):
+    if party_review(changes) or party_reference_review(changes) or copy_note_review(changes):
         return {r["id"] for r in changes}
     reviewed = multi_recipient_review(changes)
     if reviewed:
@@ -341,9 +359,12 @@ def verify_recipient_correction(capsule, prior, target, known_institutions):
     patches={row["id"]:row for row in changes}
     exact_party=party_review(changes)
     exact_reference=party_reference_review(changes)
+    exact_copy=copy_note_review(changes)
     for key, row in old.items():
         updated=row
-        if key in patches and exact_party:
+        if key in patches and exact_copy:
+            updated=apply_reviewed_copy_note(row,patches[key],known_institutions)
+        elif key in patches and exact_party:
             updated=apply_reviewed_party_row(row,patches[key],known_institutions)
         elif key in patches and exact_reference:
             updated=apply_reviewed_party_reference(row,patches[key],known_institutions)
@@ -370,8 +391,8 @@ def recipient_corrected_registry(capsule, prior, known_institutions):
     """Build from this specific predecessor, never substitute a different snapshot."""
     require(isinstance(capsule,dict) and "recipient_corrections" in capsule,"missing recipient correction")
     validate_recipient_corrections(capsule["recipient_corrections"])
-    if party_review(capsule["recipient_corrections"]) or party_reference_review(capsule["recipient_corrections"]):
-        apply=apply_reviewed_party_reference if party_reference_review(capsule["recipient_corrections"]) else apply_reviewed_party_row
+    if party_review(capsule["recipient_corrections"]) or party_reference_review(capsule["recipient_corrections"]) or copy_note_review(capsule["recipient_corrections"]):
+        apply=(apply_reviewed_copy_note if copy_note_review(capsule["recipient_corrections"]) else apply_reviewed_party_reference if party_reference_review(capsule["recipient_corrections"]) else apply_reviewed_party_row)
         patches={row["id"]:row for row in capsule["recipient_corrections"]}
         target={**prior,"documents":[apply(row,patches[row["id"]],known_institutions)
             if row["id"] in patches else row for row in prior["documents"]]}

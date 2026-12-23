@@ -29,6 +29,8 @@ spec=importlib.util.spec_from_file_location("public_sync",HERE/"sync-public-mirr
 sync=importlib.util.module_from_spec(spec);spec.loader.exec_module(sync)
 restoration_spec=importlib.util.spec_from_file_location("restoration_contract",HERE/"restoration_contract.py")
 restoration_contract=importlib.util.module_from_spec(restoration_spec);restoration_spec.loader.exec_module(restoration_contract)
+public_copy_spec=importlib.util.spec_from_file_location("public_copy_contract",HERE/"public_copy_contract.py")
+public_copy_contract=importlib.util.module_from_spec(public_copy_spec);public_copy_spec.loader.exec_module(public_copy_contract)
 ep_spec=importlib.util.spec_from_file_location("editorial_payload",HERE/"editorial-retained-payload.py")
 editorial_payload=importlib.util.module_from_spec(ep_spec);ep_spec.loader.exec_module(editorial_payload)
 REPO=sync.REPO
@@ -1654,6 +1656,13 @@ def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_
                 worker=work/"cannainsider3/unified-preview-worker.mjs"
                 worker.write_text(restoration_contract.install_worker(worker.read_text(),restoration_manifest))
                 restoration_files.add("cannainsider3/archive-restoration.mjs")
+            if public_copy_contract.validate_manifest(restoration_manifest):
+                adapter=work/"cannainsider3/public-copy-alias.mjs"
+                require(not adapter.exists(),"copy alias adapter already exists in pinned runtime")
+                adapter.write_bytes((HERE/"public-copy-alias.mjs").read_bytes())
+                worker=work/"cannainsider3/versioned-preview-worker.mjs"
+                worker.write_text(public_copy_contract.install_worker(worker.read_text(),restoration_manifest))
+                restoration_files.add("cannainsider3/public-copy-alias.mjs")
             thematic_files=thematic_files|install_a35_church_card(work,editorial_module)
             global_scroll=editorial_payload.HOME_LAYOUT_MODULE_MARKER in (editorial_module or b'').splitlines(keepends=True)
             if global_scroll:thematic_files=thematic_files|install_global_scroll(work)
@@ -3242,6 +3251,8 @@ def prepare_recipient_context_cli(args):
                 and release.get("scope")=="d1-authoritative" and release.get("runtime_revision")==ctx["prior_revision"]
                 and release.get("runtime_snapshot_sha256")==ctx["prior_snapshot_sha256"],"live recipient anchor differs")
     guarded_state()
+    if sync.capsule_contract.copy_note_review(cap.get("recipient_corrections")):
+        public_copy_contract.verify_live(sync.HOSTS,ctx["prior_worker_version"],read_public,successor=False)
     prior_slalom=capture_live_slalom(ctx["prior_worker_version"])
     prior_fields=recipient_read_d1_release(account,env["CLOUDFLARE_D1_API_TOKEN"],cfg["d1_databases"][0]["database_id"],ctx["prior_revision"])
     prior_identity={k:prior_fields[k] for k in ("authorization_sha","manifest_sha256")}
@@ -3510,6 +3521,8 @@ def recipient_switch_with_verified_inputs(args,ctx,cap,candidate,corrected,snaps
                                                  corrected,cap["recipient_corrections"],lang)
         result=recipient_activation_readback(cap,ctx,corrected,snapshot,state["prior_slalom"],observed,
                                              new,state["runtime_module_sha256"],html_parity=True)
+        if contract.copy_note_review(cap.get("recipient_corrections")):
+            result["verified_public_alias_pdf_gets"]=public_copy_contract.verify_live(sync.HOSTS,new,scoped_read,successor=True)
         require(active()==latest()==new and pointer()==staged,"recipient successor changed during readback")
         return {**result,"source_sha":cap["source_sha"],"baseline_sha":ctx["prior_revision"],
                 "authorization_sha":auth,"capsule_sha256":sha(raw),"manifest_sha256":sha(candidate),
@@ -3525,6 +3538,8 @@ def recipient_switch_with_verified_inputs(args,ctx,cap,candidate,corrected,snaps
                  and sha(registry)==ctx["registry_sha256"] and canonical.decode()==ctx["prior_public_canonical_json"]
                  and slalom==state["prior_slalom"],"recipient rollback live readback mismatch "+h)
         editorial_readback(probes,old,overlay,read=scoped_read)
+        if contract.copy_note_review(cap.get("recipient_corrections")):
+            public_copy_contract.verify_live(sync.HOSTS,old,scoped_read,successor=False)
     def rollback_readback():
         return recipient_wait_for_propagation(read_old,lambda:permit_read_only_retry(old,previous))
     if recovering and staged is None:
@@ -3535,6 +3550,9 @@ def recipient_switch_with_verified_inputs(args,ctx,cap,candidate,corrected,snaps
         require(active()==old and pointer()==previous,"recipient predecessor moved during verification")
         print(json.dumps({"status":"previous_version_verified","mode":"recipient_metadata_only"}))
         return
+    if not recovering and contract.copy_note_review(cap.get("recipient_corrections")):
+        require(active()==old and pointer()==previous,"copy alias predecessor moved")
+        public_copy_contract.verify_live(sync.HOSTS,old,scoped_read,successor=False)
     switch=recover_recipient_prepared if recovering else commit_recipient_prepared
     if recovering and args.recipient_resume_prepared:
         require(active()==old and latest()==new and pointer()==previous,

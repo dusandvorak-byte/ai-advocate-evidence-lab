@@ -104,6 +104,23 @@ def verify_no_r2_readback(contract, cap, context, target_registry, target_snapsh
         return verify_date_readback(contract,cap,context,target_registry,target_snapshot_sha,prior_slalom,observed,
                                     activated_worker,verified_module_sha256)
 
+    if contract.copy_note_review(cap["recipient_corrections"]):
+        public_before=json.loads(context["prior_public_canonical_json"],object_pairs_hook=contract.unique)
+        for h in HOSTS:
+            version,release,registry_raw,canonical_raw,new_slalom=observed[h]
+            req(version==activated_worker==release.get("version")
+                and release.get("runtime_revision")==context["target_revision"]
+                and release.get("runtime_snapshot_sha256")==target_snapshot_sha
+                and release.get("scope")=="d1-authoritative"
+                and sha(registry_raw)==context["registry_sha256"],"copy-note correction changed release or registry")
+            contract.verify_recipient_correction(cap,public_before,
+                json.loads(canonical_raw,object_pairs_hook=contract.unique),set(context["institution_ids"]))
+            req(new_slalom==prior_slalom,"copy-note correction changed Slalom")
+        return {"status":"recipient_metadata_live_readback_verified","target_sha":context["target_revision"],
+                "worker_version":activated_worker,"runtime_module_sha256":verified_module_sha256,
+                "runtime_snapshot_sha256":target_snapshot_sha,"registry_sha256":context["registry_sha256"],
+                "changed_metadata_records":11,"changed_documents":0,"downloaded_pdfs":0,"r2_writes":0}
+
     if contract.party_reference_review(cap["recipient_corrections"]):
         patch=cap["recipient_corrections"][0]
         key=patch["id"]+"--CZ-MSP"
@@ -244,7 +261,16 @@ def corrected_retained_manifest(contract, cap, context, target_registry, prior_m
         if key in approved:
             kept.append({**entry,"canonical":no_origin(after[key])})
         else:kept.append(entry)
-    return {**prior_manifest,"documents":kept}
+    result={**prior_manifest,"documents":kept}
+    if contract.copy_note_review(cap.get("recipient_corrections")):
+        import importlib.util
+        from pathlib import Path
+        spec=importlib.util.spec_from_file_location("public_copy_contract",Path(__file__).with_name("public_copy_contract.py"))
+        alias=importlib.util.module_from_spec(spec);spec.loader.exec_module(alias)
+        req(not alias.validate_manifest(prior_manifest),"copy-note correction already applied")
+        alias.verify_registry(target_registry)
+        result[alias.MARKER]=alias.VALUE
+    return result
 
 
 # REVIEW-ONLY entry points. Existing production capture_context and
