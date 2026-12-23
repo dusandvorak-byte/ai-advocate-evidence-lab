@@ -137,10 +137,22 @@ class TestProfile(unittest.TestCase):
  def test_exact_native_warning_only(self):
   path='/proc/123/fd/4';proof={'profile':'one_inactive_xref_stream_signature_v1','reported_object_count':11,'highest_indexed_object':9}
   err=(f"WARNING: {path}: reported number of objects (11) is not one plus the highest object number (9)\nqpdf: operation succeeded with warnings\n").encode()
-  self.assertEqual(PRE.signed_xref_qpdf_result(3,b'ok',err,path,proof),b'ok')
+  missing_self=(f"WARNING: {path}: xref entry for the xref stream itself is missing - a common error handled correctly by qpdf and most other applications\nqpdf: operation succeeded with warnings\n").encode()
+  for warning in (err,missing_self):
+   self.assertEqual(PRE.signed_xref_qpdf_result(3,b'ok',warning,path,proof),b'ok')
+   for code,bad,pr in [
+       (1,warning,proof),(2,warning,proof),(0,warning,proof),(4,warning,proof),
+       (3,warning+b'WARNING: damaged PDF\n',proof),(3,b'WARNING: damaged PDF\n'+warning,proof),
+       (3,warning+b'\n',proof),(3,warning.replace(path.encode(),b'/proc/123/fd/5'),proof),
+       (3,warning,{}),(3,warning,{**proof,'highest_indexed_object':8}),
+       (3,warning,{**proof,'reported_object_count':12}),
+       (3,warning,{**proof,'profile':'unsupported'}),
+   ]:
+    with self.subTest(code=code,warning=bad,proof=pr):
+     with self.assertRaises(ValueError):PRE.signed_xref_qpdf_result(code,b'bad',bad,path,pr)
   self.assertEqual(PRE.signed_xref_qpdf_result(0,b'ok',b'',path,proof),b'ok')
-  for code,warning,pr in [(2,err,proof),(3,err+b'WARNING: damaged PDF\n',proof),(3,err.replace(b'(11)',b'(12)'),proof),(3,err,{}),(0,err,proof)]:
-      with self.assertRaises(ValueError):PRE.signed_xref_qpdf_result(code,b'bad',warning,path,pr)
+  for bad in (err.replace(b'(11)',b'(12)'),missing_self.replace(b'common error',b'other error'),missing_self.replace(b'missing',b'corrupt'),missing_self+err,b'WARNING: damaged PDF\n'):
+   with self.assertRaises(ValueError):PRE.signed_xref_qpdf_result(3,b'bad',bad,path,proof)
  def test_full_bound_candidate_still_not_authorized(self):
   import shutil
   if shutil.which('qpdf') is None:self.skipTest('QPDF CLI required for bound-profile test')
