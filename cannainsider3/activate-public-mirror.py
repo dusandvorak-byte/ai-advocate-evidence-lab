@@ -2256,7 +2256,10 @@ def editorial_readback(probes,version,descriptor,*,read=None,scroll_peer=None):
                 expected=(article+'<a href="/explorer/?view=godot&amp;lang='+lang+'">'+label+'</a></h3></article>').encode()
                 obsolete=(article+stale+'</h3></article>').encode()
                 require(live.count(expected)==1 and obsolete not in live,"A35 live KC count-free card differs")
-    for (host,path),digest in probes.items():
+    # Historical aliases obey the same independent version, digest and MIME
+    # checks, but need not wait for unrelated host/path pairs.
+    def check_historical(item):
+        (host,path),digest=item
         alias="/snapshot/web/"+path.removeprefix("/snapshot/")
         response,headers=read(host,alias,version)
         size=descriptor["files"][path.removeprefix("/snapshot/")]["size"]
@@ -2272,6 +2275,7 @@ def editorial_readback(probes,version,descriptor,*,read=None,scroll_peer=None):
             require(live_headers.get("Content-Type","").split(";",1)[0].strip().lower()=="text/html",
                     "Explorer historical directory alias has invalid MIME "+host+"/web/explorer/")
             verify_live_explorer_html(host,"/web/explorer/",response,b,live_headers,global_scroll=scroll_enabled(descriptor))
+    sync.parallel_reads(check_historical,list(probes.items()),workers=4)
     if scroll_enabled(descriptor):
         verify_scroll_assets(version,True,peer=scroll_peer)
         verify_scroll_snapshot_aliases(version,descriptor,read=read,peer=scroll_peer)
@@ -2504,7 +2508,10 @@ def verify_web_readback(probes,version,*,web,read=None,global_scroll=False):
     successor=editorial_successor_live_validator() if editorial else None
     require(set(probes)=={(host,"/snapshot/"+p) for host in sync.HOSTS for p in declared},
             "readback probes differ from authorized host and path scope")
-    for (host,path),digest in probes.items():
+    # Each host/path pair is an independent, fresh read-only verifier. Keep
+    # the exact per-pair checks and bounded workers; never reuse response bytes.
+    def check(item):
+        (host,path),digest=item
         require(path.startswith("/snapshot/"),"invalid exact web readback path")
         raw,snapshot_headers=read(host,path,version)
         if sha(raw)!=digest:
@@ -2531,7 +2538,7 @@ def verify_web_readback(probes,version,*,web,read=None,global_scroll=False):
                 if editorial:
                     verify_live_explorer_html(host,public,raw,live,live_headers,global_scroll=global_scroll)
                     verify_live_explorer_html(host,"/explorer/",raw,alias,alias_headers,global_scroll=global_scroll)
-                    continue
+                    return
                 if alias!=live:
                     raise exact_web_asset_mismatch("Explorer directory alias differs",host,"/explorer/",alias,
                                                    alias_headers,sha(live),len(live))
@@ -2554,6 +2561,7 @@ def verify_web_readback(probes,version,*,web,read=None,global_scroll=False):
         else:
             if sha(live)!=digest:
                 raise exact_web_asset_mismatch("live static asset differs",host,public,live,live_headers,digest,len(raw),expected_bytes=raw)
+    sync.parallel_reads(check,list(probes.items()),workers=4)
 
 
 def upload_audited_web_assets(args,cfg,web,artifact,tag,guard,candidate,code_commit,strict_upload):
