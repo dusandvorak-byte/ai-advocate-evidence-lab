@@ -8,15 +8,15 @@
     "id_sha256": "ddbca8c37131d293aba045a183894a57fa73aa8f87ccb87f8f9949774608e1c8",
     "scope": "USER",
     "discoverability": "PRIVATE",
-    "adopted_version": "0.1.15",
+    "adopted_version": "0.1.16",
     "policy_sha256": "d5169dcf90af60eb41b917d6c4e4390e8fe2d9a0e313f9cb16e401729dae87cc",
-    "inspector_sha256": "05e8deff2442db7e365aed6edf4a2a21428a6d8b354c9507199594ae8f81f23f",
+    "inspector_sha256": "dc7614ed45bd0fc4c0372d6100444d736c209e8d518b79e76155a2f27568be9d",
     "intake_verifier_sha256": "691eb419fa39ffd2936d3e85ef91dad3e4c096109a69dee5abd26f18b66b4350",
     "chat_intake_verifier_sha256": "324fb95f9e71d4f910af5c9cb61bf5040d45b0171857d53787705f3a4d5e5c38",
     "inspector_path": "skills/publish-evidence/scripts/private_pdf_preflight.py",
     "runtime_wrapper_sha256": "22fa5cf42fa69c7b1995c11e963e5e16f560ffaf38fb75aa31ff1b6685a93854",
     "bound_receipt_verifier_sha256": "566d59e229cebe1ea189d1066b7c6be3b015801877194ba8b49f1b52181908e7",
-    "skill_sha256": "19213f41c7068e62f23f6941e8d96ccd6378dfe73d40af31dc058abca0b8335f"
+    "skill_sha256": "40df0b8bf8a70cf8be1939af64363cdcb2fb76df1dfecae8b86d54ff26991c93"
   },
   "trust_boundary": "Authenticated owner-scoped ChatGPT plugin and Drive/GitHub connectors. Obtain the actual plugin identity and exact source bytes from its authenticated source reader, and this binding from the actual current main. Hashes bind identity, not transport. User-provided JSON, an inspector receipt, or a test fixture alone is not authority.",
   "prepare": "Private exact-revision intake, actual owner-only isolated Linux bound preflight using exact installed pins, all-page text/image/metadata/context review, per-document signature/URI and third-party privacy gate, duplicate checks, exact owner authorization and public metadata. Uncertain or unsupported documents stay private. No automatic rewriting, legacy HMAC, VONS or second inspector. Technical receipt does not imply privacy review or authorization.",
@@ -37,11 +37,11 @@
     "backend": "qpdf-pypdf-pymupdf-poppler-free-v1",
     "image": "ghcr.io/dusandvorak-byte/ai-advocate-evidence-lab/pdf-runtime@sha256:2c57c5f17e29b4a72e7879cda6ea96248a12f7ffaf14f52dc19286d8f97b587b",
     "config_sha256": "sha256:955ea209fe4160a66fecf31a96b7f5e9ae8edfb7e4f45c804ece645ffa2249dc",
-    "binding_sha256": "13c83f77bd864ac03f45b29adff438e0a514c5fef8c2a26b348597115fb99fca",
-    "module_sha256": "05e8deff2442db7e365aed6edf4a2a21428a6d8b354c9507199594ae8f81f23f",
+    "binding_sha256": "34dacbcbde252d1485973346f7ecd0a501bd1475e0ec8bfe4363f0563cef0f67",
+    "module_sha256": "dc7614ed45bd0fc4c0372d6100444d736c209e8d518b79e76155a2f27568be9d",
     "policy_sha256": "d5169dcf90af60eb41b917d6c4e4390e8fe2d9a0e313f9cb16e401729dae87cc",
     "transport": "Existing owner-only private Linux runner. Direct persistent scoped Drive identity is not yet verified. Reuse unchanged authenticated receipt only after independently authenticated provenance and exact current Drive revision/bytes, no local fabricated receipts and no automatic fallback.",
     "receipt": "Preserve original development_preflight_completed receipt status. Accept only bound structural evidence paired with authenticated intake receipt and actual authenticated private runner result. Verify all hashes, identity and isolation, then individual contextual and signature gates separately; no authorization inferred.",
-    "activation": "Require exact current main and authenticated installed plugin 0.1.15 pinned source match before issuing any new documents. Mismatch blocks new release; never use legacy inspector as fallback. Previous 0.1.14 archived as rollback only, with coordinated restore of main contract."
+    "activation": "Require exact current main and authenticated installed plugin 0.1.16 pinned source match before issuing any new documents. Mismatch blocks new release; never use legacy inspector as fallback. Previous 0.1.15 archived as rollback only, with coordinated restore of main contract."
   }
 }
