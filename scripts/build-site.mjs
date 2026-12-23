@@ -1,4 +1,3 @@
-import { validateV9HomeDockets } from './validate-v9-home-dockets.mjs';
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { captureShadowInputs, requireShadowInputs, verifyShadowOutputs } from './shadow-surface-inputs.mjs';
@@ -203,6 +202,7 @@ article = article
 await writeFile(output.article, article, 'utf8');
 const home = await readFile(output.home, 'utf8');
 const liveDockets = await readFile('web/live-dockets.js', 'utf8');
+const { validateV9HomeDockets } = await import('./validate-v9-home-dockets.mjs');
 validateV9HomeDockets(liveDockets);
 if (!home.includes('<script src="live-dockets.js" defer></script>')) throw new Error('Titulní stránka nenačítá kanonický generátor tří lišt');
 if (!home.includes('id="procesni-casovace"')) throw new Error('Mezikrok buildu neobsahuje procesní historii před finálním nahrazením');
