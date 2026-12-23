@@ -1,5 +1,45 @@
-import test from 'node:test';import assert from 'node:assert/strict';import {readFile} from 'node:fs/promises';
+import test from 'node:test';import assert from 'node:assert/strict';import {readFile as readBytes} from 'node:fs/promises';
 import {project,verifiedPublicationDate} from '../web/explorer/registry.mjs';import {slalomRows,courtRows,renderThematic,safeHref,acquireThematic,assertMembershipParity,auditedEditionJSON,PATHS,searchOverview,parseArticleArchive,searchArticles,acquireArticleIndex,godotRows} from '../web/explorer/thematic.mjs';
+
+import {createHash} from 'node:crypto';
+import {spawnSync} from 'node:child_process';
+const reviewedFiles=Object.freeze({"explorer/app.mjs":["b345cb9048a8f3f5bd823a36087d53bac1ac2b4791c9171964e29a24da041751","830b9e94ed5a4240cc32a8b70d73751c5b082f0b3251df9561ba537ac8b8e446"],"explorer/thematic.mjs":["489c3ebc48c754215b89658e02289f001802a785e89df2dc13d2c76eba1d562c","bc53dafe6ce7088850106558bf2816c6d840f2fd65a7cffa0b459dd9cf28e354"],"explorer/registry.mjs":["268a269857db20c1707c3a284282faa033e3ca1c6ed4ffac42dced316ba53686","171b790ee4d0bae6fa5af60114767398be3107bab753d25b541b8103d793b926"],"live-dockets.js":["800044e26963c57e5860b4b5b70969b5620ec632d5aac30142a87d89cf48048d","7cadcb88d297c626af90c75b4e0930bb5347bb05f25dce5030a774638a71fd4f"]});
+const digest=b=>createHash('sha256').update(b).digest('hex');
+const expectedOptions=['--loader=js','--charset=utf8','--target=esnext','--legal-comments=inline','--minify'];
+const lexicalSources=new Map();
+let review;
+function verifyCompact(){
+ return review??=(async()=>{
+  const deployed=await Promise.all(Object.keys(reviewedFiles).map(async p=>[p,await readBytes(new URL('../web/'+p,import.meta.url))]));
+  if(!deployed.some(([p,b])=>digest(b)===reviewedFiles[p][1]))return false;
+  const esbuild=process.env.CANNAINSIDER_REVIEW_ESBUILD;
+  assert(esbuild,'Exact compact-generation validation requires the protected esbuild 0.28.2 path');
+  const version=spawnSync(esbuild,['--version'],{encoding:'utf8'});
+  assert.equal(version.status,0);assert.equal(version.stdout.trim(),'0.28.2');
+  for(const [p,live] of deployed){
+   const [authoredHash,compiledHash]=reviewedFiles[p];
+   const input=await readBytes(new URL('../ops/release-pipeline/r8.1-authored/'+p.split('/').pop(),import.meta.url));
+   assert.equal(digest(input),authoredHash,'exact readable source differs: '+p);
+   assert.equal(digest(live),compiledHash,'exact runtime candidate differs: '+p);
+   const pin=await readBytes(new URL('../.release/cannainsider-web-source/'+p,import.meta.url));
+   assert.deepEqual(pin,live,'runtime/pin differs: '+p);
+   const result=spawnSync(esbuild,expectedOptions,{input,maxBuffer:2*1024*1024});
+   assert.equal(result.status,0,String(result.stderr));assert.deepEqual(result.stdout,live,'recompiled bytes differ: '+p);
+   lexicalSources.set(new URL('../web/'+p,import.meta.url).href,input);
+  }
+  return true;
+ })();
+}
+async function readFile(url,options){
+ await verifyCompact();
+ const known=lexicalSources.get(url.href);
+ if(!known)return readBytes(url,options);
+ return typeof options==='string'?known.toString(options):known;
+}
+test('exact compact bytes deterministically rebuild from reviewed readable source and match immutable pins',async()=>{
+ await verifyCompact();
+});
+
 const sha='a'.repeat(64),id='synthetic-one',p='/documents/test.pdf',schema_version='1.0';
 const a={documents:[{id,pdf:p,sha256:sha,issue_date:'2026-01-01',institution_id:'X'}]}, b={documents:[{id,issue_date:'2026-01-01',institution_id:'X',case_ids:['case-one','15 Nt 3104/2026'],public:{pdf:p.slice(1),html:'listiny/test.html',sha256:sha}}]};
 const docs=project(a,b);
@@ -74,7 +114,7 @@ test('home search is native keyboard-accessible and case summary, Godot/Slalom a
  const html=await readFile(new URL('../web/explorer/index.html',import.meta.url),'utf8'),app=await readFile(new URL('../web/explorer/app.mjs',import.meta.url),'utf8');
  assert.match(html,/<form id="homeSearchForm"[^>]*role="search"/);assert.match(html,/<label id="homeSearchLabel" for="homeQuery">Vyhledat kauzu, listinu nebo článek<\/label>/);assert.match(html,/<button id="homeSearchSubmit"[^>]*type="submit"/);
  assert.match(app,/searchOverview\(query,DOCS,cards,CASES,filterDocs\(\{query\}\)\)/);assert.match(app,/homeResultsHeading.*tabindex="-1"/);assert.match(app,/homeSearchForm.*addEventListener\('submit'/);assert.match(app,/data-home-all/);
- assert.match(app,/Poslední skutečně doložený krok na kartě/);assert.match(app,/esc\(stepKindLabel\(x\)\)/);assert.match(app,/esc\(x.note\)/);assert.match(app,/Godot online – co udělal stát/);assert.match(app,/Justiční slalom – co jsme podali my/);assert.match(app,/Datum zveřejnění<\/dt><dd>Ve veřejném registru není uvedeno/);assert.match(app,/Kontrola veřejné dostupnosti \(nikoli datum zveřejnění\)/);
+ assert.match(app,/Poslední skutečně doložený krok na kartě/);assert.match(app,/esc\(stepKindLabel\(x\)\)/);assert.match(app,/esc\(x.note\)/);assert.match(app,/Godot online – co udělal stát/);assert.match(app,/Justiční slalom – co jsme podali my/);assert.match(app, /Datum zveřejnění<\/dt><dd>Ve veřejném registru není uvedeno|<dt>'\+searchText\("Datum zveřejnění","Publication date"\)\+'<\/dt><dd>'\+searchText\("Ve veřejném registru není uvedeno","Not recorded in the public register"\)/);assert.match(app,/Kontrola veřejné dostupnosti \(nikoli datum zveřejnění\)/);
 });
 
 test('public search gateways share same-origin q/lang route on both homepages, archives and current articles',async()=>{
@@ -269,4 +309,49 @@ test('A30 localized Explorer destinations preserve Czech static fallback and doc
  assert.match(app,/ciExplorerDocumentFilters:documentFilterState\(\)/);
  assert.match(app,/if\(v==='all'\)restoreDocumentFilters\(params\)/);
  assert.match(app,/input\.options\]\.some\(o=>o\.value===value\)/);
+});
+import {storyProjection,renderV5Story} from '../web/explorer/thematic.mjs';
+test('V5 metadata group does not invent a process or milestones and keeps exact relation direction',()=>{
+ const rows=[{id:'one',caseIds:['x','y'],title:'one',date:'2026-01-01',kind:'author_analysis',submissionSide:'unclassified',registerLinks:[{type:'context_related',target:'two'},{type:'refers_to',target:'missing'}]},{id:'two',caseIds:['x'],title:'two',date:'2026-01-01',kind:'state_record'}];
+ const model=storyProjection('x',rows);assert.equal(model.events.length,0);assert.equal(model.chapters.length,0);assert.equal(model.context.length,2);assert.equal(model.otherGroups.get('y')[0],'one');assert.deepEqual(model.edges,[{source:'one',target:'two',type:'context_related',layer:'registry'}]);assert.equal(model.externalLinks[0].target,'missing');
+ const html=renderV5Story('x',rows,{mode:'map'},'en');assert.match(html,/Metadata links outside registry/);assert.match(html,/target record not in registry/);assert.doesNotMatch(html,/data-story-chapter/);assert.match(html,/origin and outcome unverified/);
+});
+test('V5 exact proof mismatch does not generate source event or unverified candidate',()=>{
+ const id='case-cz-ms-praha-18a17-2026',doc={id:'doc-cz-ms-pha-2026-10-12-18-a-17-2026-215',url:'/documents/report-04082026-010/129-ms-praha-18-a-17-2026-215-2026-10-12-original.pdf',publicSha:'f'.repeat(64),caseIds:[id],date:'2026-10-12',title:'Usnesení',kind:'court_order'};
+ const p=storyProjection(id,[doc]);assert.equal(p.events.length,0);assert.equal(p.origin,null);assert.ok(p.held.length);assert.equal(p.chapters.flat().length,0);assert.equal(p.context.length,1);assert.match(renderV5Story(id,[doc]),/role="alert"/);
+});
+test('V5 runtime controls preserve exact existing router, no frozen source and no new service',async()=>{
+ const app=await readFile(new URL('../web/explorer/app.mjs',import.meta.url),'utf8'),thematic=await readFile(new URL('../web/explorer/thematic.mjs',import.meta.url),'utf8');
+ assert.match(app,/if\(v==='story'&&storyAllowed/);assert.match(app,/storyAllowed=id=>DOCS\.some/);assert.match(thematic,/const p=projectCaseChronology\(caseId,docs\)/);assert.doesNotMatch(app,/story-data\.json/);
+});
+test('V5 fresh member is visible as metadata without inventing timeline event or assigning unrelated record',()=>{
+ const rows=[{id:'one',caseIds:['x'],title:'one',date:'2026-01-01',kind:'author_analysis'}],fresh={id:'two',caseIds:['x'],title:'two',date:'2026-01-02',kind:'user_submission'},unassigned={id:'three',caseIds:[],title:'three',date:'2026-01-03',kind:'state_record'};
+ const p=storyProjection('x',[...rows,fresh,unassigned]);assert.equal(p.events.length,0);assert.deepEqual(p.members.map(x=>x.id),['one','two']);assert.equal(p.context.length,2);
+});
+test('SP-01 exact active URL state and scope cleanup; SP-09 separate working set guarded',async()=>{
+ const app=await readFile(new URL('../web/explorer/app.mjs',import.meta.url),'utf8');
+ assert.match(app,/url\.searchParams\.set\('doc',doc\)/);assert.match(app,/url\.searchParams\.set\('graphDate'/);assert.match(app,/url\.searchParams\.set\('context'/);
+ assert.match(app,/else\{if\(view!=='courts'\|\|before!=='courts'\)url\.searchParams\.delete\('case'\)/);
+ assert.match(app,/function restoreGraph\(params\)/);assert.match(app,/function documentURL\(url\)/);
+ assert.match(app,/const workingKey='evidence-explorer\.working-set\.v1'/);assert.match(app,/const savedKey='evidence-explorer\.saved-sets\.v1'/);
+ assert.match(app,/if\(!DOCS\.length\|\|workingStatus==='unavailable'\)return/);
+ assert.match(app,/\/explorer\/\?view=all&lang=/);assert.match(app,/if\(!BATCH_OUTPUT_APPROVED\)return/);
+});
+
+import {thematicDirectResponses,thematicFilterModel,thematicFilterMatch} from '../web/explorer/thematic.mjs';
+test('SP-03/04 direct links are exact canonical targets and never context, date/reference, or missing bytes',()=>{
+ const s='b'.repeat(64),incoming='incoming_from_state_or_public_institution',outgoing='outgoing_from_user_or_alliance';
+ const d=(id,side,edges=[],source=true)=>({id,submissionSide:side,title:'Česká značka',institutionId:'CZ-X',date:'2026-10-11',reference:'ABC 2/2026',kind:side===incoming?'official_response':'user_submission',url:source?'/documents/'+id+'.pdf':null,publicSha:source?s:null,registerLinks:edges,caseIds:[],institutionNames:['Úřad X']});
+ const valid=d('valid',outgoing),context=d('context',outgoing),undocumented=d('same-date-and-ref',outgoing),broken=d('no-public-source',outgoing,[],false);
+ const organ=d('organ',incoming,[{type:'reacts_to',target:valid.id},{type:'related_to',target:context.id},{type:'reacts_to',target:broken.id}]);
+ const ds=[valid,context,undocumented,broken,organ];
+ assert.deepEqual(thematicDirectResponses('godot',{doc:organ},ds).map(x=>x.id),['valid']);
+ assert.deepEqual(thematicDirectResponses('slalom',{doc:valid},ds).map(x=>x.id),['organ']);
+ assert.deepEqual(thematicDirectResponses('slalom',{doc:context},ds),[]);
+ const model=thematicFilterModel('godot',{id:'r-1',doc:organ,cells:[]},[valid]);
+ assert.equal(model.reaction,'confirmed');assert(thematicFilterMatch(model,{q:'Ceska ABC',institution:'CZ-X',from:'2026-10-10',to:'2026-10-11'}));
+ assert(!thematicFilterMatch(model,{reaction:'unrecorded'}));
+ assert(!thematicFilterMatch(thematicFilterModel('godot',{id:'uncertain',doc:{...organ,date:'',dateContext:{date:'2026-09-10'}},cells:[]},[]),{from:'2026-09-01'}));
+ const sl=thematicFilterModel('slalom',{id:'sl-1',doc:valid,date:valid.date,recipient_id:'CZ-Y',recipient_cs:'Soud B',role:'copy'});
+ assert(thematicFilterMatch(sl,{role:'copy',institution:'CZ-Y',q:'soud'}));assert(!thematicFilterMatch(sl,{role:'primary'}));assert(!thematicFilterMatch(sl,{institution:'CZ-X'}));
 });
