@@ -2,25 +2,53 @@
   "schema_version": 1,
   "documents": [
     {
-      "id": "doc-cz-2026-12-13-os-prostejov-zadost-ustanoveni-obhajcu",
-      "issue_date": "2026-12-13",
+      "id": "doc-cz-2026-12-09-smol-569204-2026",
+      "issue_date": "2026-12-09",
       "received_date": null,
-      "institution_id": "CZ-OS-PRO",
-      "reference": "15 Nt 3104/2026; 15 Nt 3106/2026",
-      "document_type": "user_submission",
-      "submission_side": "outgoing_from_user_or_alliance",
-      "submission_side_basis": "owner_authored_document",
-      "user_title": "Společná odpověď na výzvy soudu a žádost o okamžité ustanovení obhájců",
-      "title_en": "Joint response to court notices and request for immediate appointment of defence counsel",
+      "institution_id": "CZ-MM-OLO",
+      "reference": "SMOL/569204/2026/OARMV/PDI/Hoš",
+      "document_type": "state_record",
+      "submission_side": "incoming_from_state_or_public_institution",
+      "submission_side_basis": "Source PDF and approved dated owner inventory; date alone does not establish service.",
+      "user_title": "Magistrát města Olomouce – Předvolání obviněné k ústnímu jednání po odporu",
+      "title_en": "Olomouc City Hall – Summons to an oral hearing following opposition to an order",
       "public": {
-        "pdf": "documents/2026-12-13/2026-12-13-os-prostejov-zadost-ustanoveni-obhajcu.pdf",
-        "sha256": "d70f9e386335110f60d27ba728f4520b732ffaf8d94e0efd6b62001f8bd1f8b9",
-        "source_public_size_bytes": 209676,
-        "source_public_page_count": 2,
-        "source_original_sha256": "d70f9e386335110f60d27ba728f4520b732ffaf8d94e0efd6b62001f8bd1f8b9",
-        "public_copy_note": "Bitově totožný dodaný PDF originál. Autorem vyhotovená písemnost adresovaná soudu; odeslání ani doručení tohoto přesného PDF nejsou nezávisle doloženy.",
+        "pdf": "documents/2026-12-09/2026-12-09-smol-569204-2026.pdf",
+        "sha256": "cabb88844904269268276e93d23d29e54cab735b25b230033d927e9923a7bf43",
+        "source_public_size_bytes": 207505,
+        "source_public_page_count": 3,
+        "source_original_sha256": "cabb88844904269268276e93d23d29e54cab735b25b230033d927e9923a7bf43",
+        "public_copy_note": "Bitově totožný dodaný PDF originál. Listina na str. 1 dokládá, že příkaz ze dne 26. 11. 2026 byl zrušen podáním odporu a řízení pokračuje.",
         "verification_status": "published",
-        "approval_receipt": "Authenticated owner authorization 2026-12-23 for exact unchanged PDF SHA-256 d70f9e386335110f60d27ba728f4520b732ffaf8d94e0efd6b62001f8bd1f8b9 and bilingual court-directed owner-authored document after bound private structural receipt and individual contextual review. Independent dispatch/receipt not established."
+        "approval_receipt": "Authenticated owner authorization 2026-12-23 for exact unchanged PDF SHA-256 cabb88844904269268276e93d23d29e54cab735b25b230033d927e9923a7bf43 and neutral Czech/English metadata after compatible authenticated bound private structural receipt, independent verified signature and individual contextual review. No independently verified delivery date."
+      },
+      "relations": [
+        {
+          "type": "souvisi",
+          "target_id": "doc-cz-2026-11-26-smol-546848-2026"
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-2026-11-26-smol-546848-2026",
+      "issue_date": "2026-11-26",
+      "received_date": null,
+      "institution_id": "CZ-MM-OLO",
+      "reference": "SMOL/546848/2026/OARMV/PDI/Hoš",
+      "document_type": "state_record",
+      "submission_side": "incoming_from_state_or_public_institution",
+      "submission_side_basis": "Source PDF and approved dated owner inventory; date alone does not establish service.",
+      "user_title": "Magistrát města Olomouce – Příkaz",
+      "title_en": "Olomouc City Hall – Administrative offence order",
+      "public": {
+        "pdf": "documents/2026-11-26/2026-11-26-smol-546848-2026.pdf",
+        "sha256": "8e5416db42449620d48f59071cc0cb964e783f257dfd2618a4b0e23dded0d14d",
+        "source_public_size_bytes": 247833,
+        "source_public_page_count": 7,
+        "source_original_sha256": "8e5416db42449620d48f59071cc0cb964e783f257dfd2618a4b0e23dded0d14d",
+        "public_copy_note": "Bitově totožný dodaný PDF originál. Podle předvolání SMOL/569204/2026/OARMV/PDI/Hoš ze dne 9. 12. 2026 byl příkaz podáním odporu zrušen; nejde o konečný právní závěr.",
+        "verification_status": "published",
+        "approval_receipt": "Authenticated owner authorization 2026-12-23 for exact unchanged PDF SHA-256 8e5416db42449620d48f59071cc0cb964e783f257dfd2618a4b0e23dded0d14d and neutral Czech/English metadata after compatible authenticated bound private structural receipt, independent verified signature and individual contextual review. No independently verified delivery date."
       }
     }
   ]
