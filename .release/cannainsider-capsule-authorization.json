@@ -1,7 +1,1 @@
-{
-  "schema_version": 1,
-  "authorization_scope": "publish-cannainsider-capsule",
-  "authorized": true,
-  "authorized_target_sha": "638f5cc6e152565c927e347ff063c59eb4b9e0a3",
-  "capsule_sha256": "df5daedef21a026477cc84860396d1bc80af4fc653085847c2a84c2bdb2ba345"
-}
+{"authorization_scope":"publish-cannainsider-capsule","authorized":true,"authorized_target_sha":"3cfd28a1ebf96e5442a373921ca1f7abf0f5f375","capsule_sha256":"bb8d634af54bf865e1ee49397e5c3212263060895f2c8142a42c6870a74b93b1","schema_version":1}
