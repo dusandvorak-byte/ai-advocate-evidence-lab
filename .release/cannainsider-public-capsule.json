@@ -1,33 +1,43 @@
 {
   "schema_version": 1,
-  "source_sha": "3b1bd72326c68ee3cf8a26efafb4686483e6f62f",
+  "source_sha": "dd8564789de6b7c5a368348bc16a356538a20c5a",
   "prior_release_sha": "5b9f341f9ee4977b160b73489c8e7b94f2c88e58",
-  "prior_worker_version": "72e243a9-c37a-481a-867b-a4e8ed24384e",
+  "prior_worker_version": "2f2d08b8-b4a9-4879-a5c4-6f2c6bafa840",
   "documents": [],
-  "web_assets": {
-    "source_sha": "3b1bd72326c68ee3cf8a26efafb4686483e6f62f",
-    "audit_run": 51387082834,
-    "artifact_sha256": "10bef915d1e53ca3baacf36c1e9886036f901295fb5732bc9f16374c8c99e587",
-    "paths": [
-      "assets/editorial/charta-77-redakcni-ilustrace.webp",
-      "auto-translate.js",
-      "data/institutions.json",
-      "en.html",
-      "explorer/app.mjs",
-      "explorer/case-cards.mjs",
-      "explorer/curated-labels.mjs",
-      "explorer/document-evidence.mjs",
-      "explorer/index.html",
-      "explorer/registry.mjs",
-      "explorer/spisovna.css",
-      "explorer/thematic.mjs",
-      "home-layout.css",
-      "index.html",
-      "live-dockets.js",
-      "news/15122026-014.html",
-      "news/index.html",
-      "zpravy/15122026-014.html",
-      "zpravy/index.html"
-    ]
-  }
+  "recipient_corrections": [
+    {
+      "id": "doc-cz-dd-2026-12-14-adventni-podani-os-osz-gibs-pcr",
+      "sha256": "293c7514c1fcb1dd4fd7ed4d2285b51320c5dba4aed3ac32127cfc9390c3b43d",
+      "issue_date": "2026-12-14",
+      "pdf": "/documents/2026-12-14/adventni-podani-verejna-kopie.pdf",
+      "recipients": [
+        {
+          "institution_id": "CZ-PCR-KRPO",
+          "role": "primary",
+          "reference": "KRPM-155553-3/ČJ-2026-141271; KRPM-100092/ČJ-2026-1412UO",
+          "unit_cs": "Územní odbor Prostějov, oddělení obecné kriminality"
+        },
+        {
+          "institution_id": "CZ-GIBS",
+          "role": "simultaneous",
+          "reference": "GI-3794/ČJ-2026-840502-P"
+        },
+        {
+          "institution_id": "CZ-OS-PRO",
+          "role": "simultaneous",
+          "reference": "15 Nt 3103/2026; 15 Nt 3104/2026; 15 Nt 3105/2026; 15 Nt 3106/2026"
+        },
+        {
+          "institution_id": "CZ-OSZ-PV",
+          "role": "simultaneous",
+          "reference": "1 ZT 11/2010; ZN 4/2026"
+        },
+        {
+          "institution_id": "CZ-MSP",
+          "role": "simultaneous",
+          "basis": "owner_attestation"
+        }
+      ]
+    }
+  ]
 }
