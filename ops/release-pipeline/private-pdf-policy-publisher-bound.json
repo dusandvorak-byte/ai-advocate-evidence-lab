@@ -34,9 +34,11 @@
     "revision_profiles": [
       "single_revision",
       "hybrid_xref_candidate",
-      "signed_xref_stream_candidate"
+      "signed_xref_stream_candidate",
+      "signed_visible_xref_candidate"
     ],
-    "signed_incremental_profile": "one_inactive_xref_stream_signature_v1"
+    "signed_incremental_profile": "one_inactive_xref_stream_signature_v1",
+    "signed_visible_incremental_profile": "one_exact_visible_xref_stream_signature_v1"
   },
   "development_candidate": true,
   "runtime_backend": "qpdf-pypdf-pymupdf-poppler-free-v1"
