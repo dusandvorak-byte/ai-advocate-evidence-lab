@@ -50,6 +50,32 @@ class RoutineTests(unittest.TestCase):
             with self.subTest(invalid=invalid),self.assertRaises(ValueError):
                 r.classify_delta(delta+[invalid])
 
+    def test_exact_a10_diagnostic_code_successor_variants(self):
+        variants=(r.A10_SAME_WORKER_CODE_DELTA,r.A10_SAME_WORKER_DIAGNOSTIC_DELTA,
+                  r.A10_SAME_WORKER_DIAGNOSTIC_SUCCESSOR_DELTA)
+        for variant in variants:
+            with self.subTest(variant=variant):
+                delta=list(variant)
+                identities={path:(before,after) for (_,path),(before,after) in variant.items()}
+                def fake_git(*args):
+                    side,path=args[1],args[-1]
+                    before,after=identities.get(path,(None,None))
+                    blob=before if side=="base" else after
+                    return ("100644 blob "+blob+"\t"+path+"\n").encode() if blob else b""
+                with patch.object(r,"git",side_effect=fake_git):
+                    self.assertEqual(r.reviewed_a10_same_worker_paths("base","head",delta),set(identities))
+                    self.assertFalse(r.reviewed_a10_same_worker_paths("base","head",delta[:-1]))
+                    path=next(iter(identities));before,after=identities[path]
+                    identities[path]=(before,"0"*40)
+                    self.assertFalse(r.reviewed_a10_same_worker_paths("base","head",delta))
+        old=r.A10_SAME_WORKER_CODE_DELTA; new=r.A10_SAME_WORKER_DIAGNOSTIC_DELTA
+        mixed=dict(old);first=next(iter(mixed));mixed[first]=new[first]
+        def mixed_git(*args):
+            (_, after)=next(v for k,v in mixed.items() if k[1]==args[-1])
+            return ("100644 blob "+after+"\t"+args[-1]+"\n").encode() if args[1]=="head" else b""
+        with patch.object(r,"git",side_effect=mixed_git):
+            self.assertFalse(r.reviewed_a10_same_worker_paths("base","head",list(mixed)))
+
     def test_exact_a10_readonly_delta_and_normal_append(self):
         delta=list(r.A10_READONLY_DELTA)
         self.assertTrue(delta)
@@ -434,6 +460,126 @@ class RoutineTests(unittest.TestCase):
         for extra in [("A",".release/cannainsider-source/documents/unknown.pdf"),("M",".release/unrelated.json"),("M","web/index.html")]:
             with self.assertRaises(ValueError): r.route_delta(delta+[extra],verified_publisher_paths=verified,reviewed_web_only_infra=True)
 
+    def test_exact_a10_source_auth_is_known_metadata_only_handoff(self):
+        a=r.import_at("a10_exact_test",r.ROOT/"cannainsider3/a10-same-worker-transaction.py")
+        ledger=(r.ROOT/a.LEDGER_PATH).read_bytes();typed=a.reviewed_inventory(ledger)
+        base,source,auth="1"*40,"2"*40,"3"*40
+        inventory=a.enc({"schema_version":1,a.KIND:typed})
+        cap=a.enc({"schema_version":1,"source_sha":source,"prior_release_sha":a.PRIOR_REV,
+                   "prior_worker_version":a.WORKER,"documents":[],a.KIND:typed})
+        approval=a.enc({"schema_version":1,"authorization_scope":a.contract.SCOPE,"authorized":True,
+                        "authorized_target_sha":source,"capsule_sha256":a.sha(cap)})
+        source_delta=[("A",a.INVENTORY_PATH)]
+        auth_delta=[("M",r.PUBLISHER_AUTH),("M",r.PUBLISHER_CAPSULE)]
+        def fixture(extra=False,tamper=False,symlink=False):
+            def fake_git(*args):
+                if args[:2]==("rev-list","--reverse"):return (source+"\n"+auth+"\n").encode()
+                if args[:4]==("rev-list","--parents","-n","1"):
+                    commit=args[-1];return (commit+" "+(base if commit==source else source)+"\n").encode()
+                if args[:3]==("diff","--name-status","-z"):
+                    changes=(source_delta+([("A",r.PUBLISHER_SOURCE+"extra.pdf")] if extra else [])) if args[-1]==source else auth_delta
+                    return b"\0".join(x for tag,path in changes for x in (tag.encode(),path.encode()))+b"\0"
+                if args[0]=="show":
+                    values={source+":"+a.LEDGER_PATH:ledger,source+":"+a.INVENTORY_PATH:(b"{}" if tamper else inventory),
+                            auth+":"+r.PUBLISHER_CAPSULE:cap,auth+":"+r.PUBLISHER_AUTH:approval}
+                    return values[args[1]]
+                if args[0]=="ls-tree":
+                    return (("120000" if symlink else "100644")+" blob "+"a"*40+"\t"+args[-1]+"\n").encode()
+                raise AssertionError(args)
+            return fake_git
+        combined=source_delta+auth_delta
+        with patch.object(r,"git",side_effect=fixture()):
+            verified=r.verified_publisher_handoff(base,auth,combined)
+            self.assertEqual(verified,{p for _,p in combined})
+            self.assertEqual(r.route_delta(combined,verified_publisher_paths=verified)[1][:2],(set(),set()))
+        for kw in ({"extra":True},{"tamper":True},{"symlink":True}):
+            with self.subTest(kw=kw),patch.object(r,"git",side_effect=fixture(**kw)),self.assertRaises(ValueError):
+                r.verified_publisher_handoff(base,auth,combined)
+        with self.assertRaises(ValueError):r.route_delta(combined)
+
+    def test_exact_retained_snow_lineage_preserves_audit_route(self):
+        # Four independently authenticated web-only releases, no source PDF
+        # or canonical registry edits. Reconstruct the exact authorized bytes;
+        # production receipt capsule digests are immutable pins in SNOW_CHAIN.
+        base,head=r.SNOW_BASE,"f"*40
+        paths=["assets/editorial/charta-77-redakcni-ilustrace.webp","auto-translate.js",
+            "data/institutions.json","en.html","explorer/app.mjs","explorer/case-cards.mjs",
+            "explorer/curated-labels.mjs","explorer/document-evidence.mjs","explorer/index.html",
+            "explorer/registry.mjs","explorer/spisovna.css","explorer/thematic.mjs","home-layout.css",
+            "index.html","live-dockets.js","news/15122026-014.html","news/index.html",
+            "zpravy/15122026-014.html","zpravy/index.html"]
+        artifacts=["500a7c48a0bf6ee04ea5d70236a0fd4e57addeb29e6d6c509e1523a9e4f94b16",
+            "dc0948b481d5d81dd634312e5d91523fe9dc013659e0244826c2808c639704bd",
+            "6d7f6c3f185a4d38d2c3f86420ea6d7ae7cc7fdc7a6e9f1d6e6b080089332738",
+            "454fef415716522e91e89f5757e21a180c1ffe6e29e0133cdb091b13cd58891c"]
+        encode=lambda x:(json.dumps(x,indent=2,sort_keys=True)+"\n").encode()
+        def fixture(*,extra=False,tamper=False,missing=False,endpoint=False,symlink=False,wrong_parent=False):
+            data={};trees={};parents={};deltas={};commits=[];prev=r.SNOW_PRIOR_AUTH
+            prior=r.SNOW_BEFORE_BLOBS
+            for i,(source,auth,digest,worker,audit,blobs) in enumerate(r.SNOW_CHAIN):
+                cap={"schema_version":1,"source_sha":source,"prior_release_sha":r.SNOW_RELEASE,
+                     "prior_worker_version":worker,"documents":[],
+                     "web_assets":{"source_sha":source,"audit_run":audit,"artifact_sha256":artifacts[i],"paths":paths}}
+                raw=encode(cap)
+                self.assertEqual(hashlib.sha256(raw).hexdigest(),digest)
+                if i==0 and tamper:
+                    cap["web_assets"]["audit_run"]+=1;raw=encode(cap)
+                approval=encode({"schema_version":1,"authorization_scope":"publish-cannainsider-capsule",
+                    "authorized":True,"authorized_target_sha":source,"capsule_sha256":hashlib.sha256(raw).hexdigest()})
+                data[auth+":"+r.PUBLISHER_AUTH]=approval;data[auth+":"+r.PUBLISHER_CAPSULE]=raw
+                parents[source]=("e"*40 if i==0 and wrong_parent else prev);parents[auth]=source
+                deltas[source]=[("M",p) for p in r.SNOW_PATHS]+([("A","web/unrelated.html")] if i==0 and extra else [])
+                deltas[auth]=[("M",r.PUBLISHER_AUTH),("M",r.PUBLISHER_CAPSULE)]
+                for path,old,new in zip(r.SNOW_PATHS,prior,blobs):
+                    trees[prev,path]=f"100644 blob {old}\t{path}\n".encode()
+                    mode="120000" if i==0 and symlink else "100644"
+                    trees[source,path]=f"{mode} blob {new}\t{path}\n".encode()
+                    trees[auth,path]=f"100644 blob {new}\t{path}\n".encode()
+                    trees[head,path]=f"100644 blob {('a'*40 if endpoint else new)}\t{path}\n".encode()
+                for path in (r.PUBLISHER_AUTH,r.PUBLISHER_CAPSULE):
+                    trees[auth,path]=f"100644 blob {'a'*40}\t{path}\n".encode()
+                commits.append(auth);prev=auth;prior=blobs
+            for p,b in zip(r.SNOW_PATHS,r.SNOW_BEFORE_BLOBS):
+                trees[base,p]=f"100644 blob {b}\t{p}\n".encode()
+            def fake_git(*args):
+                if args[:3]==("rev-list","--reverse","--topo-order"):
+                    return ("\n".join(commits[:-1] if missing else commits)+"\n").encode()
+                if args[:4]==("rev-list","--parents","-n","1"):
+                    return f"{args[-1]} {parents[args[-1]]}\n".encode()
+                if args[:3]==("diff","--name-status","-z"):
+                    return b"\0".join(v.encode() for row in deltas[args[-1]] for v in row)+b"\0"
+                if args[0]=="show":return data[args[1]]
+                if args[0]=="ls-tree":return trees[args[1],args[-1]]
+                raise AssertionError(args)
+            return fake_git
+        delta=[("M",p) for p in (*r.SNOW_PATHS,r.PUBLISHER_AUTH,r.PUBLISHER_CAPSULE)]
+        with patch.object(r,"git",side_effect=fixture()):
+            verified=r.verified_publisher_handoff(base,head,delta)
+            self.assertEqual(verified,{p for _,p in delta})
+            route=r.route_delta(delta,verified_publisher_paths=verified)
+            self.assertEqual(route[1][:2],(set(),set()))
+            scope=frozenset(r.SNOW_PATHS)
+            self.assertEqual(r.projection_assets(route[1][2],verified_snow_paths=scope),())
+            # Both homes are still saved from exact checkout and restored as
+            # templates; no new projection asset means no Charter exemption.
+            self.assertTrue({"index.html","en.html"}<=set(r.TEMPLATES))
+            with self.assertRaises(ValueError):r.projection_assets(route[1][2])
+            for bad in (frozenset({"web/en.html"}),scope|{"web/unrelated.html"}):
+                with self.assertRaises(ValueError):
+                    r.projection_assets(route[1][2],verified_snow_paths=bad)
+            with self.assertRaises(ValueError):
+                r.projection_assets(route[1][2]-{"web/index.html"},verified_snow_paths=scope)
+            with self.assertRaises(ValueError):
+                r.projection_assets(route[1][2]|{"web/zpravy/15122026-014.html"},verified_snow_paths=scope)
+            for path in ("web/unrelated.html","web/documents/existing.pdf"):
+                with self.assertRaises(ValueError):
+                    r.route_delta(delta+[("M",path)],verified_publisher_paths=verified)
+        for kw in ({"extra":True},{"tamper":True},{"missing":True},{"endpoint":True},{"symlink":True},{"wrong_parent":True}):
+            with self.subTest(kw=kw),patch.object(r,"git",side_effect=fixture(**kw)),self.assertRaises(ValueError):
+                r.verified_publisher_handoff(base,head,delta)
+        with patch.object(r,"git",side_effect=fixture()),self.assertRaises(ValueError):
+            r.verified_publisher_handoff("e"*40,head,delta)
+
     def test_exact_web_only_infra_migration_is_blob_pinned(self):
         delta=list(r.WEB_ONLY_INFRA_DELTA)
         with self.assertRaises(ValueError):
@@ -546,7 +692,8 @@ class RoutineTests(unittest.TestCase):
         helper=SimpleNamespace(api=api,fetch=lambda *a,**kw: calls.append("fetch"))
         with patch.object(r,"import_at",return_value=helper),patch.object(r.subprocess,"run",return_value=SimpleNamespace(returncode=0)), \
              patch.object(r,"comparison_base",return_value=source),patch.object(r,"changes_between",return_value=[]):
-            prior,actual,base,plan=r.find_baseline(Path("synthetic"),current)
+            prior,actual,base,plan,snow=r.find_baseline(Path("synthetic"),current)
+        self.assertEqual(snow,frozenset())
         self.assertEqual((actual,base),(source,source))
         self.assertEqual(plan,("new",(set(),set(),set())))
         self.assertTrue(any(x.endswith("page=2") for x in calls))

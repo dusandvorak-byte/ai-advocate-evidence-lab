@@ -170,14 +170,25 @@ def reviewed_charta_paths(base,head,changes):
     return frozenset()
 
 
-def projection_assets(modified):
+def projection_assets(modified, *, verified_snow_paths=frozenset()):
+    # Both seasonally modified source homepages already belong to TEMPLATES.
+    # A full, exact retained web transaction was authenticated by the lineage
+    # verifier before this point. It is not a partial Charter publication.
+    snow_templates=frozenset(("web/index.html","web/en.html"))
+    if verified_snow_paths:
+        require(verified_snow_paths==frozenset(SNOW_PATHS)
+                and verified_snow_paths<=set(modified)
+                and all(rel[4:] in TEMPLATES for rel in snow_templates),
+                "invalid verified seasonal template scope")
+    else:
+        snow_templates=frozenset()
     assets=set()
     paths={rel for _,rel in PROJECTION_RELEASE_DELTA}
     found=paths & set(modified)
     require(not found or found==paths,"incomplete reviewed projection delta")
     assets.update(rel[4:] for rel in found if rel.startswith("web/"))
     variants=tuple({rel for _,rel in delta} for delta in CHARTA_DELTAS)
-    found=set(modified)&set.union(*variants)
+    found=(set(modified)-snow_templates)&set.union(*variants)
     require(not found or found in variants,"incomplete reviewed Charter delta")
     assets.update(rel[4:] for rel in found)
     return tuple(sorted(assets))
@@ -539,6 +550,76 @@ def archive_restore_authorization_delta(base,head,changes):
         return False
 
 
+# Retained web-only releases #480–483, each independently audited and
+# published successfully against the unchanged #479 document revision.
+# Only this precise reviewed historical sequence qualifies; do not make a
+# generic web-only capsule exception. Commit identities and exact 100644
+# blob transitions bind user-visible source and retained editorial payload.
+SNOW_BASE = "0f173beb8487eb2adf59ce9cfe79814068e47a6e"
+SNOW_PRIOR_AUTH = "a45678f9345826d6709ac76f9e67f209bc79d63b"
+SNOW_RELEASE = "320e987d10d99930419662ffd9d5a4aa559968c8"
+SNOW_PATHS = (".release/cannainsider-web-source/index.html",
+              ".release/cannainsider-web-source/en.html",
+              ".release/cannainsider-web-successor.json",
+              "web/index.html","web/en.html")
+SNOW_BEFORE_BLOBS = ("5b27218de2861392f977b624df92a806736572c0","4fd07f2b3f53238ddf4f47560c2b0b8e39fe67bc",
+                     "3bea3778bee7e383ca2f3a9700fb945ecc733679","1b5dc28be6c3e81a0b96ff38fc9443925bea09af",
+                     "12ccd957cec9797b25e835e9aa7c9a022d948151")
+# source, authorization, exact capsule hash from successful production receipt,
+# prior Worker, retained audit run, ordered target Git blobs.
+SNOW_CHAIN = (
+    ("97dc20155eaac57cfcdcf2291fa7f8292b73790f","7027dac4e509cf7d12691dab62a6f9a4d7d2244d",
+     "dc2b8028e99b5acf3706aab458c12e52044bc3a6fde3cca53f270d48a00d4d50",
+     "edf9a7b1-adb4-466a-8fc6-fa02d1f4dced",51553899264,
+     ("e9892093675d91c93472f5de88e9f42cdc5981b6","947e88a17e6972ca19b852184ddd179c2a819066","fd2cb933c3fecd981aaf4dd530895d9bc1234f3e","ce56370b33da96b39e1b07e3d4362d47d8d0f5aa","b2907b2f13e6d07dee6f6da40e443f88023c7046")),
+    ("308e4cf03425dc23f5c5e7727864bd7a92851a02","561696822fc0cb4457b282909626266623437371",
+     "1486109876854c5a1cc3eadafa5afb911c0c59f87dc4e88925d06f86ed91e0f3",
+     "7ba92abd-0c3f-451b-9f93-05b1b2d0d788",51555920493,
+     ("484baf3de2634ffb3308eeedd6881592df887b8f","f27bca5e495f9a643e5d9920a98ef45aabc27e5f","1e83acf06ba7d4917e1d64037f7aa1ee1d11f61d","508be6ed2b02707c3dd3c707073855f9e20e2c01","c2c3b3d961cb6e9211320a5cdeeb69ae2d886a65")),
+    ("62835ddaee83a437ee3cdc042acde9f1cd57424c","a893a21bc78f31203c6ef96038f547afe576a397",
+     "aa555fead1bd644b754c6c073d3b395badacdb0391932954e319ef11d1e973e6",
+     "25576e30-8e3f-4824-92ba-77a02e06d96f",51558306509,
+     ("02778b45610cb57f48200cd11a1b66f03cd9de59","2bca81afb6b840ea406e3f445c1a922c8a7df494","3c79716a4a1cf6370e83dffec5b5309c55c3f7ec","b2f99a2d80161b529d977e0638aa55ce160a3164","60d52c849eea11d21934ff5177c28b24d5f355fd")),
+    ("1bd3fc348fe5fef1dda098c46807f4488233fcaf","269fb886a4bd53de5d012df52c957ca7bff46189",
+     "848f3aca60ca161cf1b7eba6afec428f383b1408cdfe226afb9df8e3d0db7729",
+     "8522ba34-4213-4cd1-a614-1a9b6a8f1d4c",51562232205,
+     ("a9ff7665bc4c3724f52043c6d0c1720c0ed63028","14ee21321605b5fe48260a7002752077d3fa49d8","e06f5fafa3d90bfe99cd15dd3917b0e2ce64a092","b512bda95ae895729f82aa1ad70d1a33b3b21056","486e128964d7f6dd55820aef62126f1a087b4bcd")),
+)
+
+
+def verified_snow_handoff(base,head,commit,parent,cap,raw_capsule,seen):
+    require(base==SNOW_BASE and len(seen)<len(SNOW_CHAIN),
+            "unreviewed retained web authorization")
+    source,authorization,digest,worker,audit,blobs=SNOW_CHAIN[len(seen)]
+    previous=SNOW_PRIOR_AUTH if not seen else SNOW_CHAIN[len(seen)-1][1]
+    prior_blobs=SNOW_BEFORE_BLOBS if not seen else SNOW_CHAIN[len(seen)-1][-1]
+    require(commit==authorization and parent==source==cap["source_sha"]
+            and cap["documents"]==[] and cap["prior_release_sha"]==SNOW_RELEASE
+            and cap["prior_worker_version"]==worker
+            and hashlib.sha256(raw_capsule).hexdigest()==digest
+            and cap["web_assets"]["audit_run"]==audit
+            and cap["web_assets"]["source_sha"]==source,
+            "retained web capsule differs from verified release")
+    require(git("rev-list","--parents","-n","1",source).decode().split()==[source,previous],
+            "retained web source is not exact immediate successor")
+    expected={("M",path):(old,new) for path,old,new in zip(SNOW_PATHS,prior_blobs,blobs)}
+    source_delta=changes_between(previous,source)
+    require(set(source_delta)==set(expected) and len(source_delta)==len(expected)
+            and exact_reviewed_delta(previous,source,source_delta,expected),
+            "retained web source path or blob differs")
+    for path in (PUBLISHER_AUTH,PUBLISHER_CAPSULE):
+        require(re.fullmatch(rb"100644 blob [a-f0-9]{40}\t"+re.escape(path.encode())+rb"\n",
+                            git("ls-tree",commit,"--",path)),"retained web authorization is not a regular Git blob")
+    seen.append(commit)
+    if len(seen)==len(SNOW_CHAIN):
+        # Even a legitimate historic pair cannot authorize a later mutation of
+        # any of these paths, including an unreviewed content or mode change.
+        for path,old,new in zip(SNOW_PATHS,SNOW_BEFORE_BLOBS,blobs):
+            for revision,blob in ((base,old),(head,new)):
+                require(git("ls-tree",revision,"--",path)==f"100644 blob {blob}\t{path}\n".encode(),
+                        "retained web comparison endpoint differs")
+
+
 def verified_publisher_handoff(base,head,changes):
     """Return only paths proven by the existing Publisher capsule contract.
 
@@ -552,7 +633,7 @@ def verified_publisher_handoff(base,head,changes):
     capsule_contract=import_at("publisher_capsule_contract",ROOT/"ops/release-pipeline/publisher_capsule.py")
     commits=git("rev-list","--reverse","--topo-order",base+".."+head,"--",PUBLISHER_AUTH,PUBLISHER_CAPSULE,PUBLISHER_SOURCE).decode().splitlines()
     require(commits,"Publisher paths changed without a transaction")
-    covered=set();sources=set()
+    covered=set();sources=set();a10_sources=set();snow_seen=[]
     for commit in commits:
         parents=git("rev-list","--parents","-n","1",commit).decode().split()
         require(len(parents)==2,"Publisher transaction commit must have one parent")
@@ -560,10 +641,29 @@ def verified_publisher_handoff(base,head,changes):
         if paths=={PUBLISHER_AUTH,PUBLISHER_CAPSULE}:
             raw_capsule=git("show",commit+":"+PUBLISHER_CAPSULE)
             raw_auth=git("show",commit+":"+PUBLISHER_AUTH)
+            typed=capsule_contract.parse(raw_capsule)
+            if "public_copy_sha_reconciliation_20_v1" in typed:
+                # Exact typed D1-only metadata handoff is neither ordinary PDF
+                # append nor a legacy publication authorization. Authenticate
+                # only its source/capsule paths using the same Publisher parser.
+                a10=import_at("publisher_a10_exact",ROOT/"cannainsider3/a10-same-worker-transaction.py")
+                require(parent==typed.get("source_sha") and parent in a10_sources,
+                        "A10 authorization is not immediate child of its verified source")
+                for path in (PUBLISHER_CAPSULE,PUBLISHER_AUTH):
+                    require(re.fullmatch(rb"100644 blob [a-f0-9]{40}\t"+re.escape(path.encode())+rb"\n",
+                        git("ls-tree",commit,"--",path)),"A10 authorization path is not a regular Git blob")
+                a10.verify_capsule(raw_capsule,raw_auth,git("show",parent+":"+a10.LEDGER_PATH),
+                                  git("show",parent+":"+a10.INVENTORY_PATH))
+                covered.update(paths)
+                continue
             cap=capsule_contract.verify_capsule(raw_capsule,raw_auth)
             source=cap["source_sha"]
             if "archive_restoration_v1" in cap:
                 require(archive_restore_authorization_delta(parent,commit,delta),"invalid exact archive restoration authorization delta")
+                covered.update(paths)
+                continue
+            if "web_assets" in cap and cap["documents"]==[]:
+                verified_snow_handoff(base,head,commit,parent,cap,raw_capsule,snow_seen)
                 covered.update(paths)
                 continue
             require(parent==source and source in sources,"authorization is not immediate child of a verified source handoff")
@@ -582,7 +682,22 @@ def verified_publisher_handoff(base,head,changes):
         else:
             require(paths and all(rel.startswith(PUBLISHER_SOURCE) for rel in paths),"Publisher transaction changes unrelated paths")
             require(all(status in ("A","M","D") for status,_ in delta),"invalid Publisher source status")
-            sources.add(commit);covered.update(paths)
+            a10_path=PUBLISHER_SOURCE+"a10-ready20.json"
+            if any(path==a10_path and status in ("A","M") for status,path in delta):
+                a10=import_at("publisher_a10_exact",ROOT/"cannainsider3/a10-same-worker-transaction.py")
+                require(paths=={a10.INVENTORY_PATH} and len(delta)==1 and
+                    re.fullmatch(rb"100644 blob [a-f0-9]{40}\t"+re.escape(a10_path.encode())+rb"\n",
+                        git("ls-tree",commit,"--",a10_path)),"A10 source handoff is not an isolated regular inventory")
+                inventory=capsule_contract.parse(git("show",commit+":"+a10_path))
+                expected={"schema_version":1,a10.KIND:a10.reviewed_inventory(git("show",commit+":"+a10.LEDGER_PATH))}
+                require(inventory==expected and type(inventory["schema_version"]) is int,"A10 source inventory differs")
+                a10_sources.add(commit)
+            else:sources.add(commit)
+            covered.update(paths)
+    if snow_seen:
+        require(len(snow_seen)==len(SNOW_CHAIN),"incomplete retained web authorization sequence")
+        covered.update(SNOW_PATHS)
+        relevant.update(rel for _,rel in changes if rel in SNOW_PATHS)
     require(relevant<=covered,"unverified Publisher path in comparison delta")
     return frozenset(relevant)
 
@@ -692,6 +807,32 @@ def reviewed_mk69581_paths(base,head,changes):
     if base != MK69581_REVIEW_BASE or not exact_reviewed_delta(base,head,changes,MK69581_REVIEW_DELTA):
         return frozenset()
     return frozenset(rel for _,rel in MK69581_REVIEW_DELTA)
+
+# Exact new cloud-only A10 module and synthetic tests; never a wildcard for
+# metadata/registry changes. A normal incremental audit remains mandatory.
+A10_SAME_WORKER_CODE_DELTA = {
+    ("A","cannainsider3/a10-same-worker-transaction.py"): (None,"94c5da97267618c04a76c0aa466e7b33845284eb"),
+    ("A","cannainsider3/test_a10_same_worker_transaction.py"): (None,"df4d9a2554727e6016aad1eeb74c1440c9245b6b"),
+}
+
+# Exact #494 diagnostic successor of the already reviewed A10 module. Both
+# endpoints must be one of these three complete, pinned two-file transitions;
+# neither unrelated files nor a mix of old/new blobs receives admission.
+A10_SAME_WORKER_DIAGNOSTIC_DELTA = {
+    ("A","cannainsider3/a10-same-worker-transaction.py"): (None,"47b012ad4dd40b86c24407bbc4079cd7fb8380a3"),
+    ("A","cannainsider3/test_a10_same_worker_transaction.py"): (None,"ec69848a42097513591761d24c548ba1167866c2"),
+}
+A10_SAME_WORKER_DIAGNOSTIC_SUCCESSOR_DELTA = {
+    ("M",rel):(A10_SAME_WORKER_CODE_DELTA[("A",rel)][1],after)
+    for (_,rel),(_,after) in A10_SAME_WORKER_DIAGNOSTIC_DELTA.items()
+}
+
+def reviewed_a10_same_worker_paths(base,head,changes):
+    for delta in (A10_SAME_WORKER_CODE_DELTA,A10_SAME_WORKER_DIAGNOSTIC_DELTA,
+                  A10_SAME_WORKER_DIAGNOSTIC_SUCCESSOR_DELTA):
+        if exact_reviewed_delta(base,head,changes,delta):
+            return frozenset(rel for _,rel in delta)
+    return frozenset()
 
 def reviewed_capsule_paths(base,head,changes):
     verified=set()
@@ -942,7 +1083,10 @@ def find_baseline(root,current):
                 rel="scripts/reconcile-public-pdfs.mjs"
                 reconciliation_migration=is_repair_reconciliation_migration(
                     git("show",base+":"+rel),git("show",current["source_commit"]+":"+rel))
-            plan=route_delta(delta,verified_publisher_paths=verified_publisher_handoff(base,current["source_commit"],delta)|reviewed_capsule_paths(base,current["source_commit"],delta)|reviewed_publisher_technical_paths(base,current["source_commit"],delta)|reviewed_charta_paths(base,current["source_commit"],delta),reviewed_web_only_infra=exact_reviewed_delta(base,current["source_commit"],delta,WEB_ONLY_INFRA_DELTA),experimental_cleanup=cleanup,
+            verified_handoff=verified_publisher_handoff(base,current["source_commit"],delta)
+            verified_snow_paths=(frozenset(SNOW_PATHS) if base==SNOW_BASE and
+                                 frozenset(SNOW_PATHS)<=verified_handoff else frozenset())
+            plan=route_delta(delta,verified_publisher_paths=verified_handoff|reviewed_capsule_paths(base,current["source_commit"],delta)|reviewed_publisher_technical_paths(base,current["source_commit"],delta)|reviewed_charta_paths(base,current["source_commit"],delta)|reviewed_a10_same_worker_paths(base,current["source_commit"],delta),reviewed_web_only_infra=exact_reviewed_delta(base,current["source_commit"],delta,WEB_ONLY_INFRA_DELTA),experimental_cleanup=cleanup,
                 reviewed_presentation=is_reviewed_presentation(base,current["source_commit"],delta),
                 reviewed_current_nav_repair=exact_reviewed_delta(base,current["source_commit"],delta,CURRENT_NAV_REPAIR_DELTA),
                 reviewed_attachment_dates=exact_reviewed_delta(base,current["source_commit"],delta,ATTACHMENT_DATE_DELTA),
@@ -967,7 +1111,7 @@ def find_baseline(root,current):
                               "source_sha":source,"reason":str(exc)}),flush=True)
             continue
         helper.fetch(root,"prior",rid,source,artifacts,allowed_events=("push","workflow_dispatch"))
-        return root/"prior",source,base,plan
+        return root/"prior",source,base,plan,verified_snow_paths
     raise ValueError("no compatible verified ancestor tree; explicit recovery required")
 
 def verify_baseline(prior,source):
@@ -1187,7 +1331,7 @@ def main():
     temp=Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)
     require(not temp.is_relative_to(ROOT),"unsafe runner directory")
     with tempfile.TemporaryDirectory(prefix="routine-publication-",dir=temp) as work:
-        prior,source,base,plan=find_baseline(Path(work),current)
+        prior,source,base,plan,verified_snow_paths=find_baseline(Path(work),current)
         tree,before,hard,historic=verify_baseline(prior,source)
         lane,delta=plan
         rows=[]
@@ -1198,7 +1342,7 @@ def main():
             rows,payloads,manifest=read_additions(base,delta,before)
             require(not set(payloads)&set(historic),"historical PDF overwrite forbidden")
             registry=merge_registry(before,rows,manifest)
-        asset_paths=projection_assets(delta[2])
+        asset_paths=projection_assets(delta[2],verified_snow_paths=verified_snow_paths)
         templates={rel:(ROOT/"web"/rel).read_bytes() for rel in (*TEMPLATES,*asset_paths)}
         for rel in asset_paths:
             require((ROOT/"web"/rel).is_file() and not (ROOT/"web"/rel).is_symlink(),

@@ -6,6 +6,7 @@ audit, DB write or deployment. Default read-only. --stage-r2 stages only
 missing content-addressed public bytes and verifies fresh readback.
 """
 import argparse
+import types
 import base64
 import datetime
 import concurrent.futures
@@ -476,6 +477,14 @@ def receipt_for(run_id,*,evidence=False):
             capsule_contract.verify_durable_attempt(b,attempt)
             require(all(attempt[k]==r[k] for k in ("authorization_sha","target_sha","manifest_sha256","capsule_sha256","source_sha"))
                     and attempt["new_version"]==r["runtime_version"],"recovered receipt differs from original attempt")
+    if r.get("mode")=="a10_metadata_only":
+        require(run["path"]==DIRECT_PUBLISH and run.get("event")=="workflow_dispatch",
+                "A10 receipt is not the protected manual Publisher")
+        spec=importlib.util.spec_from_file_location("a10_same_worker",HERE/"a10-same-worker-transaction.py")
+        module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+        module.verify_persisted_receipt(types.SimpleNamespace(raw=raw,api=api,run_checked=run_checked,direct_revision=direct_revision,
+                AUTH_PATH=AUTH_PATH,CAPSULE_PATH=CAPSULE_PATH),run_id,r,
+            trusted_artifact(run_id,"cannainsider-public-mirror-manifest","legacy-public-mirror.json",8*1024*1024))
     if "archive_restoration_v1" in r:
         require(run["path"]==DIRECT_PUBLISH and run.get("event")=="workflow_dispatch","restoration receipt is not the protected manual publisher")
         cap=capsule_contract.verify_capsule(raw(CAPSULE_PATH,r["authorization_sha"]),raw(AUTH_PATH,r["authorization_sha"]))
@@ -1351,10 +1360,20 @@ def make_direct_revision(auth,raw_capsule,receipt_run,create=False,*,prior_manif
                                 "release anchor changed before public ref"))}
 
 
-def write_exact_public_revision(auth,prior,base,entries,new_blobs,guard,verify=None):
+def write_exact_public_revision(auth,prior,base,entries,new_blobs,guard,verify=None,*,same_tree=False):
     """Existing immutable Git writer, shared by document and recipient revisions."""
     if verify is None:
         verify=lambda target: verify_direct_revision(auth,target,prior,base,entries)
+    if same_tree:
+        require(not entries and not new_blobs and os.environ.get("GITHUB_ACTIONS")=="true"
+                and os.environ.get("GITHUB_EVENT_NAME")=="workflow_dispatch"
+                and os.environ.get("GITHUB_REF")=="refs/heads/main"
+                and os.environ.get("GITHUB_REPOSITORY")==REPO
+                and os.environ.get("GITHUB_JOB")=="create-public-revision"
+                and os.environ.get("GITHUB_SHA")==auth and os.environ.get("AUTH_SHA")==auth
+                and os.environ.get("PUBLISH_OPERATION")=="a10_metadata_only"
+                and os.environ.get("RECIPIENT_DRY_RUN")=="true" and os.environ.get("RECIPIENT_APPLY")!="true",
+                "same-tree revision is restricted to the protected exact A10 dry-run")
     guard()
     existing=direct_revision(auth)
     if existing:
@@ -1365,7 +1384,7 @@ def write_exact_public_revision(auth,prior,base,entries,new_blobs,guard,verify=N
         result=write_api("git/blobs",{"encoding":"base64","content":base64.b64encode(data).decode()})
         require(result.get("sha")==blob,"new public Git blob identity")
     base_sha=api("git/commits/"+prior)["tree"]["sha"]
-    tree=write_api("git/trees",{"base_tree":base_sha,"tree":[
+    tree={"sha":base_sha} if same_tree else write_api("git/trees",{"base_tree":base_sha,"tree":[
         {"path":p,"mode":"100644","type":"blob","sha":h} for p,h in sorted(entries.items())]})
     require(COMMIT.fullmatch(tree.get("sha","")),"public tree identity")
     message="CannaInsider exact public capsule "+auth
