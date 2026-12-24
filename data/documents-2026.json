@@ -20300,6 +20300,39 @@
       "submission_side_basis": "Consecutive faithful derivative of one source document. Not a separate filing, court annex, delivery or separately dated act.",
       "title_en": "Joint supplement to the action against interference and consolidated inclusion of evidentiary documents (technical continuation 6/6, source pages 94–107 of 107)",
       "user_title": "Společné doplnění zásahové žaloby a souborné zařazení důkazních listin (technické pokračování 6/6, původní strany 94–107 z 107)"
+    },
+    {
+      "author_cs": "Ministerstvo kultury",
+      "author_en": "Ministry of Culture",
+      "document_type": "state_record_attachment",
+      "id": "doc-cz-mk-2024-09-05-mk-69581-2024-socns",
+      "institution_id": "CZ-MK",
+      "issue_date": "2024-09-05",
+      "parent_document_id": "doc-cz-2026-11-27-mk-74550-2026-socns",
+      "public": {
+        "approval_receipt": "Authenticated owner authorization for the exact unchanged PDF SHA-256 63647036cc8323f5d4213a06dd887180031490604027b61c81008e2723ad2331 and exact Czech/English metadata, after successful authenticated bound private structural preflight and individual contextual and historical URI review. Original preserved without alteration; separate delivery date and cryptographic signature not established.",
+        "pdf": "documents/2026-11-27/mk-74550-2026-priloha-mk-69581-2024-socns.pdf",
+        "public_copy_note": "Bitově totožný dodaný PDF soubor výzvy ze dne 5. 9. 2024, připojené ke sdělení MK 74550/2026 SOCNS. Jde o výzvu ministerstva podle § 22 odst. 2 církevního zákona, nikoli rozhodnutí o zrušení registrace či pravomocné zjištění. Datum průvodní listiny 27. 11. 2026 není datem samotné výzvy. Zobrazený údaj o elektronickém podpisu není kryptograficky podepsaným PDF. Historická adresa podatelny v dokumentu není potvrzením aktuálního kontaktu. Datum samostatného doručení nedoloženo.",
+        "sha256": "63647036cc8323f5d4213a06dd887180031490604027b61c81008e2723ad2331",
+        "source_original_sha256": "63647036cc8323f5d4213a06dd887180031490604027b61c81008e2723ad2331",
+        "source_public_page_count": 3,
+        "source_public_size_bytes": 272778,
+        "verification_status": "published"
+      },
+      "received_date": null,
+      "reference": "MK 69581/2024 SOCNS",
+      "relations": [
+        {
+          "target_id": "doc-cz-2026-11-27-mk-74550-2026-socns",
+          "type": "priloha_k"
+        }
+      ],
+      "submission_side": "incoming_from_state_or_public_institution",
+      "submission_side_basis": "official_attachment_list_and_original_document",
+      "timeline_date": "2026-11-27",
+      "timeline_date_basis": "parent_document_issue_date",
+      "title_en": "Ministry of Culture – warning to the Religious Society of Jehovah’s Witnesses to cease the activities identified by the ministry (attachment to MK 74550/2026)",
+      "user_title": "Ministerstvo kultury – výzva Náboženské společnosti Svědkové Jehovovi k upuštění od vytýkané činnosti (příloha MK 74550/2026)"
     }
   ],
   "reconciliation": {
