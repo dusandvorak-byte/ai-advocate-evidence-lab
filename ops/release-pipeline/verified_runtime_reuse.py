@@ -161,15 +161,221 @@ def promote(run_id, target, output):
         print(f"Reused verified CI run {run_id}, source {source}, artifact {a['id']}, ZIP {a['digest']}.", file=f)
 
 
+# Stage 1 only: emit an exact, locally verified dependency-only build identity.
+# This is not a cache selector and never authorizes or loads any prior image.
+DEPENDENCY_SCHEMA = "cannainsider-dependency-runtime-input-v1"
+PRODUCER_SCHEMA = "cannainsider-dependency-runtime-producer-v1"
+CONTEXT = "ops/pdf-runtime"
+REVIEWED_RECIPE_BLOB = "161936bf2c364927ee525a941e38c5d28f93133b"
+BUILD_INPUTS = frozenset({
+    "Dockerfile.candidate", "requirements.candidate.sha256.txt",
+    "os-archives.pinned.sha256.txt", "fetch_pinned_qpdf_source.py",
+    "build_patched_pymupdf.py", "pymupdf-source-pins.json",
+    "verify_qpdf_linkage.py", "install_pinned_qpdf.py",
+    "publisher-runtime-binding.md",
+})
+# The reviewed recipe does not COPY or mount these two wrappers.
+VERIFY_ONLY = frozenset({"run-offline-fragment.sh", "run-offline-transform.sh"})
+BUILD_RECIPE = {
+    "context": CONTEXT,
+    "dockerfile": CONTEXT + "/Dockerfile.candidate",
+    "base_image": "python@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64",
+    "platform": "linux/amd64",
+    "invocation": ["docker", "build", "--no-cache", "--label",
+                   "org.opencontainers.image.source=https://github.com/" + REPO,
+                   "-f", CONTEXT + "/Dockerfile.candidate", "-t",
+                   "evidence-runtime:local", CONTEXT],
+}
+
+
+def canonical_bytes(value):
+    return (json.dumps(value, ensure_ascii=True, sort_keys=True,
+                       separators=(",", ":")) + "\n").encode("ascii")
+
+
+def duplicate_free(pairs):
+    result = {}
+    for key, value in pairs:
+        require(key not in result, "Duplicate attestation JSON key")
+        result[key] = value
+    return result
+
+
+def exact_json(path):
+    require(path.is_file() and not path.is_symlink() and 0 < path.stat().st_size <= 256 * 1024,
+            "Missing or oversized attestation sidecar")
+    data = path.read_bytes()
+    value = json.loads(data, object_pairs_hook=duplicate_free)
+    require(data == canonical_bytes(value), "Noncanonical attestation sidecar")
+    return value
+
+
+def dependency_fingerprint(target):
+    """Fingerprint only reviewed recipe inputs; report ineligible, never reuse.
+
+    Refuse to infer dependency closure for a different recipe or unknown
+    context. Compare actual file bytes and executable modes against Git, so
+    the fingerprint is not merely a tree label.
+    """
+    require(SHA.fullmatch(target) and git("rev-parse", "HEAD").decode().strip() == target,
+            "Target checkout mismatch")
+    ineligible = {"schema": DEPENDENCY_SCHEMA, "eligible": False}
+    if (os.environ.get("RUNNER_ARCH") != "X64" or
+            os.environ.get("DOCKER_DEFAULT_PLATFORM", "") not in {"", "linux/amd64"}):
+        return dict(ineligible, reason="unreviewed_runner_or_platform")
+    try:
+        tree = git("ls-tree", "-r", "-z", target, "--", CONTEXT + "/")
+        rows = {}
+        for record in tree.split(b"\0"):
+            if not record:
+                continue
+            descriptor, path = record.decode("utf-8").split("\t", 1)
+            mode, kind, oid = descriptor.split(" ")
+            require(path.startswith(CONTEXT + "/") and path not in rows
+                    and kind == "blob" and mode in {"100644", "100755"}
+                    and SHA.fullmatch(oid), "Unexpected context object")
+            rows[path] = (mode, oid)
+        expected = {CONTEXT + "/" + p for p in BUILD_INPUTS | VERIFY_ONLY}
+        # This also excludes new .dockerignore, Dockerfile-specific ignore
+        # and all other unknown or hidden context entries until review.
+        require(set(rows) == expected, "Unreviewed dependency context")
+        require(rows[CONTEXT + "/Dockerfile.candidate"] == ("100644", REVIEWED_RECIPE_BLOB),
+                "Unreviewed Dockerfile dependency closure")
+        # Bind the reviewed shell recipe; future consumer must also verify the
+        # exact producer workflow blob recorded in its attestation.
+        workflow = git("show", f"{target}:{WORKFLOW}").decode("utf-8")
+        command = 'docker build --no-cache --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" -f ops/pdf-runtime/Dockerfile.candidate -t evidence-runtime:local ops/pdf-runtime'
+        require(sum(line.strip() == command for line in workflow.splitlines()) == 1,
+                "Reviewed dependency build invocation differs")
+        root = Path(git("rev-parse", "--show-toplevel").decode().strip())
+        context = root / CONTEXT
+        require(context.is_dir() and not context.is_symlink() and not context.parent.is_symlink(),
+                "Unsafe dependency context directory")
+        # Current reviewed context is flat. Detect untracked/ignored and
+        # directory entries too, because Docker receives the workspace.
+        require({CONTEXT + "/" + p.name for p in context.iterdir()} == expected,
+                "Unexpected actual dependency context")
+        inputs = []
+        for path, (mode, oid) in sorted(rows.items()):
+            file = root / path
+            st = file.lstat()
+            require(stat.S_ISREG(st.st_mode)
+                    and bool(st.st_mode & 0o111) == (mode == "100755")
+                    and st.st_size <= 4 * 1024 * 1024,
+                    "Unexpected actual dependency type, mode or size")
+            content = file.read_bytes()
+            require(hashlib.sha1(b"blob " + str(len(content)).encode() + b"\x00" + content).hexdigest() == oid,
+                    "Workspace dependency bytes differ from Git")
+            name = path.removeprefix(CONTEXT + "/")
+            if name in BUILD_INPUTS:
+                inputs.append({"path": path, "mode": mode, "git_blob": oid,
+                               "sha256": hashlib.sha256(content).hexdigest(), "size": len(content)})
+        identity = {"schema": DEPENDENCY_SCHEMA, "recipe": BUILD_RECIPE,
+                    "inputs": inputs}
+        return dict(identity, eligible=True,
+                    fingerprint_sha256=hashlib.sha256(canonical_bytes(identity)).hexdigest())
+    except (ValueError, OSError, subprocess.CalledProcessError, UnicodeError):
+        return dict(ineligible, reason="unreviewed_or_unverified_dependency_context")
+
+
+def write_exact_json(path, value):
+    with path.open("xb") as file:
+        file.write(canonical_bytes(value))
+
+
+def normalize_artifact_digest(value):
+    value = value.removeprefix("sha256:")
+    require(re.fullmatch(r"[0-9a-f]{64}", value), "Invalid provider artifact digest")
+    return "sha256:" + value
+
+
+def producer_evidence(target, export, image, archive_sha, image_platform,
+                      artifact_id, artifact_digest):
+    """Bind the base actually loaded and checked on a fresh successful job.
+
+    A future consumer must independently authenticate the provider run/jobs,
+    immutable workflow definition/commit, both artifacts and their contents.
+    This function does not implement that consumer or claim package release.
+    """
+    require(os.environ.get("GITHUB_REPOSITORY") == REPO
+            and os.environ.get("GITHUB_REF") == "refs/heads/main"
+            and os.environ.get("GITHUB_EVENT_NAME") == "push"
+            and os.environ.get("GITHUB_WORKFLOW_REF") == REPO + "/" + WORKFLOW + "@refs/heads/main"
+            and os.environ.get("GITHUB_JOB") == "verify"
+            and os.environ.get("GITHUB_RUN_ATTEMPT") == "1"
+            and os.environ.get("GITHUB_SHA") == target
+            and re.fullmatch(r"[1-9][0-9]*", os.environ.get("GITHUB_RUN_ID", ""))
+            and SHA.fullmatch(target), "Not trusted main producer scope")
+    stored = exact_json(export / "dependency-inputs.json")
+    observed = dependency_fingerprint(target)
+    require(stored == observed, "Dependency fingerprint changed between build and verification")
+    if not observed.get("eligible"):
+        return None
+    require(DIGEST.fullmatch(image) and re.fullmatch(r"[0-9a-f]{64}", archive_sha)
+            and image_platform == BUILD_RECIPE["platform"]
+            and re.fullmatch(r"[1-9][0-9]*", artifact_id), "Invalid loaded image or artifact identity")
+    require((export / "image-id.txt").is_file() and not (export / "image-id.txt").is_symlink()
+            and (export / "image-id.txt").stat().st_size == len(image) + 1
+            and (export / "image-id.txt").read_bytes() == (image + "\n").encode("ascii"),
+            "Build image ID sidecar differs from verified image")
+    expected = (archive_sha + "  runtime.tar.gz\n").encode("ascii")
+    manifest = export / "runtime.tar.gz.sha256"
+    require(manifest.is_file() and not manifest.is_symlink()
+            and manifest.stat().st_size == len(expected) and manifest.read_bytes() == expected,
+            "Build archive sidecar differs from verified archive")
+    payload = export / "runtime.tar.gz"
+    require(payload.is_file() and not payload.is_symlink()
+            and 0 < payload.stat().st_size <= MAX_ARCHIVE,
+            "Invalid exact loaded base archive")
+    # Existing verification already checked SHA-256 before Docker load.
+    # Recheck at attestation boundary to bind the actual retained bytes.
+    require(sha256(payload) == archive_sha, "Producer archive bytes changed")
+    workflow_blob = git("rev-parse", f"{target}:{WORKFLOW}").decode().strip()
+    require(SHA.fullmatch(workflow_blob), "Invalid producer workflow identity")
+    return {"schema": PRODUCER_SCHEMA, "source_run": int(os.environ["GITHUB_RUN_ID"]),
+            "source_attempt": 1, "source_commit": target, "producer_mode": "full-build",
+            "workflow": WORKFLOW, "workflow_git_blob": workflow_blob, "verification_job": "verify",
+            "dependency_fingerprint_sha256": observed["fingerprint_sha256"],
+            "dependency_input_record_sha256": hashlib.sha256(canonical_bytes(observed)).hexdigest(),
+            "artifact_id": int(artifact_id), "artifact_zip_digest": normalize_artifact_digest(artifact_digest),
+            "image_id": image, "archive_sha256": archive_sha, "archive_size": payload.stat().st_size,
+            "image_platform": image_platform, "current_verification_completed": True,
+            "publication_authorized": False, "runtime_release_authorized": False}
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--base")
     parser.add_argument("--target", required=True)
     parser.add_argument("--reuse-run", type=int)
     parser.add_argument("--output", type=Path)
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--dependency-fingerprint", action="store_true")
+    modes.add_argument("--attest-verified-base", action="store_true")
+    parser.add_argument("--dependency-export", type=Path)
+    parser.add_argument("--image-id")
+    parser.add_argument("--archive-sha256")
+    parser.add_argument("--image-platform")
+    parser.add_argument("--artifact-id")
+    parser.add_argument("--artifact-digest")
     args = parser.parse_args()
     require(SHA.fullmatch(args.target) and git("rev-parse", "HEAD").decode().strip() == args.target,
             "Target checkout mismatch")
+    if args.dependency_fingerprint:
+        require(args.output is not None and args.reuse_run is None, "Dependency fingerprint output required")
+        write_exact_json(args.output, dependency_fingerprint(args.target))
+        return
+    if args.attest_verified_base:
+        require(args.output is not None and args.dependency_export is not None
+                and args.reuse_run is None and all((args.image_id, args.archive_sha256,
+                        args.image_platform, args.artifact_id, args.artifact_digest)),
+                "Verified base attestation inputs required")
+        evidence = producer_evidence(args.target, args.dependency_export, args.image_id,
+                    args.archive_sha256, args.image_platform, args.artifact_id, args.artifact_digest)
+        if evidence is not None:write_exact_json(args.output, evidence)
+        with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+            print("producer_attestation=" + ("true" if evidence is not None else "false"), file=f)
+        return
     if args.reuse_run is not None:
         require(args.reuse_run > 0 and args.output is not None, "A verified run and output are required")
         promote(args.reuse_run, args.target, args.output)
