@@ -168,7 +168,7 @@ class ProducerAttestationTests(unittest.TestCase):
         self.env_main = patch.dict(os.environ, {"GITHUB_REPOSITORY":reuse.REPO,
             "GITHUB_REF":"refs/heads/main", "GITHUB_EVENT_NAME":"push",
             "GITHUB_WORKFLOW_REF":reuse.REPO + "/" + reuse.WORKFLOW + "@refs/heads/main",
-            "GITHUB_JOB":"verify", "GITHUB_RUN_ATTEMPT":"1", "GITHUB_RUN_ID":"42",
+            "GITHUB_JOB":"verify", "DEPENDENCY_BUILD_MODE":"full-build", "GITHUB_RUN_ATTEMPT":"1", "GITHUB_RUN_ID":"42",
             "GITHUB_SHA":self.base})
         self.env_main.start()
     def tearDown(self):
@@ -245,6 +245,13 @@ class ProducerAttestationTests(unittest.TestCase):
             self.assertFalse(self.fingerprint()["eligible"])
         with patch.dict(os.environ,{"DOCKER_DEFAULT_PLATFORM":"linux/arm64"}):
             self.assertFalse(self.fingerprint()["eligible"])
+    def test_exact_producer_git_dependency_closure_matches_current_fingerprint(self):
+        original=self.fingerprint();reuse.source_dependency_inputs(self.base,original)
+        p=self.root/reuse.CONTEXT/"run-offline-fragment.sh";p.chmod(0o755)
+        current=self.commit();reuse.source_dependency_inputs(self.base,self.fingerprint(current))
+        self.put(reuse.CONTEXT+"/pymupdf-source-pins.json",b"changed")
+        current=self.commit()
+        with self.assertRaises(ValueError):reuse.source_dependency_inputs(self.base,self.fingerprint(current))
     def test_wrong_checkout_fails(self):
         with self.assertRaisesRegex(ValueError,"Target checkout mismatch"):
             self.fingerprint("0"*40)
@@ -274,7 +281,7 @@ class ProducerAttestationTests(unittest.TestCase):
     def test_reject_pr_rerun_wrong_job_main_workflow_and_identity(self):
         export,image,archive_sha=self.export()
         for key,val in (("GITHUB_EVENT_NAME","pull_request"),("GITHUB_RUN_ATTEMPT","2"),
-                        ("GITHUB_JOB","build"),("GITHUB_REF","refs/heads/feature"),
+                        ("GITHUB_JOB","build"),("DEPENDENCY_BUILD_MODE","reused-verified-base"),("GITHUB_REF","refs/heads/feature"),
                         ("GITHUB_WORKFLOW_REF","another/workflow"),("GITHUB_REPOSITORY","fork/repo"),
                         ("GITHUB_SHA","f"*40)):
             with self.subTest(key=key),patch.dict(os.environ,{key:val}),self.assertRaises(ValueError):
@@ -310,6 +317,164 @@ class ProducerAttestationTests(unittest.TestCase):
         self.assertNotIn("REUSE_BASE_AND_VERIFY",workflow)
         self.assertIn("github.actor == github.repository_owner",workflow)
         self.assertIn("vars.CANNAINSIDER_RUNTIME_RELEASE_APPROVED_SHA == github.sha",workflow)
+
+
+class DependencyConsumerTests(unittest.TestCase):
+    def setUp(self):
+        import datetime
+        self.temp=tempfile.TemporaryDirectory();self.root=Path(self.temp.name)
+        self.sha="a"*40;self.target="b"*40;self.w="c"*40;self.h="d"*40
+        self.now=datetime.datetime.now(datetime.timezone.utc)
+        self.repo={"full_name":reuse.REPO,"id":reuse.DEPENDENCY_REPO_ID}
+        self.run=dict(id=42,run_attempt=1,status="completed",conclusion="success",event="push",head_branch="main",
+            path=reuse.WORKFLOW,workflow_id=reuse.DEPENDENCY_WORKFLOW_ID,repository=self.repo,head_repository=self.repo,
+            head_sha=self.sha,actor={"login":"dusandvorak-byte"},triggering_actor={"login":"dusandvorak-byte"})
+        names={"scope":[],"build":["Build exact dependency-only runtime","Run actions/upload-artifact@v4"],"verify":[
+            "Test fail-closed Publisher binding without private inputs","Verify current offline wrapper modes and syntax",
+            "Load identical image without installing packages","Rehearse full Inspector in a bounded container (synthetic only)",
+            "Test Poppler-free candidate using the same reviewed CI base","Compare verified public PDFs and inventory the reduced image",
+            "Export the exact tested candidate for isolated follow-up","Store the candidate archive without publishing an image",
+            "Bind exact dependency-only producer after fresh tests","Retain verified dependency-only producer evidence"],"publish_image":[]}
+        self.jobs={"total_count":4,"jobs":[dict(name=n,run_id=42,head_sha=self.sha,status="completed",conclusion="skipped" if n=="publish_image" else "success",steps=[dict(name=s,conclusion="success") for s in steps]) for n,steps in names.items()]}
+        self.observed={"schema":reuse.DEPENDENCY_SCHEMA,"eligible":True,"fingerprint_sha256":"9"*64,"recipe":reuse.BUILD_RECIPE,"inputs":[]}
+        self.body=b"synthetic immutable dependency archive"
+        self.image="sha256:"+"7"*64
+        self.sidecars={"runtime.tar.gz":self.body,"runtime.tar.gz.sha256":(hashlib.sha256(self.body).hexdigest()+"  runtime.tar.gz\n").encode(),
+            "image-id.txt":(self.image+"\n").encode(),"dependency-inputs.json":reuse.canonical_bytes(self.observed)}
+        self.base=self.root/"base.zip";self.proof=self.root/"producer.zip"
+        self.make_zip(self.base,self.sidecars)
+        self.artifact=self.metadata(77,reuse.DEPENDENCY_ARTIFACT,self.base)
+        self.evidence={"schema":reuse.PRODUCER_SCHEMA,"source_run":42,"source_attempt":1,"source_commit":self.sha,
+            "producer_mode":"full-build","workflow":reuse.WORKFLOW,"workflow_git_blob":self.w,"verification_job":"verify",
+            "dependency_fingerprint_sha256":self.observed["fingerprint_sha256"],"dependency_input_record_sha256":hashlib.sha256(reuse.canonical_bytes(self.observed)).hexdigest(),
+            "artifact_id":77,"artifact_zip_digest":self.artifact["digest"],"image_id":self.image,"archive_sha256":hashlib.sha256(self.body).hexdigest(),
+            "archive_size":len(self.body),"image_platform":"linux/amd64","current_verification_completed":True,
+            "publication_authorized":False,"runtime_release_authorized":False}
+        self.make_zip(self.proof,{"dependency-producer.json":reuse.canonical_bytes(self.evidence)})
+        self.proof_meta=self.metadata(78,reuse.PRODUCER_ARTIFACT,self.proof)
+        self.artifacts={"total_count":2,"artifacts":[self.artifact,self.proof_meta]}
+        self.env=patch.dict(os.environ,{"GITHUB_REPOSITORY":reuse.REPO,"GITHUB_REPOSITORY_ID":str(reuse.DEPENDENCY_REPO_ID),
+            "GITHUB_REF":"refs/heads/main","GITHUB_EVENT_NAME":"push","GITHUB_WORKFLOW_REF":reuse.REPO+"/"+reuse.WORKFLOW+"@refs/heads/main",
+            "GITHUB_JOB":"build","GITHUB_RUN_ATTEMPT":"1","GITHUB_ACTOR":"dusandvorak-byte","GITHUB_TRIGGERING_ACTOR":"dusandvorak-byte",
+            "GITHUB_SHA":self.target,"GITHUB_RUN_ID":"43","RUNNER_TEMP":str(self.root)})
+        self.env.start()
+    def tearDown(self): self.env.stop();self.temp.cleanup()
+    def make_zip(self,path,entries):
+        with zipfile.ZipFile(path,"w") as z:
+            for k,v in entries.items():z.writestr(k,v)
+    def metadata(self,id,name,path):
+        import datetime
+        return dict(id=id,name=name,expired=False,expires_at=(self.now+datetime.timedelta(days=1)).isoformat(),
+            size_in_bytes=path.stat().st_size,digest="sha256:"+reuse.sha256(path),workflow_run=dict(id=42,
+            repository_id=reuse.DEPENDENCY_REPO_ID,head_repository_id=reuse.DEPENDENCY_REPO_ID,head_branch="main",head_sha=self.sha))
+    def select(self): return reuse.verified_producer_artifacts(42,self.run,self.jobs,self.artifacts,now=self.now)
+    def binding(self,evidence=None,sw=None,sh=None):
+        reuse.verify_producer_binding(evidence or self.evidence,self.run,self.artifact,self.observed,sw or self.w,sh or self.h,self.w,self.h)
+    def test_owner_main_attempt_one_scope_only(self):
+        self.assertTrue(reuse.dependency_consumer_scope(self.target))
+        for k,v in (("GITHUB_EVENT_NAME","pull_request"),("GITHUB_EVENT_NAME","workflow_dispatch"),("GITHUB_REPOSITORY","fork/repo"),
+            ("GITHUB_REPOSITORY_ID","9"),("GITHUB_ACTOR","other"),("GITHUB_TRIGGERING_ACTOR","other"),("GITHUB_RUN_ATTEMPT","2"),
+            ("GITHUB_REF","refs/heads/feature"),("GITHUB_JOB","verify"),("GITHUB_WORKFLOW_REF","bad"),("GITHUB_SHA","x"*40)):
+            with self.subTest(k=k,v=v),patch.dict(os.environ,{k:v}):self.assertFalse(reuse.dependency_consumer_scope(self.target))
+    def test_exact_main_producer_and_current_workflow_helper(self):
+        a,b=self.select();self.assertEqual((a["id"],b["id"]),(78,77))
+        evidence=reuse.read_producer_evidence(self.proof,a);self.assertEqual(evidence,self.evidence);self.binding()
+        past=dict(evidence,workflow_git_blob=reuse.STAGE1_WORKFLOW);self.binding(past,reuse.STAGE1_WORKFLOW,reuse.STAGE1_HELPER)
+    def test_reject_pr_rerun_fork_wrong_owner_failed_wrong_workflow(self):
+        for k,v in (("event","pull_request"),("event","workflow_dispatch"),("run_attempt",2),("conclusion","failure"),("status","in_progress"),
+            ("head_repository",{"id":9,"full_name":"fork/repo"}),("actor",{"login":"other"}),("triggering_actor",{"login":"other"}),
+            ("head_branch","feature"),("workflow_id",9),("path","other.yml")):
+            with self.subTest(k=k,v=v):
+                original=self.run[k];self.run[k]=v
+                with self.assertRaises(ValueError):self.select()
+                self.run[k]=original
+    def test_reject_skipped_missing_or_wrong_job_steps_never_reuse_chain(self):
+        verify=self.jobs["jobs"][2];steps=verify["steps"]
+        for step in ("Bind exact dependency-only producer after fresh tests","Rehearse full Inspector in a bounded container (synthetic only)","Compare verified public PDFs and inventory the reduced image"):
+            target=next(s for s in steps if s["name"]==step);target["conclusion"]="skipped"
+            with self.subTest(step=step),self.assertRaises(ValueError):self.select()
+            target["conclusion"]="success"
+        self.jobs["jobs"][3]["conclusion"]="success"
+        with self.assertRaises(ValueError):self.select()
+    def test_reject_expired_wrong_or_ambiguous_artifacts(self):
+        for k,v in (("expired",True),("expires_at",self.now.isoformat()),("digest","bad"),("workflow_run",{"id":43}),
+            ("size_in_bytes",reuse.MAX_ARCHIVE+1),("id",True)):
+            with self.subTest(k=k,v=v):
+                original=self.artifact[k];self.artifact[k]=v
+                with self.assertRaises(ValueError):self.select()
+                self.artifact[k]=original
+        self.artifacts["artifacts"].append(dict(self.artifact));self.artifacts["total_count"]+=1
+        with self.assertRaises(ValueError):self.select()
+    def test_binding_rejects_modified_unreviewed_or_asserted_evidence(self):
+        for change in ({"source_run":43},{"source_attempt":2},{"source_commit":"f"*40},{"producer_mode":"reused-verified-base"},
+            {"dependency_fingerprint_sha256":"f"*64},{"dependency_input_record_sha256":"f"*64},{"artifact_id":88},
+            {"artifact_zip_digest":"sha256:"+"f"*64},{"image_platform":"linux/arm64"},{"archive_size":0},{"publication_authorized":True},
+            {"runtime_release_authorized":True},{"current_verification_completed":False},{"workflow_git_blob":"f"*40},{"surprise":False}):
+            with self.subTest(change=change),self.assertRaises(ValueError):self.binding(dict(self.evidence,**change))
+        with self.assertRaises(ValueError):self.binding(sh="f"*40)
+        with self.assertRaises(ValueError):self.binding(dict(self.evidence,workflow_git_blob="f"*40),sw="f"*40,sh="f"*40)
+    def test_verified_dependency_zip_exact_and_tamper(self):
+        output=self.root/"valid";reuse.extract_verified_dependency_zip(self.base,self.artifact,self.evidence,self.observed,output)
+        self.assertEqual((output/"runtime.tar.gz").read_bytes(),self.body)
+        self.assertEqual(set(x.name for x in output.iterdir()),set(self.sidecars))
+        for index,change in enumerate(({"runtime.tar.gz":b"x"*len(self.body)}, {"image-id.txt":b"sha256:"+b"f"*64+b"\n"},
+            {"dependency-inputs.json":b"{}"}, {"../outside":b"x"}, {"runtime.tar.gz.sha256":b"wrong"})):
+            with self.subTest(change=change):
+                other=self.root/f"tamper{index}.zip";self.make_zip(other,dict(self.sidecars,**change))
+                meta=self.metadata(77,reuse.DEPENDENCY_ARTIFACT,other)
+                with self.assertRaises(ValueError):reuse.extract_verified_dependency_zip(other,meta,self.evidence,self.observed,self.root/f"bad{index}")
+        self.assertFalse((self.root.parent/"outside").exists())
+    def test_producer_zip_duplicate_or_noncanonical_rejected(self):
+        for i,raw in enumerate((b'{"schema":"a","schema":"b"}',b'{ "schema": "a" }')):
+            path=self.root/f"bad{i}.zip";self.make_zip(path,{"dependency-producer.json":raw})
+            with self.assertRaises(ValueError):reuse.read_producer_evidence(path,self.metadata(78,reuse.PRODUCER_ARTIFACT,path))
+        self.base.write_bytes(b"not provider bytes")
+        with self.assertRaises(ValueError):reuse.extract_verified_dependency_zip(self.base,self.artifact,self.evidence,self.observed,self.root/"failed")
+    def api(self,path):
+        if "/workflows/" in path: return {"total_count":1,"workflow_runs":[{"id":42}]}
+        if "/compare/" in path:return {"status":"ahead","merge_base_commit":{"sha":self.sha}}
+        if path.endswith("/artifacts?per_page=100"):return self.artifacts
+        if path.endswith("/jobs?per_page=100&filter=latest"):return self.jobs
+        if path.endswith("/runs/42"):return self.run
+        raise AssertionError(path)
+    def materialize(self,**changes):
+        import shutil
+        def get(a,path):shutil.copyfile(self.proof if a["id"]==78 else self.base,path)
+        def git(*args):return ((self.w if args[1].endswith(reuse.WORKFLOW) else self.h)+"\n").encode()
+        mocks={"dependency_api":self.api,"dependency_fingerprint":lambda target:self.observed,
+               "git":git,"source_dependency_inputs":lambda source,obs:None,"fetch_verified_zip":get}
+        mocks.update(changes)
+        from contextlib import ExitStack
+        with ExitStack() as stack:
+            for k,v in mocks.items():stack.enter_context(patch.object(reuse,k,side_effect=v))
+            stack.enter_context(patch.object(reuse.subprocess,"run",return_value=None))
+            return reuse.materialize_dependency_reuse(self.target,self.root/"runtime-export")
+    def test_materialize_success_then_no_second_overwrite(self):
+        self.assertTrue(self.materialize());output=self.root/"runtime-export"
+        self.assertEqual((output/"runtime.tar.gz").read_bytes(),self.body)
+        with self.assertRaises(ValueError):self.materialize()
+    def test_fail_closed_fallback_never_materializes_stale_or_corrupt(self):
+        self.artifact["expired"]=True;self.assertFalse(self.materialize());self.artifact["expired"]=False
+        self.assertFalse(self.materialize(dependency_api=lambda p: {"status":"diverged","merge_base_commit":{"sha":"0"*40}} if "/compare/" in p else self.api(p)))
+        self.base.write_bytes(b"tamper");self.assertFalse(self.materialize())
+        self.assertFalse((self.root/"runtime-export").exists())
+        self.assertFalse(any(p.name.startswith("dependency-reuse-") for p in self.root.iterdir()))
+    def test_scope_and_current_fingerprint_fail_without_network(self):
+        def deny(*args):raise AssertionError("network must not be used")
+        with patch.dict(os.environ,{"GITHUB_EVENT_NAME":"pull_request"}):self.assertFalse(self.materialize(dependency_api=deny))
+        self.assertFalse(self.materialize(dependency_api=deny,dependency_fingerprint=lambda t:{"eligible":False}))
+    def test_workflow_native_checks_and_package_gate_unchanged(self):
+        workflow=(ROOT/reuse.WORKFLOW).read_text()
+        publish=workflow[workflow.index("\n  publish_image:\n"):]
+        self.assertEqual(hashlib.sha256(publish.encode()).hexdigest(),"e315796212901e36f4305ac0b73652a934b4ac8d5864bec189805ee4464813e7")
+        begin=workflow.index("      - name: Rehearse full Inspector");end=workflow.index("      # Only a real full build")
+        self.assertEqual(hashlib.sha256(workflow[begin:end].encode()).hexdigest(),"dc0aeed8be989a8c801a4e22d7f43d6662ee96f5daf1fc400de7331d7a2ab02a")
+        self.assertIn("needs.build.outputs.build_mode == 'full-build'",workflow)
+        self.assertIn("DEPENDENCY_BUILD_MODE: ${{ needs.build.outputs.build_mode }}",workflow)
+        self.assertIn("Recheck reused dependency inputs in the fresh verification checkout",workflow)
+        self.assertIn("build_mode=reused-verified-base",workflow)
+        self.assertNotIn("packages: write",workflow[workflow.index("\n  build:\n"):workflow.index("\n  publish_image:\n")])
+
 
 
 if __name__ == "__main__":
