@@ -37,8 +37,10 @@ function renderRow(r,lang,anchor){
  const kind=r.pdf_kind==='original'||r.pdf_kind==='verified_byte_identical_original';
  const role=roleNames[r.role];
  const detail=(r.recipient_unit_cs?'<br><small lang="cs">'+esc(r.recipient_unit_cs)+'</small>':'')+(r.recipient_basis==='owner_attestation'?'<br><small>'+esc(t('Adresát dle potvrzení autora; doručení nedoloženo','Addressee confirmed by author; delivery not established'))+'</small>':'');
+ const sourceDetail=r.recipient_basis==='source_page_review'&&r.recipient_source_sha256===r.pdf_sha256&&Number.isInteger(r.recipient_source_page)&&r.recipient_source_page>0?'<br><small>'+esc(t('Adresát doložen v listině, str. ','Addressee evidenced in document, p. '))+r.recipient_source_page+' · '+esc(t('Odeslání a doručení nezávisle neověřeno','Dispatch and delivery not independently verified'))+'</small>':'';
+ const relatedRef=sourceDetail&&r.related_reference?'<br><small>'+esc(t('Související správní č. j.: ','Related administrative references: '))+esc(r.related_reference)+'</small>':'';
  const subject=en&&!r.subject_en?'<span lang="cs">'+esc(r.subject_cs)+' <small lang="en">(Czech original title)</small></span>':esc(en?r.subject_en:r.subject_cs);
- return '<tr'+(anchor?' id="'+esc(r.document_id)+'"':'')+' data-slalom-id="'+esc(r.id)+'" data-row-number="'+r.number+'" data-document-id="'+esc(r.document_id)+'" data-recipient-id="'+esc(r.recipient_id)+'" data-filing-date="'+esc(r.date)+'"><td class="slalom-number">'+r.number+'</td><td><time datetime="'+esc(r.date)+'">'+esc(date)+'</time></td><td>'+esc(en?r.recipient_en:r.recipient_cs)+(role?'<small class="slalom-role">'+esc(role[en?1:0])+'</small>':'')+detail+'</td><td>'+esc(r.reference||t('Bez ověřeného č. j.','No verified reference'))+'</td><td>'+subject+' <a href="/ai-advocate-evidence-lab/'+esc(r.pdf)+'" target="_blank" rel="noopener">'+(kind?t('Původní PDF','Original PDF'):t('Veřejná kopie PDF','Public PDF copy'))+'</a></td></tr>';
+ return '<tr'+(anchor?' id="'+esc(r.document_id)+'"':'')+' data-slalom-id="'+esc(r.id)+'" data-row-number="'+r.number+'" data-document-id="'+esc(r.document_id)+'" data-recipient-id="'+esc(r.recipient_id)+'" data-filing-date="'+esc(r.date)+'"><td class="slalom-number">'+r.number+'</td><td><time datetime="'+esc(r.date)+'">'+esc(date)+'</time></td><td>'+esc(en?r.recipient_en:r.recipient_cs)+(role?'<small class="slalom-role">'+esc(role[en?1:0])+'</small>':'')+detail+sourceDetail+'</td><td>'+esc(r.reference||t('Bez ověřeného č. j.','No verified reference'))+relatedRef+'</td><td>'+subject+' <a href="/ai-advocate-evidence-lab/'+esc(r.pdf)+'" target="_blank" rel="noopener">'+(kind?t('Původní PDF','Original PDF'):t('Veřejná kopie PDF','Public PDF copy'))+'</a></td></tr>';
 }
 export function attachProjectedSlalom(html,reg,lang){
  const begin='<!-- JUSTICE-SLALOM:BEGIN -->',end='<!-- JUSTICE-SLALOM:END -->';
@@ -69,6 +71,12 @@ export function attachProjectedSlalom(html,reg,lang){
   if(old.has(r.id)){
    const h=old.get(r.id);
    require(/\bdata-row-number="\d+"/.test(h)&&/<td class="slalom-number">\d+<\/td>/.test(h),'historical numbering');
+   // One source-bound existing row may reconcile a misplaced administrative
+   // reference. Preserve its identity/anchor, never append a replacement row.
+   if(r.recipient_basis==='source_page_review'&&r.recipient_source_sha256===r.pdf_sha256&&Number.isInteger(r.recipient_source_page)&&r.recipient_source_page>0&&r.reference===''&&typeof r.related_reference==='string'&&r.related_reference){
+    require(h.includes(esc(r.related_reference)),'historical reconciled reference differs');
+    return renderRow(r,lang,h.includes(' id="'+r.document_id+'"'));
+   }
    return h.replace(/\bdata-row-number="\d+"/,'data-row-number="'+r.number+'"').replace(/<td class="slalom-number">\d+<\/td>/,'<td class="slalom-number">'+r.number+'</td>');
   }
   const anchor=!anchored.has(r.document_id);if(anchor)anchored.add(r.document_id);

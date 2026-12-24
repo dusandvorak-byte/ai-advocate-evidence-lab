@@ -31,6 +31,46 @@ const eventCmp=(a,b)=>String(godotEventDate(b)||'').localeCompare(String(godotEv
 
 const relationTarget=r=>r.target_id||r.document_id||r.target;
 const relationType=r=>r.type||r.relation_type;
+// A11: raw direction and semantic meaning are different. Only an explicit
+// canonical, exact PDF/page-bound relation annotation can establish the latter.
+const semanticLabels=Object.freeze({
+ DIRECT_DECISION:['response','Rozhodnutí o návrhu','Decision on request'],
+ DIRECT_RESPONSE:['response','Přímá odpověď','Direct response'],
+ DIRECT_RESPONSE_MULTI:['response','Společná reakce na více podání','Joint response to multiple filings'],
+ PARTIAL_RESPONSE:['response','Dílčí odpověď','Partial response'],
+ PROCEDURAL_STEP:['procedure','Procesní krok','Procedural step'],
+ PARTIAL_ROUTING:['procedure','Dílčí postoupení','Partial referral'],
+ ROUTING:['procedure','Postoupení pro nepříslušnost','Referral for lack of competence'],
+ PROCEDURAL_ACK:['procedure','Potvrzení přijetí / evidence','Acknowledgement / registration'],
+ PROCEDURAL_REPLY:['procedure','Procesní vyjádření','Procedural reply'],
+ PROCEDURAL_SUPPLEMENT:['procedure','Procesní doplnění','Procedural supplement'],
+ REMEDY_SUPPLEMENT:['procedure','Doplnění opravného prostředku','Supplement to an existing remedy'],
+ SUPERVISORY_REQUEST:['procedure','Žádost o dohled / přezkum','Request for supervision / review'],
+ FORMAL_REMEDY:['remedy','Formální opravný prostředek','Formal remedy'],
+ PROCEDURAL_COMPLAINT:['remedy','Procesní stížnost','Procedural complaint'],
+ OBJECTION_TO_HANDLING:['remedy','Námitka postupu','Objection to handling'],
+ RECAPITULATION:['context','Rekapitulace / souvislost','Recapitulation / context'],
+ EVIDENCE_CONTEXT:['context','Důkazní souvislost','Evidentiary context']
+});
+const stateSemantics=new Set(['DIRECT_DECISION','DIRECT_RESPONSE','DIRECT_RESPONSE_MULTI','PARTIAL_RESPONSE','PROCEDURAL_STEP','PARTIAL_ROUTING','ROUTING','PROCEDURAL_ACK','RECAPITULATION']);
+const ownSemantics=new Set(['PROCEDURAL_REPLY','PROCEDURAL_SUPPLEMENT','REMEDY_SUPPLEMENT','SUPERVISORY_REQUEST','FORMAL_REMEDY','PROCEDURAL_COMPLAINT','OBJECTION_TO_HANDLING','EVIDENCE_CONTEXT']);
+export function reviewedGodotSemantic(state,other,field){
+ const unknown={group:'unknown',semantic:null,evidence:null};
+ const all=state.godot_relation_evidence_v1;
+ if(!Array.isArray(all))return unknown;
+ const matches=all.filter(x=>x?.related_id===other.id&&x?.field===field);
+ if(matches.length!==1)return unknown;
+ const a=matches[0],allowed=field==='reaction'?stateSemantics:field==='remedy'?ownSemantics:null;
+ if(a.basis!=='source_page_review' || !allowed?.has(a.semantic) || !Object.hasOwn(semanticLabels,a.semantic))return unknown;
+ const w=a.witness,rest=a.other;
+ if(!w||!rest||w.document_id===rest.document_id)return unknown;
+ // The actual witness can be either endpoint; never infer it from direction.
+ const docs=new Map([[state.id,state],[other.id,other]]),wd=docs.get(w.document_id),rd=docs.get(rest.document_id);
+ const valid=(e,d)=>d&&d.release_excluded!==true&&PDF.test(d.public?.pdf||'')&&/^[a-f0-9]{64}$/.test(e.pdf_sha256||'')&&d.public.sha256===e.pdf_sha256;
+ if(!valid(w,wd)||!valid(rest,rd)||!Number.isInteger(w.page)||w.page<1||
+    (Number.isInteger(wd.public.source_public_page_count)&&w.page>wd.public.source_public_page_count))return unknown;
+ return {group:semanticLabels[a.semantic][0],semantic:a.semantic,evidence:{document_id:wd.id,pdf:wd.public.pdf,page:w.page}};
+}
 export function projectGodot(canonical,unified,institutions){
  assertRegistryIdentity(canonical,unified);
  demand(Array.isArray(institutions),'institution registry unavailable');
@@ -55,7 +95,7 @@ export function projectGodot(canonical,unified,institutions){
 const td=/<td\b[^>]*>([\s\S]*?)<\/td>/g;
 const anchors=/<a\b[^>]*\bhref="([^"]+)"[^>]*>[\s\S]*?<\/a>/g;
 const relSpan=/<span\b[^>]*\bdata-related-document-id="([^"]+)"[^>]*>([\s\S]*?)<\/span>/g;
-function priorText(markup){const start=markup.search(/<a\b/i);return (start<0?markup:markup.slice(0,start)).trim().replace(/\s*·\s*$/,'');}
+function priorText(markup){markup=markup.replace(/<small class="state-love-semantic"[^>]*>[\s\S]*?<\/small>/g,'');const start=markup.search(/<a\b/i);return (start<0?markup:markup.slice(0,start)).trim().replace(/\s*·\s*$/,'');}
 function historicalCell(markup){return {text:priorText(markup),links:[...markup.matchAll(anchors)].map(x=>x[1])};}
 function parseHistoricRows(body,lang){
  // The previously audited English HTML has one malformed relation cell in
@@ -100,22 +140,34 @@ function mainCell(doc,old,en){
  if(doc.id==='doc-cz-pcr-krpo-2026-10-30-krpm-145410-2'&&old?.main.links.some(p=>norm(p)===annex))result+=' · <a href="'+prefix+annex+'">'+(en?'10 OKTE annexes':'10 příloh OKTE')+'</a>';
  return result;
 }
-function related(items,prior,en){
- if(!items.length)return '<span class="state-love-empty">—</span>';
- return items.map(d=>{const old=prior?.get(d.id);const text=old?.text||'<b>'+esc(formatDate(d.issue_date,en))+'</b> · '+title(d,en);return '<span class="state-love-related" data-related-document-id="'+esc(d.id)+'">'+text+' · '+chooseLink(d,old,en)+'</span>';}).join('<br>');
+function related(state,field,items,prior,en){
+ if(!items.length)return '<span class="state-love-empty">'+(en?'No evidenced link':'Vazba nedoložena')+'</span>';
+ return items.map(d=>{
+  const old=prior?.get(d.id),text=old?.text||'<b>'+esc(formatDate(d.issue_date,en))+'</b> · '+title(d,en);
+  const a=reviewedGodotSemantic(state,d,field),label=a.semantic?semanticLabels[a.semantic][en?2:1]:(en?'Meaning not established':'Význam vazby nedoložen');
+  // The main or related canonical PDF link is already present. Do not
+  // introduce a second unverified relation link or a #page URL that the
+  // Explorer source-link validation correctly rejects.
+  const proof=a.evidence?' · '+esc(a.evidence.document_id===state.id?(en?'Evidence: authority document, p. ':'Důkaz: listina orgánu, str. '):(en?'Evidence: related filing, p. ':'Důkaz: související podání, str. '))+a.evidence.page:'';
+  const proofAttrs=a.evidence?' data-witness-document-id="'+esc(a.evidence.document_id)+'" data-witness-page="'+a.evidence.page+'"':'';
+  return '<span class="state-love-related" data-related-document-id="'+esc(d.id)+'" data-relation-group="'+esc(a.group)+'">'+text+' · '+chooseLink(d,old,en)+'<br><small class="state-love-semantic"'+proofAttrs+'>'+esc(label)+proof+'</small></span>';
+ }).join('<br>');
 }
 function name(row,prior,en){
  if(prior?.authority)return prior.authority;
  const i=row.institution;if(i.missing)return esc(i.id)+' <small>'+(en?'Institution name not in the dictionary':'Název orgánu není ve slovníku')+'</small>';if(en&&!i.name_en)return '<span lang="cs">'+esc(i.name_cs||i.name||i.id)+'</span>';
  return esc(en?i.name_en:i.name_cs||i.name||i.id);
 }
-function renderRow(row,number,prior,en){const d=row.doc,event=godotEventDate(d),context=event!==d.issue_date;return '<tr id="'+(en?'en-':'')+esc(d.id)+'" '+(en?'data-document-id':'data-state-love-id')+'="'+esc(d.id)+'" data-row-number="'+number+'" data-issue-date="'+esc(d.issue_date)+'"'+(context?' data-event-date="'+esc(event)+'"':'')+' data-submission-side="'+IN+'"><td class="slalom-number">'+number+'</td><td><time datetime="'+esc(event)+'">'+esc(formatDate(event,en))+'</time>'+(context?'<small> '+(en?'Evidence/receipt date; order issued ':'Datum evidence/doručení; rozkaz vydán ')+esc(formatDate(d.issue_date,en))+'</small>':'')+'</td><td>'+name(row,prior,en)+'</td><td>'+esc(d.reference|| (en?'No verified reference':'Bez ověřené značky'))+'</td><td>'+mainCell(d,prior,en)+'</td><td class="state-love-relation-cell">'+related(row.sources,prior?.sources,en)+'</td><td class="state-love-relation-cell">'+related(row.remedies,prior?.remedies,en)+'</td></tr>';}
+function renderRow(row,number,prior,en){const d=row.doc,event=godotEventDate(d),context=event!==d.issue_date;return '<tr id="'+(en?'en-':'')+esc(d.id)+'" '+(en?'data-document-id':'data-state-love-id')+'="'+esc(d.id)+'" data-row-number="'+number+'" data-issue-date="'+esc(d.issue_date)+'"'+(context?' data-event-date="'+esc(event)+'"':'')+' data-submission-side="'+IN+'"><td class="slalom-number">'+number+'</td><td><time datetime="'+esc(event)+'">'+esc(formatDate(event,en))+'</time>'+(context?'<small> '+(en?'Evidence/receipt date; order issued ':'Datum evidence/doručení; rozkaz vydán ')+esc(formatDate(d.issue_date,en))+'</small>':'')+'</td><td>'+name(row,prior,en)+'</td><td>'+esc(d.reference|| (en?'No verified reference':'Bez ověřené značky'))+'</td><td>'+mainCell(d,prior,en)+'</td><td class="state-love-relation-cell">'+related(d,'reaction',row.sources,prior?.sources,en)+'</td><td class="state-love-relation-cell">'+related(d,'remedy',row.remedies,prior?.remedies,en)+'</td></tr>';}
 export function attachLiveGodot(html,canonical,unified,institutions,lang){
  const en=lang==='en', table=en?'en-chronology-list':'chronologie-seznam';
  const begin=html.indexOf('<table id="'+table+'"');if(begin<0)return html;
  demand(html.indexOf('<table id="'+table+'"',begin+1)<0,'duplicate Godot table');
  const end=html.indexOf('</table>',begin);demand(end>begin,'table boundary');
  const tableHtml=html.slice(begin,end), body=/<tbody>([\s\S]*?)<\/tbody>/.exec(tableHtml);demand(body,'missing tbody');
+ // Keep the seven historic columns and exact membership, but do not label
+ // every outgoing raw relation as a formal remedy, or a reference as a reply.
+ const headings=en?[['What the authority responded to','Related filings (authority → filing)'],['Objection / remedy','Related filings (filing → authority)']]:[['Na co orgán reaguje','Vazby na podání (orgán → podání)'],['Námitka / opravný prostředek','Navazující podání (podání → orgán)']];
  const historic=parseHistoricRows(body[1],lang),projection=projectGodot(canonical,unified,institutions);const ids=new Set(projection.rows.map(r=>r.doc.id));
  demand([...historic.keys()].every(id=>ids.has(id)),'historical membership missing from active registry');
  // Fail closed on any loss of a previously published relation. A new
@@ -123,7 +175,9 @@ export function attachLiveGodot(html,canonical,unified,institutions,lang){
  for(const r of projection.rows){const h=historic.get(r.doc.id);if(!h)continue;demand([...h.sources.keys()].every(id=>r.sources.some(d=>d.id===id))&&[...h.remedies.keys()].every(id=>r.remedies.some(d=>d.id===id)),'historical relation absent from active registry');}
  const ordered=projection.rows.sort((a,b)=>godotEventDate(b.doc).localeCompare(godotEventDate(a.doc))||(historic.get(a.doc.id)?.rank??Number.MAX_SAFE_INTEGER)-(historic.get(b.doc.id)?.rank??Number.MAX_SAFE_INTEGER)||a.doc.id.localeCompare(b.doc.id));
  const n=ordered.length, replaced=tableHtml.replace(body[0],()=>'<tbody>'+ordered.map((r,i)=>renderRow(r,n-i,historic.get(r.doc.id),en)).join('')+'</tbody>').replace(/data-english-chronology-count="\d+"/,'data-english-chronology-count="'+n+'"');
- let result=html.slice(0,begin)+replaced+html.slice(end);
+ let rendered=replaced;
+ for(const [oldHeading,newHeading] of headings)rendered=rendered.replace('<th scope="col">'+oldHeading+'</th>','<th scope="col">'+newHeading+'</th>');
+ let result=html.slice(0,begin)+rendered+html.slice(end);
  // Only Godot's named copy, never Slalom's count or an unrelated number.
  result=result.replace(/\b\d+ (responses of state love|reakcí státní lásky|source-linked Czech public records|source-linked records)\b/g,(_,label)=>n+' '+label);
  return result;
