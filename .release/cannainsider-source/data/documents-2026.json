@@ -1,203 +1,37 @@
 {
   "documents": [
     {
-      "author_cs": "Mgr. Dušan Dvořák; Educational Cannabis Clinic, z. s.; Edukativní konopná klinika, z. s.; Ganja For All Animals, z. s.; Cannabis is The Cure, z. s.",
-      "author_en": "Mgr. Dušan Dvořák; Educational Cannabis Clinic, z. s.; Edukativní konopná klinika, z. s.; Ganja For All Animals, z. s.; Cannabis is The Cure, z. s.",
-      "document_type": "alliance_submission",
-      "id": "doc-cz-2026-12-15-ks-brno-29a93-spolecne-doplneni",
-      "institution_id": "CZ-KS-BRN",
-      "issue_date": "2026-12-15",
-      "justice_slalom": {
-        "recipients": [
-          {
-            "institution_id": "CZ-KS-BRN",
-            "reference": "29 A 93/2026",
-            "role": "primary"
-          },
-          {
-            "institution_id": "CZ-NSZ",
-            "reference": "6 NZN 1737/2026",
-            "role": "copy"
-          }
-        ]
-      },
+      "author_cs": "Ministerstvo kultury",
+      "author_en": "Ministry of Culture",
+      "document_type": "state_record_attachment",
+      "id": "doc-cz-mk-2024-09-05-mk-69581-2024-socns",
+      "institution_id": "CZ-MK",
+      "issue_date": "2024-09-05",
+      "parent_document_id": "doc-cz-2026-11-27-mk-74550-2026-socns",
       "public": {
-        "approval_receipt": "Authenticated owner authorization for exact faithful public PDF SHA-256 d0dc0e3352bc59959e43feb750965e2c9a430ce97b2d34a5a69c08cd99dd836b and Czech/English metadata, confirmed for the standard document-only Publisher; compatible authenticated bound private structural receipt and individual contextual review. Six consecutive parts represent one source document. Part 1/6, source pages 1–21 of 107; not an independent filing or newly appended court annex. Original preserved without alteration; independent dispatch or delivery not established.",
-        "pdf": "documents/2026-12-15/2026-12-15-ks-brno-29a93-spolecne-doplneni-part-01.pdf",
-        "public_copy_note": "Věrná veřejná kopie, část 1/6, původní strany 1–21 z 107. Všech šest částí společně tvoří úplných 107 stran jednoho podání; jde o technické rozdělení zdrojového PDF, nikoli o šest samostatných podání nebo nově připojené soudní přílohy. Zdrojové PDF zachováno odděleně; tato část není bitově totožný originál. Odeslání ani doručení přesné verze nebylo nezávisle doloženo.",
-        "sha256": "d0dc0e3352bc59959e43feb750965e2c9a430ce97b2d34a5a69c08cd99dd836b",
-        "source_original_sha256": "33e5db7f0c5e21b74d8220343abe50b74293513f0ddd5ee281ebd4fb05abead4",
-        "source_public_page_count": 21,
-        "source_public_size_bytes": 3317916,
+        "approval_receipt": "Authenticated owner authorization for the exact unchanged PDF SHA-256 63647036cc8323f5d4213a06dd887180031490604027b61c81008e2723ad2331 and exact Czech/English metadata, after successful authenticated bound private structural preflight and individual contextual and historical URI review. Original preserved without alteration; separate delivery date and cryptographic signature not established.",
+        "pdf": "documents/2026-11-27/mk-74550-2026-priloha-mk-69581-2024-socns.pdf",
+        "public_copy_note": "Bitově totožný dodaný PDF soubor výzvy ze dne 5. 9. 2024, připojené ke sdělení MK 74550/2026 SOCNS. Jde o výzvu ministerstva podle § 22 odst. 2 církevního zákona, nikoli rozhodnutí o zrušení registrace či pravomocné zjištění. Datum průvodní listiny 27. 11. 2026 není datem samotné výzvy. Zobrazený údaj o elektronickém podpisu není kryptograficky podepsaným PDF. Historická adresa podatelny v dokumentu není potvrzením aktuálního kontaktu. Datum samostatného doručení nedoloženo.",
+        "sha256": "63647036cc8323f5d4213a06dd887180031490604027b61c81008e2723ad2331",
+        "source_original_sha256": "63647036cc8323f5d4213a06dd887180031490604027b61c81008e2723ad2331",
+        "source_public_page_count": 3,
+        "source_public_size_bytes": 272778,
         "verification_status": "published"
       },
       "received_date": null,
-      "recipient_en": "Regional Court in Brno; copy to the Supreme Public Prosecutor’s Office",
-      "reference": "29 A 93/2026",
-      "submission_side": "outgoing_from_user_or_alliance",
-      "submission_side_basis": "Source first page identifies five submitting parties, addressee and date. Only part 1 represents the logical submission. This does not independently establish dispatch or delivery.",
-      "title_en": "Joint supplement to the action against interference and consolidated inclusion of evidentiary documents (part 1/6, source pages 1–21 of 107)",
-      "user_title": "Společné doplnění zásahové žaloby a souborné zařazení důkazních listin (část 1/6, původní strany 1–21 z 107)"
-    },
-    {
-      "annex_index": 1,
-      "author_cs": "Mgr. Dušan Dvořák; Educational Cannabis Clinic, z. s.; Edukativní konopná klinika, z. s.; Ganja For All Animals, z. s.; Cannabis is The Cure, z. s.",
-      "author_en": "Mgr. Dušan Dvořák; Educational Cannabis Clinic, z. s.; Edukativní konopná klinika, z. s.; Ganja For All Animals, z. s.; Cannabis is The Cure, z. s.",
-      "document_type": "user_submission_attachment",
-      "id": "doc-cz-2026-12-15-ks-brno-29a93-spolecne-doplneni-part-02",
-      "institution_id": "CZ-KS-BRN",
-      "issue_date": "2026-12-15",
-      "parent_document_id": "doc-cz-2026-12-15-ks-brno-29a93-spolecne-doplneni",
-      "public": {
-        "approval_receipt": "Authenticated owner authorization for exact faithful public PDF SHA-256 7a56277f04c027867fc6e7fb0b45ca62068f8d946d62f9cc46fa868ceaf4dd0a and Czech/English metadata, confirmed for the standard document-only Publisher; compatible authenticated bound private structural receipt and individual contextual review. Six consecutive parts represent one source document. Part 2/6, source pages 22–48 of 107; not an independent filing or newly appended court annex. Original preserved without alteration; independent dispatch or delivery not established.",
-        "pdf": "documents/2026-12-15/2026-12-15-ks-brno-29a93-spolecne-doplneni-part-02.pdf",
-        "public_copy_note": "Věrná veřejná kopie, část 2/6, původní strany 22–48 z 107. Všech šest částí společně tvoří úplných 107 stran jednoho podání; jde o technické rozdělení zdrojového PDF, nikoli o šest samostatných podání nebo nově připojené soudní přílohy. Zdrojové PDF zachováno odděleně; tato část není bitově totožný originál. Odeslání ani doručení přesné verze nebylo nezávisle doloženo.",
-        "sha256": "7a56277f04c027867fc6e7fb0b45ca62068f8d946d62f9cc46fa868ceaf4dd0a",
-        "source_original_sha256": "33e5db7f0c5e21b74d8220343abe50b74293513f0ddd5ee281ebd4fb05abead4",
-        "source_public_page_count": 27,
-        "source_public_size_bytes": 3575637,
-        "verification_status": "published"
-      },
-      "received_date": null,
-      "reference": "29 A 93/2026",
+      "reference": "MK 69581/2024 SOCNS",
       "relations": [
         {
-          "target_id": "doc-cz-2026-12-15-ks-brno-29a93-spolecne-doplneni",
+          "target_id": "doc-cz-2026-11-27-mk-74550-2026-socns",
           "type": "priloha_k"
         }
       ],
-      "submission_side": "outgoing_from_user_or_alliance",
-      "submission_side_basis": "Consecutive faithful derivative of one source document. Not a separate filing, court annex, delivery or separately dated act.",
-      "title_en": "Joint supplement to the action against interference and consolidated inclusion of evidentiary documents (technical continuation 2/6, source pages 22–48 of 107)",
-      "user_title": "Společné doplnění zásahové žaloby a souborné zařazení důkazních listin (technické pokračování 2/6, původní strany 22–48 z 107)"
-    },
-    {
-      "annex_index": 2,
-      "author_cs": "Mgr. Dušan Dvořák; Educational Cannabis Clinic, z. s.; Edukativní konopná klinika, z. s.; Ganja For All Animals, z. s.; Cannabis is The Cure, z. s.",
-      "author_en": "Mgr. Dušan Dvořák; Educational Cannabis Clinic, z. s.; Edukativní konopná klinika, z. s.; Ganja For All Animals, z. s.; Cannabis is The Cure, z. s.",
-      "document_type": "user_submission_attachment",
-      "id": "doc-cz-2026-12-15-ks-brno-29a93-spolecne-doplneni-part-03",
-      "institution_id": "CZ-KS-BRN",
-      "issue_date": "2026-12-15",
-      "parent_document_id": "doc-cz-2026-12-15-ks-brno-29a93-spolecne-doplneni",
-      "public": {
-        "approval_receipt": "Authenticated owner authorization for exact faithful public PDF SHA-256 b05fbba2cd61452077dc0967fe7addbee4127d47f3ad8a3aade6a206967dfcd9 and Czech/English metadata, confirmed for the standard document-only Publisher; compatible authenticated bound private structural receipt and individual contextual review. Six consecutive parts represent one source document. Part 3/6, source pages 49–63 of 107; not an independent filing or newly appended court annex. Original preserved without alteration; independent dispatch or delivery not established.",
-        "pdf": "documents/2026-12-15/2026-12-15-ks-brno-29a93-spolecne-doplneni-part-03.pdf",
-        "public_copy_note": "Věrná veřejná kopie, část 3/6, původní strany 49–63 z 107. Všech šest částí společně tvoří úplných 107 stran jednoho podání; jde o technické rozdělení zdrojového PDF, nikoli o šest samostatných podání nebo nově připojené soudní přílohy. Zdrojové PDF zachováno odděleně; tato část není bitově totožný originál. Odeslání ani doručení přesné verze nebylo nezávisle doloženo.",
-        "sha256": "b05fbba2cd61452077dc0967fe7addbee4127d47f3ad8a3aade6a206967dfcd9",
-        "source_original_sha256": "33e5db7f0c5e21b74d8220343abe50b74293513f0ddd5ee281ebd4fb05abead4",
-        "source_public_page_count": 15,
-        "source_public_size_bytes": 2836830,
-        "verification_status": "published"
-      },
-      "received_date": null,
-      "reference": "29 A 93/2026",
-      "relations": [
-        {
-          "target_id": "doc-cz-2026-12-15-ks-brno-29a93-spolecne-doplneni",
-          "type": "priloha_k"
-        }
-      ],
-      "submission_side": "outgoing_from_user_or_alliance",
-      "submission_side_basis": "Consecutive faithful derivative of one source document. Not a separate filing, court annex, delivery or separately dated act.",
-      "title_en": "Joint supplement to the action against interference and consolidated inclusion of evidentiary documents (technical continuation 3/6, source pages 49–63 of 107)",
-      "user_title": "Společné doplnění zásahové žaloby a souborné zařazení důkazních listin (technické pokračování 3/6, původní strany 49–63 z 107)"
-    },
-    {
-      "annex_index": 3,
-      "author_cs": "Mgr. Dušan Dvořák; Educational Cannabis Clinic, z. s.; Edukativní konopná klinika, z. s.; Ganja For All Animals, z. s.; Cannabis is The Cure, z. s.",
-      "author_en": "Mgr. Dušan Dvořák; Educational Cannabis Clinic, z. s.; Edukativní konopná klinika, z. s.; Ganja For All Animals, z. s.; Cannabis is The Cure, z. s.",
-      "document_type": "user_submission_attachment",
-      "id": "doc-cz-2026-12-15-ks-brno-29a93-spolecne-doplneni-part-04",
-      "institution_id": "CZ-KS-BRN",
-      "issue_date": "2026-12-15",
-      "parent_document_id": "doc-cz-2026-12-15-ks-brno-29a93-spolecne-doplneni",
-      "public": {
-        "approval_receipt": "Authenticated owner authorization for exact faithful public PDF SHA-256 a4ac9b8563bb8f51ff36e1852926cfe253b5cf51dfd004691efce8a89447e463 and Czech/English metadata, confirmed for the standard document-only Publisher; compatible authenticated bound private structural receipt and individual contextual review. Six consecutive parts represent one source document. Part 4/6, source pages 64–78 of 107; not an independent filing or newly appended court annex. Original preserved without alteration; independent dispatch or delivery not established.",
-        "pdf": "documents/2026-12-15/2026-12-15-ks-brno-29a93-spolecne-doplneni-part-04.pdf",
-        "public_copy_note": "Věrná veřejná kopie, část 4/6, původní strany 64–78 z 107. Všech šest částí společně tvoří úplných 107 stran jednoho podání; jde o technické rozdělení zdrojového PDF, nikoli o šest samostatných podání nebo nově připojené soudní přílohy. Zdrojové PDF zachováno odděleně; tato část není bitově totožný originál. Odeslání ani doručení přesné verze nebylo nezávisle doloženo.",
-        "sha256": "a4ac9b8563bb8f51ff36e1852926cfe253b5cf51dfd004691efce8a89447e463",
-        "source_original_sha256": "33e5db7f0c5e21b74d8220343abe50b74293513f0ddd5ee281ebd4fb05abead4",
-        "source_public_page_count": 15,
-        "source_public_size_bytes": 3065636,
-        "verification_status": "published"
-      },
-      "received_date": null,
-      "reference": "29 A 93/2026",
-      "relations": [
-        {
-          "target_id": "doc-cz-2026-12-15-ks-brno-29a93-spolecne-doplneni",
-          "type": "priloha_k"
-        }
-      ],
-      "submission_side": "outgoing_from_user_or_alliance",
-      "submission_side_basis": "Consecutive faithful derivative of one source document. Not a separate filing, court annex, delivery or separately dated act.",
-      "title_en": "Joint supplement to the action against interference and consolidated inclusion of evidentiary documents (technical continuation 4/6, source pages 64–78 of 107)",
-      "user_title": "Společné doplnění zásahové žaloby a souborné zařazení důkazních listin (technické pokračování 4/6, původní strany 64–78 z 107)"
-    },
-    {
-      "annex_index": 4,
-      "author_cs": "Mgr. Dušan Dvořák; Educational Cannabis Clinic, z. s.; Edukativní konopná klinika, z. s.; Ganja For All Animals, z. s.; Cannabis is The Cure, z. s.",
-      "author_en": "Mgr. Dušan Dvořák; Educational Cannabis Clinic, z. s.; Edukativní konopná klinika, z. s.; Ganja For All Animals, z. s.; Cannabis is The Cure, z. s.",
-      "document_type": "user_submission_attachment",
-      "id": "doc-cz-2026-12-15-ks-brno-29a93-spolecne-doplneni-part-05",
-      "institution_id": "CZ-KS-BRN",
-      "issue_date": "2026-12-15",
-      "parent_document_id": "doc-cz-2026-12-15-ks-brno-29a93-spolecne-doplneni",
-      "public": {
-        "approval_receipt": "Authenticated owner authorization for exact faithful public PDF SHA-256 4e358291e796bbc686100ffe96a84174fc50ab95761ad43bec6b95cbcfd66349 and Czech/English metadata, confirmed for the standard document-only Publisher; compatible authenticated bound private structural receipt and individual contextual review. Six consecutive parts represent one source document. Part 5/6, source pages 79–93 of 107; not an independent filing or newly appended court annex. Original preserved without alteration; independent dispatch or delivery not established.",
-        "pdf": "documents/2026-12-15/2026-12-15-ks-brno-29a93-spolecne-doplneni-part-05.pdf",
-        "public_copy_note": "Věrná veřejná kopie, část 5/6, původní strany 79–93 z 107. Všech šest částí společně tvoří úplných 107 stran jednoho podání; jde o technické rozdělení zdrojového PDF, nikoli o šest samostatných podání nebo nově připojené soudní přílohy. Zdrojové PDF zachováno odděleně; tato část není bitově totožný originál. Odeslání ani doručení přesné verze nebylo nezávisle doloženo.",
-        "sha256": "4e358291e796bbc686100ffe96a84174fc50ab95761ad43bec6b95cbcfd66349",
-        "source_original_sha256": "33e5db7f0c5e21b74d8220343abe50b74293513f0ddd5ee281ebd4fb05abead4",
-        "source_public_page_count": 15,
-        "source_public_size_bytes": 2471925,
-        "verification_status": "published"
-      },
-      "received_date": null,
-      "reference": "29 A 93/2026",
-      "relations": [
-        {
-          "target_id": "doc-cz-2026-12-15-ks-brno-29a93-spolecne-doplneni",
-          "type": "priloha_k"
-        }
-      ],
-      "submission_side": "outgoing_from_user_or_alliance",
-      "submission_side_basis": "Consecutive faithful derivative of one source document. Not a separate filing, court annex, delivery or separately dated act.",
-      "title_en": "Joint supplement to the action against interference and consolidated inclusion of evidentiary documents (technical continuation 5/6, source pages 79–93 of 107)",
-      "user_title": "Společné doplnění zásahové žaloby a souborné zařazení důkazních listin (technické pokračování 5/6, původní strany 79–93 z 107)"
-    },
-    {
-      "annex_index": 5,
-      "author_cs": "Mgr. Dušan Dvořák; Educational Cannabis Clinic, z. s.; Edukativní konopná klinika, z. s.; Ganja For All Animals, z. s.; Cannabis is The Cure, z. s.",
-      "author_en": "Mgr. Dušan Dvořák; Educational Cannabis Clinic, z. s.; Edukativní konopná klinika, z. s.; Ganja For All Animals, z. s.; Cannabis is The Cure, z. s.",
-      "document_type": "user_submission_attachment",
-      "id": "doc-cz-2026-12-15-ks-brno-29a93-spolecne-doplneni-part-06",
-      "institution_id": "CZ-KS-BRN",
-      "issue_date": "2026-12-15",
-      "parent_document_id": "doc-cz-2026-12-15-ks-brno-29a93-spolecne-doplneni",
-      "public": {
-        "approval_receipt": "Authenticated owner authorization for exact faithful public PDF SHA-256 0b1c9d9c440c36353bdb6fa8e927c2b24639a96b58399295037af4e3fcc3365d and Czech/English metadata, confirmed for the standard document-only Publisher; compatible authenticated bound private structural receipt and individual contextual review. Six consecutive parts represent one source document. Part 6/6, source pages 94–107 of 107; not an independent filing or newly appended court annex. Original preserved without alteration; independent dispatch or delivery not established.",
-        "pdf": "documents/2026-12-15/2026-12-15-ks-brno-29a93-spolecne-doplneni-part-06.pdf",
-        "public_copy_note": "Věrná veřejná kopie, část 6/6, původní strany 94–107 z 107. Všech šest částí společně tvoří úplných 107 stran jednoho podání; jde o technické rozdělení zdrojového PDF, nikoli o šest samostatných podání nebo nově připojené soudní přílohy. Zdrojové PDF zachováno odděleně; tato část není bitově totožný originál. Odeslání ani doručení přesné verze nebylo nezávisle doloženo.",
-        "sha256": "0b1c9d9c440c36353bdb6fa8e927c2b24639a96b58399295037af4e3fcc3365d",
-        "source_original_sha256": "33e5db7f0c5e21b74d8220343abe50b74293513f0ddd5ee281ebd4fb05abead4",
-        "source_public_page_count": 14,
-        "source_public_size_bytes": 3246479,
-        "verification_status": "published"
-      },
-      "received_date": null,
-      "reference": "29 A 93/2026",
-      "relations": [
-        {
-          "target_id": "doc-cz-2026-12-15-ks-brno-29a93-spolecne-doplneni",
-          "type": "priloha_k"
-        }
-      ],
-      "submission_side": "outgoing_from_user_or_alliance",
-      "submission_side_basis": "Consecutive faithful derivative of one source document. Not a separate filing, court annex, delivery or separately dated act.",
-      "title_en": "Joint supplement to the action against interference and consolidated inclusion of evidentiary documents (technical continuation 6/6, source pages 94–107 of 107)",
-      "user_title": "Společné doplnění zásahové žaloby a souborné zařazení důkazních listin (technické pokračování 6/6, původní strany 94–107 z 107)"
+      "submission_side": "incoming_from_state_or_public_institution",
+      "submission_side_basis": "official_attachment_list_and_original_document",
+      "timeline_date": "2026-11-27",
+      "timeline_date_basis": "parent_document_issue_date",
+      "title_en": "Ministry of Culture – warning to the Religious Society of Jehovah’s Witnesses to cease the activities identified by the ministry (attachment to MK 74550/2026)",
+      "user_title": "Ministerstvo kultury – výzva Náboženské společnosti Svědkové Jehovovi k upuštění od vytýkané činnosti (příloha MK 74550/2026)"
     }
   ],
   "schema_version": 1
