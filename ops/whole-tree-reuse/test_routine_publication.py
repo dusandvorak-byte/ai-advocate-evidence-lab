@@ -377,6 +377,41 @@ class RoutineTests(unittest.TestCase):
                 with self.subTest(path=rel,endpoint=endpoint),patch.object(r,"git",side_effect=wrong):
                     self.assertFalse(r.reviewed_a10_generated_fixture_paths(base,head,delta))
 
+    def test_exact_p1_stage2_scope_requires_authenticated_a10_and_all_endpoints(self):
+        base=r.P1_STAGE2_BASE;head="f"*40
+        pairs=r.P1_STAGE2_CODE_DELTA|r.P1_STAGE2_A10_SOURCE_DELTA
+        covered=frozenset(rel for _,rel in r.P1_STAGE2_A10_SOURCE_DELTA)
+        delta=list(pairs)+list(r.P1_STAGE2_AUDIT_FILES)
+        self.assertEqual(len(delta),8)
+        def exact(*args):
+            revision,rel=args[1],args[-1]
+            h=next(pair[0 if revision==base else 1] for (_,path),pair in pairs.items() if path==rel)
+            return f"100644 blob {h}\t{rel}\n".encode() if h else b""
+        with patch.object(r,"git",side_effect=exact):
+            paths=r.reviewed_p1_stage2_paths(base,head,delta,covered)
+            self.assertEqual(paths,{rel for _,rel in r.P1_STAGE2_CODE_DELTA})
+            self.assertEqual(r.route_delta(delta,verified_publisher_paths=paths|covered)[1][:2],(set(),set()))
+            self.assertFalse(r.reviewed_p1_stage2_paths(base,head,delta))
+            self.assertFalse(r.reviewed_p1_stage2_paths(base,head,delta,covered|{"unexpected"}))
+            for missing in covered:
+                self.assertFalse(r.reviewed_p1_stage2_paths(base,head,delta,covered-{missing}))
+            self.assertFalse(r.reviewed_p1_stage2_paths("a"*40,head,delta,covered))
+            self.assertFalse(r.reviewed_p1_stage2_paths(base,"bad",delta,covered))
+            for k in delta:
+                self.assertFalse(r.reviewed_p1_stage2_paths(base,head,[x for x in delta if x!=k],covered))
+            for extra in [("M",self.p),("A",".release/cannainsider-source/unreviewed.json"),delta[0]]:
+                self.assertFalse(r.reviewed_p1_stage2_paths(base,head,delta+[extra],covered))
+        for _,rel in pairs:
+            for endpoint in (base,head):
+                for invalid in (b"100755",b"0"*40):
+                    def wrong(*args):
+                        if args[1]==endpoint and args[-1]==rel:
+                            if len(invalid)==6:return b"100755 blob "+b"1"*40+b"\t"+rel.encode()+b"\n"
+                            return b"100644 blob "+invalid+b"\t"+rel.encode()+b"\n"
+                        return exact(*args)
+                    with self.subTest(path=rel,endpoint=endpoint,invalid=invalid),patch.object(r,"git",side_effect=wrong):
+                        self.assertFalse(r.reviewed_p1_stage2_paths(base,head,delta,covered))
+
     def test_exact_p1_cumulative_reviewed_six_path_transition(self):
         base=r.MK_ANNEX_MV144_RETAINED_A10_BASE
         self.assertEqual(len(r.P1_EXACT_REVIEW_DELTA),6)
