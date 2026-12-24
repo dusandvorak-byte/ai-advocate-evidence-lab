@@ -1,14 +1,44 @@
 {
   "documents": [
     {
-      "id": "doc-cz-2026-11-25-ks-brno-5to324-2026-590",
-      "pdf": "documents/2026-11-25/2026-11-25-ks-brno-5to324-2026-590.pdf",
-      "sha256": "5493d7abd03c3b5194fcd10f7387dd2f038bde062a5eca83945d081903c64ce1",
-      "size": 4777559
+      "id": "doc-cz-2026-12-15-ks-brno-29a93-spolecne-doplneni",
+      "pdf": "documents/2026-12-15/2026-12-15-ks-brno-29a93-spolecne-doplneni-part-01.pdf",
+      "sha256": "d0dc0e3352bc59959e43feb750965e2c9a430ce97b2d34a5a69c08cd99dd836b",
+      "size": 3317916
+    },
+    {
+      "id": "doc-cz-2026-12-15-ks-brno-29a93-spolecne-doplneni-part-02",
+      "pdf": "documents/2026-12-15/2026-12-15-ks-brno-29a93-spolecne-doplneni-part-02.pdf",
+      "sha256": "7a56277f04c027867fc6e7fb0b45ca62068f8d946d62f9cc46fa868ceaf4dd0a",
+      "size": 3575637
+    },
+    {
+      "id": "doc-cz-2026-12-15-ks-brno-29a93-spolecne-doplneni-part-03",
+      "pdf": "documents/2026-12-15/2026-12-15-ks-brno-29a93-spolecne-doplneni-part-03.pdf",
+      "sha256": "b05fbba2cd61452077dc0967fe7addbee4127d47f3ad8a3aade6a206967dfcd9",
+      "size": 2836830
+    },
+    {
+      "id": "doc-cz-2026-12-15-ks-brno-29a93-spolecne-doplneni-part-04",
+      "pdf": "documents/2026-12-15/2026-12-15-ks-brno-29a93-spolecne-doplneni-part-04.pdf",
+      "sha256": "a4ac9b8563bb8f51ff36e1852926cfe253b5cf51dfd004691efce8a89447e463",
+      "size": 3065636
+    },
+    {
+      "id": "doc-cz-2026-12-15-ks-brno-29a93-spolecne-doplneni-part-05",
+      "pdf": "documents/2026-12-15/2026-12-15-ks-brno-29a93-spolecne-doplneni-part-05.pdf",
+      "sha256": "4e358291e796bbc686100ffe96a84174fc50ab95761ad43bec6b95cbcfd66349",
+      "size": 2471925
+    },
+    {
+      "id": "doc-cz-2026-12-15-ks-brno-29a93-spolecne-doplneni-part-06",
+      "pdf": "documents/2026-12-15/2026-12-15-ks-brno-29a93-spolecne-doplneni-part-06.pdf",
+      "sha256": "0b1c9d9c440c36353bdb6fa8e927c2b24639a96b58399295037af4e3fcc3365d",
+      "size": 3246479
     }
   ],
-  "prior_release_sha": "d7ae47d6a9d2e758ad5c4627b02c2dc0cba6cb2d",
-  "prior_worker_version": "ea8199ab-6cd1-416d-aaa2-51bd6b413d0e",
+  "prior_release_sha": "3cbf31ba15c9860ac805d757c054d7dadb81241f",
+  "prior_worker_version": "2a43f407-c540-4298-b087-aad3a982ff8d",
   "schema_version": 1,
-  "source_sha": "3057ebd75c66e179f6bee6fa4f601cff754fdaa3"
+  "source_sha": "da7800c207b4f498aae11df4c1efa87871bec3d9"
 }
