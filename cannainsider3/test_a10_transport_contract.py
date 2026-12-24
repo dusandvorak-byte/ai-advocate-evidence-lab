@@ -41,6 +41,22 @@ class TransportContract(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:self.assertEqual(c.install_worker(Path(d),c.load(self.prior)),set())
         for wrong in (self.target+b' ',self.prior):
             with self.assertRaises(ValueError):c.verify_successor_manifest(self.prior,wrong)
+    def test_generated_fixture_adds_only_exact_reviewed_original_digest(self):
+        before=b'sha256:d.pdf?d.sha256:(d.registry_sha256??null)}}'
+        old=b'prefix '+before+b' suffix'
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);fixture=root/'cannainsider3/unified-preview-worker.test.mjs'
+            fixture.parent.mkdir()
+            fixture.write_bytes(old)
+            c.patch_generated_unified_fixture(root)
+            modified=fixture.read_bytes()
+            self.assertEqual(modified,b"prefix sha256:d.pdf?d.sha256:(d.registry_sha256??null),..."
+                b"(d.id==='doc-cz-msz-pha-2026-10-01-3-kzn-974-2026-114'?"
+                b"{source_original_sha256:'8d24d78a97051ab6ed70c55806277f74880a7e06d6216101976ff6a53b5a5aaf'}:{})}} suffix")
+            for bad in (b'missing',before+b' '+before,modified):
+                fixture.write_bytes(bad)
+                with self.assertRaises(ValueError):c.patch_generated_unified_fixture(root)
+                self.assertEqual(fixture.read_bytes(),bad)
     def test_marker_defends_foreign_mixed_or_boolean_schema(self):
         for k,v in [('schema_version',True),('review_ledger_sha256','0'*64),('transport_scope_sha256','0'*64),('correction_count',21),('other',1)]:
             with self.subTest(k=k),self.assertRaises(ValueError):

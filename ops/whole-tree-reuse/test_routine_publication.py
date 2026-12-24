@@ -351,6 +351,32 @@ class RoutineTests(unittest.TestCase):
                 with self.subTest(path=rel,endpoint=endpoint),patch.object(r,"git",side_effect=wrong):
                     self.assertFalse(r.reviewed_a10_a11_joint_paths(base,head,delta,covered))
 
+    def test_a10_generated_fixture_only_exact_verified_predecessor_and_blobs(self):
+        base=r.A10_GENERATED_FIXTURE_BASE;head="f"*40
+        pairs=r.A10_GENERATED_FIXTURE_DELTA
+        delta=list(pairs)+list(r.A10_GENERATED_FIXTURE_AUDIT_FILES)
+        def exact(*args):
+            revision,rel=args[1],args[-1]
+            h=next(pair[0 if revision==base else 1] for (_,path),pair in pairs.items() if path==rel)
+            return f"100644 blob {h}\t{rel}\n".encode()
+        with patch.object(r,"git",side_effect=exact):
+            paths=r.reviewed_a10_generated_fixture_paths(base,head,delta)
+            self.assertEqual(paths,{rel for _,rel in pairs})
+            self.assertEqual(r.route_delta(delta,verified_publisher_paths=paths)[1][:2],(set(),set()))
+            self.assertFalse(r.reviewed_a10_generated_fixture_paths("a"*40,head,delta))
+            self.assertFalse(r.reviewed_a10_generated_fixture_paths(base,"bad",delta))
+            for k in delta:
+                self.assertFalse(r.reviewed_a10_generated_fixture_paths(base,head,[x for x in delta if x!=k]))
+            for extra in [("M",self.p),("M",".release/cannainsider-public-capsule.json"),delta[0]]:
+                self.assertFalse(r.reviewed_a10_generated_fixture_paths(base,head,delta+[extra]))
+        for _,rel in pairs:
+            for endpoint in (base,head):
+                def wrong(*args):
+                    if args[1]==endpoint and args[-1]==rel:return b"100755 blob "+b"0"*40+b"\t"+rel.encode()+b"\n"
+                    return exact(*args)
+                with self.subTest(path=rel,endpoint=endpoint),patch.object(r,"git",side_effect=wrong):
+                    self.assertFalse(r.reviewed_a10_generated_fixture_paths(base,head,delta))
+
     def test_exact_p1_cumulative_reviewed_six_path_transition(self):
         base=r.MK_ANNEX_MV144_RETAINED_A10_BASE
         self.assertEqual(len(r.P1_EXACT_REVIEW_DELTA),6)
