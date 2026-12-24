@@ -10,13 +10,18 @@ export function releaseVersion(sha){
 // path and all other attributes; never alter external URLs or document links.
 const htmlRefs=/(src|href)="((?:\/ai-advocate-evidence-lab\/|(?:\.\.\/)*|\.\/)?)(live-dockets\.js|news-feed\.js|justice-slalom\.css)(?:\?v=([^"#]*))?"/g;
 const cssRefs=/(const (?:cssHref|liveDocketsCssHref) = ')(home-rollups\.css|live-dockets\.css)(?:\?v=([^']*))?(')/g;
+// V9 is bundled/minified: the two adjacent literal declarations must bind
+// to the actual same-origin loader calls. Capture the identifiers instead
+// of pinning minifier-assigned names or accepting arbitrary string literals.
+const v9CssRefs=/,(?<home>[$A-Za-z_][$\w]*)="home-rollups\.css(?:\?v=(?<homeV>[^"]*))?",(?<live>[$A-Za-z_][$\w]*)="live-dockets\.css(?:\?v=(?<liveV>[^"]*))?";(?<loader>[$A-Za-z_][$\w]*)\(`\/ai-advocate-evidence-lab\/\$\{\k<home>\}`\),\k<loader>\(`\/ai-advocate-evidence-lab\/\$\{\k<live>\}`\)/g;
 const htmlReplacement=(version)=>(_m,attr,prefix,asset)=>attr+'="'+prefix+asset+'?v='+version+'"';
 export function versionHtml(html,sha){
   return html.replace(htmlRefs,htmlReplacement(releaseVersion(sha)));
 }
 export function versionDocketsJs(js,sha){
   const version=releaseVersion(sha);
-  return js.replace(cssRefs,(_m,start,asset,_old,end)=>start+asset+'?v='+version+end);
+  return js.replace(cssRefs,(_m,start,asset,_old,end)=>start+asset+'?v='+version+end)
+    .replace(v9CssRefs,m=>m.replace(/(home-rollups\.css|live-dockets\.css)(?:\?v=[^"]*)?"/g,(_all,asset)=>asset+'?v='+version+'"'));
 }
 export function verifyHtml(html,sha,{englishHome=false}={}){
   const version=releaseVersion(sha);
@@ -34,6 +39,13 @@ export function verifyHtml(html,sha,{englishHome=false}={}){
 export function verifyDocketsJs(js,sha){
   const version=releaseVersion(sha);
   const refs=[...js.matchAll(cssRefs)];
+  const v9=[...js.matchAll(v9CssRefs)];
+  if(v9.length){
+    if(v9.length!==1||refs.length!==0||v9[0].groups.home===v9[0].groups.live||
+       v9[0].groups.homeV!==version||v9[0].groups.liveV!==version)
+      throw Error('Missing, duplicate or wrong-version V9 docket stylesheets');
+    return;
+  }
   for(const [variable,asset] of [['cssHref','home-rollups.css'],['liveDocketsCssHref','live-dockets.css']]){
     const rows=refs.filter(m=>m[1]==="const "+variable+" = '");
     if(rows.length!==1||rows[0][2]!==asset||rows[0][3]!==version)throw Error('Missing or wrong-version docket stylesheet: '+asset);

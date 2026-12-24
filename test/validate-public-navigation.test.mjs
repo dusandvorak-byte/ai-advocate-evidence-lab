@@ -96,3 +96,21 @@ test('canonical disclosure verifies membership, ordering, dates and exact links'
   assert.ok(validateCanonicalLatest(page.replace('/ai-advocate-evidence-lab/documents/','/wrong/'),docs).some(e=>e.includes('invalid canonical card link')));
   assert.ok(validateCanonicalLatest(page.replace('data-issue-date="2026-11-03"','data-issue-date="2026-11-04"'),docs).some(e=>e.includes('issue date mismatch')));
 });
+
+test('group by documented covering date; never change issue-date attributes',()=>{
+ const docs=[
+  {id:'doc-attachment',document_type:'state_record_attachment',submission_side:'incoming_from_state_or_public_institution',issue_date:null,timeline_date:'2026-12-09',timeline_date_basis:'dated covering letter',user_title:'Attachment',title_en:'Attachment',public:{pdf:'documents/attachment.pdf'}},
+  {id:'doc-older',document_type:'state_record',issue_date:'2026-12-08',user_title:'Older',title_en:'Older',public:{pdf:'documents/older.pdf'}},
+  {id:'doc-known-attachment',document_type:'state_record_attachment',submission_side:'incoming_from_state_or_public_institution',issue_date:'2026-11-20',timeline_date:'2026-12-09',timeline_date_basis:'dated covering letter',user_title:'Known issue',title_en:'Known issue',public:{pdf:'documents/known.pdf'}},
+ ];
+ for(const lang of ['cs','en']){
+  const page=renderLatestRecords('<section id="latest-records"></section>',docs,lang);
+  assert.deepEqual(validateCanonicalLatest(page,docs),[]);
+  assert.match(page,/data-timeline-date="2026-12-09"/);
+  assert.match(page,/data-document-id="doc-attachment" data-covering-date="2026-12-09"/);
+  assert.match(page,/data-document-id="doc-known-attachment" data-issue-date="2026-11-20" data-covering-date="2026-12-09"/);
+  assert.ok(validateCanonicalLatest(page.replace('data-document-id="doc-attachment" data-covering-date','data-document-id="doc-attachment" data-issue-date="2026-12-09" data-covering-date'),docs).some(x=>x.includes('issue date mismatch')));
+  assert.ok(validateCanonicalLatest(page.replace('data-covering-date="2026-12-09"','data-covering-date="2026-12-08"'),docs).some(x=>x.includes('covering date mismatch')));
+  assert.ok(validateCanonicalLatest(page.replace('data-timeline-date="2026-12-09"','data-timeline-date="2026-12-08"'),docs).some(x=>x.includes('date group')));
+ }
+});

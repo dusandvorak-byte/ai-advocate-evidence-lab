@@ -41,3 +41,21 @@ test('staging and promotion share strict root and mirror readback',async()=>{
     await assert.rejects(checkReleaseCacheTree(root,sha),/wrong release/);
   }finally{await rm(root,{recursive:true,force:true});}
 });
+
+test('actual V9 bundle binds and versions both stylesheet loader calls',async()=>{
+ const source=await readFile(new URL('../web/live-dockets.js',import.meta.url),'utf8');
+ const versioned=versionDocketsJs(source,sha);
+ assert.notEqual(versioned,source);
+ assert.ok(versioned.includes('home-rollups.css?v='+v));
+ assert.ok(versioned.includes('live-dockets.css?v='+v));
+ verifyDocketsJs(versioned,sha);
+ assert.equal(versionDocketsJs(versioned,sha),versioned);
+ assert.throws(()=>verifyDocketsJs(source,sha),/wrong-version/);
+ assert.throws(()=>verifyDocketsJs(versioned.replace('home-rollups.css?v='+v,'home-rollups.css?v=stale'),sha),/wrong-version/);
+ assert.throws(()=>verifyDocketsJs(versioned.replace('/ai-advocate-evidence-lab/${Q}','https://evil.example/${Q}'),sha),/wrong-version/);
+ assert.throws(()=>verifyDocketsJs(versioned+versioned,sha),/duplicate/);
+ assert.throws(()=>verifyDocketsJs(versioned+";const cssHref = 'home-rollups.css?v="+v+"';",sha),/duplicate/);
+ // The correct binding does not depend on specific minifier identifiers.
+ const minified='const x=n=>n,first="home-rollups.css",second="live-dockets.css";x(`/ai-advocate-evidence-lab/${first}`),x(`/ai-advocate-evidence-lab/${second}`)';
+ verifyDocketsJs(versionDocketsJs(minified,sha),sha);
+});

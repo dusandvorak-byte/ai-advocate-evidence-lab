@@ -84,6 +84,17 @@ if (incremental) {
 }
 const shadowBefore = shadow ? await requireShadowInputs(globalThis.process.cwd(),cli[1]) : null;
 
+// The real generated output is still validated after the build. Reject an
+// incompatible authored V9 masthead or accordion before PDF materialization
+// and privacy hardening, rather than spending minutes on a known UI error.
+{
+  const { enforceHomepageBrand } = await import('./enforce-homepage-brand.mjs');
+  const { validateV9HomeDockets } = await import('./validate-v9-home-dockets.mjs');
+  enforceHomepageBrand(await readFile(output.home, 'utf8'));
+  validateV9HomeDockets(await readFile('web/live-dockets.js', 'utf8'));
+}
+
+
 // A checked-out page may contain yesterday's generated archive. Its PDF links
 // must not enter the intermediate build before the terminal archive writer
 // replaces them with links derived from the current canonical registry.
