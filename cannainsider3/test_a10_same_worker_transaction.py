@@ -168,6 +168,68 @@ class SnapshotFixture(ExactScope):
         with self.assertRaises(ValueError):a.transition(**{**tr,'stage':stage})
         self.assertEqual(ptr(),self.seal['prior_pointer']);self.assertEqual(calls,['stage'])
 
+class Incident494(SnapshotFixture):
+    def test_exact_five_column_pointer_sql_real_db_and_shape(self):
+        db,ptr,calls,tr=self.db()
+        def query(sql):
+            self.assertEqual(sql,a.D1_POINTER_READ)
+            return [dict(row) for row in db.execute(sql).fetchall()]
+        self.assertEqual(a.read_pointer_identity(query),ptr())
+        self.assertEqual(calls,[])
+        for bad in ([],[{}],[{**ptr(),"raw":"do not log"}],[{**ptr(),"document_count":"492"}]):
+            with self.subTest(bad_count=len(bad)),self.assertRaises(ValueError):
+                a.read_pointer_identity(lambda _:bad)
+    def test_diagnostic_never_logs_sensitive_exception_or_arbitrary_label(self):
+        from contextlib import redirect_stderr
+        private="sensitive raw data and credential"
+        out=io.StringIO()
+        with redirect_stderr(out):
+            def fail():raise ValueError(private)
+            with self.assertRaises(ValueError):a.diagnostic('pointer_read',fail)
+            def provider():raise ValueError("D1 query HTTP 503 provider codes 1000,1001")
+            with self.assertRaises(ValueError):a.diagnostic('pointer_read',provider)
+            with self.assertRaises(ValueError):a.diagnostic(private,lambda:None)
+        events=[json.loads(line) for line in out.getvalue().splitlines()]
+        self.assertEqual(events,[{"event":"a10_phase","stage":"pointer_read","status":"hold","category":"value"},
+           {"event":"a10_phase","stage":"pointer_read","status":"hold","category":"value",
+            "http_status":503,"provider_codes":[1000,1001]}])
+        self.assertNotIn(private,out.getvalue())
+    def test_readonly_incident_observation_absent_or_exact_staged_with_chunks(self):
+        db,ptr,calls,tr=self.db();old=ptr();target=self.seal['target_pointer'];tree="a"*40
+        def sync_for(valid=True):
+            def api(path):
+                if path.endswith(TARGET):
+                    return {"parents":[{"sha":a.PRIOR_REV}],"message":"CannaInsider exact public capsule "+AUTH,
+                            "tree":{"sha":tree if valid else "b"*40}}
+                self.assertEqual(path,"git/commits/"+a.PRIOR_REV)
+                return {"tree":{"sha":tree}}
+            return SimpleNamespace(api=api,direct_revision=lambda auth:TARGET)
+        def query(sql):
+            self.assertEqual(sql,a.FAILED_494_CHUNKS_READ)
+            return [dict(row) for row in db.execute(sql).fetchall()]
+        with patch.multiple(a,FAILED_494_AUTH=AUTH,FAILED_494_TARGET=TARGET,
+                FAILED_494_SNAPSHOT=target['snapshot_sha256'],FAILED_494_CHUNKS_READ=
+                "SELECT COUNT(*) AS chunk_count FROM runtime_snapshot_chunks WHERE revision='"+TARGET+"'"):
+            # Stage absence is an observation, not a reconstruction.
+            result=a.observe_failed_494(sync_for(),query,tr['read_row'],old)
+            self.assertEqual(result['inactive_target'],'absent');self.assertEqual(result['remaining_chunks'],0)
+            sql,_=d1.recipient_stage_sql(tr['parts'],TARGET,AUTH,a.MANIFEST_SHA,a.PRIOR_REV,a.PRIOR_SNAPSHOT,a.COUNT)
+            db.executescript(sql)
+            db.execute("INSERT INTO runtime_snapshot_chunks VALUES(?,?,?,?)",(TARGET,"canonical",0,"private"))
+            original=list(db.iterdump())
+            result=a.observe_failed_494(sync_for(),query,tr['read_row'],old)
+            self.assertEqual(result['inactive_target'],'exact_present');self.assertEqual(result['remaining_chunks'],1)
+            self.assertEqual(list(db.iterdump()),original);self.assertEqual(ptr(),old);self.assertEqual(calls,[])
+            with self.assertRaises(ValueError):a.observe_failed_494(sync_for(False),query,tr['read_row'],old)
+            with self.assertRaises(ValueError):a.observe_failed_494(sync_for(),query,tr['read_row'],target)
+            db.execute("UPDATE runtime_release SET canonical_json='{}' WHERE revision=?",(TARGET,))
+            with self.assertRaises(ValueError):a.observe_failed_494(sync_for(),query,tr['read_row'],old)
+    def test_failed_pointer_prevents_all_mutation(self):
+        db,ptr,calls,tr=self.db()
+        def fail():raise ValueError("D1 diagnostic failure")
+        with self.assertRaises(ValueError):a.transition(**{**tr,'pointer':fail})
+        self.assertEqual(calls,[]);self.assertEqual(ptr(),self.seal['prior_pointer'])
+
 class ProtectedEntry(SnapshotFixture):
     def env(self,phase='verify',apply=False):
         return {'GITHUB_ACTIONS':'true','GITHUB_REPOSITORY':a.REPO,'GITHUB_REF':'refs/heads/main','GITHUB_EVENT_NAME':'workflow_dispatch','GITHUB_JOB':{'verify':'verify-release','git':'create-public-revision','dryrun':'production','apply':'production','final':'final-readback'}[phase],

@@ -50,6 +50,32 @@ class RoutineTests(unittest.TestCase):
             with self.subTest(invalid=invalid),self.assertRaises(ValueError):
                 r.classify_delta(delta+[invalid])
 
+    def test_exact_a10_diagnostic_code_successor_variants(self):
+        variants=(r.A10_SAME_WORKER_CODE_DELTA,r.A10_SAME_WORKER_DIAGNOSTIC_DELTA,
+                  r.A10_SAME_WORKER_DIAGNOSTIC_SUCCESSOR_DELTA)
+        for variant in variants:
+            with self.subTest(variant=variant):
+                delta=list(variant)
+                identities={path:(before,after) for (_,path),(before,after) in variant.items()}
+                def fake_git(*args):
+                    side,path=args[1],args[-1]
+                    before,after=identities.get(path,(None,None))
+                    blob=before if side=="base" else after
+                    return ("100644 blob "+blob+"\t"+path+"\n").encode() if blob else b""
+                with patch.object(r,"git",side_effect=fake_git):
+                    self.assertEqual(r.reviewed_a10_same_worker_paths("base","head",delta),set(identities))
+                    self.assertFalse(r.reviewed_a10_same_worker_paths("base","head",delta[:-1]))
+                    path=next(iter(identities));before,after=identities[path]
+                    identities[path]=(before,"0"*40)
+                    self.assertFalse(r.reviewed_a10_same_worker_paths("base","head",delta))
+        old=r.A10_SAME_WORKER_CODE_DELTA; new=r.A10_SAME_WORKER_DIAGNOSTIC_DELTA
+        mixed=dict(old);first=next(iter(mixed));mixed[first]=new[first]
+        def mixed_git(*args):
+            (_, after)=next(v for k,v in mixed.items() if k[1]==args[-1])
+            return ("100644 blob "+after+"\t"+args[-1]+"\n").encode() if args[1]=="head" else b""
+        with patch.object(r,"git",side_effect=mixed_git):
+            self.assertFalse(r.reviewed_a10_same_worker_paths("base","head",list(mixed)))
+
     def test_exact_a10_readonly_delta_and_normal_append(self):
         delta=list(r.A10_READONLY_DELTA)
         self.assertTrue(delta)
@@ -530,7 +556,21 @@ class RoutineTests(unittest.TestCase):
         with patch.object(r,"git",side_effect=fixture()):
             verified=r.verified_publisher_handoff(base,head,delta)
             self.assertEqual(verified,{p for _,p in delta})
-            self.assertEqual(r.route_delta(delta,verified_publisher_paths=verified)[1][:2],(set(),set()))
+            route=r.route_delta(delta,verified_publisher_paths=verified)
+            self.assertEqual(route[1][:2],(set(),set()))
+            scope=frozenset(r.SNOW_PATHS)
+            self.assertEqual(r.projection_assets(route[1][2],verified_snow_paths=scope),())
+            # Both homes are still saved from exact checkout and restored as
+            # templates; no new projection asset means no Charter exemption.
+            self.assertTrue({"index.html","en.html"}<=set(r.TEMPLATES))
+            with self.assertRaises(ValueError):r.projection_assets(route[1][2])
+            for bad in (frozenset({"web/en.html"}),scope|{"web/unrelated.html"}):
+                with self.assertRaises(ValueError):
+                    r.projection_assets(route[1][2],verified_snow_paths=bad)
+            with self.assertRaises(ValueError):
+                r.projection_assets(route[1][2]-{"web/index.html"},verified_snow_paths=scope)
+            with self.assertRaises(ValueError):
+                r.projection_assets(route[1][2]|{"web/zpravy/15122026-014.html"},verified_snow_paths=scope)
             for path in ("web/unrelated.html","web/documents/existing.pdf"):
                 with self.assertRaises(ValueError):
                     r.route_delta(delta+[("M",path)],verified_publisher_paths=verified)
@@ -652,7 +692,8 @@ class RoutineTests(unittest.TestCase):
         helper=SimpleNamespace(api=api,fetch=lambda *a,**kw: calls.append("fetch"))
         with patch.object(r,"import_at",return_value=helper),patch.object(r.subprocess,"run",return_value=SimpleNamespace(returncode=0)), \
              patch.object(r,"comparison_base",return_value=source),patch.object(r,"changes_between",return_value=[]):
-            prior,actual,base,plan=r.find_baseline(Path("synthetic"),current)
+            prior,actual,base,plan,snow=r.find_baseline(Path("synthetic"),current)
+        self.assertEqual(snow,frozenset())
         self.assertEqual((actual,base),(source,source))
         self.assertEqual(plan,("new",(set(),set(),set())))
         self.assertTrue(any(x.endswith("page=2") for x in calls))
