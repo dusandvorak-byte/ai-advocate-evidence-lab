@@ -834,6 +834,28 @@ def reviewed_a10_same_worker_paths(base,head,changes):
             return frozenset(rel for _,rel in delta)
     return frozenset()
 
+# Exact successor of reviewed A10 main. Only six jointly reviewed MK
+# annexe and exact MV144
+# profile regular blobs are admitted;
+# no document, source manifest, redaction policy, or publication authorization
+# can inherit this narrow code-only classification. Normal audit still runs.
+MK_ANNEX_MV144_REVIEW_BASES = frozenset({"4d69c18258b87bc95c5d27a961d60ab865e2bb54"})
+MK_ANNEX_MV144_REVIEW_DELTA = {
+    ('M', 'ops/release-pipeline/private-pdf-policy-publisher-bound.json'): ('c1167c88b456894efb9a9900133eaeda6251a778', '62a35e2834a40a5150b62ba9f3122e93ff0b9ac0'),
+    ('M', 'ops/release-pipeline/private_pdf_preflight.py'): ('c69522f3338d63746566f67d133d07754a481212', '6f5664e5fc1c97f7ccb23ebe1cacae22733be11f'),
+    ('M', 'ops/release-pipeline/verify_bound_preflight.py'): ('9f21933f1ee26df11879b768db91cdf4a96f05d3', '5f579ea5e621a28298c12e14e5890a2c5a49caec'),
+    ('M', 'project-memory/cannainsider-cloud-intake-contract.json'): ('19ad8bf0be23481991bd1e3a226b2b13c30cd664', '4b6f4edfa3339158e062de7759c63bbfd4c8f9c9'),
+    ('M', 'test/test_private_pdf_preflight.py'): ('0f9a00f40acddbd7aca44fe277e6e42dcd41b2fa', '16201a46fc3f00648ad8c89797dbc2e45688e223'),
+    ('M', 'test/test_publisher_runtime_binding.py'): ('c6b9586b5dc6e64334d13f45ef63c30e66dd36ca', '3965f0602eb5dabcf843624ebffe1fcf98e9cbeb'),
+}
+
+
+def reviewed_mk_annex_mv144_paths(base,head,changes):
+    if base not in MK_ANNEX_MV144_REVIEW_BASES or not exact_reviewed_delta(base,head,changes,MK_ANNEX_MV144_REVIEW_DELTA):
+        return frozenset()
+    return frozenset(rel for _,rel in MK_ANNEX_MV144_REVIEW_DELTA)
+
+
 def reviewed_capsule_paths(base,head,changes):
     verified=set()
     for status,rel in changes:
@@ -862,7 +884,7 @@ def is_repair_reconciliation_migration(before,after):
     b=b"  return (status.includes('verified_byte_identical_original') &&\n      doc.public.sha256 === doc.public.source_original_sha256 &&\n      /^[a-f0-9]{64}$/.test(doc.public.sha256 || ''))\n    || status.includes('publication_policy_hardened')"
     return before.count(a)==1 and before.replace(a,b,1)==after
 
-def classify_delta(changes, *, verified_publisher_paths=frozenset(), reviewed_web_only_infra=False, experimental_cleanup=False, reviewed_presentation=False, reviewed_current_nav_repair=False, repair_build_migration=False, repair_reconciliation_migration=False, reviewed_cache_preflight=False, reviewed_attachment_dates=False, reviewed_signed_original_audit=False, reviewed_projection_release=False, reviewed_publish_summary=False, reviewed_multi_context_cache=False, reviewed_cumulative_multi_context_cache=False, reviewed_production_readback=False, reviewed_cumulative_production_readback=False, reviewed_private_intake=False, reviewed_bounded_cache_recovery=False, reviewed_cloud_cache_discovery=False, reviewed_a10_readonly_paths=frozenset(), reviewed_a10_policy_prepare_paths=frozenset(), reviewed_mk69581_paths=frozenset()):
+def classify_delta(changes, *, verified_publisher_paths=frozenset(), reviewed_web_only_infra=False, experimental_cleanup=False, reviewed_presentation=False, reviewed_current_nav_repair=False, repair_build_migration=False, repair_reconciliation_migration=False, reviewed_cache_preflight=False, reviewed_attachment_dates=False, reviewed_signed_original_audit=False, reviewed_projection_release=False, reviewed_publish_summary=False, reviewed_multi_context_cache=False, reviewed_cumulative_multi_context_cache=False, reviewed_production_readback=False, reviewed_cumulative_production_readback=False, reviewed_private_intake=False, reviewed_bounded_cache_recovery=False, reviewed_cloud_cache_discovery=False, reviewed_a10_readonly_paths=frozenset(), reviewed_a10_policy_prepare_paths=frozenset(), reviewed_mk69581_paths=frozenset(), reviewed_mk_annex_mv144_paths=frozenset()):
     supplements,pdfs,modified=set(),set(),set()
     seen=set()
     for status,rel in changes:
@@ -875,6 +897,8 @@ def classify_delta(changes, *, verified_publisher_paths=frozenset(), reviewed_we
         elif rel in reviewed_a10_policy_prepare_paths and (status,rel) in A10_POLICY_PREPARE_DELTA:
             modified.add(rel)
         elif rel in reviewed_mk69581_paths and (status,rel) in MK69581_REVIEW_DELTA:
+            modified.add(rel)
+        elif rel in reviewed_mk_annex_mv144_paths and (status,rel) in MK_ANNEX_MV144_REVIEW_DELTA:
             modified.add(rel)
         elif (status,rel) in WEB_ONLY_INFRA_DELTA and reviewed_web_only_infra:
             modified.add(rel)
@@ -1069,6 +1093,7 @@ def find_baseline(root,current):
             a10_readonly_paths=reviewed_a10_readonly_paths(base,current["source_commit"],full_delta)
             a10_policy_prepare_paths=reviewed_a10_policy_prepare_paths(base,current["source_commit"],full_delta)
             mk69581_paths=reviewed_mk69581_paths(base,current["source_commit"],full_delta)
+            mk_annex_mv144_paths=reviewed_mk_annex_mv144_paths(base,current["source_commit"],full_delta)
             delta=legacy_source_delta(base,current["source_commit"],full_delta)
             cleanup=False
             if ("M",TRUSTED_WORKFLOW) in delta:
@@ -1103,7 +1128,7 @@ def find_baseline(root,current):
                 reviewed_bounded_cache_recovery=exact_reviewed_delta(base,current["source_commit"],delta,BOUNDED_CACHE_RECOVERY_DELTA),
                 reviewed_cloud_cache_discovery=exact_reviewed_delta(base,current["source_commit"],delta,CLOUD_CACHE_DISCOVERY_DELTA),
                 reviewed_a10_readonly_paths=a10_readonly_paths,
-                reviewed_a10_policy_prepare_paths=a10_policy_prepare_paths, reviewed_mk69581_paths=mk69581_paths)
+                reviewed_a10_policy_prepare_paths=a10_policy_prepare_paths, reviewed_mk69581_paths=mk69581_paths, reviewed_mk_annex_mv144_paths=mk_annex_mv144_paths)
         except ValueError as exc:
             # Safe CI diagnostics: expose only the candidate run/source and the
             # fixed validation reason. Never emit scanner matches or private values.

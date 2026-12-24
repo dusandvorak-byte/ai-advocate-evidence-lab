@@ -265,6 +265,116 @@ class MK69581ReceiptTests(unittest.TestCase):
   r,i,b=self.fixture("20");r["navigation"]["exact_mk69581_uri_profile"]="exact_mk69581_single_revision_one_official_historical_mailto_v1"
   with self.assertRaises((ValueError,KeyError)):self.verify(r,i,b)
 
+class MKAnnexURIReceiptTests(unittest.TestCase):
+ fixture=BoundReceiptMarkerTests.fixture
+ verify=BoundReceiptMarkerTests.verify
+ rows={
+  '73197':('062eb8434c118d36af466cc66f6a80e30f42de248b19fda8cef19c96458c7fff',122193,3,'doc-cz-mk-2015-12-02-mk-73197-2015-oc',124),
+  '34460':('185800c980cb925e811245eb8f8cf81a0ebf2502571d2d609935defae5d72fb3',124868,2,'doc-cz-mk-2013-07-23-mk-34460-2013-oc',117),
+ }
+ def exact_fixture(self,n):
+  digest,size,pages,doc,refs=self.rows[n];r,i,b=self.fixture('29')
+  module=Path(__file__).resolve().parents[1]/'ops/release-pipeline/private_pdf_preflight.py'
+  policy=module.with_name('private-pdf-policy-publisher-bound.json')
+  b.update(module_sha256=sha(module.read_bytes()),policy_sha256=sha(policy.read_bytes()))
+  i.update(document_id=doc,declared_page_count=pages);i['candidate'].update(sha256=digest,size_bytes=size)
+  r.update(document_id=doc,candidate_sha256=digest,candidate_size_bytes=size,pages=pages,revision_profile='single_revision',qpdf_backend='qpdf_cli',policy_sha256=b['policy_sha256'])
+  r['publisher_runtime_binding'].update(binding_sha256=sha(raw(b)),module_sha256=b['module_sha256'],intake_sha256=sha(raw(i)))
+  r['navigation']={'exact_mk_annex_uri_profile':'exact_mk73197_mk34460_single_revision_official_mailto_v1','raw_pdf_action_checks_completed':True,'reviewed_legacy_uri_links':1,'https_links':0,'outline_entries':0,'signature_widgets':0,'signature_fields':0,'signed_values':0,'signature_objects':[],'signature_trust_review_required':False,'uri_context_review_required':True,'raw_pdf_action_checks':2,'raw_pdf_references':refs}
+  return r,i,b
+ def test_pair_receipts_compatible_not_authorization(self):
+  for n in self.rows:
+   result=self.verify(*self.exact_fixture(n))
+   for k in ('production_ready','publication_authorized','published','signature_trust_review_required'):self.assertIs(result[k],False)
+   self.assertIs(result['uri_context_review_required'],True);self.assertIs(result['contextual_review_required'],True)
+ def test_exact_pair_navigation_rejects_missing_extra_and_mixed_fields(self):
+  for n in self.rows:
+   r,i,b=self.exact_fixture(n)
+   for field,val in (('reviewed_legacy_uri_links',2),('https_links',1),('uri_context_review_required',False),('raw_pdf_references',self.rows['34460' if n=='73197' else '73197'][-1]),('raw_pdf_action_checks',1),('signature_objects',[{}]),('signature_trust_review_required',True),('exact_mk_annex_uri_profile','other'),('exact_mk69581_uri_profile','exact_mk69581_single_revision_one_official_historical_mailto_v1'),('reviewed_horizontal_rule_overlap_pixels',110),('qpdf_final_exit_code',3),('raw_pdf_action_checks_completed',1)):
+    q=copy.deepcopy(r);q['navigation'][field]=val
+    with self.subTest(n=n,field=field),self.assertRaises((ValueError,KeyError)):self.verify(q,i,b)
+   for field in ('exact_mk_annex_uri_profile','reviewed_legacy_uri_links','raw_pdf_references'):
+    q=copy.deepcopy(r);del q['navigation'][field]
+    with self.assertRaises((ValueError,KeyError)):self.verify(q,i,b)
+ def test_pair_exact_cross_identity_and_binding_forgery(self):
+  for n in self.rows:
+   r,i,b=self.exact_fixture(n);other=self.rows['34460' if n=='73197' else '73197']
+   for field,val in (('candidate_sha256','0'*64),('candidate_size_bytes',other[1]),('pages',other[2]),('document_id',other[3]),('qpdf_backend','qpdf_cli_exact_linearization_warning'),('revision_profile','hybrid_xref_candidate')):
+    q=copy.deepcopy(r);ii=copy.deepcopy(i);q[field]=val
+    if field in ('candidate_sha256','candidate_size_bytes'):ii['candidate'][{'candidate_sha256':'sha256','candidate_size_bytes':'size_bytes'}[field]]=val
+    if field=='pages':ii['declared_page_count']=val
+    if field=='document_id':ii[field]=val
+    q['publisher_runtime_binding']['intake_sha256']=sha(raw(ii))
+    with self.subTest(n=n,field=field),self.assertRaises((ValueError,KeyError)):self.verify(q,ii,b)
+   for field in ('module_sha256','policy_sha256'):
+    q=copy.deepcopy(r);bb=copy.deepcopy(b);bb[field]='9'*64;q['publisher_runtime_binding']['binding_sha256']=sha(raw(bb))
+    if field=='module_sha256':q['publisher_runtime_binding'][field]=bb[field]
+    else:q[field]=bb[field]
+    with self.subTest(n=n,field=field),self.assertRaises((ValueError,KeyError)):self.verify(q,i,bb)
+ def test_unrelated_profile_cannot_use_annex_marker(self):
+  r,i,b=self.fixture('20');r['navigation']['exact_mk_annex_uri_profile']='exact_mk73197_mk34460_single_revision_official_mailto_v1'
+  with self.assertRaises((ValueError,KeyError)):self.verify(r,i,b)
+ def test_preceding_mk69581_profile_retains_exact_pair_binding(self):
+  r,i,b=MK69581ReceiptTests().mk_fixture();self.assertFalse(self.verify(r,i,b)['publication_authorized'])
+  _,_,next_b=self.exact_fixture('73197')
+  r['policy_sha256']=next_b['policy_sha256'];r['publisher_runtime_binding'].update(binding_sha256=sha(raw(next_b)),module_sha256=next_b['module_sha256']);self.assertFalse(self.verify(r,i,next_b)['publication_authorized'])
+  bad_b=dict(next_b,policy_sha256=b['policy_sha256']);r['policy_sha256']=bad_b['policy_sha256'];r['publisher_runtime_binding']['binding_sha256']=sha(raw(bad_b))
+  with self.assertRaises((ValueError,KeyError)):self.verify(r,i,bad_b)
+
+class MV144ExactReceiptTests(unittest.TestCase):
+ fixture=BoundReceiptMarkerTests.fixture
+ verify=BoundReceiptMarkerTests.verify
+ def mv_fixture(self):
+  r,i,b=self.fixture("29")
+  digest="913bcdf7ae3cc5f6c822ac083688bda3030cbe738d915172f5b7afaebd1a44a1"
+  doc="doc-cz-mv-2026-10-12-mv-127234-6-obp-2026"
+  i.update(document_id=doc,declared_page_count=1)
+  i["candidate"].update(sha256=digest,size_bytes=189582)
+  b.update(module_sha256="8aaf3b61c08291a44b6c75e28cf6fc633e3b1324bcf194147031a271383dc937",policy_sha256="668a7d937cac7e874427761bd1bb8d00d698a037cc8b1c0a3ae70b19e171347a")
+  r.update(document_id=doc,candidate_sha256=digest,candidate_size_bytes=189582,pages=1,revision_profile="exact_mv144_visible_xref_stream_signature_v1",qpdf_backend="qpdf_cli",policy_sha256=b["policy_sha256"])
+  r["publisher_runtime_binding"].update(binding_sha256=sha(raw(b)),module_sha256=b["module_sha256"],intake_sha256=sha(raw(i)))
+  r["navigation"]={"exact_mv144_visible_signature_profile":"exact_mv144_visible_xref_stream_signature_v1","raw_pdf_action_checks_completed":True,"raw_pdf_action_checks":2,"raw_pdf_references":177,"https_links":1,"outline_entries":0,"signature_fields":1,"signed_values":1,"signature_widgets":1,"signature_objects":[{"xref":176,"byte_range":[0,159062,188974,608],"covers_document_end":True}],"signature_trust_review_required":True,"uri_context_review_required":True}
+  return r,i,b
+ def test_exact_receipt_still_not_authorized(self):
+  result=self.verify(*self.mv_fixture())
+  for k in ("production_ready","publication_authorized","published"):self.assertIs(result[k],False)
+  for k in ("contextual_review_required","signature_trust_review_required","uri_context_review_required"):self.assertIs(result[k],True)
+ def test_navigation_mutations_fail(self):
+  r,i,b=self.mv_fixture()
+  fields={"signature_objects":[],"signature_fields":0,"signed_values":0,"signature_widgets":0,
+    "signature_trust_review_required":False,"https_links":0,"uri_context_review_required":False,
+    "raw_pdf_action_checks":1,"raw_pdf_references":176,"outline_entries":1,
+    "exact_mv144_visible_signature_profile":"other","reviewed_legacy_uri_links":1,
+    "reviewed_horizontal_rule_overlap_pixels":110,"qpdf_final_exit_code":3,
+    "verified_classic_internal_destination":True}
+  for k,v in fields.items():
+   q=copy.deepcopy(r);q["navigation"][k]=v
+   with self.subTest(k=k),self.assertRaises((ValueError,KeyError)):self.verify(q,i,b)
+  for k in ("exact_mv144_visible_signature_profile","signature_trust_review_required","uri_context_review_required"):
+   q=copy.deepcopy(r);del q["navigation"][k]
+   with self.subTest(k=k),self.assertRaises((ValueError,KeyError)):self.verify(q,i,b)
+  q=copy.deepcopy(r);q["checks"].append("qpdf_exact_linearization_warning_reviewed")
+  with self.assertRaises((ValueError,KeyError)):self.verify(q,i,b)
+ def test_source_and_runtime_rebinding_cannot_admit_other_document(self):
+  r,i,b=self.mv_fixture()
+  for k,v in (("candidate_sha256","0"*64),("candidate_size_bytes",189581),("document_id","synthetic-other"),("pages",2),("revision_profile","signed_visible_xref_candidate"),("qpdf_backend","qpdf_cli_exact_linearization_warning")):
+   q=copy.deepcopy(r);ii=copy.deepcopy(i);q[k]=v
+   if k in ("candidate_sha256","candidate_size_bytes"):ii["candidate"][{"candidate_sha256":"sha256","candidate_size_bytes":"size_bytes"}[k]]=v
+   if k=="document_id":ii[k]=v
+   if k=="pages":ii["declared_page_count"]=v
+   q["publisher_runtime_binding"]["intake_sha256"]=sha(raw(ii))
+   with self.subTest(k=k),self.assertRaises((ValueError,KeyError)):self.verify(q,ii,b)
+  for k in ("module_sha256","policy_sha256"):
+   q=copy.deepcopy(r);bb=copy.deepcopy(b);bb[k]="9"*64
+   q["publisher_runtime_binding"]["binding_sha256"]=sha(raw(bb))
+   if k=="module_sha256":q["publisher_runtime_binding"][k]=bb[k]
+   else:q[k]=bb[k]
+   with self.subTest(k=k),self.assertRaises((ValueError,KeyError)):self.verify(q,i,bb)
+ def test_foreign_profile_cannot_imitate_marker(self):
+  r,i,b=self.fixture("20")
+  r["navigation"]["exact_mv144_visible_signature_profile"]="exact_mv144_visible_xref_stream_signature_v1"
+  with self.assertRaises((ValueError,KeyError)):self.verify(r,i,b)
+
 if __name__ == "__main__":
     unittest.main()
 

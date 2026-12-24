@@ -494,13 +494,77 @@ def _mk69581_native_bindings(d):
 
 MK69581_URI_PROFILE="exact_mk69581_single_revision_one_official_historical_mailto_v1"
 
-def check_navigation(doc, *, allow_reviewed_legacy_uris=False, allow_mk69581_uri=False):
+# Individually reviewed historical MK attachment bytes only. No generic
+# mailto allowance; independently bind each exact annotation, action and graph.
+MK_ANNEX_URI_PROFILE = "exact_mk73197_mk34460_single_revision_official_mailto_v1"
+MK_ANNEX_URI_INPUTS = {
+    "062eb8434c118d36af466cc66f6a80e30f42de248b19fda8cef19c96458c7fff": (122193, 3, 125, 120, 1, 2, 3, 124),
+    "185800c980cb925e811245eb8f8cf81a0ebf2502571d2d609935defae5d72fb3": (124868, 2, 123, 2, 69, 67, 68, 117),
+}
+
+
+def _mk_annex_uri_exact(raw):
+    require(isinstance(raw, bytes), "MK annex exact candidate type")
+    row = MK_ANNEX_URI_INPUTS.get(hashlib.sha256(raw).hexdigest())
+    require(row is not None and len(raw) == row[0], "MK annex exact candidate mismatch")
+    require(revision_envelope(raw) == ("single_revision", None), "MK annex revision mismatch")
+    return row
+
+
+def _mk_annex_uri_ref_is(ref, xref):
+    return isinstance(ref, IndirectObject) and (ref.idnum, ref.generation) == (xref, 0)
+
+
+def _mk_annex_uri_raw_bindings(reader):
+    stream = reader.stream
+    position = stream.tell()
+    try:
+        stream.seek(0)
+        raw = stream.read(max(row[0] for row in MK_ANNEX_URI_INPUTS.values()) + 1)
+    finally:
+        stream.seek(position)
+    _, pages, _, root, page, annot, action, _ = _mk_annex_uri_exact(raw)
+    require(len(reader.pages) == pages and not reader.is_encrypted
+            and _mk_annex_uri_ref_is(reader.trailer.raw_get('/Root'), root), "MK annex raw root/pages")
+    refs = [(i, ref) for i, p in enumerate(reader.pages) for ref in p.get('/Annots', [])]
+    require(len(refs) == 1 and refs[0][0] == 0, "MK annex exact annotation location/count")
+    ref = refs[0][1]
+    obj = ref.get_object()
+    require(_mk_annex_uri_ref_is(ref, annot) and isinstance(obj, DictionaryObject)
+            and set(obj.keys()) == {'/Type','/Subtype','/Rect','/Border','/F','/P','/StructParent','/A'}
+            and str(obj['/Type']) == '/Annot' and str(obj['/Subtype']) == '/Link'
+            and _mk_annex_uri_ref_is(obj.raw_get('/P'), page)
+            and _mk_annex_uri_ref_is(reader.pages[0].indirect_reference, page)
+            and int(obj['/StructParent']) == 1, "MK annex exact annotation identity")
+    action_ref = obj.raw_get('/A')
+    value = action_ref.get_object()
+    require(_mk_annex_uri_ref_is(action_ref, action) and isinstance(value, DictionaryObject)
+            and set(value.keys()) == {'/S','/URI'} and str(value['/S']) == '/URI', "MK annex exact action identity")
+    _mk69581_value(str(value['/URI']), None)
+    return {id(value): id(obj)}
+
+
+def _mk_annex_uri_native_bindings(doc):
+    _, pages, xref, root, page, annot, action, _ = _mk_annex_uri_exact(doc.stream)
+    require(len(doc) == pages and not doc.is_repaired and not doc.needs_pass
+            and not doc.is_encrypted and doc.xref_length() == xref and doc.pdf_catalog() == root
+            and doc[0].xref == page, "MK annex native identity")
+    links = [(i, link) for i, p in enumerate(doc) for link in p.get_links()]
+    require(len(links) == 1 and links[0][0] == 0 and links[0][1]['xref'] == annot
+            and links[0][1]['kind'] == fitz.LINK_URI, "MK annex native exact link")
+    _mk69581_value(links[0][1]['uri'], None)
+    return {annot: (action, 'mailto', MK69581_URI_SHA)}
+
+
+def check_navigation(doc, *, allow_reviewed_legacy_uris=False, allow_mk69581_uri=False, allow_mk_annex_uri=False):
     from urllib.parse import urlsplit
 
     links = 0
     signatures = 0
-    require(not (allow_reviewed_legacy_uris and allow_mk69581_uri), "profile exceptions cannot be combined")
-    reviewed_links = _mk69581_native_bindings(doc) if allow_mk69581_uri else _reviewed_native_uri_bindings(doc) if allow_reviewed_legacy_uris else {}
+    require(sum((bool(allow_reviewed_legacy_uris), bool(allow_mk69581_uri), bool(allow_mk_annex_uri))) <= 1, "profile exceptions cannot be combined")
+    reviewed_links = (_mk_annex_uri_native_bindings(doc) if allow_mk_annex_uri else
+                      _mk69581_native_bindings(doc) if allow_mk69581_uri else
+                      _reviewed_native_uri_bindings(doc) if allow_reviewed_legacy_uris else {})
     seen_reviewed_links = set()
 
     for page in doc:
@@ -530,7 +594,7 @@ def check_navigation(doc, *, allow_reviewed_legacy_uris=False, allow_mk69581_uri
                 xref = link.get('xref')
                 if xref in reviewed_links:
                     require(xref not in seen_reviewed_links, 'duplicate historical URI link')
-                    (_mk69581_value if allow_mk69581_uri else _reviewed_uri_value)(uri, reviewed_links[xref])
+                    (_mk69581_value if allow_mk69581_uri or allow_mk_annex_uri else _reviewed_uri_value)(uri, reviewed_links[xref])
                     seen_reviewed_links.add(xref)
                     continue
                 require(
@@ -703,8 +767,8 @@ def signature_inventory(doc, raw_size, *, verified_absent=()):
 
 
 
-def check_raw_pdf_actions(reader, max_objects, *, allow_reviewed_legacy_uris=False, allow_mk69581_uri=False, verified_classic_proof=None, verified_c2pa_proof=None):
-    require(sum((bool(allow_reviewed_legacy_uris),bool(allow_mk69581_uri),verified_classic_proof is not None,verified_c2pa_proof is not None))<=1,'profile exceptions cannot be combined')
+def check_raw_pdf_actions(reader, max_objects, *, allow_reviewed_legacy_uris=False, allow_mk69581_uri=False, allow_mk_annex_uri=False, verified_classic_proof=None, verified_c2pa_proof=None):
+    require(sum((bool(allow_reviewed_legacy_uris),bool(allow_mk69581_uri),bool(allow_mk_annex_uri),verified_classic_proof is not None,verified_c2pa_proof is not None))<=1,'profile exceptions cannot be combined')
     verified_classic_root=classic_raw_action_identity(reader,verified_classic_proof) if verified_classic_proof is not None else None
     verified_c2pa_roots=c2pa_raw_action_identity(reader,verified_c2pa_proof) if verified_c2pa_proof is not None else ()
     from pypdf.generic import (
@@ -713,7 +777,9 @@ def check_raw_pdf_actions(reader, max_objects, *, allow_reviewed_legacy_uris=Fal
     )
     from urllib.parse import urlsplit
 
-    reviewed_actions = _mk69581_raw_bindings(reader) if allow_mk69581_uri else _reviewed_raw_uri_bindings(reader) if allow_reviewed_legacy_uris else {}
+    reviewed_actions = (_mk_annex_uri_raw_bindings(reader) if allow_mk_annex_uri else
+                        _mk69581_raw_bindings(reader) if allow_mk69581_uri else
+                        _reviewed_raw_uri_bindings(reader) if allow_reviewed_legacy_uris else {})
     seen_refs = set()
     seen_direct = set()
     nodes = 0
@@ -1273,6 +1339,146 @@ def signed_visible_in20_validate(raw):
     return {'profile':VISIBLE_IN20_PROFILE,'sha256':sha(raw),'bound_preflight':False,
             'certificate_trust':'separate proof required', 'reviewed_legacy_uri_links':2,
             'reviewed_horizontal_rule_overlap_pixels':110}
+
+
+# The independently reviewed MV-127234-6/OBP-2026 original alone: two
+# identical historical revisions except the visible signature wiring and
+# resources. No exception to HTTPS actions, strict QPDF, or privacy gates.
+MV144_SHA = "913bcdf7ae3cc5f6c822ac083688bda3030cbe738d915172f5b7afaebd1a44a1"
+MV144_PROFILE = "exact_mv144_visible_xref_stream_signature_v1"
+
+def signed_visible_mv144_validate(raw):
+    require(sha(raw)==MV144_SHA and len(raw)==189582, 'MV144 exact identity mismatch')
+    prefix,prev,off,end=signed_xref_read_revision(raw)
+    require((len(prefix),prev,off,end)==(101104,100542,189071,189556)
+            and sha(prefix)=="0a070a8b2c32734daf4470df0861b6c9229205365bb94a00c2325453e5334c36",
+            'MV144 strict revision envelope')
+    before=PdfReader(io.BytesIO(prefix),strict=True)
+    reader=PdfReader(io.BytesIO(raw),strict=True)
+    require(not before.is_encrypted and not reader.is_encrypted,'MV144 encrypted PDF')
+    with fitz.open(stream=prefix,filetype='pdf') as a,fitz.open(stream=raw,filetype='pdf') as b:
+        require(not a.is_repaired and not b.is_repaired and not a.is_encrypted and not b.is_encrypted
+                and a.embfile_count()==b.embfile_count()==0 and len(a)==len(b)==1
+                and a.xref_length()==158 and b.xref_length()==178,'MV144 signature inventory')
+        n=177
+        require(set(b.xref_get_keys(n))=={'Root','Info','ID','Prev','Length','Index','W','Type','Size'}
+                and b.xref_get_key(n,'Type')==('name','/XRef')
+                and signed_xref_intval(b,n,'Prev')==prev
+                and signed_xref_intval(b,n,'Size')==178
+                and signed_xref_arr(b,n,'W')==[1,4,1]
+                and signed_xref_intval(b,n,'Length')==132,'MV144 xref shape')
+        nums=[1,153,*range(158,178)]
+        require(signed_xref_arr(b,n,'Index')==[v for num in nums for v in (num,1)],
+                'MV144 exact xref index')
+        data=b.xref_stream(n);require(len(data)==132,'MV144 xref length')
+        offsets={}
+        for i,num in enumerate(nums):
+            entry=data[6*i:6*i+6];pos=int.from_bytes(entry[1:5],'big')
+            require(entry[0]==1 and entry[5]==0 and len(prefix)<pos<=off
+                    and re.match(rb'%d 0 obj\b'%num,raw[pos:]) is not None,'MV144 xref offset')
+            offsets[num]=pos
+        require(offsets[n]==off and len(set(offsets.values()))==22
+                and {i:v for i,v in reader.xref.get(0,{}).items() if v>=len(prefix)}==offsets
+                and not any(i>=158 for i in reader.xref_objStm),'MV144 parser offset disagreement')
+        require(signed_xref_ref(reader.trailer.raw_get('/Root'))==signed_xref_ref(before.trailer.raw_get('/Root'))==153
+                and signed_xref_refnum(b,n,'Root')==153
+                and signed_xref_ref(reader.trailer.raw_get('/Info'))==signed_xref_ref(before.trailer.raw_get('/Info'))==154
+                and signed_xref_refnum(b,n,'Info')==154
+                and reader.trailer['/ID']==before.trailer['/ID'],'MV144 trailer mismatch')
+        root=reader.trailer['/Root'];prior=before.trailer['/Root']
+        require('/AcroForm' not in prior and '/Perms' not in prior and '/Perms' not in root
+                and signed_xref_ref(root.raw_get('/AcroForm'))==158,'MV144 form wiring')
+        form=root['/AcroForm'];signed_xref_keys(form,{'/DA','/Fields','/SigFlags','/DR'})
+        require(int(form['/SigFlags'])==3 and signed_xref_ref(form.raw_get('/Fields'))==159
+                and len(form['/Fields'])==1 and signed_xref_ref(form['/Fields'][0])==163,'MV144 field wiring')
+        w=form['/Fields'][0].get_object()
+        signed_xref_keys(w,{'/FT','/T','/Type','/Subtype','/F','/P','/AP','/DA','/MK','/Rect','/V'})
+        require(str(w['/FT'])=='/Sig' and str(w['/Type'])=='/Annot' and str(w['/Subtype'])=='/Widget'
+                and int(w['/F'])==132 and list(map(float,w['/Rect']))==[485,10,585,60]
+                and signed_xref_ref(w.raw_get('/P'))==1
+                and signed_xref_ref(w.raw_get('/V'))==176,'MV144 widget')
+        signed_xref_keys(w['/AP'],{'/N'})
+        require(signed_xref_ref(w['/AP'].raw_get('/N'))==164,'MV144 appearance link')
+        types={160:('/Encoding','null'),161:('/Font','/Type1'),162:('/Font','/Type1'),
+               164:('/XObject','/Form'),165:('/XObject','/Form'),166:('/XObject','/Form'),
+               167:('/XObject','/Form'),170:('/FontDescriptor','null'),173:('/Font','/CIDFontType2'),
+               174:('/Font','/Type0'),175:('/XObject','/Image')}
+        for i,(typ,sub) in types.items():
+            require(b.xref_get_key(i,'Type')[1]==typ and b.xref_get_key(i,'Subtype')[1]==sub,'MV144 resource type')
+        streams={164:28,165:56,166:13,167:1213,169:60628,171:562,172:131072,175:15000}
+        require({i:len(b.xref_stream(i)) for i in range(158,177) if b.xref_is_stream(i)}==streams,
+                'MV144 resource stream inventory')
+        sig=w['/V'];signed_xref_keys(sig,{'/SubFilter','/Filter','/Type','/Contents','/ByteRange','/M'})
+        br=list(map(int,sig['/ByteRange']))
+        require(str(sig['/Type'])=='/Sig' and str(sig['/Filter'])=='/Adobe.PPKMS'
+                and str(sig['/SubFilter'])=='/ETSI.CAdES.detached'
+                and br==[0,159062,188974,608] and br[2]+br[3]==len(raw),'MV144 signature byte range')
+        pos=offsets[176];stop=raw.find(b'endobj',br[2])
+        contents=list(re.finditer(rb'/Contents[ \t\r\n]*(<([0-9A-Fa-f]+)>)',raw[pos:stop]))
+        require(pos<br[1]<br[2]<stop<off and len(contents)==1
+                and pos+contents[0].start(1)==br[1] and pos+contents[0].end(1)==br[2]
+                and bytes.fromhex(contents[0].group(2).decode())==bytes(sig['/Contents']),'MV144 CMS token mismatch')
+        prior_actions=check_raw_pdf_actions(before,20000)
+        final_actions=check_raw_pdf_actions(reader,20000)
+        require(prior_actions=={'raw_pdf_action_checks_completed':True,'raw_pdf_action_checks':2,'raw_pdf_references':157}
+                and final_actions=={'raw_pdf_action_checks_completed':True,'raw_pdf_action_checks':2,'raw_pdf_references':177},
+                'MV144 action inventory')
+        pnav=check_navigation(a);fnav=check_navigation(b)
+        require(pnav=={'https_links':1,'outline_entries':0,'signature_widgets':0,
+                       'uri_context_review_required':True,'signature_trust_review_required':False}
+                and fnav=={**pnav,'signature_widgets':1,'signature_trust_review_required':True},
+                'MV144 navigation inventory')
+        require(a[0].get_links()==b[0].get_links() and len(a[0].get_links())==1
+                and a[0].get_links()[0]['uri']=='https://mv.gov.cz/', 'MV144 click-only HTTPS link mismatch')
+        require(check_signature_fields(form,len(raw))=={'signature_fields':1,'signed_values':1},
+                'MV144 signature fields')
+        inv=signature_inventory(b,len(raw))
+        require(not signature_inventory(a,len(prefix)) and inv==[{'xref':176,'byte_range':br,'covers_document_end':True}],
+                'MV144 signature inventory mismatch')
+        require(a.metadata==b.metadata and a.get_toc()==b.get_toc(),'MV144 metadata changed')
+        for i in range(1,158):
+            x=a.xref_object(i,compressed=False);y=b.xref_object(i,compressed=False)
+            if i in (1,153):
+                extra={'Annots'} if i==1 else {'AcroForm'}
+                ak=set(a.xref_get_keys(i));bk=set(b.xref_get_keys(i))
+                require(bk==ak|extra and all(a.xref_get_key(i,k)==b.xref_get_key(i,k) for k in ak-extra),
+                        'MV144 historical dictionary changed')
+            else:require(x==y,'MV144 historical object changed')
+            require(a.xref_is_stream(i)==b.xref_is_stream(i),'MV144 historical stream type')
+            if a.xref_is_stream(i):require(a.xref_stream(i)==b.xref_stream(i),'MV144 historical stream changed')
+        require([signed_xref_ref(v) for v in before.pages[0]['/Annots']]==[2]
+                and [signed_xref_ref(v) for v in reader.pages[0]['/Annots']]==[2,163],
+                'MV144 existing link or signature annotation changed')
+        pa,pb=a[0],b[0]
+        require(pa.rect==pb.rect and pa.rotation==pb.rotation==0 and pa.rect.width*pa.rect.height<=20000000,
+                'MV144 page geometry')
+        require(pa.get_pixmap(annots=False,alpha=False).samples==pb.get_pixmap(annots=False,alpha=False).samples,
+                'MV144 underlying page appearance changed')
+        old=pa.get_pixmap(alpha=False);new=pb.get_pixmap(alpha=False)
+        require(old.width==new.width and old.height==new.height and old.n==new.n==3,'MV144 raster geometry')
+        widget=pb.first_widget
+        require(widget is not None and widget.next is None and widget.field_type_string=='Signature','MV144 native widget')
+        rect=widget.rect
+        require(pa.rect.contains(rect) and rect.width==100 and rect.height==50
+                and rect.x0==485 and rect.x1==585,'MV144 widget bounds')
+        require(not any(fitz.Rect(v[:4]).intersects(rect) for v in pa.get_text('words'))
+                and set(pa.get_pixmap(clip=rect,alpha=False).samples)=={255},'MV144 signature region not blank')
+        ox,oy,ex,ey=rect.irect;osamp=old.samples;nsamp=new.samples;changed=False
+        for y in range(old.height):
+            off0=y*old.width*3;off1=off0+old.width*3
+            if oy<=y<ey:
+                a0=off0+ox*3;a1=off0+ex*3
+                require(osamp[off0:a0]==nsamp[off0:a0] and osamp[a1:off1]==nsamp[a1:off1],
+                        'MV144 signature pixels outside rectangle')
+                changed|=osamp[a0:a1]!=nsamp[a0:a1]
+            else:require(osamp[off0:off1]==nsamp[off0:off1],'MV144 signature pixels outside rectangle')
+        require(changed,'MV144 visible signature not rendered')
+        prev_words={(v[:4],v[4]) for v in pa.get_text('words')}
+        final_words={(v[:4],v[4]) for v in pb.get_text('words')}
+        require(prev_words<=final_words and all(fitz.Rect(rect.x0,rect.y0,rect.x1,rect.y1+0.25).contains(fitz.Rect(v[0])) for v in final_words-prev_words),
+                'MV144 signature text outside widget')
+    return {'profile':MV144_PROFILE,'sha256':sha(raw),'bound_preflight':False,
+            'certificate_trust':'separate proof required'}
 
 
 """Candidate helpers for exactly two digest-pinned iText visible-signature PDFs.
@@ -1903,6 +2109,11 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
         and 'signed_visible_in20_xref_candidate' in profile.get('revision_profiles',[]) and expected_sha==VISIBLE_IN20_SHA)
     classic_enabled=(publisher_poppler_free and profile.get('exact_classic_signed_profile')=='exact_itext_visible_classic_signature_v1' and 'exact_itext_visible_classic_signature_v1' in profile.get('revision_profiles',[]) and expected_sha in VISIBLE_CLASSIC_INPUTS)
     linearized_enabled=exact_linearized_profile_enabled(profile,publisher_poppler_free,expected_sha)
+    mv144_enabled=(publisher_poppler_free and expected_sha==MV144_SHA
+        and profile.get('exact_mv144_visible_signature_profile')==MV144_PROFILE
+        and MV144_PROFILE in profile.get('revision_profiles',[]))
+    if expected_sha==MV144_SHA:
+        require(mv144_enabled and declared_pages==1,'MV144 exact profile not authorized by bound policy')
     try:
         revision_profile, prefix = revision_envelope(raw)
     except ValueError:
@@ -1913,14 +2124,23 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
             prefix=raw[:VISIBLE_CLASSIC_INPUTS[expected_sha][1]]
             revision_profile='exact_itext_visible_classic_signature_v1'
         else:
-            if not (signed_xref_enabled or visible_enabled or visible_in20_enabled): raise
+            if not (signed_xref_enabled or visible_enabled or visible_in20_enabled or mv144_enabled): raise
             prefix,_,_,_=signed_xref_read_revision(raw)
-            revision_profile=('signed_visible_in20_xref_candidate' if visible_in20_enabled else
+            revision_profile=(MV144_PROFILE if mv144_enabled else
+                              'signed_visible_in20_xref_candidate' if visible_in20_enabled else
                               'signed_visible_xref_candidate' if visible_enabled else 'signed_xref_stream_candidate')
+    if mv144_enabled:
+        require(revision_profile==MV144_PROFILE and prefix is not None, 'MV144 exact signed revision route')
     mk69581_enabled=(expected_sha==MK69581_SHA and publisher_poppler_free and profile.get("exact_mk69581_uri_profile")==MK69581_URI_PROFILE)
     if mk69581_enabled:
         _mk69581_exact(raw)
         require(revision_profile=="single_revision" and prefix is None and declared_pages==3, "MK69581 single-revision identity mismatch")
+    mk_annex_uri_enabled = (expected_sha in MK_ANNEX_URI_INPUTS and publisher_poppler_free
+                            and profile.get("exact_mk_annex_uri_profile") == MK_ANNEX_URI_PROFILE)
+    if mk_annex_uri_enabled:
+        mk_annex_row = _mk_annex_uri_exact(raw)
+        require(revision_profile == "single_revision" and prefix is None
+                and declared_pages == mk_annex_row[1], "MK annex single-revision identity mismatch")
     # All parsers read a private immutable Linux memfd snapshot, never the
     # mutable Drive path or a copied file in public Git.
     import fcntl
@@ -1962,9 +2182,10 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
                 classic_prefix_qpdf(prefix_path,classic_proof)
             finally: os.close(prefix_fd)
             qpdf_backend=qpdf_check(path)
-        elif revision_profile in ('signed_xref_stream_candidate','signed_visible_xref_candidate','signed_visible_in20_xref_candidate'):
+        elif revision_profile in ('signed_xref_stream_candidate','signed_visible_xref_candidate','signed_visible_in20_xref_candidate',MV144_PROFILE):
             require(Path(path).read_bytes()==raw,'signed sealed input mismatch')
-            signed_proof=(signed_visible_in20_validate(raw) if revision_profile=='signed_visible_in20_xref_candidate'
+            signed_proof=(signed_visible_mv144_validate(raw) if revision_profile==MV144_PROFILE
+                else signed_visible_in20_validate(raw) if revision_profile=='signed_visible_in20_xref_candidate'
                 else signed_visible_xref_validate(raw) if revision_profile=='signed_visible_xref_candidate'
                 else signed_xref_validate(raw,check_actions=check_raw_pdf_actions,check_navigation=check_navigation,
                 check_signature_fields=check_signature_fields,signature_inventory=signature_inventory))
@@ -1978,7 +2199,7 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
                 require(Path(prefix_path).read_bytes()==prefix,'signed prefix differs')
                 require(qpdf_check(prefix_path)=='qpdf_cli','signed prefix native check failed')
             finally: os.close(prefix_fd)
-            if revision_profile in ('signed_visible_xref_candidate','signed_visible_in20_xref_candidate'):qpdf_check(path)
+            if revision_profile in ('signed_visible_xref_candidate','signed_visible_in20_xref_candidate',MV144_PROFILE):qpdf_check(path)
             else:signed_xref_qpdf(path,['--check'],signed_proof)
             qpdf_backend='qpdf_cli'
         else:
@@ -1992,7 +2213,7 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
             )
             require(not doc.is_encrypted and not doc.is_repaired and pages == len(reader.pages) == declared_pages and 0 < pages <= profile['max_pages'], 'page count or parser disagreement')
             raw_action_info = check_raw_pdf_actions(
-                reader, profile['max_objects'],allow_reviewed_legacy_uris=revision_profile=='signed_visible_in20_xref_candidate', allow_mk69581_uri=mk69581_enabled, verified_classic_proof=classic_proof
+                reader, profile['max_objects'],allow_reviewed_legacy_uris=revision_profile=='signed_visible_in20_xref_candidate', allow_mk69581_uri=mk69581_enabled, allow_mk_annex_uri=mk_annex_uri_enabled, verified_classic_proof=classic_proof
             )
             if prefix is not None and signed_proof is None and classic_proof is None:
                 compare_hybrid_prefix(prefix, doc)
@@ -2002,10 +2223,20 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
                 form = form.get_object()
                 signature_info = check_signature_fields(form, len(raw))
             require(doc.embfile_count() == 0, 'embedded files')
-            navigation = check_navigation(doc,allow_reviewed_legacy_uris=revision_profile=='signed_visible_in20_xref_candidate',allow_mk69581_uri=mk69581_enabled)
+            navigation = check_navigation(doc,allow_reviewed_legacy_uris=revision_profile=='signed_visible_in20_xref_candidate',allow_mk69581_uri=mk69581_enabled,allow_mk_annex_uri=mk_annex_uri_enabled)
             signature_objects = signature_inventory(doc, len(raw), verified_absent=classic_proof['verified_absent'] if classic_proof else ())
             if mk69581_enabled:
                 require(form is None and not signature_objects and navigation["signature_widgets"]==0 and navigation.get("reviewed_legacy_uri_links")==1 and navigation["https_links"]==0 and navigation["uri_context_review_required"] is True, "MK69581 exact navigation/signature mismatch")
+            if mk_annex_uri_enabled:
+                require(qpdf_backend == "qpdf_cli" and form is None and not signature_objects
+                        and signature_info == {"signature_fields": 0, "signed_values": 0}
+                        and navigation["signature_widgets"] == 0 and navigation.get("reviewed_legacy_uri_links") == 1
+                        and navigation["https_links"] == 0 and navigation["outline_entries"] == 0
+                        and navigation["signature_trust_review_required"] is False
+                        and navigation["uri_context_review_required"] is True
+                        and raw_action_info["raw_pdf_action_checks"] == 2
+                        and raw_action_info["raw_pdf_references"] == mk_annex_row[-1],
+                        "MK annex exact navigation/signature/graph mismatch")
             if linearized_proof is not None:
                 require(raw_action_info['raw_pdf_action_checks']==0 and raw_action_info['raw_pdf_references']==linearized_proof['xref_rows']-1 and navigation['signature_widgets']==1 and navigation['https_links']==0 and navigation['outline_entries']==0 and navigation['uri_context_review_required'] is False and navigation['signature_trust_review_required'] is True and signature_info=={'signature_fields':1,'signed_values':1} and len(signature_objects)==1 and signature_objects[0]['covers_document_end'],'linearized active/navigation/signature mismatch')
             # Object budget already enforced.
@@ -2057,6 +2288,9 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
             return {'schema':'cannainsider-cloud-simple-pdf-preflight-v1','status':'development_preflight_completed','candidate_sha256':expected_sha,'candidate_size_bytes':len(raw),'qpdf_backend':qpdf_backend,'policy_sha256':policy_sha,'pages':pages,'decoded_streams':streams,'metadata_streams':metadata_streams,'decoded_bytes':total_decoded,'text_pages':text_pages,'revision_profile':revision_profile,'checks':['qpdf_check','pypdf_strict','pymupdf_no_repair',crosscheck,'sealed_exact_bytes']+(['qpdf_exact_linearization_warning_reviewed'] if linearized_proof else []),'navigation':{
                 **navigation,
                 **({'exact_mk69581_uri_profile':MK69581_URI_PROFILE} if mk69581_enabled else {}),
+                **({'exact_mk_annex_uri_profile':MK_ANNEX_URI_PROFILE} if mk_annex_uri_enabled else {}),
+
+                **({'exact_mv144_visible_signature_profile':MV144_PROFILE} if mv144_enabled else {}),
                 **({'reviewed_horizontal_rule_overlap_pixels':signed_proof['reviewed_horizontal_rule_overlap_pixels']}
                    if revision_profile=='signed_visible_in20_xref_candidate' else {}),
                 **({'verified_classic_internal_destination':True,'verified_classic_absent_xref_count':len(classic_proof['verified_absent'])} if classic_proof else {}),

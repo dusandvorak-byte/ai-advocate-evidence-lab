@@ -329,6 +329,61 @@ class MK69581ProfileRegression(unittest.TestCase):
   with pymupdf.open(stream=raw,filetype="pdf") as doc:
    with self.assertRaises(ValueError):PRE.check_navigation(doc,allow_mk69581_uri=True,allow_reviewed_legacy_uris=True)
 
+class MKAnnexURIProfileRegression(unittest.TestCase):
+ def test_exact_profile_and_only_two_identity_rows(self):
+  policy = json.loads(SOURCE.with_name('private-pdf-policy-publisher-bound.json').read_bytes())['simple_pdf_profile']
+  self.assertEqual(policy['exact_mk_annex_uri_profile'], PRE.MK_ANNEX_URI_PROFILE)
+  self.assertEqual(policy['exact_mk69581_uri_profile'], PRE.MK69581_URI_PROFILE)
+  self.assertEqual(PRE.MK_ANNEX_URI_INPUTS, {
+   '062eb8434c118d36af466cc66f6a80e30f42de248b19fda8cef19c96458c7fff':(122193,3,125,120,1,2,3,124),
+   '185800c980cb925e811245eb8f8cf81a0ebf2502571d2d609935defae5d72fb3':(124868,2,123,2,69,67,68,117),
+  })
+  self.assertNotIn(PRE.MK69581_SHA, PRE.MK_ANNEX_URI_INPUTS)
+ def test_synthetic_same_mailto_cannot_use_exact_profile(self):
+  import io
+  from pypdf import PdfReader
+  raw=MK69581ProfileRegression().make_pdf('mailto:epodatelna@mkcr.cz')
+  for kw in ({},{'allow_mk_annex_uri':True},{'allow_mk_annex_uri':True,'allow_mk69581_uri':True},{'allow_mk_annex_uri':True,'allow_reviewed_legacy_uris':True}):
+   with self.subTest(kw=kw):
+    with self.assertRaises(ValueError):PRE.check_raw_pdf_actions(PdfReader(io.BytesIO(raw),strict=True),20000,**kw)
+    with pymupdf.open(stream=raw,filetype='pdf') as doc:
+     with self.assertRaises(ValueError):PRE.check_navigation(doc,**kw)
+  with self.assertRaises(ValueError):PRE.check_raw_pdf_actions(PdfReader(io.BytesIO(raw),strict=True),20000,allow_mk_annex_uri=True,verified_c2pa_proof={})
+  with self.assertRaises(ValueError):PRE.check_raw_pdf_actions(PdfReader(io.BytesIO(raw),strict=True),20000,allow_mk_annex_uri=True,verified_classic_proof={})
+ def test_wrong_uri_and_no_broad_https_exception(self):
+  import io
+  from pypdf import PdfReader
+  for uri in ('mailto:other@mkcr.cz','mailto:epodatelna@mkcr.cz?x=y','mailto:epodatelna@mkcr.cz#fragment','https://example.org','mailto:epodatelna@mkcr.cz\n'):
+   with self.subTest(uri=uri):
+    raw=MK69581ProfileRegression().make_pdf(uri)
+    with self.assertRaises(ValueError):PRE.check_raw_pdf_actions(PdfReader(io.BytesIO(raw),strict=True),20000,allow_mk_annex_uri=True)
+    with pymupdf.open(stream=raw,filetype='pdf') as doc:
+     with self.assertRaises(ValueError):PRE.check_navigation(doc,allow_mk_annex_uri=True)
+  raw=MK69581ProfileRegression().make_pdf('https://example.org')
+  self.assertTrue(PRE.check_raw_pdf_actions(PdfReader(io.BytesIO(raw),strict=True),20000)['raw_pdf_action_checks_completed'])
+  with pymupdf.open(stream=raw,filetype='pdf') as doc:self.assertEqual(PRE.check_navigation(doc)['https_links'],1)
+
+class MV144ExactVisibleSignatureTests(unittest.TestCase):
+ def test_unrelated_bytes_and_synthetic_visible_widget_never_admitted(self):
+  for raw in (b'',bytes(189582),b'X'*189582,fixture(),fixture(visible=True)):
+   with self.subTest(length=len(raw)),self.assertRaisesRegex(ValueError,'exact identity mismatch'):
+    PRE.signed_visible_mv144_validate(raw)
+ def test_profile_requires_bound_exact_identity(self):
+  policy=SOURCE.with_name('private-pdf-policy-publisher-bound.json')
+  p=json.loads(policy.read_bytes())['simple_pdf_profile']
+  self.assertEqual(p['exact_mv144_visible_signature_profile'],PRE.MV144_PROFILE)
+  self.assertIn(PRE.MV144_PROFILE,p['revision_profiles'])
+  for raw in (fixture(visible=True),):
+   with tempfile.TemporaryDirectory() as d:
+    path=Path(d)/'signed-synthetic.pdf';path.write_bytes(raw)
+    from unittest.mock import patch
+    with patch.object(PRE,'signed_visible_mv144_validate',side_effect=AssertionError('unexpected exact route')):
+     with self.assertRaises((ValueError,RuntimeError)):
+      PRE.inspect_structure(path,expected_sha=PRE.sha(raw),expected_size=len(raw),declared_pages=1,policy_sha=PRE.sha(policy.read_bytes()),policy_path=policy,publisher_poppler_free=True)
+ def test_profile_never_allows_qpdf_warning(self):
+  with self.assertRaisesRegex(ValueError,'missing validated signed xref proof'):
+   PRE.signed_xref_qpdf_result(3,b'',b'warning','/tmp/synthetic.pdf',{'profile':PRE.MV144_PROFILE,'reported_object_count':178,'highest_indexed_object':177})
+
 if __name__ == '__main__':
     unittest.main()
 
