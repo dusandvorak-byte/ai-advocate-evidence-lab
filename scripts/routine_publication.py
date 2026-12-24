@@ -552,7 +552,7 @@ def verified_publisher_handoff(base,head,changes):
     capsule_contract=import_at("publisher_capsule_contract",ROOT/"ops/release-pipeline/publisher_capsule.py")
     commits=git("rev-list","--reverse","--topo-order",base+".."+head,"--",PUBLISHER_AUTH,PUBLISHER_CAPSULE,PUBLISHER_SOURCE).decode().splitlines()
     require(commits,"Publisher paths changed without a transaction")
-    covered=set();sources=set()
+    covered=set();sources=set();a10_sources=set()
     for commit in commits:
         parents=git("rev-list","--parents","-n","1",commit).decode().split()
         require(len(parents)==2,"Publisher transaction commit must have one parent")
@@ -560,6 +560,21 @@ def verified_publisher_handoff(base,head,changes):
         if paths=={PUBLISHER_AUTH,PUBLISHER_CAPSULE}:
             raw_capsule=git("show",commit+":"+PUBLISHER_CAPSULE)
             raw_auth=git("show",commit+":"+PUBLISHER_AUTH)
+            typed=capsule_contract.parse(raw_capsule)
+            if "public_copy_sha_reconciliation_20_v1" in typed:
+                # Exact typed D1-only metadata handoff is neither ordinary PDF
+                # append nor a legacy publication authorization. Authenticate
+                # only its source/capsule paths using the same Publisher parser.
+                a10=import_at("publisher_a10_exact",ROOT/"cannainsider3/a10-same-worker-transaction.py")
+                require(parent==typed.get("source_sha") and parent in a10_sources,
+                        "A10 authorization is not immediate child of its verified source")
+                for path in (PUBLISHER_CAPSULE,PUBLISHER_AUTH):
+                    require(re.fullmatch(rb"100644 blob [a-f0-9]{40}\t"+re.escape(path.encode())+rb"\n",
+                        git("ls-tree",commit,"--",path)),"A10 authorization path is not a regular Git blob")
+                a10.verify_capsule(raw_capsule,raw_auth,git("show",parent+":"+a10.LEDGER_PATH),
+                                  git("show",parent+":"+a10.INVENTORY_PATH))
+                covered.update(paths)
+                continue
             cap=capsule_contract.verify_capsule(raw_capsule,raw_auth)
             source=cap["source_sha"]
             if "archive_restoration_v1" in cap:
@@ -582,7 +597,18 @@ def verified_publisher_handoff(base,head,changes):
         else:
             require(paths and all(rel.startswith(PUBLISHER_SOURCE) for rel in paths),"Publisher transaction changes unrelated paths")
             require(all(status in ("A","M","D") for status,_ in delta),"invalid Publisher source status")
-            sources.add(commit);covered.update(paths)
+            a10_path=PUBLISHER_SOURCE+"a10-ready20.json"
+            if any(path==a10_path and status in ("A","M") for status,path in delta):
+                a10=import_at("publisher_a10_exact",ROOT/"cannainsider3/a10-same-worker-transaction.py")
+                require(paths=={a10.INVENTORY_PATH} and len(delta)==1 and
+                    re.fullmatch(rb"100644 blob [a-f0-9]{40}\t"+re.escape(a10_path.encode())+rb"\n",
+                        git("ls-tree",commit,"--",a10_path)),"A10 source handoff is not an isolated regular inventory")
+                inventory=capsule_contract.parse(git("show",commit+":"+a10_path))
+                expected={"schema_version":1,a10.KIND:a10.reviewed_inventory(git("show",commit+":"+a10.LEDGER_PATH))}
+                require(inventory==expected and type(inventory["schema_version"]) is int,"A10 source inventory differs")
+                a10_sources.add(commit)
+            else:sources.add(commit)
+            covered.update(paths)
     require(relevant<=covered,"unverified Publisher path in comparison delta")
     return frozenset(relevant)
 
@@ -692,6 +718,18 @@ def reviewed_mk69581_paths(base,head,changes):
     if base != MK69581_REVIEW_BASE or not exact_reviewed_delta(base,head,changes,MK69581_REVIEW_DELTA):
         return frozenset()
     return frozenset(rel for _,rel in MK69581_REVIEW_DELTA)
+
+# Exact new cloud-only A10 module and synthetic tests; never a wildcard for
+# metadata/registry changes. A normal incremental audit remains mandatory.
+A10_SAME_WORKER_CODE_DELTA = {
+    ("A","cannainsider3/a10-same-worker-transaction.py"): (None,"94c5da97267618c04a76c0aa466e7b33845284eb"),
+    ("A","cannainsider3/test_a10_same_worker_transaction.py"): (None,"df4d9a2554727e6016aad1eeb74c1440c9245b6b"),
+}
+
+def reviewed_a10_same_worker_paths(base,head,changes):
+    if not exact_reviewed_delta(base,head,changes,A10_SAME_WORKER_CODE_DELTA):
+        return frozenset()
+    return frozenset(rel for _,rel in A10_SAME_WORKER_CODE_DELTA)
 
 def reviewed_capsule_paths(base,head,changes):
     verified=set()
@@ -942,7 +980,7 @@ def find_baseline(root,current):
                 rel="scripts/reconcile-public-pdfs.mjs"
                 reconciliation_migration=is_repair_reconciliation_migration(
                     git("show",base+":"+rel),git("show",current["source_commit"]+":"+rel))
-            plan=route_delta(delta,verified_publisher_paths=verified_publisher_handoff(base,current["source_commit"],delta)|reviewed_capsule_paths(base,current["source_commit"],delta)|reviewed_publisher_technical_paths(base,current["source_commit"],delta)|reviewed_charta_paths(base,current["source_commit"],delta),reviewed_web_only_infra=exact_reviewed_delta(base,current["source_commit"],delta,WEB_ONLY_INFRA_DELTA),experimental_cleanup=cleanup,
+            plan=route_delta(delta,verified_publisher_paths=verified_publisher_handoff(base,current["source_commit"],delta)|reviewed_capsule_paths(base,current["source_commit"],delta)|reviewed_publisher_technical_paths(base,current["source_commit"],delta)|reviewed_charta_paths(base,current["source_commit"],delta)|reviewed_a10_same_worker_paths(base,current["source_commit"],delta),reviewed_web_only_infra=exact_reviewed_delta(base,current["source_commit"],delta,WEB_ONLY_INFRA_DELTA),experimental_cleanup=cleanup,
                 reviewed_presentation=is_reviewed_presentation(base,current["source_commit"],delta),
                 reviewed_current_nav_repair=exact_reviewed_delta(base,current["source_commit"],delta,CURRENT_NAV_REPAIR_DELTA),
                 reviewed_attachment_dates=exact_reviewed_delta(base,current["source_commit"],delta,ATTACHMENT_DATE_DELTA),

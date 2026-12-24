@@ -434,6 +434,43 @@ class RoutineTests(unittest.TestCase):
         for extra in [("A",".release/cannainsider-source/documents/unknown.pdf"),("M",".release/unrelated.json"),("M","web/index.html")]:
             with self.assertRaises(ValueError): r.route_delta(delta+[extra],verified_publisher_paths=verified,reviewed_web_only_infra=True)
 
+    def test_exact_a10_source_auth_is_known_metadata_only_handoff(self):
+        a=r.import_at("a10_exact_test",r.ROOT/"cannainsider3/a10-same-worker-transaction.py")
+        ledger=(r.ROOT/a.LEDGER_PATH).read_bytes();typed=a.reviewed_inventory(ledger)
+        base,source,auth="1"*40,"2"*40,"3"*40
+        inventory=a.enc({"schema_version":1,a.KIND:typed})
+        cap=a.enc({"schema_version":1,"source_sha":source,"prior_release_sha":a.PRIOR_REV,
+                   "prior_worker_version":a.WORKER,"documents":[],a.KIND:typed})
+        approval=a.enc({"schema_version":1,"authorization_scope":a.contract.SCOPE,"authorized":True,
+                        "authorized_target_sha":source,"capsule_sha256":a.sha(cap)})
+        source_delta=[("A",a.INVENTORY_PATH)]
+        auth_delta=[("M",r.PUBLISHER_AUTH),("M",r.PUBLISHER_CAPSULE)]
+        def fixture(extra=False,tamper=False,symlink=False):
+            def fake_git(*args):
+                if args[:2]==("rev-list","--reverse"):return (source+"\n"+auth+"\n").encode()
+                if args[:4]==("rev-list","--parents","-n","1"):
+                    commit=args[-1];return (commit+" "+(base if commit==source else source)+"\n").encode()
+                if args[:3]==("diff","--name-status","-z"):
+                    changes=(source_delta+([("A",r.PUBLISHER_SOURCE+"extra.pdf")] if extra else [])) if args[-1]==source else auth_delta
+                    return b"\0".join(x for tag,path in changes for x in (tag.encode(),path.encode()))+b"\0"
+                if args[0]=="show":
+                    values={source+":"+a.LEDGER_PATH:ledger,source+":"+a.INVENTORY_PATH:(b"{}" if tamper else inventory),
+                            auth+":"+r.PUBLISHER_CAPSULE:cap,auth+":"+r.PUBLISHER_AUTH:approval}
+                    return values[args[1]]
+                if args[0]=="ls-tree":
+                    return (("120000" if symlink else "100644")+" blob "+"a"*40+"\t"+args[-1]+"\n").encode()
+                raise AssertionError(args)
+            return fake_git
+        combined=source_delta+auth_delta
+        with patch.object(r,"git",side_effect=fixture()):
+            verified=r.verified_publisher_handoff(base,auth,combined)
+            self.assertEqual(verified,{p for _,p in combined})
+            self.assertEqual(r.route_delta(combined,verified_publisher_paths=verified)[1][:2],(set(),set()))
+        for kw in ({"extra":True},{"tamper":True},{"symlink":True}):
+            with self.subTest(kw=kw),patch.object(r,"git",side_effect=fixture(**kw)),self.assertRaises(ValueError):
+                r.verified_publisher_handoff(base,auth,combined)
+        with self.assertRaises(ValueError):r.route_delta(combined)
+
     def test_exact_web_only_infra_migration_is_blob_pinned(self):
         delta=list(r.WEB_ONLY_INFRA_DELTA)
         with self.assertRaises(ValueError):
