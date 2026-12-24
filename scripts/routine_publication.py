@@ -932,6 +932,24 @@ A10_SAME_WORKER_DIAGNOSTIC_SUCCESSOR_DELTA = {
     for (_,rel),(_,after) in A10_SAME_WORKER_DIAGNOSTIC_DELTA.items()
 }
 
+# Exact generated-fixture diagnosis after completed #509; only test fixture
+# preparation and its regression source, bound to the verified #590 audit.
+A10_GENERATED_FIXTURE_BASE = "4dccbbe918df7ff7be7d38cb356ce7c47bc49559"
+A10_GENERATED_FIXTURE_DELTA = {
+    ("M","cannainsider3/a10-transport-contract.py"): ("ef1010ce86e16af946c371f2369368ea242afa41","bbcff3d39bc0732da1190c4f6ff526da635760ba"),
+    ("M","cannainsider3/test_a10_transport_contract.py"): ("267a7d19608a8c2200e557939251e19925d42ecc","28d9bc4a9012f89dd6fc7f0363ac72298bf39ab1"),
+}
+A10_GENERATED_FIXTURE_AUDIT_FILES = frozenset({("M","scripts/routine_publication.py"),
+    ("M","ops/whole-tree-reuse/test_routine_publication.py")})
+
+def reviewed_a10_generated_fixture_paths(base,head,changes):
+    expected=set(A10_GENERATED_FIXTURE_DELTA)|A10_GENERATED_FIXTURE_AUDIT_FILES
+    if (base!=A10_GENERATED_FIXTURE_BASE or not SHA.fullmatch(head)
+            or len(changes)!=len(expected) or set(changes)!=expected
+            or not exact_reviewed_delta(base,head,changes,A10_GENERATED_FIXTURE_DELTA)):
+        return frozenset()
+    return frozenset(rel for _,rel in A10_GENERATED_FIXTURE_DELTA)
+
 def reviewed_a10_same_worker_paths(base,head,changes):
     for delta in (A10_SAME_WORKER_CODE_DELTA,A10_SAME_WORKER_DIAGNOSTIC_DELTA,
                   A10_SAME_WORKER_DIAGNOSTIC_SUCCESSOR_DELTA):
@@ -1266,7 +1284,7 @@ def find_baseline(root,current):
             a10_a11_joint_paths=reviewed_a10_a11_joint_paths(base,current["source_commit"],full_delta,verified_handoff)
             verified_snow_paths=(frozenset(SNOW_PATHS) if base==SNOW_BASE and
                                  frozenset(SNOW_PATHS)<=verified_handoff else frozenset())
-            plan=route_delta(delta,verified_publisher_paths=verified_handoff|a10_a11_joint_paths|reviewed_capsule_paths(base,current["source_commit"],delta)|reviewed_publisher_technical_paths(base,current["source_commit"],delta)|reviewed_charta_paths(base,current["source_commit"],delta)|reviewed_a10_same_worker_paths(base,current["source_commit"],delta),reviewed_web_only_infra=exact_reviewed_delta(base,current["source_commit"],delta,WEB_ONLY_INFRA_DELTA),experimental_cleanup=cleanup,
+            plan=route_delta(delta,verified_publisher_paths=verified_handoff|a10_a11_joint_paths|reviewed_capsule_paths(base,current["source_commit"],delta)|reviewed_publisher_technical_paths(base,current["source_commit"],delta)|reviewed_charta_paths(base,current["source_commit"],delta)|reviewed_a10_same_worker_paths(base,current["source_commit"],delta)|reviewed_a10_generated_fixture_paths(base,current["source_commit"],full_delta),reviewed_web_only_infra=exact_reviewed_delta(base,current["source_commit"],delta,WEB_ONLY_INFRA_DELTA),experimental_cleanup=cleanup,
                 reviewed_presentation=is_reviewed_presentation(base,current["source_commit"],delta),
                 reviewed_current_nav_repair=exact_reviewed_delta(base,current["source_commit"],delta,CURRENT_NAV_REPAIR_DELTA),
                 reviewed_attachment_dates=exact_reviewed_delta(base,current["source_commit"],delta,ATTACHMENT_DATE_DELTA),

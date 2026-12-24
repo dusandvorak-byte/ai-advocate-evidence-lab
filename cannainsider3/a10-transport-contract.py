@@ -196,6 +196,18 @@ def verify_capsule(raw,auth_raw,ledger_raw,inventory_raw,prior_manifest_raw,runt
         and type(inv.get('schema_version')) is int,'A10 exact Worker correction differs from isolated reviewed source')
     return cap
 
+def patch_generated_unified_fixture(work):
+    """Add the reviewed original hash to the historical synthetic D1 fixture only."""
+    fixture=work/'cannainsider3/unified-preview-worker.test.mjs'
+    raw=fixture.read_bytes()
+    req(not fixture.is_symlink(),'A10 exact generated test fixture is not regular')
+    before=b'sha256:d.pdf?d.sha256:(d.registry_sha256??null)}}'
+    after=(b"sha256:d.pdf?d.sha256:(d.registry_sha256??null),..."
+           b"(d.id==='doc-cz-msz-pha-2026-10-01-3-kzn-974-2026-114'?"
+           b"{source_original_sha256:'8d24d78a97051ab6ed70c55806277f74880a7e06d6216101976ff6a53b5a5aaf'}:{})}}")
+    req(raw.count(before)==1,'A10 exact generated D1 test fixture seam differs')
+    fixture.write_bytes(raw.replace(before,after,1))
+
 def install_worker(work,manifest):
     """Apply only to marker-bearing candidate; no-marker build stays bit-identical."""
     if not verify_manifest(manifest):return set()
@@ -214,6 +226,7 @@ def install_worker(work,manifest):
     test=(HERE/Path(TEST_PATH).name).read_bytes()
     req(sha(test)==TEST_SHA,'A10 exact transport regression source differs')
     with (work/TEST_PATH).open('xb') as f:f.write(test)
+    patch_generated_unified_fixture(work)
     return {MODULE_PATH,TEST_PATH}
 
 def verify_receipt(receipt,cap,raw,prior_manifest_raw,target_manifest_raw):
