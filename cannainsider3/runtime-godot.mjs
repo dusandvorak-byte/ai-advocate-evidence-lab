@@ -47,13 +47,14 @@ const semanticLabels=Object.freeze({
  REMEDY_SUPPLEMENT:['procedure','Doplnění opravného prostředku','Supplement to an existing remedy'],
  SUPERVISORY_REQUEST:['procedure','Žádost o dohled / přezkum','Request for supervision / review'],
  FORMAL_REMEDY:['remedy','Formální opravný prostředek','Formal remedy'],
+ JUDICIAL_CHALLENGE:['remedy','Žaloba proti rozhodnutí','Action challenging a decision'],
  PROCEDURAL_COMPLAINT:['remedy','Procesní stížnost','Procedural complaint'],
  OBJECTION_TO_HANDLING:['remedy','Námitka postupu','Objection to handling'],
  RECAPITULATION:['context','Rekapitulace / souvislost','Recapitulation / context'],
  EVIDENCE_CONTEXT:['context','Důkazní souvislost','Evidentiary context']
 });
 const stateSemantics=new Set(['DIRECT_DECISION','DIRECT_RESPONSE','DIRECT_RESPONSE_MULTI','PARTIAL_RESPONSE','PROCEDURAL_STEP','PARTIAL_ROUTING','ROUTING','PROCEDURAL_ACK','RECAPITULATION']);
-const ownSemantics=new Set(['PROCEDURAL_REPLY','PROCEDURAL_SUPPLEMENT','REMEDY_SUPPLEMENT','SUPERVISORY_REQUEST','FORMAL_REMEDY','PROCEDURAL_COMPLAINT','OBJECTION_TO_HANDLING','EVIDENCE_CONTEXT']);
+const ownSemantics=new Set(['PROCEDURAL_REPLY','PROCEDURAL_SUPPLEMENT','REMEDY_SUPPLEMENT','SUPERVISORY_REQUEST','FORMAL_REMEDY','JUDICIAL_CHALLENGE','PROCEDURAL_COMPLAINT','OBJECTION_TO_HANDLING','EVIDENCE_CONTEXT']);
 export function reviewedGodotSemantic(state,other,field){
  const unknown={group:'unknown',semantic:null,evidence:null};
  const all=state.godot_relation_evidence_v1;
@@ -64,6 +65,8 @@ export function reviewedGodotSemantic(state,other,field){
  if(a.basis!=='source_page_review' || !allowed?.has(a.semantic) || !Object.hasOwn(semanticLabels,a.semantic))return unknown;
  const w=a.witness,rest=a.other;
  if(!w||!rest||w.document_id===rest.document_id)return unknown;
+ // A judicial challenge must be witnessed by the actual challenging pleading.
+ if(a.semantic==='JUDICIAL_CHALLENGE'&&w.document_id!==other.id)return unknown;
  // The actual witness can be either endpoint; never infer it from direction.
  const docs=new Map([[state.id,state],[other.id,other]]),wd=docs.get(w.document_id),rd=docs.get(rest.document_id);
  const valid=(e,d)=>d&&d.release_excluded!==true&&PDF.test(d.public?.pdf||'')&&/^[a-f0-9]{64}$/.test(e.pdf_sha256||'')&&d.public.sha256===e.pdf_sha256;

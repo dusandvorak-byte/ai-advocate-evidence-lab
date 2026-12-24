@@ -66,6 +66,18 @@ export function institutionDisplay(doc,language='cs'){
  }
  return doc.institutionId?(language==='en'?'Institution name not recorded':'Název instituce nedoložen'):(language==='en'?'Institution not recorded':'Instituce neuvedena');
 }
+export function recordActorEvidence(row,roles,names){
+ const recipients=roles.map(r=>{
+  const pool=r.source==='justice_slalom'?row.justice_slalom?.recipients:row.recipients;
+  const matches=(Array.isArray(pool)?pool:[]).filter(x=>x?.institution_id===r.actorId&&Object.hasOwn(classificationRoles,x.role)&&classificationRoles[x.role]===r.role);
+  const raw=matches.length===1?matches[0]:null,name=names.get(r.actorId);
+  const ev=raw?.recipient_evidence_v1;
+  const proof=ev?.basis==='source_page_review'&&/^[a-f0-9]{64}$/.test(row.public?.sha256||'')&&ev.pdf_sha256===row.public.sha256&&Number.isInteger(ev.page)&&ev.page>0&&(!Number.isInteger(row.public?.source_public_page_count)||ev.page<=row.public.source_public_page_count);
+  return {...r,nameCs:name?.cs||'',nameEn:name?.en||'',reference:text(raw?.reference,250),basis:text(raw?.basis,100),unitCs:text(raw?.unit_cs,300),ambiguous:matches.length!==1,sourcePage:proof?ev.page:null,relatedReference:proof&&raw.reference===''?text(ev.reconcile_prior_reference,500):''};
+ });
+ const unknownRoles=[row.recipients,row.justice_slalom?.recipients].flatMap(x=>Array.isArray(x)?x:[]).filter(x=>!Object.hasOwn(classificationRoles,x?.role)||typeof x?.institution_id!=='string').length;
+ return {authorCs:text(row.author_cs,500),authorEn:text(row.author_en,500),recipients,unknownRoles};
+}
 export function project(api,canonical,institutionSource=null){
   const a=index(api),b=index(canonical);
   requireValue(a.size===b.size,'Source versions disagree');
@@ -135,7 +147,8 @@ export function project(api,canonical,institutionSource=null){
       add(type,target);
     }
     if(m.annex_index)add('priloha_k',m.parent_document_id);
-    return {id,pilotId:curated?.pilotId??id,caseId:curated?.caseId??'',agency:institutionLabels.get(r.institution_id)?.cs||institutionNames.get(r.institution_id)||'Instituce neuvedena',kind:TYPES.has(r.document_type)?r.document_type:'other',classification:classifyRecord(m,{dateContext,verifiedIssueDate,publicationVerification:verifiedPublicationDate(m,r)}),
+    const classification=classifyRecord(m,{dateContext,verifiedIssueDate,publicationVerification:verifiedPublicationDate(m,r)});
+    return {id,pilotId:curated?.pilotId??id,caseId:curated?.caseId??'',agency:institutionLabels.get(r.institution_id)?.cs||institutionNames.get(r.institution_id)||'Instituce neuvedena',kind:TYPES.has(r.document_type)?r.document_type:'other',classification,actorEvidence:recordActorEvidence(m,classification.roles,institutionLabels),
       title:curated?.title??(text(r.title_cs,400)||text(r.title_en,400)||id),
       titleCs:text(r.title_cs,400),titleEn:text(r.title_en,400),
       topics:Array.isArray(m.topics)?m.topics.filter(x=>typeof x==='string').map(x=>text(x,250)).filter(Boolean):[],
@@ -143,6 +156,7 @@ export function project(api,canonical,institutionSource=null){
       institutionId:text(r.institution_id,150),institutionNames:searchableInstitutions.get(r.institution_id)??[],
       caseIds:[...caseIds],
       submissionSide:text(m.submission_side,100),registerLinks:[...recorded.values()],
+      attachmentParent:['state_record_attachment','user_submission_attachment'].includes(m.document_type)&&parent?parent.id:null,
       // Project only bounded structural source-page metadata. It is not a
       // second relation registry and never creates an edge. The consumer must
       // independently match both endpoints to their exact current PDF SHA.
@@ -210,7 +224,14 @@ export function classifyRecord(row,{dateContext=null,verifiedIssueDate=null,publ
  // This exact already-reviewed authorship basis is explicit metadata, not
  // a title heuristic. It does not establish a procedural submission.
  const authoredLetter=originalType==="user_submission"&&row.id==="doc-cz-dd-charta-77-50-let-pote"&&row.submission_side_basis==="Autorský dopis Mgr. Dušana Dvořáka signatářům Charty 77; odeslání není doloženo."&&row.public?.sha256==="bd1a622798618711393634165dae5a08d60cc9c5abe026639c2242bb1242b3e0";
- if(authoredLetter){family="author_content";subtype=null}
+ if(authoredLetter){family="author_content";subtype="author_letter"}
+ // Exact source-reviewed document type, not a title heuristic or proof of dispatch.
+ const reviewedType={
+  'doc-cz-dd-2026-11-03-okte-srovnavaci-analyza':['39f0d44822491eb1df818ee419934e6e0ce27c3db0343ba8f1f125b29b5e6d2c','author_content','analysis'],
+  'doc-cz-dd-2026-10-30-kasacni-ncoz-pp-18a17':['e6050ee05a6e778316b650e99c922b9bd3bf93c445844624c05f5bab42a4889a','remedy','cassation_complaint'],
+  'doc-cz-dd-2026-10-30-kasacni-msp-18a23':['6dd8a3d4902eed49b1b20da14282fbc994e14685dcdaebf9c140cd6a6de69586','remedy','cassation_complaint']
+ }[row.id],reviewed=Array.isArray(reviewedType)&&originalType==='user_submission'&&row.public?.sha256===reviewedType[0];
+ if(reviewed){family=reviewedType[1];subtype=reviewedType[2]}
  // These are broad documented enums; neither title nor reference creates a subtype.
  const valid=v=>{if(typeof v!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(v))return null;try{const d=new Date(v+"T00:00:00Z");return d.toISOString().slice(0,10)===v?v:null}catch{return null}};
  const roles=[],seen=new Set;
@@ -219,7 +240,7 @@ export function classifyRecord(row,{dateContext=null,verifiedIssueDate=null,publ
   const key=JSON.stringify([id,role,source]);if(seen.has(key))continue;seen.add(key);roles.push({actorId:id,role,source,support:"registry_metadata"});
  }
  const pdf=row.public?.pdf,hash=row.public?.sha256,hasPdf=typeof pdf==="string"&&typeof hash==="string"&&/^[a-f0-9]{64}$/.test(hash);
- return {originalType,family,subtype,typingBasis:authoredLetter?"explicit_authorship_basis":subtype?"canonical_enum":family!=="other"?"canonical_family_only":"insufficient_specific_type",
+ return {originalType,family,subtype,typingBasis:authoredLetter?"explicit_authorship_basis":reviewed?"reviewed_public_copy_exact_hash":subtype?"canonical_enum":family!=="other"?"canonical_family_only":"insufficient_specific_type",
   direction:typeof row.submission_side==="string"?row.submission_side:null,
   roles,caseMembership:Array.isArray(row.case_ids)?row.case_ids.map(id=>({id,support:"canonical_registry_membership"})):[],
   dates:{issued:verifiedIssueDate||(!dateContext?valid(row.issue_date):null),received:valid(row.received_date),filing:null,sent:null,delivery:null,legalForce:null,
@@ -229,7 +250,7 @@ export function classifyRecord(row,{dateContext=null,verifiedIssueDate=null,publ
   events:[],relations:(Array.isArray(row.relations)?row.relations:[]).map(r=>({type:r.type,target:r.target_id??r.target,support:"registry_relation_not_independent_proof"}))};
 }
 const classificationLabels={
- submission:["Podání","Submission"],remedy:["Opravné prostředky","Remedies"],authority_act:["Úkony orgánu","Authority acts"],decision:["Rozhodnutí","Decisions"],evidence:["Důkazní podklady","Evidence materials"],legal_source:["Právní zdroje","Legal sources"],author_content:["Autorský obsah","Author content"],other:["Ostatní","Other"],attachment:["Příloha","Attachment"],analysis:["Analýza","Analysis"],other_recorded_type:["Jiný doložený typ","Other recorded type"]
+ submission:["Podání","Submission"],remedy:["Opravné prostředky","Remedies"],authority_act:["Úkony orgánu","Authority acts"],decision:["Rozhodnutí","Decisions"],evidence:["Důkazní podklady","Evidence materials"],legal_source:["Právní zdroje","Legal sources"],author_content:["Autorský obsah","Author content"],other:["Ostatní","Other"],attachment:["Příloha","Attachment"],analysis:["Analýza","Analysis"],author_letter:["Autorský dopis","Author’s letter"],cassation_complaint:["Kasační stížnost","Cassation complaint"],other_recorded_type:["Jiný doložený typ","Other recorded type"]
 };
 export function classificationSummary(c,lang="cs"){
  const i=lang==="en"?1:0,unknown=i?"Subtype not established":"Podtyp nedoložen";

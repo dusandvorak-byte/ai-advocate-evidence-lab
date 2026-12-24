@@ -133,3 +133,25 @@ test('same canonical semantic evidence reaches Explorer drawer/graph without pro
  const invalid=structuredClone(target);invalid.godotRelationEvidence[0].witness.pdf_sha256='0'.repeat(64);
  assert.match(relationEvidenceLabel(source,'reakce_na',invalid,'cs'),/význam nedoložen/);
 });
+test('judicial challenge is not labeled an administrative remedy and requires pleading witness',async()=>{
+ const {project}=await import('../web/explorer/registry.mjs');
+ const {relationEvidenceLabel,evidenceRelations,graphProjection}=await import('../web/explorer/document-evidence.mjs');
+ const f=fixture(),a=run(f),unified=structuredClone(f.unified);
+ for(const u of unified.documents){const d=f.canonical.documents.find(x=>x.id===u.id);Object.assign(u,{institution_id:d.institution_id,document_type:d.document_type,side:d.submission_side,title_cs:d.user_title,title_en:d.title_en})}
+ const target=a.canonical.documents.find(d=>d.id==='doc-state-b'),source=a.canonical.documents.find(d=>d.id==='doc-out-c');
+ const annotation=target.godot_relation_evidence_v1[0];annotation.semantic='JUDICIAL_CHALLENGE';
+ for(const lang of ['cs','en']){
+  const docs=project(unified,a.canonical,f.institutions),s=docs.find(d=>d.id===source.id),t=docs.find(d=>d.id===target.id);
+  assert.equal(reviewedGodotSemantic(target,source,'remedy').semantic,'JUDICIAL_CHALLENGE');
+  const label=lang==='cs'?'Žaloba proti rozhodnutí':'Action challenging a decision';
+  assert(relationEvidenceLabel(s,'reakce_na',t,lang).startsWith(label));
+  if(lang==='cs'){
+   assert(evidenceRelations(s,docs).outgoing.find(r=>r.target.id===t.id).kind.startsWith(label));
+   assert(graphProjection(s,docs).items.find(x=>x.doc.id===t.id).edges[0].label.includes(label));
+  }
+  const stale=structuredClone(t),sw=stale.godotRelationEvidence[0];[sw.witness,sw.other]=[{...sw.other,page:1},{document_id:sw.witness.document_id,pdf_sha256:sw.witness.pdf_sha256}];
+  assert.match(relationEvidenceLabel(s,'reakce_na',stale,lang),lang==='cs'?/význam nedoložen/:/meaning not established/);
+ }
+ const invalid=structuredClone(target),sw=invalid.godot_relation_evidence_v1[0];[sw.witness,sw.other]=[{...sw.other,page:1},{document_id:sw.witness.document_id,pdf_sha256:sw.witness.pdf_sha256}];
+ assert.equal(reviewedGodotSemantic(invalid,source,'remedy').group,'unknown');assert.equal(reviewedGodotSemantic(target,source,'reaction').group,'unknown');
+});
