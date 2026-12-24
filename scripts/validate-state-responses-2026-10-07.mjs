@@ -1,11 +1,15 @@
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
+import { indexJusticeSlalomHardeningEvidence } from './justice-slalom-pdf-provenance.mjs';
+import { verifiedGeneratedStatePdfProvenance } from './state-release-pdf-provenance.mjs';
 
 const fail = message => { throw new Error(`STATE-RESPONSES-2026-10-07-GATE: ${message}`); };
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
 const supplementPath = 'project-memory/documents-2026-supplement-2026-10-07-two-state-responses.json';
 const supplement = JSON.parse(await readFile(supplementPath, 'utf8'));
+const canonicalRegistry = JSON.parse(await readFile('project-memory/documents-2026.json','utf8'));
+const canonicalDocs = new Map((canonicalRegistry.documents || []).map(item => [item.id, item]));
 const docs = new Map((supplement.documents || []).map(item => [item.id, item]));
 const kszId = 'doc-cz-ksz-brn-2026-10-01-1-kzn-1079-2026-41';
 const pprId = 'doc-cz-pcr-pp-2026-10-07-ppr-52605-2-cj-2026-990210-pd';
@@ -37,13 +41,41 @@ const originals = {
   [pprId]: '796deaddb0723757a023dd27d2f88fc97ef525a7a653ebad1da15c4ee38f2c68',
 };
 const originalPages = { [kszId]: 3, [pprId]: 2 };
+const contract = JSON.parse(await readFile('project-memory/private-redaction-policy-contract.json','utf8'));
+const report = JSON.parse(await readFile('project-memory/privacy-hardening-report.json','utf8'));
+if (contract.status !== 'binding' || contract.policy_id !== 'evidence-lab-private-redaction-policy' ||
+    contract.revision !== 1 || contract.revision_token !== '2026-11-17-v1' ||
+    contract.hmac_algorithm !== 'sha256' || !/^[0-9a-f]{64}$/.test(contract.approved_policy_hmac || '') ||
+    report.schema_version !== '1.2' || report.policy_file !== 'scripts/publication_redaction.py' ||
+    report.policy_sha256 !== sha256(await readFile('scripts/publication_redaction.py'))) {
+  fail('identity of authenticated private-policy report is invalid');
+}
+const {hardeningById,hardeningReportOk} = indexJusticeSlalomHardeningEvidence(report, {
+  expectedAuthenticatedPolicyIdentity: contract.approved_policy_hmac,
+});
+if (!hardeningReportOk) fail('authenticated privacy report failed or contains invalid/duplicate rows');
 for (const item of [ksz, ppr]) {
   if (item.public?.source_original_sha256 !== originals[item.id]) fail(item.id + ': nesouhlasí SHA-256 nahraného originálu');
   if (item.public?.source_original_page_count !== originalPages[item.id]) fail(item.id + ': chybí správný počet stran nahraného originálu');
   if (!item.public?.pdf || item.public.pdf !== item.public.intended_pdf) fail(item.id + ': veřejná PDF cesta není materializována podle intended_pdf');
   if (!String(item.public.verification_status || '').includes('verified_deterministic_public_text_copy') || !String(item.public.verification_status || '').includes('not_byte_identical_original')) fail(item.id + ': provenance veřejné kopie je neúplná');
   const bytes = await readFile('web/' + item.public.pdf);
-  if (!bytes.subarray(0, 5).equals(Buffer.from('%PDF-')) || !bytes.subarray(-2048).toString('latin1').includes('%%EOF') || bytes.length < 4000 || sha256(bytes) !== item.public.sha256) fail(item.id + ': veřejná textová PDF kopie je neúplná nebo má chybný hash');
+  if (!bytes.subarray(0, 5).equals(Buffer.from('%PDF-')) || !bytes.subarray(-2048).toString('latin1').includes('%%EOF') || bytes.length < 4000) fail(item.id + ': veřejná textová PDF kopie je neúplná');
+  // Source supplement contains the generated pre-hardening SHA. Validate the bytes
+  // actually served to the public against the post-hardening canonical record.
+  const final = canonicalDocs.get(item.id);
+  const finalSha = sha256(bytes);
+  if (!final || final.public?.pdf !== item.public.pdf ||
+      final.public?.source_original_sha256 !== originals[item.id] ||
+      !/^[a-f0-9]{64}$/i.test(String(final.public?.sha256 || '')) ||
+      !String(final.public?.verification_status || '').includes('verified_deterministic_public_text_copy') ||
+      !String(final.public?.verification_status || '').includes('publication_policy_hardened') ||
+      finalSha !== final.public.sha256 ||
+      finalSha === originals[item.id]) fail(item.id + ': konečná zredigovaná PDF kopie nemá ověřenou provenienci/hash nebo je byte-identická s chráněným originálem');
+  if (!verifiedGeneratedStatePdfProvenance({
+    sourceDoc: item, finalDoc: final, digest: finalSha, originalSha: originals[item.id],
+    originalPages: originalPages[item.id], hardeningById, hardeningReportOk,
+  })) fail(item.id + ': missing exact authenticated proof of generated public PDF bytes');
 }
 
 const sources = JSON.parse(await readFile('project-memory/document-sources.json', 'utf8'));

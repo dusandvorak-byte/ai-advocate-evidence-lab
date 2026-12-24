@@ -380,6 +380,95 @@
       "role": "batch",
       "batch_date": "2026-11-05",
       "public_status": "10 byte-identical original PDF annexes of 30 October Olomouc Police response"
+    },
+    {
+      "path": "project-memory/documents-2026-supplement-2018-interpelace-380-archiv.json",
+      "role": "batch",
+      "batch_date": "2026-11-06",
+      "public_status": "two verified byte-identical originals of the December 2018 parliamentary interpellation and subsequent response"
+    },
+    {
+      "path": "project-memory/documents-2026-supplement-2026-11-04-rrku54-annexes.json",
+      "role": "batch",
+      "batch_date": "2026-11-04"
+    },
+    {
+      "path": "project-memory/documents-2026-supplement-2026-11-23-ct-pilot.json",
+      "role": "batch",
+      "batch_date": "2026-11-24",
+      "public_status": "Technical privacy hold; excluded from this release; original exact approval preserved in historical Git object"
+    },
+    {
+      "path": "project-memory/documents-2026-supplement-2026-11-04-five-state-records.json",
+      "role": "batch",
+      "batch_date": "2026-11-04"
+    },
+    {
+      "path": "project-memory/documents-2026-supplement-2026-11-04-prostejov-1395.json",
+      "role": "batch",
+      "batch_date": "2026-11-04"
+    },
+    {
+      "path": "project-memory/documents-2026-supplement-2026-11-24-next14.json",
+      "role": "batch",
+      "batch_date": "2026-11-24"
+    },
+    {
+      "path": "project-memory/documents-2026-supplement-2026-11-25-item33-corrected.json",
+      "role": "batch",
+      "batch_date": "2026-11-25"
+    },
+    {
+      "path": "project-memory/documents-2026-supplement-2026-11-25-approved-five.json",
+      "role": "batch",
+      "batch_date": "2026-11-25"
+    },
+    {
+      "path": "project-memory/documents-2026-supplement-2026-11-29-selected-originals.json",
+      "role": "batch",
+      "batch_date": "2026-11-29"
+    },
+    {
+      "path": "project-memory/documents-2026-supplement-2026-11-27-item25.json",
+      "role": "batch",
+      "batch_date": "2026-11-27",
+      "public_status": "Reviewed redacted public copy supersedes the earlier item 25 public representation; same canonical document ID and original provenance."
+    },
+    {
+      "path": "project-memory/documents-2026-supplement-2026-12-03-ucc-advent-zaloba.json",
+      "role": "batch",
+      "batch_date": "2026-12-03",
+      "public_status": "Owner-approved reviewed public copy; exact source and public hashes; trusted release audit required"
+    },
+    {
+      "path": "project-memory/documents-2026-supplement-2026-12-14-approved-five.json",
+      "role": "batch",
+      "batch_date": "2026-12-14",
+      "public_status": "Exact owner-approved public copies; trusted production audit required"
+    },
+    {
+      "path": "project-memory/documents-2026-supplement-2026-12-14-msp-legislative-text-copies.json",
+      "role": "batch",
+      "batch_date": "2026-12-14",
+      "public_status": "Owner-directed exact text reproduction batch; trusted audit and pre-transfer requirements remain applicable"
+    },
+    {
+      "path": "project-memory/documents-2026-supplement-2026-12-14-msp-mmr-attachment.json",
+      "role": "batch",
+      "batch_date": "2026-12-14",
+      "public_status": "Owner-directed exact structural copy; trusted production audit required"
+    },
+    {
+      "path": "project-memory/documents-2026-supplement-2026-12-14-msp-two-notices.json",
+      "role": "batch",
+      "batch_date": "2026-12-14",
+      "public_status": "Owner-approved exact structural copies; trusted production audit required"
+    },
+    {
+      "path": "project-memory/documents-2026-supplement-2026-12-14-msp-bookmark-notices.json",
+      "role": "batch",
+      "batch_date": "2026-12-14",
+      "public_status": "Exact owner-approved public copies; authenticated private check and trusted production audit required"
     }
   ]
 }

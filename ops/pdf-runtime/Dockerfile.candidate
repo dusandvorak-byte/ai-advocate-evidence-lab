@@ -1,0 +1,133 @@
+# Diagnostic candidate only; base and expected manifests pinned from job 139972764725.
+FROM python@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS pinned-runtime
+ENV PIP_DISABLE_PIP_VERSION_CHECK=1
+WORKDIR /runtime-candidate
+COPY requirements.candidate.sha256.txt requirements.sha256.txt
+COPY os-archives.pinned.sha256.txt os-archives.pinned.sha256.txt
+RUN echo '4008c220bb908ea7f9d33607c7ed5130198b32a2f2f6006dac708b654ded5d77  os-archives.pinned.sha256.txt' | sha256sum -c -
+RUN echo '69e2b6ff2caa2256b287692f0aacb106b1a225303d23268a140e2b3d03ff8d2d  requirements.sha256.txt' | sha256sum -c -
+# Reproduce the signed package indexes used by the original verified build
+# (job 139972764725, 2026-11-26 14:22:11 UTC), not a moving Debian mirror.
+# Historical Release metadata may expire; only these timestamped sources
+# disable that expiry check. Signature verification and exact archive/package
+# manifest hashes below remain mandatory.
+RUN rm -f /etc/apt/sources.list /etc/apt/sources.list.d/debian.sources \
+    && printf '%s\n' \
+        'deb [check-valid-until=no signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://snapshot.debian.org/archive/debian/20261126T142211Z/ bookworm main' \
+        'deb [check-valid-until=no signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://snapshot.debian.org/archive/debian/20261126T142211Z/ bookworm-updates main' \
+        'deb [check-valid-until=no signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] https://snapshot.debian.org/archive/debian-security/20261126T142211Z/ bookworm-security main' \
+        > /etc/apt/sources.list \
+    && apt-get -o Acquire::Retries=2 update \
+    && apt-get install -y --download-only --no-install-recommends qpdf poppler-utils mupdf-tools fonts-dejavu-core \
+    && (cd /var/cache/apt/archives && sha256sum *.deb | LC_ALL=C sort) > os-archives.candidate.sha256.txt \
+    && cmp os-archives.pinned.sha256.txt os-archives.candidate.sha256.txt \
+    && (cd /var/cache/apt/archives && sha256sum -c /runtime-candidate/os-archives.candidate.sha256.txt) \
+    && apt-get install -y --no-download --no-install-recommends qpdf poppler-utils mupdf-tools fonts-dejavu-core \
+    && rm -rf /var/lib/apt/lists/*
+RUN python -m pip download --only-binary=:all: --no-deps --require-hashes -r requirements.sha256.txt -d wheels \
+    && python -m pip install --no-index --find-links wheels --require-hashes -r requirements.sha256.txt \
+    && python -m pip check \
+    && rm -rf wheels
+RUN dpkg-query -W -f='${binary:Package}\t${Version}\n' | sort > os-packages.tsv \
+    && echo '51550f4895031bce9b2e27554a4e4c8624dfaf68e00f7fe593904caa75816344  os-packages.tsv' | sha256sum -c -
+# Apply only the reviewed, digest-pinned Debian security update after the
+# original manifest check. Build and runtime use the same zlib ABI and bytes.
+FROM pinned-runtime AS fixed-runtime
+RUN --mount=type=bind,source=fetch_pinned_qpdf_source.py,target=/tmp/fetch_qpdf.py \
+    python /tmp/fetch_qpdf.py zlib-runtime /tmp/zlib-runtime.deb \
+    && dpkg -i /tmp/zlib-runtime.deb \
+    && rm /tmp/zlib-runtime.deb \
+    && python /tmp/fetch_qpdf.py libc6-runtime /tmp/libc6-runtime.deb \
+    && python /tmp/fetch_qpdf.py libc-bin-runtime /tmp/libc-bin-runtime.deb \
+    && DEBIAN_FRONTEND=noninteractive dpkg -i /tmp/libc6-runtime.deb /tmp/libc-bin-runtime.deb \
+    && rm /tmp/libc6-runtime.deb /tmp/libc-bin-runtime.deb \
+    && test "$(dpkg-query -W -f='${Version}' libc6)" = '2.36-9+deb12u15' \
+    && test "$(dpkg-query -W -f='${Version}' libc-bin)" = '2.36-9+deb12u15'
+
+# Targeted Bookworm Security remediation only; no moving apt index or package removal.
+RUN --mount=type=bind,source=fetch_pinned_qpdf_source.py,target=/tmp/fetch_qpdf.py mkdir -m 700 /tmp/debian-security-fixed \
+    && for name in bsdutils libblkid1 libexpat1 libmount1 libpam-modules libpam-modules-bin libpam-runtime libpam0g libsmartcols1 libtiff6 libuuid1 libzstd1 login mount passwd util-linux util-linux-extra; do python /tmp/fetch_qpdf.py "security-$name" "/tmp/debian-security-fixed/$name.deb"; done
+# APT 2.6 imports local .debs into its cache even for absolute paths.
+# Block network at the build boundary, not the file: transport APT needs.
+RUN --network=none DEBIAN_FRONTEND=noninteractive apt-get \
+    -o Dir::Etc::sourcelist=/dev/null -o Dir::Etc::sourceparts=- \
+    install -y --no-remove --no-install-recommends /tmp/debian-security-fixed/*.deb \
+    && test "$(dpkg-query -W -f='${Version}' bsdutils)" = 1:2.38.1-5+deb12u4 \
+    && test "$(dpkg-query -W -f='${Version}' libblkid1)" = 2.38.1-5+deb12u4 \
+    && test "$(dpkg-query -W -f='${Version}' libexpat1)" = 2.5.0-1+deb12u6 \
+    && test "$(dpkg-query -W -f='${Version}' libmount1)" = 2.38.1-5+deb12u4 \
+    && test "$(dpkg-query -W -f='${Version}' libpam-modules)" = 1.5.2-6+deb12u3 \
+    && test "$(dpkg-query -W -f='${Version}' libpam-modules-bin)" = 1.5.2-6+deb12u3 \
+    && test "$(dpkg-query -W -f='${Version}' libpam-runtime)" = 1.5.2-6+deb12u3 \
+    && test "$(dpkg-query -W -f='${Version}' libpam0g)" = 1.5.2-6+deb12u3 \
+    && test "$(dpkg-query -W -f='${Version}' libsmartcols1)" = 2.38.1-5+deb12u4 \
+    && test "$(dpkg-query -W -f='${Version}' libtiff6)" = 4.5.0-6+deb12u5 \
+    && test "$(dpkg-query -W -f='${Version}' libuuid1)" = 2.38.1-5+deb12u4 \
+    && test "$(dpkg-query -W -f='${Version}' libzstd1)" = 1.5.4+dfsg2-5+deb12u1 \
+    && test "$(dpkg-query -W -f='${Version}' login)" = 1:4.13.1+dfsg1-0+deb12u1 \
+    && test "$(dpkg-query -W -f='${Version}' mount)" = 2.38.1-5+deb12u4 \
+    && test "$(dpkg-query -W -f='${Version}' passwd)" = 1:4.13.1+dfsg1-0+deb12u1 \
+    && test "$(dpkg-query -W -f='${Version}' util-linux)" = 2.38.1-5+deb12u4 \
+    && test "$(dpkg-query -W -f='${Version}' util-linux-extra)" = 2.38.1-5+deb12u4 \
+    && rm -rf /tmp/debian-security-fixed
+
+# Compile in a separate stage using the same signed Debian snapshot and ABI.
+# The resulting runtime gets only QPDF artifacts, never the build toolchain.
+FROM fixed-runtime AS qpdf-build
+COPY fetch_pinned_qpdf_source.py /tmp/fetch_pinned_qpdf_source.py
+RUN python /tmp/fetch_pinned_qpdf_source.py libc6-dev /tmp/libc6-dev.deb \
+    && python /tmp/fetch_pinned_qpdf_source.py libc-dev-bin /tmp/libc-dev-bin.deb \
+    && apt-get -o Acquire::Retries=2 update \
+    && apt-get install -y --no-install-recommends cmake g++ make pkg-config \
+       "libssl-dev=$(dpkg-query -W -f='${Version}' libssl3)" \
+       "libjpeg62-turbo-dev=$(dpkg-query -W -f='${Version}' libjpeg62-turbo)" \
+       /tmp/libc6-dev.deb /tmp/libc-dev-bin.deb \
+    && test "$(dpkg-query -W -f='${Version}' libc6-dev)" = '2.36-9+deb12u15' \
+    && test "$(dpkg-query -W -f='${Version}' libc-dev-bin)" = '2.36-9+deb12u15' \
+    && rm /tmp/libc6-dev.deb /tmp/libc-dev-bin.deb \
+    && python /tmp/fetch_pinned_qpdf_source.py zlib-dev /tmp/zlib-dev.deb \
+    && dpkg -i /tmp/zlib-dev.deb \
+    && python /tmp/fetch_pinned_qpdf_source.py qpdf-source /tmp/qpdf-source.tar.gz \
+    && mkdir /tmp/qpdf-src /opt/cannainsider-qpdf \
+    && tar -xzf /tmp/qpdf-source.tar.gz --strip-components=1 -C /tmp/qpdf-src
+RUN --network=none cmake -S /tmp/qpdf-src -B /tmp/qpdf-build \
+       -DCMAKE_BUILD_TYPE=Release -DBUILD_DOC=OFF -DCMAKE_BUILD_RPATH_USE_ORIGIN=ON \
+       -DBUILD_SHARED_LIBS=ON -DBUILD_STATIC_LIBS=OFF \
+       -DUSE_IMPLICIT_CRYPTO=OFF -DREQUIRE_CRYPTO_OPENSSL=ON \
+       -DREQUIRE_CRYPTO_GNUTLS=OFF -DREQUIRE_CRYPTO_NATIVE=OFF \
+       -DSTATIC_OPENSSL=OFF -DSTATIC_JPEG=OFF \
+    && cmake --build /tmp/qpdf-build --target qpdf --parallel 3 \
+    && install -D /tmp/qpdf-build/qpdf/qpdf /opt/cannainsider-qpdf/bin/qpdf \
+    && mkdir /opt/cannainsider-qpdf/lib \
+    && cp -P /tmp/qpdf-build/libqpdf/libqpdf.so.30* /opt/cannainsider-qpdf/lib/ \
+    && test -f /opt/cannainsider-qpdf/lib/libqpdf.so.30.4.4
+
+# P0: rebuild the parser with the pinned upstream fixes. Only the resulting
+# wheel and build proof reach the candidate image; no compiler or Git tool.
+FROM qpdf-build AS patched-pymupdf-build
+RUN apt-get -o Acquire::Retries=2 update \
+    && apt-get install -y --no-install-recommends git
+WORKDIR /rebuild
+COPY build_patched_pymupdf.py pymupdf-source-pins.json /rebuild/
+RUN python /rebuild/build_patched_pymupdf.py fetch --inputs /rebuild/inputs
+RUN --network=none python /rebuild/build_patched_pymupdf.py build \
+    --inputs /rebuild/inputs --work /rebuild/work --out /rebuild/output \
+    && cat /rebuild/output/build-proof.json
+
+FROM fixed-runtime AS candidate
+COPY --from=qpdf-build /opt/cannainsider-qpdf /opt/cannainsider-qpdf
+COPY verify_qpdf_linkage.py /runtime-candidate/verify_qpdf_linkage.py
+COPY --from=patched-pymupdf-build /rebuild/output/ /runtime-candidate/patched-pymupdf/
+RUN --network=none python -m pip install --no-index --no-deps /runtime-candidate/patched-pymupdf/pymupdf_lite-2.3-*.whl \
+    && python -m pip check \
+    && python -c 'from importlib.metadata import distributions; assert {d.metadata["Name"].lower().replace("_", "-"): d.version for d in distributions() if d.metadata["Name"].lower().startswith("pymupdf")} == {"pymupdf-lite": "2.3"}' \
+    && mv /runtime-candidate/patched-pymupdf/build-proof.json /runtime-candidate/patched-pymupdf-build-proof.json \
+    && rm -rf /runtime-candidate/patched-pymupdf
+RUN dpkg --purge qpdf libqpdf29 \
+    && test ! -e /usr/bin/qpdf \
+    && test ! -e /usr/lib/x86_64-linux-gnu/libqpdf.so.29 \
+    && printf '%s\n' /opt/cannainsider-qpdf/lib > /etc/ld.so.conf.d/cannainsider-qpdf.conf \
+    && ldconfig \
+    && ln -s /opt/cannainsider-qpdf/bin/qpdf /usr/local/bin/qpdf \
+    && python /runtime-candidate/verify_qpdf_linkage.py
+RUN python -c 'import fitz, pypdf; assert pypdf.__version__ == "7.4.2"; assert fitz.VersionBind == "2.3" and fitz.VersionFitz == "1.28.7"; from PIL import Image; import reportlab; print("PDF Python tools import OK")' && qpdf --version && pdftotext -v && mutool -v

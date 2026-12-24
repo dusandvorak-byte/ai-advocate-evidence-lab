@@ -1,5 +1,6 @@
 import { access, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { createReconciliationNormalization, indexByReference } from './reconciliation-reference-index.mjs';
 
 const registryPath = 'project-memory/documents-2026.json';
 const institutionsPath = 'project-memory/institutions.json';
@@ -10,13 +11,7 @@ const webDir = 'web';
 const OUR_FILENAME_MARKERS = /(?:^|[-_])(dvorak|citc|gfaa|ganja-for-all-animals|cannabis-is-the-cure)(?:[-_.]|$)/i;
 
 const exists = file => access(file).then(() => true).catch(() => false);
-const norm = value => String(value || '')
-  .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-  .toLowerCase()
-  .replace(/čj|c\.\s*j\.|sp\.\s*zn\.|spzn/g, '')
-  .replace(/[^a-z0-9]+/g, ' ')
-  .trim();
-const compact = value => norm(value).replace(/\s+/g, '');
+const { norm, compact } = createReconciliationNormalization();
 const publicPath = value => String(value || '').replace(/^\.\//, '').replace(/^\/+/, '').replace(/^web\//, '');
 const dateParts = value => String(value || '').split('-').filter(Boolean);
 const refTokens = value => norm(value).split(/\s+/).filter(token => token.length >= 2 || /^\d$/.test(token));
@@ -67,6 +62,17 @@ const requiresPdf = doc => {
     && requiredInstitutionTypes.has(type);
 };
 const mayPublishPdf = doc => Boolean(institutionMap.has(doc.institution_id) || isOurSubmission(doc));
+const hasVerifiedPublicCopyStatus = doc => {
+  const status = String(doc.public.verification_status || '').split(';').map(part => part.trim());
+  return (status.includes('verified_byte_identical_original') &&
+      doc.public.sha256 === doc.public.source_original_sha256 &&
+      /^[a-f0-9]{64}$/.test(doc.public.sha256 || ''))
+    || status.includes('publication_policy_hardened')
+    || (status.includes('generated_public_copy_from_verified_text') && status.includes('not_byte_identical_original'))
+    // Preserve a source-attested deterministic copy through index reconciliation.
+    // Privacy certification is performed later by the authenticated PDF scanner.
+    || (status.includes('verified_deterministic_public_text_copy') && status.includes('not_byte_identical_original'));
+};
 
 const sourceFiles = (await readdir(memoryDir))
   .filter(name => /^report-.*-sources\.json$/i.test(name))
@@ -102,12 +108,13 @@ for (const override of overrideRegistry.overrides) {
   overrideOwnerByPath.set(repoPath, override.document_id);
 }
 
+const sourcesByReference = indexByReference(sources, compact);
+const documentsByReference = indexByReference(registry.documents, compact);
 const declaredOwners = new Map();
 for (const src of sources) {
   const sourceRef = compact(src.reference);
   if (!sourceRef) continue;
-  const matches = registry.documents.filter(doc => {
-    if (compact(doc.reference) !== sourceRef) return false;
+  const matches = (documentsByReference.get(sourceRef) || []).filter(doc => {
     if (src.date && doc.issue_date && src.date !== doc.issue_date) return false;
     if (src.institution_id && doc.institution_id !== src.institution_id) return false;
     return true;
@@ -143,7 +150,11 @@ for (const doc of registry.documents) {
   const repoPath = `web/${normalized}`;
   const oldPdf = doc.public.pdf || null;
   doc.public.pdf = normalized;
-  doc.public.verification_status = 'published';
+  // Preserve authenticated privacy-hardening provenance for the same PDF path.
+  // An override changing the path must not inherit the old PDF's review status.
+  if (oldPdf !== normalized || !hasVerifiedPublicCopyStatus(doc)) {
+    doc.public.verification_status = 'published';
+  }
   doc.public.source_manifest = overridesPath;
   usedPaths.set(repoPath, doc.id);
   if (oldPdf !== normalized) overrideChanges.push({ id: doc.id, previous_pdf: oldPdf, pdf: normalized, reason: override.reason || null });
@@ -197,7 +208,11 @@ for (const doc of registry.documents) {
     continue;
   }
   usedPaths.set(repoPath, doc.id);
-  doc.public.verification_status = 'published';
+  // Reconciliation is an index/link operation, not a privacy re-review.
+  // Do not erase the machine-verified hardening marker after final PDF redaction.
+  if (!hasVerifiedPublicCopyStatus(doc)) {
+    doc.public.verification_status = 'published';
+  }
 }
 
 function fileEligibleForDocument(doc, file) {
@@ -270,11 +285,10 @@ for (const doc of registry.documents) {
 
   const ref = compact(doc.reference);
   const date = doc.issue_date;
-  let candidates = sources.filter(src => {
+  let candidates = (sourcesByReference.get(ref) || []).filter(src => {
     const sameDate = !src.date || !date || src.date === date;
     const sameInstitution = !src.institution_id || src.institution_id === doc.institution_id;
-    const sourceRef = compact(src.reference);
-    return sameDate && sameInstitution && ref && sourceRef && sourceRef === ref;
+    return sameDate && sameInstitution;
   });
   candidates = candidates.filter(src => validPhysicalSet.has(src.path) && fileEligibleForDocument(doc, src.path));
   let unique = [...new Map(candidates.map(src => [src.path, src])).values()];

@@ -1,0 +1,62 @@
+{
+  "schema": "cannainsider-cloud-publication-policy-v1",
+  "scope": "new-documents-only",
+  "intent": "Simple owner-operated private preparation and publication through existing protected main capsule workflow; no VONS or legacy audit dependency.",
+  "rules": [
+    "Use the exact original received or sent final PDF whenever it is suitable; never rewrite or replace an archived original.",
+    "Preserve the owner's authorized own identity and necessary professional or official identification. Protect third-party private and sensitive data, remove actual underlying content if redaction is needed, and never publish credentials.",
+    "Verify source revision and SHA-256, actual PDF readability, strict independent parser agreement, single revision or strictly validated hybrid xref compatibility trailer, no encryption, prohibited active actions, embedded files, non-signature interactive forms, unsupported annotations or hidden private text. Only validated internal navigation, HTTPS links and signature-only fields are eligible for contextual review. Review every rendered page, extracted text and decoded metadata; hold only the affected copy if uncertain. QPDF structural verification is required; no claim of antivirus verification.",
+    "Owner consent for publication, actual contextual review, exact public PDF and approved bilingual metadata are required. No second human reviewer. No blanket permission to publish private data.",
+    "Use only the existing append-only capsule release workflow; no historical rebuild, direct public R2 writes, duplicate ID/hash/path or arbitrary source uploads. Success is public SHA-256 and live CZ/EN readback; retry is no-op.",
+    "Development candidate only. Restricted hybrid xref compatibility trailers may be examined without modifying original bytes. Independent consistency review and production adoption remain mandatory.",
+    "Do not automatically anonymize or rewrite original PDFs. Hold candidates containing protected third-party data until lawful publication scope is resolved.",
+    "Development navigation profile: internal destinations, HTTPS links and signature-only fields may be examined. External destinations and signature trust require separate contextual review. Active actions remain prohibited.",
+    "Inspect signature dictionaries independently of visible page widgets. Validate structural byte ranges and require separate cryptographic and certificate-trust review. Never rewrite signed originals.",
+    "Inspect raw PDF action dictionaries with an explicit GoTo and HTTPS URI allowlist. Reject automatic actions, chained actions, unsupported annotations and unexpected action parameters. Structural inspection is not publication authorization.",
+    "Publisher-bound Poppler-free policy candidate; binding approval, genuine private intake, contextual review of every page and the existing publication gates remain mandatory.",
+    "Review candidate: one inactive appended CAdES xref-stream signature, exact independently verified xref inventory, unchanged historical objects/render/text, native QPDF checks on sealed prefix and final PDF. Only exact missing self-entry count warning after full independent proof is allowed; all other warning/repair remains HOLD. Independent certificate trust and privacy gates unchanged.",
+    "Review candidate: exactly two pinned iText visible-signature PDFs, classic sparse xref and signature appearance/resource closure, exact first-page internal destination, unchanged historical content and bounded metadata bookkeeping changes. Only exact independently proved prior declared Size warning is eligible; final QPDF must pass without warning. Independent certificate trust, privacy and approval gates unchanged.",
+    "Review candidate: IN13 only, exact digest and size, a visible signature appearance entirely within the previously blank page area; all other historical words and raster pixels preserved.",
+    "Review candidate: IN20 only, exactly two unchanged click-only legacy institutional URI links and exactly 110 preexisting thin vector-rule pixels covered by the original signature appearance, with no text overlap. The default HTTPS-only URI rule remains; distinct exact-profile policy switches and separate URI contextual review and certificate trust are required. No general URI or overlapping signature exception.",
+    "Conditional reviewed candidate: only two exact Adobe-linearized fully signed files, complete independently matching closed raw xref/object streams and signed EOF scope. QPDF final --check returns exit 3 with exact pinned non-content linearization hint diagnostics, not warning-free PASS; no generalized diagnostic/repair exception. Separate adoption, context, certificate trust and publication authorization required.",
+    "Review candidate: exactly one digest-pinned OUT-49 C2PA append. No general embedded-file or automatic-action exception. Require raw prefix and complete historical graph identity, exact first-page internal catalog destination, sole bounded C2PA JUMBF attachment and independently recomputed asset hash, unchanged pages and historical Info/XMP; native final Info convenience projection explicitly differs. Both sealed revisions require QPDF exit 0 without warnings. Separately authenticate the official C2PA validation report and verify signer chain and issuer revocation; no trusted signing time claimed. Independently review provenance, context, privacy and approval; C2PA does not prove filing or content accuracy.",
+    "Review candidate: MK69581/2024 only, exact digest and length, one single-revision three-page original, one click-only historical official mailto, exact annotation and action identities in both parsers. Default HTTPS-only remains; no general mailto exception, no claim of current delivery or cryptographic signature, no bypass of QPDF, resource, privacy or authorization gates."
+  ],
+  "simple_pdf_profile": {
+    "max_bytes": 67108864,
+    "max_pages": 1000,
+    "max_objects": 20000,
+    "max_decoded_bytes": 134217728,
+    "requires": [
+      "pypdf_strict",
+      "pymupdf_no_repair",
+      "qpdf_pypdf_text_and_structure_bound",
+      "all_pages_context_review",
+      "decoded_metadata_review",
+      "qpdf_check",
+      "raw_pdf_action_allowlist"
+    ],
+    "unsupported": "hold affected candidate; never downgrade to a successful inspection",
+    "revision_profiles": [
+      "single_revision",
+      "hybrid_xref_candidate",
+      "signed_xref_stream_candidate",
+      "signed_visible_xref_candidate",
+      "signed_visible_in20_xref_candidate",
+      "exact_itext_visible_classic_signature_v1",
+      "exact_adobe_linearized_signed_hint_warning_v1",
+      "exact_out49_c2pa_append_v1"
+    ],
+    "signed_incremental_profile": "one_inactive_xref_stream_signature_v1",
+    "signed_visible_incremental_profile": "one_exact_visible_xref_stream_signature_v1",
+    "signed_visible_in20_incremental_profile": "one_exact_visible_xref_stream_signature_legacy_uri_v1",
+    "reviewed_legacy_uri_profile": "exact_in20_two_historical_institution_links_v1",
+    "reviewed_signature_overlap_profile": "exact_in20_horizontal_rule_110_pixels_v1",
+    "exact_classic_signed_profile": "exact_itext_visible_classic_signature_v1",
+    "exact_linearized_signed_profile": "exact_adobe_linearized_signed_hint_warning_v1",
+    "exact_c2pa_append_profile": "exact_out49_c2pa_append_v1",
+    "exact_mk69581_uri_profile": "exact_mk69581_single_revision_one_official_historical_mailto_v1"
+  },
+  "development_candidate": true,
+  "runtime_backend": "qpdf-pypdf-pymupdf-poppler-free-v1"
+}

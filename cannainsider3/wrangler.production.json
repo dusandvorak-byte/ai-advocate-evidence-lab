@@ -1,0 +1,37 @@
+{
+  "name": "cannainsider-3-production",
+  "main": "versioned-preview-worker.mjs",
+  "compatibility_date": "2026-12-03",
+  "compatibility_flags": [],
+  "routes": [
+    {
+      "pattern": "cannainsider.eu/*"
+    },
+    {
+      "pattern": "www.cannainsider.eu/*"
+    }
+  ],
+  "assets": {
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "html_handling": "none",
+    "not_found_handling": "none",
+    "base_path": "/"
+  },
+  "version_metadata": {
+    "binding": "CF_VERSION_METADATA"
+  },
+  "r2_buckets": [
+    {
+      "binding": "PUBLIC_PDF",
+      "bucket_name": "cannainsider-production-public",
+      "jurisdiction": "eu"
+    }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_id": "296a64f3-78db-44c9-a3f8-1fd651f8b7b4"
+    }
+  ]
+}

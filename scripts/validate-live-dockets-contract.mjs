@@ -1,4 +1,7 @@
+import { validateV9CourtReader } from './validate-v9-home-dockets.mjs';
 import { readFile, readdir } from 'node:fs/promises';
+import { validateCanonicalLatest } from './validate-public-navigation.mjs';
+import {versionHtml,versionDocketsJs,verifyHtml,verifyDocketsJs} from './release-cache-version.mjs';
 
 const script = await readFile('web/live-dockets.js', 'utf8');
 const styles = await readFile('web/home-rollups.css', 'utf8');
@@ -21,7 +24,9 @@ for (const source of sourceManifest.sources || []) {
   }
 }
 const canonicalDocuments = { documents: [...mergedDocuments.values()] };
-const stateLoveCount = canonicalDocuments.documents.filter(item =>
+const builtCanonicalRegistry = JSON.parse(await readFile('project-memory/documents-2026.json', 'utf8'));
+const builtCanonicalDocuments = Array.isArray(builtCanonicalRegistry.documents) ? builtCanonicalRegistry.documents : [];
+const stateLoveCount = builtCanonicalDocuments.filter(item =>
   item.issue_date >= '2026-05-01'
   && item.document_type !== 'state_record_attachment'
   && (item.submission_side === 'incoming_from_state_or_public_institution' || item.document_type === 'state_record')
@@ -31,18 +36,10 @@ const churchCzPage = await readFile('web/kc/index.html', 'utf8');
 const churchEnPage = await readFile('web/kc/en.html', 'utf8');
 const czechArchive = await readFile('web/zpravy/index.html', 'utf8');
 const englishArchive = await readFile('web/news/index.html', 'utf8');
-const latestCardIds = page => [...page.matchAll(/class="latest-record-card" data-document-id="([^"]+)"/g)].map(match => match[1]);
-const canonicalLatestStateIds = canonicalDocuments.documents
-  .filter(item => item.issue_date >= '2026-05-01' && item.document_type === 'state_record')
-  .sort((a,b) => String(b.issue_date).localeCompare(String(a.issue_date)) || String(a.id).localeCompare(String(b.id)))
-  .slice(0,3)
-  .map(item => item.id);
-if (canonicalLatestStateIds.length !== 3) throw new Error('Nelze odvodit tři nejnovější kanonické státní/veřejné listiny');
+// Use the same canonical disclosure contract as the final navigation gate.
 for (const [label, page] of [['CZ home', home], ['EN home', englishHome], ['CZ church', churchCzPage], ['EN church', churchEnPage]]) {
-  const ids = latestCardIds(page);
-  if (ids.length !== 3 || ids.join('|') !== canonicalLatestStateIds.join('|')) {
-    throw new Error(`${label}: nejnovější listiny nejsou dynamicky synchronizované; očekáváno ${canonicalLatestStateIds.join(', ')}, nalezeno ${ids.join(', ')}`);
-  }
+  const errors = validateCanonicalLatest(page,builtCanonicalDocuments,label);
+  if (errors.length) throw new Error(errors.join('\n'));
 }
 for (const [label, page, lang] of [['CZ home',home,'cs'],['EN home',englishHome,'en'],['CZ church',churchCzPage,'cs'],['EN church',churchEnPage,'en']]) {
   if (!page.includes('justice-slalom-shell state-love-shell') || !page.includes('home-rollup justice-slalom state-love-panel')) {
@@ -58,23 +55,7 @@ for (const [label, page, lang] of [['CZ home',home,'cs'],['EN home',englishHome,
   if (!page.includes(title) || !page.includes(intro)) throw new Error(`${label}: titul nebo dynamický úvod Godota není aktuální`);
 }
 
-const requiredBars = [
-  'Godot online – rozhodnutí státních a veřejných institucí od 1. května 2026. Přijde Státu lásky čas?',
-  'Aktivní soudní řízení od 1. května 2026',
-  'justicni-slalom'
-];
-for (const label of requiredBars) {
-  if (!script.includes(label)) throw new Error(`Chybí hlavní lišta: ${label}`);
-}
-if (!script.includes("const stateLoveShell = document.querySelector('.state-love-shell')") || !script.includes('wrapper.append(stateLoveShell)')) {
-  throw new Error('Godot online není skutečný rozbalovací State Love panel přesunutý do hlavního stacku');
-}
-if (script.includes("document.createElement('a')") && script.includes("home-rollup-link godot")) {
-  throw new Error('Godot online se vrátil na pouhý odkaz místo rozbalovacího panelu');
-}
-for (const obsolete of ['Předžalobní řízení on-line od 1. května 2026', 'Státní láska online od 1. května 2026']) {
-  if (script.includes(obsolete)) throw new Error(`Vrátila se zrušená lišta: ${obsolete}`);
-}
+validateV9CourtReader(script);
 
 const courtRows = courtRegistry.rows || [];
 if (courtRows.length < 13 || !courtRows.some(r=>r.id==='court-nsz-prelitigation-6nzn1737'&&r.phase==='prelitigation_not_a_court_case')) throw new Error(`Očekáváno nejméně 13 větví včetně samostatně označené předžalobní NSZ, nalezeno ${courtRows.length}`);
@@ -87,14 +68,6 @@ for (const row of courtRows) {
     if (normalized === 'https://www.konopijelek.cz') throw new Error(`Obecný odkaz Konopí je lék je zakázán: ${row.id}`);
   }
 }
-for (const token of [
-  "const registryUrl = '/ai-advocate-evidence-lab/data/active-court-dockets.json'",
-  "className = 'docket-bar-stack'",
-  "className = 'active-courts-table'",
-  'wrapper.append(controls, courtShell)',
-  'if (stateLoveShell) wrapper.append(stateLoveShell)',
-  'if (slalomShell) wrapper.append(slalomShell)'
-]) if (!script.includes(token)) throw new Error(`live-dockets.js postrádá nový soudní kontrakt: ${token}`);
 for (const token of [
   'position:sticky',
   '.live-dockets .active-courts-table th:nth-child(1){width:42%}',
@@ -164,11 +137,13 @@ for (const [label, page] of [['český', churchCzPage], ['anglický', churchEnPa
   }
 }
 if (!englishHome.includes('data-shared-news-feed') || !englishHome.includes('Further current reports')) throw new Error('Anglická titulní stránka nemá blok dalších aktuálních zpráv');
-if (/href="zpravy\/\d{8}-\d{3}\.html/.test(englishHome)) throw new Error('Anglická titulní stránka stále odkazuje na český článek');
-if (englishHome.includes('class="quick-memory"') || englishHome.includes('href="#memory"')) throw new Error('Anglická titulní stránka stále obsahuje zrušený vedlejší blok Case memory');
-for (const label of ["Godot online – decisions of state and public institutions since 1 May 2026. Will the State's time for love come?", 'Active court proceedings since 1 May 2026', 'justicni-slalom']) {
-  if (!script.includes(label)) throw new Error(`Chybí anglická hlavní lišta: ${label}`);
+// A clearly marked Czech canonical counterpart is intentional, not an EN link regression.
+for (const tag of englishHome.match(/<a\b[^>]*href="zpravy\/\d{8}-\d{3}\.html"[^>]*>/g) || []) {
+  if (!tag.includes('href="zpravy/04082026-010.html"') || !tag.includes('hreflang="cs"')) {
+    throw new Error('Anglická titulní stránka odkazuje na český článek bez označení hreflang=cs');
+  }
 }
+if (englishHome.includes('class="quick-memory"') || englishHome.includes('href="#memory"')) throw new Error('Anglická titulní stránka stále obsahuje zrušený vedlejší blok Case memory');
 for (const id of ['07082026-011','04082026-010','28072026-009','25072026-007','24072026-006','24072026-005','23072026-004','22072026-002','20072026-001']) {
   if (!newsFeed.includes(`hrefEn: 'news/${id}.html'`)) throw new Error(`Zpráva ${id} nemá skutečnou anglickou stránku`);
 }
@@ -183,10 +158,19 @@ if (!mergedEnglishReport.includes('url=/ai-advocate-evidence-lab/news/24072026-0
 if (newsFeed.includes('item.hrefEn || item.href')) throw new Error('Anglický feed stále dovoluje tichý návrat na český článek');
 if (siteSearch.includes('item.hrefEn || item.href')) throw new Error('Anglické vyhledávání stále dovoluje tichý návrat na český článek');
 if (!siteSearch.includes('English search requires hrefEn for every published report')) throw new Error('Anglické vyhledávání nekontroluje úplnost anglických odkazů');
-if (!publishWorkflow.includes('grep -q "live-dockets.js?v=${version}" /tmp/verified-site/en.html')
-  || !publishWorkflow.includes('grep -q "news-feed.js?v=${version}" /tmp/verified-site/en.html')) {
-  throw new Error('Workflow neverzuje anglické lišty a anglický zdroj zpráv proti mezipaměti');
+// The authoritative shard build now owns asset versioning. Verify that the
+// actual generated EN home and JS can be versioned by the same implementation,
+// and that exact staged verification is mandatory both before audit upload and
+// immediately before publication. Do not require retired inline shell grep.
+const diagnosticWorkflow=await readFile('.github/workflows/trusted-pdf-shard-diagnostic.yml','utf8');
+if(!diagnosticWorkflow.includes('node scripts/release-cache-version.mjs --write release-site "$GITHUB_SHA"')||
+   !diagnosticWorkflow.includes('node scripts/release-cache-version.mjs --verify release-site "$GITHUB_SHA"')||
+   !publishWorkflow.includes('node scripts/release-cache-version.mjs --verify /tmp/verified-site "$AUDIT_TARGET_SHA"')){
+  throw new Error('Release cache-version enforcement is not wired into staging and promotion');
 }
+const sourceSha=process.env.GITHUB_SHA;
+verifyHtml(versionHtml(englishHome,sourceSha),sourceSha,{englishHome:true});
+verifyDocketsJs(versionDocketsJs(script,sourceSha),sourceSha);
 
 for (const forbidden of ['<b>Povinný formát:</b>', '<b>Počítání:</b>', '<b>Úplnost:</b>']) {
   if (timerBuilder.includes(forbidden)) throw new Error(`Generátor časovačů stále obsahuje pracovní text: ${forbidden}`);

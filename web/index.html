@@ -2,7 +2,144 @@
   <link rel="stylesheet" href="process-timers.css">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate"><meta http-equiv="Pragma" content="no-cache"><meta http-equiv="Expires" content="0"><style id="three-primary-bars-colour">#live-dockets.home-rollup-stack-primary>a.home-rollup,#live-dockets.home-rollup-stack-primary>details.home-rollup>summary,#live-dockets.home-rollup-stack-primary>details#procesni-casovace>summary{background:#285b6f!important;color:#fff!important}#live-dockets.home-rollup-stack-primary>a.home-rollup *,#live-dockets.home-rollup-stack-primary>details.home-rollup>summary *,#live-dockets.home-rollup-stack-primary>details#procesni-casovace>summary *{color:#fff!important}</style><link rel="stylesheet" href="latest-records.css">
 <style id="brand-tagline-layout">.masthead .brand{align-items:flex-start}.masthead .brand .brand-tagline{max-width:560px;font-size:clamp(12px,1.45vw,17px);line-height:1.18;letter-spacing:.045em;text-transform:none;font-weight:800}@media(max-width:760px){.masthead .brand .brand-tagline{max-width:100%;font-size:13px;line-height:1.25}}</style>  <link rel="stylesheet" href="shell-axis.css">
-</head><body><header class="topline"><span data-current-date>18. SRPNA 2026</span><span>NEZÁVISLÁ DŮKAZNÍ PAMĚŤ · ČESKO</span><details class="language-menu"><summary>🌐 Jazyk</summary><div><a href="index.html" lang="cs" aria-current="page">Čeština</a><a href="en.html" lang="en">English</a><span>Další jazyky budou vycházet ze stejného kanonického zdroje</span></div></details></header><header class="masthead"><a class="brand" href="index.html"><b>CannaInsider.EU</b><span class="brand-tagline">Reportér důkazů kartelu, korupce a zločinů státu ve věci konopí</span></a><div class="brand-promise"><p>Bude konopná amnestie?</p><img class="heart-logo" src="assets/votruba/heart-red-grayscale.png" alt="Červené srdce s křídly na dlani, Jiří Votruba"></div></header><nav class="nav"><a href="zpravy/04082026-010.html#chronologie">Právě teď</a><a href="zpravy/index.html">Archiv zpráv</a><a href="#podpora">Podpořit</a></nav>
+<style id="ci-samizdat-review">
+/* CannaInsider / Samizdat – návrhové tokeny, nikoli plošný reset */
+:root{
+ --ci-paper:#f3ecdb; --ci-surface:#fbf8ef; --ci-ink:#111712;
+ --ci-green:#263b2b; --ci-green-light:#dce1c4; --ci-red:#a72531;
+ --ci-muted:#4b5143; --ci-line:#aaa994; --ci-dark:#181c18;
+ --ci-cream:#fff3dd; --ci-focus:#e8ad61;
+ --ci-head:Georgia,'Times New Roman',serif; --ci-ui:Arial,sans-serif;
+ --ci-ref:ui-monospace,SFMono-Regular,Consolas,monospace;
+ --ci-content:1160px; --ci-radius:0px;
+}
+
+.ci-story{box-sizing:border-box;width:min(1240px,calc(100% - 32px));margin:19px auto 23px;padding:clamp(17px,3vw,34px);border:1px solid #9a9d8c;border-top:4px solid #b3202e;background:#f0ede0;color:#141813}.ci-story *{box-sizing:border-box}.ci-story-grid{display:grid;grid-template-columns:1.04fr 1fr;gap:clamp(14px,3vw,40px);align-items:center}.ci-story-kicker{display:flex;flex-wrap:wrap;gap:8px;align-items:center;color:#44483b;font:700 12px/1.2 Arial,sans-serif;text-transform:uppercase;letter-spacing:.12em;margin:0 0 12px}.ci-story-kicker span{padding:5px 7px;background:#a21c2b;color:white}.ci-story h2{color:#141813;font:700 clamp(29px,4.6vw,63px)/.98 Georgia,serif;letter-spacing:-.06em;margin:0 0 12px}.ci-story-deck{margin:0;max-width:51ch;font:clamp(15px,1.34vw,19px)/1.44 Arial,sans-serif}.ci-story-papers{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:7px}.ci-story-papers div{padding:15px 13px;background:#faf7ec;box-shadow:3px 4px 0 #ccc6b5;border:1px solid #aaa48f;transform:rotate(-2deg)}.ci-story-papers div+div{background:#e2e8d8;transform:rotate(2deg)}.ci-story-papers span{font:700 11px/1.2 Arial,sans-serif;letter-spacing:.08em;text-transform:uppercase}.ci-story-papers p{margin:7px 0 0;font:bold clamp(18px,2.4vw,27px)/1.1 Georgia,serif;text-decoration:underline;text-decoration-color:#b3202e;text-decoration-thickness:2px;text-underline-offset:.18em}.ci-story-compare{margin-top:16px}.ci-story-compare summary{list-style:none;display:inline-flex;gap:14px;cursor:pointer;background:#142725;color:#fff;padding:9px 13px;font:700 14px/1.3 Arial,sans-serif}.ci-story-compare summary::-webkit-details-marker{display:none}.ci-story-compare[open] summary span{transform:rotate(180deg)}.ci-story-compare summary:focus-visible,.ci-story a:focus-visible{outline:2px solid #a21c2b;outline-offset:3px}.ci-story-proof{margin-top:12px;display:grid;grid-template-columns:1fr 1fr;gap:10px;font:15px/1.5 Arial,sans-serif}.ci-story-proof p{padding:12px 14px;background:#faf7ec;border:1px solid #d5ccba;margin:0}.ci-story-proof a{color:#193f31;font-weight:700;text-decoration:underline}.ci-story-proof .ci-story-note{grid-column:1/-1;background:transparent;border:0;padding:4px 0}
+@media(max-width:680px){.ci-story-grid,.ci-story-proof{grid-template-columns:1fr}.ci-story-papers{padding:7px 4px}.ci-story-proof .ci-story-note{grid-column:auto}} 
+/* Vizuální vrstva pouze pro redakční a důkazní vstupy. Původní news feed se nedotýkáme. */
+body:not(.church-site) .topline{background:#161b17;color:#f5efdf;border-bottom:3px solid #a72531;letter-spacing:.11em}
+body:not(.church-site) .masthead{background:#f3ecdb;border-bottom:1px solid #272e24;padding:clamp(16px,3vw,34px) 0}
+body:not(.church-site) .masthead .brand b{font-family:Georgia,'Times New Roman',serif;color:#111712;font-weight:900;font-size:clamp(2.4rem,5.7vw,5.8rem);line-height:.96;letter-spacing:-.08em}
+body:not(.church-site) .masthead .brand .brand-tagline{color:#334d3c;line-height:1.2;font-family:Arial,sans-serif;font-weight:800;letter-spacing:.035em;margin-top:8px}
+body:not(.church-site) .masthead .brand-promise{color:#89342e}
+body:not(.church-site) .masthead .brand-promise{grid-template-columns:minmax(0,1fr) max-content;gap:12px}
+body:not(.church-site) .masthead .home-support-link{display:inline-flex;align-items:center;gap:.45rem;min-height:44px;padding:.4rem .65rem;border:1px solid currentColor;border-radius:6px;color:#89342e;background:#fff3dd;font-weight:800;font-size:.9rem;line-height:1.2;text-decoration:none}
+body:not(.church-site) .masthead .home-support-link:visited{color:#89342e}
+body:not(.church-site) .masthead .home-support-link:hover,body:not(.church-site) .masthead .home-support-link:focus-visible{color:#fff3dd;background:#89342e;outline:2px solid #89342e;outline-offset:3px}
+body:not(.church-site) .masthead .home-support-link svg{width:1em;height:1em;flex:none}
+.latest-records-date-note{margin:1rem 0 0;color:#374d39;font-size:.85rem;line-height:1.45}
+body:not(.church-site) .nav{border-top:3px double #272c24;border-bottom:3px double #272c24;background:#f3ecdb;gap:7px}
+body:not(.church-site) .nav>a{background:transparent;color:#202b22;border:0;border-right:1px solid #9a998a;border-radius:0;font:900 13px/1.2 Arial,sans-serif;letter-spacing:.12em;padding:12px 15px}
+body:not(.church-site) .nav>a:first-child{background:#a72531;color:white;border:0}
+body:not(.church-site) .nav>a:focus-visible{outline:2px solid #1e5031;outline-offset:3px}
+.ci-story{color:#f9eed8;background:linear-gradient(112deg,#181c18 0%,#181c18 62%,#252f23 100%);border:0;border-top:6px solid #ac343a;border-bottom:3px double #646958;box-shadow:none;padding:clamp(23px,3.8vw,42px)}
+.ci-story h2{color:#fff3dd;font-size:clamp(36px,5.5vw,77px);line-height:.96;font-weight:900;letter-spacing:-.068em;max-width:11ch}
+.ci-story-kicker{color:#d8d1b9;font-size:12px;font-style:normal}
+.ci-story-kicker span{background:#a72531;color:white;letter-spacing:.12em}
+.ci-story-deck{color:#f0e2c9;font:clamp(16px,1.3vw,20px)/1.44 Georgia,serif}
+.ci-story-papers{gap:16px}
+.ci-story-papers div{color:#181b15;background:#f3ecda;border:1px solid #8e8879;border-radius:0;padding:clamp(14px,2vw,24px);box-shadow:5px 5px 0 #070a07;transform:rotate(-3deg)}
+.ci-story-papers div+div{background:#dce1c4;transform:rotate(3deg)}
+.ci-story-papers span{color:#454b3b}
+.ci-story-papers p{color:#181b15;text-decoration-color:#af3438;text-underline-offset:.2em}
+.ci-story-compare summary{color:#171e16;background:#f0e8d4;border:1px solid #f0e8d4;font-weight:800;border-radius:0}
+.ci-story-proof p{color:#181b15;background:#f3ecdb;border-color:#aaa994}
+.ci-story-proof .ci-story-note{color:#f3ead4;background:transparent}
+.ci-story-proof .ci-story-note a{color:#e1e9c2}
+.ci-story-compare summary:focus-visible,.ci-story a:focus-visible{outline:3px solid #e8ad61}
+.state-love-shell>.home-rollup,.justice-slalom-shell>.home-rollup{border:1px solid #7e8673;border-left:5px solid #304734;border-radius:0;box-shadow:none;background:#f1eddf}
+.state-love-shell>.home-rollup>summary,.justice-slalom-shell>.home-rollup>summary{color:#233a29;background:#ecebdd}
+.justice-slalom-shell .rollup-title{font-family:Georgia,'Times New Roman',serif;font-weight:800;color:#26382d}
+.justice-slalom-shell .rollup-prompt{color:#4b5143}
+#latest-records.latest-records{background:#f4eedf;color:#151c14;border:1px solid #b1aa94;border-top:4px solid #28372a;border-radius:0;box-shadow:none}
+#latest-records>header .section-label{color:#a1272e;font-family:Arial,sans-serif;letter-spacing:.13em;font-weight:900}
+#latest-records>header h2{font-family:Georgia,'Times New Roman',serif;color:#25291e;font-weight:800;letter-spacing:-.04em}
+#latest-records .dated-release>h3{font-family:Georgia,serif;color:#344b38;border-bottom:1px solid #979985;padding-bottom:.35rem}
+#latest-records .latest-record-card{background:#fbf8ef;border:0;border-top:2px solid #59634e;border-radius:0;box-shadow:none}
+#latest-records .latest-record-card .kicker{color:#942933;font-size:11px;font-weight:800;letter-spacing:.075em}
+#latest-records .latest-record-card h3{font-family:Georgia,serif;color:#1c261d;line-height:1.25}
+#latest-records .latest-record-reference{color:#374d39;font-family:ui-monospace,monospace;font-size:.81rem}
+#latest-records .latest-record-pdf,#latest-records .latest-record-pdf:link,#latest-records .latest-record-pdf:visited,#latest-records .latest-record-pdf:hover,#latest-records .latest-record-pdf:focus-visible{color:#fff3dd}
+.news-lead .lead-card{border-top:4px double #222a20;border-bottom:1px solid #8e927e;border-radius:0}
+.news-lead .lead-card h1{font-family:Georgia,'Times New Roman',serif;font-weight:800;letter-spacing:-.04em}
+.news-lead .lead-card .kicker{color:#a72531;letter-spacing:.1em}
+@media(max-width:680px){
+ body:not(.church-site) .masthead .brand b{font-size:clamp(2.25rem,8vw,3.2rem);letter-spacing:-.06em}
+ body:not(.church-site) .masthead{padding:18px 12px}
+ body:not(.church-site) .nav>a{font-size:11px;padding:10px 8px;letter-spacing:.035em}
+ .ci-story{padding:23px 15px}.ci-story h2{max-width:14ch;font-size:clamp(35px,8.6vw,51px)}
+ .ci-story-papers{gap:8px}.ci-story-papers div,.ci-story-papers div+div{transform:none;padding:11px 9px}
+}
+/* Sjednocení se šířkou stávající novinové hlavičky a čitelnost světlých popisků. */
+.ci-story{width:min(1160px,calc(100% - 32px))}
+body:not(.church-site) .state-love-shell>.home-rollup>summary,
+body:not(.church-site) .justice-slalom-shell>.home-rollup>summary{background:#263b2b;color:#f8f2e3}
+body:not(.church-site) .justice-slalom-shell>.home-rollup>summary .rollup-title,
+body:not(.church-site) .justice-slalom-shell>.home-rollup>summary .rollup-prompt,
+body:not(.church-site) .justice-slalom-shell>.home-rollup>summary .rollup-toggle{color:#f8f2e3}
+
+ .ci-spisovna{margin:18px auto;width:min(1160px,calc(100% - 32px));background:#f3ecdb;border:1px solid #aaa994;border-top:4px double #263b2b;border-left:7px solid #263b2b;display:grid;grid-template-columns:1fr minmax(230px,340px);gap:20px;align-items:center;padding:24px;color:#111712}.ci-spisovna-kicker{font:900 11px/1.3 Arial,sans-serif;letter-spacing:.13em;color:#a72531}.ci-spisovna h2{font:900 clamp(34px,4vw,54px)/1 Georgia,serif;letter-spacing:-.05em;margin:4px 0}.ci-spisovna p{margin:7px 0}.ci-spisovna-meta{font-size:13px;color:#4b5143}.ci-spisovna-meta b{font:700 22px Georgia,serif;color:#263b2b;margin-left:10px}.ci-spisovna-meta b:first-child{margin-left:0}.ci-spisovna-actions a{color:#263b2b;text-decoration:underline;font-weight:700}.ci-spisovna-actions .ci-spisovna-main{display:block;background:#263b2b;color:#fff3dd;padding:12px 16px;text-decoration:none;text-align:center}.ci-spisovna a:focus-visible{outline:3px solid #a72531;outline-offset:3px}@media(max-width:680px){.ci-spisovna{grid-template-columns:1fr;padding:16px;gap:8px}.ci-spisovna h2{font-size:38px}}
+@media(max-width:680px){.shared-news-feed{max-width:100%;margin-inline:0;box-sizing:border-box}}
+.ci-spisovna{box-sizing:border-box}.ci-spisovna p,.ci-story-deck{line-height:1.55}.ci-spisovna a,.ci-story a{overflow-wrap:anywhere}
+
+</style>
+<style id="ci-global-search-style">.ci-global-search{box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:end;gap:.45rem;max-width:1160px;margin:.7rem auto;padding:.45rem .8rem;color:inherit}.ci-global-search label{flex:1 1 17rem;min-width:0;font-size:.95rem;font-weight:650}.ci-global-search input[type=search]{box-sizing:border-box;display:block;width:100%;margin-top:.25rem;padding:.65rem .75rem;border:1px solid #878778;background:#fffdf6;color:#111712;font:inherit}.ci-global-search button{padding:.68rem .95rem;border:1px solid #263b2b;background:#263b2b;color:#fff3dd;font:inherit;font-weight:650;cursor:pointer}.ci-global-search input:focus-visible,.ci-global-search button:focus-visible{outline:3px solid #e8ad61;outline-offset:2px}@media(max-width:760px){.ci-global-search input[type=search],.ci-global-search button{min-height:44px}}</style><style id="ci-home-editorial-accents">
+/* Review only: no changed content, feed, search, or motion outside existing controls. */
+body:not(.church-site){--ci-editorial-paper:#f4efe4;--ci-editorial-ink:#17211b;--ci-editorial-green:#253c2c;--ci-editorial-seal:#a72434;background-color:var(--ci-editorial-paper);color:var(--ci-editorial-ink)}
+body:not(.church-site) .masthead{background:linear-gradient(112deg,#fbf6ec,var(--ci-editorial-paper));border-bottom-color:var(--ci-editorial-ink)}
+body:not(.church-site) .ci-global-search{border-block-end:1px solid #c8c8b7}
+body:not(.church-site) .ci-spisovna{border-block-start:3px solid var(--ci-editorial-seal)}
+body:not(.church-site) .shared-news-feed{border-block-start-color:var(--ci-editorial-seal);background:linear-gradient(145deg,var(--ci-editorial-green),#17291f)}
+body:not(.church-site) :is(.ci-global-search,.ci-spisovna,.shared-news-feed) :is(a,button,input):focus-visible{outline:2px solid currentColor;outline-offset:3px}
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+  body:not(.church-site) :is(.ci-spisovna-main,.home-support-link){transition:transform 140ms ease-out}
+  body:not(.church-site) :is(.ci-spisovna-main,.home-support-link):hover{transform:translateY(-2px)}
+}
+</style>
+<link id="ci-v7-home-layout" rel="stylesheet" href="/home-layout.css">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA5NiA5NiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsbGVkYnk9InRpdGxlIj4KPHRpdGxlIGlkPSJ0aXRsZSI+Q2FubmFJbnNpZGVyIOKAkyBwZcSNZcWlIGTFr2thesWvIGEgc3ByYXZlZGxub3N0aTwvdGl0bGU+CjxjaXJjbGUgY3g9IjQ4IiBjeT0iNDgiIHI9IjQ0IiBmaWxsPSIjMjUzYzJjIi8+CjxjaXJjbGUgY3g9IjQ4IiBjeT0iNDgiIHI9IjQwLjQiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2Y0ZWZlNCIgc3Ryb2tlLXdpZHRoPSIxIiBvcGFjaXR5PSIuOCIvPgo8ZyBmaWxsPSIjZjRlZmU0Ij4KICA8IS0tIE9uZSBzZXZlbi1ibGFkZWQgbGVhZiwgZ3Jvd24gb3V0IG9mIHRoZSBwaWxsYXIgb2YganVzdGljZS4gLS0+CiAgPHBhdGggZD0iTTQ4IDEzQzQzIDIwIDQxIDI5IDQ0IDM4TDQ4IDQ2IDUyIDM4QzU1IDI5IDUzIDIwIDQ4IDEzWiIvPgogIDxwYXRoIGQ9Ik00NyA0NUMzNiA0MSAzMCAzMyAyOSAyMSAzOCAyNSA0MyAzNCA0NyA0NVoiLz4KICA8cGF0aCBkPSJNNDkgNDVDNjAgNDEgNjYgMzMgNjcgMjEgNTggMjUgNTMgMzQgNDkgNDVaIi8+CiAgPHBhdGggZD0iTTQ2IDQ2QzM0IDQ2IDI0IDQwIDIwIDMxIDMyIDMxIDQwIDM3IDQ2IDQ2WiIvPgogIDxwYXRoIGQ9Ik01MCA0NkM2MiA0NiA3MiA0MCA3NiAzMSA2NCAzMSA1NiAzNyA1MCA0NloiLz4KICA8cGF0aCBkPSJNNDYgNDhDMzcgNTIgMjkgNTEgMjQgNDUgMzQgNDMgNDAgNDUgNDYgNDhaIi8+CiAgPHBhdGggZD0iTTUwIDQ4QzU5IDUyIDY3IDUxIDcyIDQ1IDYyIDQzIDU2IDQ1IDUwIDQ4WiIvPgo8L2c+CjxwYXRoIGQ9Ik00OCA0M3YzMk0xOSA1NGMxMSAwIDE4LTMuNSAyOS0zLjVTNjYgNTQgNzcgNTRNMzcgNzhoMjIiIHN0cm9rZT0iI2Y0ZWZlNCIgZmlsbD0ibm9uZSIgc3Ryb2tlLXdpZHRoPSIzLjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPgo8Y2lyY2xlIGN4PSI0OCIgY3k9IjUwLjUiIHI9IjQuMyIgZmlsbD0iI2FkMzU0MSIgc3Ryb2tlPSIjZjRlZmU0IiBzdHJva2Utd2lkdGg9IjEuNiIvPgo8ZyBmaWxsPSJub25lIiBzdHJva2U9IiNmNGVmZTQiIHN0cm9rZS13aWR0aD0iMS44IiBzdHJva2UtbGluZWpvaW49InJvdW5kIj48cGF0aCBkPSJtMTkgNTQtOC41IDE0aDE3TDE5IDU0Wm01OCAwLTguNSAxNGgxN0w3NyA1NFoiLz48L2c+CjxwYXRoIGZpbGw9IiNmNGVmZTQiIGQ9Ik05IDY4aDIwYy0xLjYgNS4yLTUuMyA4LTEwIDhzLTguNC0yLjgtMTAtOFptNTggMGgyMGMtMS42IDUuMi01LjMgOC0xMCA4cy04LjQtMi44LTEwLThaIi8+Cjwvc3ZnPgo=">
+<meta name="ci-chronology-generation" content="context-v1">
+<meta name="ci-chronology-actor-generation" content="actor-v2">
+<style id="ci-season-snow-style">
+#ci-season-snow{position:fixed;inset:0;overflow:hidden;pointer-events:none;user-select:none;z-index:20;contain:strict}
+#ci-season-snow i{position:absolute;top:-22px;left:var(--ci-snow-x);width:var(--ci-snow-size);height:var(--ci-snow-size);font:normal var(--ci-snow-size)/1 Arial,sans-serif;color:#ac781b;text-align:center;text-shadow:0 0 1px #fff4bf,0 1px 2px rgba(99,60,8,.55);opacity:var(--ci-snow-opacity);animation:ci-season-fall var(--ci-snow-time) linear var(--ci-snow-delay) infinite;pointer-events:none}
+#ci-season-snow i span{display:block;animation:ci-season-sway var(--ci-snow-sway-time) ease-in-out var(--ci-snow-delay) infinite alternate;transform-origin:center}
+@keyframes ci-season-fall{from{transform:translate3d(0,0,0)}to{transform:translate3d(var(--ci-snow-drift),calc(100vh + 44px),0)}}
+@keyframes ci-season-sway{from{transform:translate3d(calc(-1 * var(--ci-snow-sway)),0,0) rotate(-32deg)}to{transform:translate3d(var(--ci-snow-sway),0,0) rotate(48deg)}}
+@media (prefers-reduced-motion:reduce),print{#ci-season-snow{display:none!important}}
+</style>
+</head><body><header class="topline"><span data-current-date>18. SRPNA 2026</span><span>NEZÁVISLÁ DŮKAZNÍ PAMĚŤ · ČESKO</span><details class="language-menu"><summary>🌐 Jazyk</summary><div><a href="index.html" lang="cs" aria-current="page">Čeština</a><a href="en.html" lang="en">English</a><span>Další jazyky budou vycházet ze stejného kanonického zdroje</span></div></details></header><header class="masthead"><a class="brand" href="index.html"><img class="ci-brand-mark" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA5NiA5NiIgcm9sZT0iaW1nIiBhcmlhLWxhYmVsbGVkYnk9InRpdGxlIj4KPHRpdGxlIGlkPSJ0aXRsZSI+Q2FubmFJbnNpZGVyIOKAkyBwZcSNZcWlIGTFr2thesWvIGEgc3ByYXZlZGxub3N0aTwvdGl0bGU+CjxjaXJjbGUgY3g9IjQ4IiBjeT0iNDgiIHI9IjQ0IiBmaWxsPSIjMjUzYzJjIi8+CjxjaXJjbGUgY3g9IjQ4IiBjeT0iNDgiIHI9IjQwLjQiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2Y0ZWZlNCIgc3Ryb2tlLXdpZHRoPSIxIiBvcGFjaXR5PSIuOCIvPgo8ZyBmaWxsPSIjZjRlZmU0Ij4KICA8IS0tIE9uZSBzZXZlbi1ibGFkZWQgbGVhZiwgZ3Jvd24gb3V0IG9mIHRoZSBwaWxsYXIgb2YganVzdGljZS4gLS0+CiAgPHBhdGggZD0iTTQ4IDEzQzQzIDIwIDQxIDI5IDQ0IDM4TDQ4IDQ2IDUyIDM4QzU1IDI5IDUzIDIwIDQ4IDEzWiIvPgogIDxwYXRoIGQ9Ik00NyA0NUMzNiA0MSAzMCAzMyAyOSAyMSAzOCAyNSA0MyAzNCA0NyA0NVoiLz4KICA8cGF0aCBkPSJNNDkgNDVDNjAgNDEgNjYgMzMgNjcgMjEgNTggMjUgNTMgMzQgNDkgNDVaIi8+CiAgPHBhdGggZD0iTTQ2IDQ2QzM0IDQ2IDI0IDQwIDIwIDMxIDMyIDMxIDQwIDM3IDQ2IDQ2WiIvPgogIDxwYXRoIGQ9Ik01MCA0NkM2MiA0NiA3MiA0MCA3NiAzMSA2NCAzMSA1NiAzNyA1MCA0NloiLz4KICA8cGF0aCBkPSJNNDYgNDhDMzcgNTIgMjkgNTEgMjQgNDUgMzQgNDMgNDAgNDUgNDYgNDhaIi8+CiAgPHBhdGggZD0iTTUwIDQ4QzU5IDUyIDY3IDUxIDcyIDQ1IDYyIDQzIDU2IDQ1IDUwIDQ4WiIvPgo8L2c+CjxwYXRoIGQ9Ik00OCA0M3YzMk0xOSA1NGMxMSAwIDE4LTMuNSAyOS0zLjVTNjYgNTQgNzcgNTRNMzcgNzhoMjIiIHN0cm9rZT0iI2Y0ZWZlNCIgZmlsbD0ibm9uZSIgc3Ryb2tlLXdpZHRoPSIzLjMiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPgo8Y2lyY2xlIGN4PSI0OCIgY3k9IjUwLjUiIHI9IjQuMyIgZmlsbD0iI2FkMzU0MSIgc3Ryb2tlPSIjZjRlZmU0IiBzdHJva2Utd2lkdGg9IjEuNiIvPgo8ZyBmaWxsPSJub25lIiBzdHJva2U9IiNmNGVmZTQiIHN0cm9rZS13aWR0aD0iMS44IiBzdHJva2UtbGluZWpvaW49InJvdW5kIj48cGF0aCBkPSJtMTkgNTQtOC41IDE0aDE3TDE5IDU0Wm01OCAwLTguNSAxNGgxN0w3NyA1NFoiLz48L2c+CjxwYXRoIGZpbGw9IiNmNGVmZTQiIGQ9Ik05IDY4aDIwYy0xLjYgNS4yLTUuMyA4LTEwIDhzLTguNC0yLjgtMTAtOFptNTggMGgyMGMtMS42IDUuMi01LjMgOC0xMCA4cy04LjQtMi44LTEwLThaIi8+Cjwvc3ZnPgo=" alt="" aria-hidden="true" width="96" height="96"><b>CannaInsider<i class="ci-v7-brand-suffix">.EU</i></b><span class="brand-tagline">Reportér důkazů kartelu, korupce a zločinů státu ve věci konopí</span></a><div class="brand-promise"><p>Bude konopná amnestie?</p><a class="ci-v9-support-heart" href="#podpora" aria-label="Podpořte nás"><img class="ci-v7-heart" src="/assets/votruba/heart-red-grayscale.png" width="1136" height="1384" loading="eager" decoding="async" fetchpriority="low" alt="Ilustrace Jiřího Votruby"></a><a class="home-support-link" href="#podpora"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12 21s-8-4.9-10-10.1C.2 6.2 6.1 2.5 12 8c5.9-5.5 11.8-1.8 10 2.9C20 16.1 12 21 12 21Z"/></svg>Podpořte nás</a></div></header><nav class="nav"><a href="/index.html" aria-current="page">Titulní strana</a><a data-nav-current-article href="zpravy/15122026-014.html">Právě teď</a><a href="zpravy/index.html">Archiv zpráv</a><a href="/explorer/?lang=cs">Spisovna</a><a href="https://cannainsider.eu/chronology/?lang=cs">Chronologie</a><a href="#podpora">Podpořit</a></nav><form id="vyhledat" class="ci-global-search" action="/explorer/" method="get" role="search" aria-label="Vyhledat kauzy, listiny a články"><input type="hidden" name="lang" value="cs"><label>Vyhledat kauzy, listiny a články<input type="search" name="q" maxlength="200" placeholder="Spisová značka, téma, instituce nebo název" required></label><button type="submit">Vyhledat</button></form>
+<div class="ci-v7-now"><strong>Právě teď</strong><a href="zpravy/15122026-014.html">CHARTA 77 – 50 LET POTÉ</a><time datetime="2026-12-15">15. 12. 2026</time></div>
+<section class="ci-v7-edition-lead" aria-label="Z redakce / Autorský komentář" hidden><p class="ci-v7-lead-rubric">Z redakce / Autorský komentář</p></section>
+
+<!-- CI-EDITORIAL-BEGIN -->
+<div class="ci-v9-workbench">
+<section class="ci-story" aria-labelledby="ci-story-title">
+ <div class="ci-story-grid">
+  <div class="ci-story-copy">
+   <p class="ci-story-kicker"><span>Ve spisu · 01</span> Zkoumání konopí</p>
+   <h2 id="ci-story-title">Rozkaz, nebo doporučení?</h2>
+   <p class="ci-story-deck">Dvě listiny, pět let od sebe. Co v nich Kriminalistický ústav říká o znaleckých postupech při měření THC?</p>
+  </div>
+  <div class="ci-story-papers" aria-label="Dva citované dokumenty">
+   <div><span>2021 · Rozkaz 54/2021</span><p>„postupovat podle metodik“</p></div>
+   <div><span>2026 · Odpověď KÚ</span><p>„pouze o doporučující stanovisko“</p></div>
+  </div>
+ </div>
+ <details class="ci-story-compare">
+  <summary>Porovnat obě listiny <span aria-hidden="true">↓</span></summary>
+  <div class="ci-story-proof">
+   <p><strong>Rozkaz z roku 2021</strong> ukládá při zkoumání konopí postupovat podle metodik v přílohách. <a href="/documents/report-04082026-010/67-krpt-priloha-rr-ku-54-2021.pdf" target="_blank" rel="noopener">Otevřít veřejné PDF ↗</a></p>
+   <p><strong>V odpovědi z roku 2026</strong> ústav popisuje základní pravidla jako doporučující stanovisko a říká, že jednotlivá pracoviště tvoří vlastní standardní postupy. <a href="/documents/report-27072026-008/06-ku-4139-5-2026-2305km-2026-06-25.pdf#page=2" target="_blank" rel="noopener">Otevřít veřejné PDF · str. 2 ↗</a></p>
+   <p class="ci-story-note">Listiny samy neříkají, jak postupovala konkrétní laboratoř. Oba zdroje cituje Dušan Dvořák v <a href="/zpravy/15122026-014.html">článku Charta 77 – 50 let poté</a>, v poznámce (6).</p>
+    <p class="ci-story-note"><a href="/explorer/?view=all#doc-cz-pcr-krpt-2026-08-20-rr-ku-54-2021">Prozkoumat vazby rozkazu ve Spisovně</a></p>
+  </div>
+ </details>
+</section>
+
+<section id="ci-editorial-entry" class="ci-spisovna" aria-labelledby="spisovna-title"><div><p class="ci-spisovna-kicker">DŮKAZNÍ PAMĚŤ</p><h2 id="spisovna-title">Spisovna.</h2><p>Najděte listiny a sledujte jejich vazby v důkazní paměti. Původní přehled řízení a listin NSZ zůstává samostatně.</p><p id="semafor" class="ci-verification-entry" tabindex="-1"><a href="/explorer/?view=guide&amp;lang=cs">Jak ověřit listinu ve Spisovně</a></p></div><div class="ci-spisovna-actions"><a class="ci-spisovna-main" href="/explorer/">Otevřít Spisovnu</a><p><a href="/#live-dockets">Aktivní řízení a listiny NSZ</a> · <a href="/explorer/?view=godot">Godot online – co udělal stát</a> · <a href="/explorer/?view=slalom">Justiční slalom – co jsme podali my</a></p></div></section>
+</div>
+<!-- CI-EDITORIAL-END -->
 <section id="live-dockets" class="live-dockets" aria-label="Živá řízení a státní dokumenty">
   <p class="state-decision-counter"><strong data-state-document-count>64</strong><span>Od 1. května 2026 stát a veřejné instituce vydaly tolik doložených rozhodnutí, sdělení a dalších procesních listin.</span></p>
   <section class="live-docket-bar court"><h2>Aktivní soudní řízení on-line od 1. května 2026</h2><div class="live-docket-links">
@@ -32,7 +169,7 @@
     <a href="zpravy/04082026-010.html#instituce-kpr">Kancelář prezidenta republiky – tři větve řízení</a>
     <a href="zpravy/04082026-010.html#instituce-ministerstva">Ministerstva – vnitra, spravedlnosti, zdravotnictví a kultury</a>
   </div></section>
-</section><main><section id="latest-records" class="latest-records" aria-label="Nejnovější ověřené listiny"><header><p class="section-label">NEJNOVĚJŠÍ OVĚŘENÉ LISTINY</p><h2>Kanonická důkazní paměť do 18. srpna 2026</h2><p>73 listin státu a veřejných institucí je synchronizováno na všech veřejných plochách.</p></header><div class="latest-record-grid"><article class="latest-record-card" data-document-id="doc-cz-os-pro-2026-08-18-15-nt-3104-2026-56"><p class="kicker">18. 8. 2026 · Okresní soud v Prostějově</p><h3><a href="listiny/doc-cz-os-pro-2026-08-18-15-nt-3104-2026-56.html">Předvolání k veřejnému zasedání o návrhu na povolení obnovy řízení dne 12. 10. 2026</a></h3><p class="latest-record-reference">15 Nt 3104/2026-56; souvisí s 2 T 104/2010</p><a class="latest-record-pdf" href="documents/report-04082026-010/63-os-prostejov-15-nt-3104-2026-56-2026-08-18.pdf" target="_blank" rel="noopener">Originální PDF</a></article><article class="latest-record-card" data-document-id="doc-cz-khsoc-2026-08-17-khsoc-33066-2026-spr"><p class="kicker">17. 8. 2026 · Krajská hygienická stanice Olomouckého kraje se sídlem v Olomouci</p><h3><a href="listiny/doc-cz-khsoc-2026-08-17-khsoc-33066-2026-spr.html">Informace k hygienickým podmínkám přepravy biologického materiálu</a></h3><p class="latest-record-reference">KHSOC/33066/2026/SPR; sp. zn. KHSOC/31529/2026</p><a class="latest-record-pdf" href="documents/report-04082026-010/59-khsoc-33066-2026-spr-2026-08-17.pdf" target="_blank" rel="noopener">Originální PDF</a></article><article class="latest-record-card" data-document-id="doc-cz-pcr-pp-2026-08-17-ppr-42608-3-cj-2026-990810"><p class="kicker">17. 8. 2026 · Policejní prezidium České republiky</p><h3><a href="listiny/doc-cz-pcr-pp-2026-08-17-ppr-42608-3-cj-2026-990810.html">Informace k převzetí, úschově, přepravě a předání vzorků žilní krve</a></h3><p class="latest-record-reference">PPR-42608-3/ČJ-2026-990810</p><a class="latest-record-pdf" href="documents/report-04082026-010/58-ppr-42608-3-cj-2026-990810-2026-08-17.pdf" target="_blank" rel="noopener">Originální PDF</a></article></div></section><section class="newsroom-alert" id="prave-ted"><b>HLAVNÍ ZPRÁVA DNE</b><span>EUDA dne 7. srpna 2026 potvrdila přijetí formální výzvy podle čl. 265 SFEU.</span><a href="zpravy/07082026-011.html">Číst celý článek →</a></section><section class="news-lead"><article class="lead-card">
+</section><main><p class="latest-records-date-note"><strong>Datum listiny:</strong> datum dokumentu. Ověřené datum zveřejnění uvádíme pouze tam, kde je doloženo.</p><section id="latest-records" class="latest-records" aria-label="Nejnovější ověřené listiny"><header><p class="section-label">NEJNOVĚJŠÍ OVĚŘENÉ LISTINY</p><h2>Kanonická důkazní paměť do 18. srpna 2026</h2><p>73 listin státu a veřejných institucí je synchronizováno na všech veřejných plochách.</p></header><div class="latest-record-grid"><article class="latest-record-card" data-document-id="doc-cz-os-pro-2026-08-18-15-nt-3104-2026-56"><p class="kicker">18. 8. 2026 · Okresní soud v Prostějově</p><h3><a href="listiny/doc-cz-os-pro-2026-08-18-15-nt-3104-2026-56.html">Předvolání k veřejnému zasedání o návrhu na povolení obnovy řízení dne 12. 10. 2026</a></h3><p class="latest-record-reference">15 Nt 3104/2026-56; souvisí s 2 T 104/2010</p><a class="latest-record-pdf" href="documents/report-04082026-010/63-os-prostejov-15-nt-3104-2026-56-2026-08-18.pdf" target="_blank" rel="noopener">Originální PDF</a></article><article class="latest-record-card" data-document-id="doc-cz-khsoc-2026-08-17-khsoc-33066-2026-spr"><p class="kicker">17. 8. 2026 · Krajská hygienická stanice Olomouckého kraje se sídlem v Olomouci</p><h3><a href="listiny/doc-cz-khsoc-2026-08-17-khsoc-33066-2026-spr.html">Informace k hygienickým podmínkám přepravy biologického materiálu</a></h3><p class="latest-record-reference">KHSOC/33066/2026/SPR; sp. zn. KHSOC/31529/2026</p><a class="latest-record-pdf" href="documents/report-04082026-010/59-khsoc-33066-2026-spr-2026-08-17.pdf" target="_blank" rel="noopener">Originální PDF</a></article><article class="latest-record-card" data-document-id="doc-cz-pcr-pp-2026-08-17-ppr-42608-3-cj-2026-990810"><p class="kicker">17. 8. 2026 · Policejní prezidium České republiky</p><h3><a href="listiny/doc-cz-pcr-pp-2026-08-17-ppr-42608-3-cj-2026-990810.html">Informace k převzetí, úschově, přepravě a předání vzorků žilní krve</a></h3><p class="latest-record-reference">PPR-42608-3/ČJ-2026-990810</p><a class="latest-record-pdf" href="documents/report-04082026-010/58-ppr-42608-3-cj-2026-990810-2026-08-17.pdf" target="_blank" rel="noopener">Originální PDF</a></article></div></section><section class="newsroom-alert" id="prave-ted"><b>HLAVNÍ ZPRÁVA DNE</b><span>EUDA dne 7. srpna 2026 potvrdila přijetí formální výzvy podle čl. 265 SFEU.</span><a href="zpravy/07082026-011.html">Číst celý článek →</a></section><section class="news-lead"><article class="lead-card">
   <figure><img src="assets/votruba/write-lawmakers.jpg" alt="Černobílá kresba Jiřího Votruby: ruka zapisuje zprávu"><figcaption>Jiří Votruba</figcaption></figure>
   <div><p class="kicker">HLAVNÍ ZPRÁVA DNE · CANNAINSIDER NEWS · 7. 8. 2026 · EVROPSKÁ VĚTEV · REPORT 07082026-011</p>
   <h1><a href="zpravy/07082026-011.html">Lorraine Nolan s láskou</a></h1>
@@ -185,4 +322,160 @@
   </article></div></section><h3>Historický společný referenční bod vědomosti státu</h3><article class="historical-notice"><h4>2012-05-18 · Žádost olomouckých občanů a nevládních organizací ministrovi spravedlnosti</h4><p>Předložený obraz listiny uvádí datum 18. května 2012 a žádá ministra o obnovu trestního procesu a podání stížnosti pro porušení zákona vůči Dušanu Dvořákovi; obsahuje seznam signatářů a organizací.</p><p><b>Význam pro projekt:</b> Listina sama o sobě neprokazuje vědomost všech státních orgánů ani rozsah medializace.</p></article><article class="historical-notice"><h4>2012-05-29 · SANANIM se připojuje k žádosti z 18. května 2012</h4><p>Předložená listina SANANIM ze dne 29. května 2012 výslovně uvádí, že se připojuje k žádosti občanů města Olomouce a olomouckých nevládních organizací ze dne 18. května 2012.</p><p><b>Význam pro projekt:</b> Dokládá institucionální podporu žádosti; sama neprokazuje plošnou znalost věci všemi státními orgány.</p></article></div></details><!-- PROCESS-TIMERS:END -->
 <section class="shared-news-feed" aria-labelledby="shared-news-heading"><div class="news-section-head"><h2 id="shared-news-heading">Další aktuální zprávy</h2><a href="zpravy/index.html">Chronologický archiv →</a></div><div class="news-grid" data-shared-news-feed data-exclude-ids="04082026-010 24072026-006"><article class="news-card"><p class="kicker">7. 8. 2026 · REPORT 07082026-011</p><h2><a href="zpravy/07082026-011.html">Evropská větev: EUDA a čl. 265 SFEU</a></h2></article></div></section><section class="capabilities-panel"><details><summary><span class="capabilities-summary"><b>Mezinárodní Evidence Reporter</b><span>Jeden kanonický důkazní zdroj, více jazykových výstupů.</span></span></summary><div class="capability-grid"><section class="capability-group"><p class="capability-status">Závazné pravidlo</p><h3>Originál zůstává originálem</h3><ul><li>České úřední PDF se nepřepisuje.</li><li>Překlad a shrnutí jsou samostatně označené.</li><li>Veřejná kopie se nevydává za původní binární soubor.</li></ul></section><section class="capability-group is-planned"><p class="capability-status">Mezinárodní rozvoj</p><h3>🌐 Jazykový přepínač</h3><ul><li>Angličtina je hlavní mezinárodní vstup.</li><li>Další jazyky budou generované ze stejného kanonického obsahu.</li></ul></section></div></details></section><section class="support-panel" id="podpora"><div><p class="section-label">PODPOŘTE DŮKAZNÍ PAMĚŤ</p><h2>Každá dohledaná listina potřebuje čas, kontrolu a veřejný zdroj.</h2><p class="support-account"><b>Účet:</b> 2200420877/2010<br><b>IBAN:</b> CZ412010000002200420877</p></div><figure><img src="assets/qr-dar-educational-cannabis-clinic.png" alt="QR platba"><figcaption>Naskenujte v bankovní aplikaci.</figcaption></figure></section></main><footer><div class="brand"><b>CannaInsider.EU</b><span>REPORTÉR DŮKAZŮ</span></div><p><b>Provozovatel: Cannabis is The Cure, z. s.</b></p></footer><script src="news-feed.js" defer></script><script src="site-search.js" defer></script><script src="reporter.js" defer></script>  <script src="live-dockets.js" defer></script>
   <script src="process-timers.js" defer></script>
-<script src="/ai-advocate-evidence-lab/auto-translate.js?v=20260817-1" defer></script></body></html>
+<script src="/ai-advocate-evidence-lab/auto-translate.js?v=20260817-1" defer></script><script id="ci-v7-home-ribbon-sync">
+/* Move (never clone or rewrite) precisely one original lead after the search. */
+(() => {
+  const shell=document.querySelectorAll('body > .ci-v7-edition-lead'),lead=document.querySelectorAll('section.news-lead');
+  if(shell.length!==1||lead.length!==1||!lead[0].querySelector(':scope > .lead-card'))return;
+  shell[0].appendChild(lead[0]);shell[0].hidden=false;
+  const host=document.querySelector('body > .topline'), pref=matchMedia('(prefers-reduced-motion: reduce)'), key='ci-explorer-motion';
+  if(!host)return;
+  const en=document.documentElement.lang==='en', button=document.createElement('button');
+  let enabled=true;try{enabled=localStorage.getItem(key)!=='off'}catch{}
+  button.type='button';button.className='ci-v7-motion';host.append(button);
+  const motionGroups=[
+    ['.ci-v7-now strong,.ci-story-kicker,.lead-card .kicker','ci-hm-seal'],
+    ['.ci-v7-now a,.ci-story-copy h2,.lead-card h1','ci-hm-enter'],
+    ['.ci-story-papers > div,.ci-spisovna,.news-lead .lead-card figure,.shared-news-feed .news-section-head,#podpora h2,#support h2','ci-hm-enter'],
+    ['.shared-news-feed .news-card','ci-hm-enter']
+  ];
+  const paperSelector='.ci-story-papers > div,.ci-spisovna,.shared-news-feed .news-card';
+  const details=document.querySelector('.ci-story-compare'),feed=document.querySelector('[data-shared-news-feed]');
+  let observer;
+  const seen=new WeakSet(), pending=new WeakMap(), running=new Map();
+  function stopMotion(el){
+    const cleanup=running.get(el);
+    if(cleanup)cleanup();
+  }
+  function motion(el,kind,delay){
+    if(document.body.dataset.ciHomeMotion!=='on'||pref.matches||el.closest('[hidden]')||!el.getClientRects().length)return;
+    const existing=running.get(el);
+    if(existing)existing();
+    function clean(){
+      el.removeEventListener('animationend',end);
+      el.classList.remove(kind);el.style.removeProperty('--ci-hm-delay');running.delete(el);
+    }
+    function end(event){if(event.target===el&&event.animationName===kind)clean()}
+    running.set(el,clean);el.addEventListener('animationend',end);
+    el.style.setProperty('--ci-hm-delay',Math.min(delay,160)+'ms');el.classList.add(kind);
+  }
+  function scanMotion(){
+    if(!observer)return;
+    document.querySelectorAll(paperSelector).forEach(el=>el.classList.add('ci-hm-paper'));
+    for(const [selector,kind] of motionGroups)document.querySelectorAll(selector).forEach((el,i)=>{
+      if(seen.has(el)||el.closest('[hidden]')||!el.getClientRects().length)return;
+      pending.set(el,[kind,Math.min(i,4)*38]);observer.observe(el);
+    });
+  }
+  function applyHomepageMotion(active){
+    document.body.dataset.ciHomeMotion=active?'on':'off';
+    observer?.disconnect();observer=undefined;
+    if(!active){for(const clean of running.values())clean();return}
+    if(typeof IntersectionObserver!=='function')return;
+    const instance=new IntersectionObserver(entries=>{
+      if(observer!==instance)return;
+      for(const event of entries)if(event.isIntersecting){
+        const el=event.target;
+        instance.unobserve(el);
+        if(!seen.has(el)){seen.add(el);motion(el,...pending.get(el))}
+      }
+    },{threshold:.08});
+    observer=instance;scanMotion();
+  }
+  details?.addEventListener('toggle',()=>{
+    const paragraphs=details.querySelectorAll('.ci-story-proof > p');
+    if(details.open)paragraphs.forEach((el,i)=>motion(el,'ci-hm-enter',i*55));
+    else paragraphs.forEach(stopMotion);
+  });
+  if(feed&&typeof MutationObserver==='function')new MutationObserver(scanMotion).observe(feed,{childList:true});
+  /* Temporary holiday decoration; shares the existing motion preference. */
+  const snowStart=Date.UTC(2026,11,23,23),snowEnd=Date.UTC(2027,0,6,23);
+  const snowSmall=matchMedia('(max-width: 700px)');
+  let snowLayer=null,snowTimer=null;
+  function paintSnow(active){
+    const now=Date.now();
+    const show=active&&!document.hidden&&now>=snowStart&&now<snowEnd;
+    const count=snowSmall.matches?16:28;
+    if(snowLayer&&(!show||snowLayer.childElementCount!==count)){snowLayer.remove();snowLayer=null}
+    if(!show||snowLayer)return;
+    const layer=document.createElement('div');layer.id='ci-season-snow';layer.setAttribute('aria-hidden','true');
+    for(let i=0;i<count;i++){
+      const flake=document.createElement('i'),size=12+(i%5)*2;
+      const crystal=document.createElement('span');crystal.textContent=i%3===0?'❅':'•';flake.append(crystal);
+      const time=14+(i*7%13);
+      flake.style.setProperty('--ci-snow-x',((i+.25+(i*7%9)/18)*100/count)+'%');
+      flake.style.setProperty('--ci-snow-size',size+'px');
+      flake.style.setProperty('--ci-snow-opacity',String(.80+(i%4)*.05));
+      flake.style.setProperty('--ci-snow-time',time+'s');
+      flake.style.setProperty('--ci-snow-delay',(-(i*3.7%time))+'s');
+      flake.style.setProperty('--ci-snow-drift',((i%7)-3)*19+'px');
+      flake.style.setProperty('--ci-snow-sway',((i%2===0?1:-1)*(16+(i*11%21)))+'px');
+      flake.style.setProperty('--ci-snow-sway-time',(2.4+(i*7%11)*.23)+'s');
+      layer.append(flake);
+    }
+    document.body.append(layer);snowLayer=layer;
+  }
+  function refreshSnow(){
+    paintSnow(enabled&&!pref.matches);
+  }
+  const snowNow=Date.now();
+  if(snowNow>=snowStart&&snowNow<snowEnd){
+    snowSmall.addEventListener?.('change',refreshSnow);
+    document.addEventListener('visibilitychange',refreshSnow);
+    snowTimer=setTimeout(()=>{refreshSnow();snowSmall.removeEventListener?.('change',refreshSnow);document.removeEventListener('visibilitychange',refreshSnow);snowTimer=null},snowEnd-snowNow);
+  }
+  function paint(){
+    const active=enabled&&!pref.matches;
+    document.body.classList.toggle('ci-v7-motion-on',active);
+    document.body.classList.toggle('ci-v7-motion-off',!active);
+    button.disabled=pref.matches;button.setAttribute('aria-pressed',String(active));
+    applyHomepageMotion(active);
+    paintSnow(active);
+    button.textContent=en?(active?'Motion: on':'Motion: off'):(active?'Pohyb: zapnutý':'Pohyb: vypnutý');
+  }
+  button.addEventListener('click',()=>{enabled=!enabled;try{localStorage.setItem(key,enabled?'on':'off')}catch{}paint()});
+  pref.addEventListener?.('change',paint);paint();
+})();
+/* Place the existing news section after the archive gateway; no duplicate, no new feed. */
+(() => {
+  const layouts=document.querySelectorAll('body > .ci-v9-workbench');
+  const feeds=document.querySelectorAll('body > main > section.shared-news-feed');
+  if(layouts.length!==1||feeds.length!==1)return;
+  const [workbench]=layouts,[feed]=feeds;
+  const edition=document.createElement('div');edition.className='ci-ed-news';
+  workbench.after(edition);edition.append(feed);
+  // Only mirror the current hydrated evidence total, not the static fallback totals.
+  const en=document.documentElement.lang==='en';
+  const stats=[...document.querySelectorAll('#latest-records > header > p:not([class])')];
+  const total=stats.length===1&&stats[0].textContent.trim().match(en
+    ?/^([1-9][0-9]{0,6}) recorded documents \u00b7 [0-9]+ state and public-institution records in Godot \u00b7/
+    :/^([1-9][0-9]{0,6}) evidovan\u00fdch listin \u00b7 [0-9]+ listin st\u00e1tu a ve\u0159ejn\u00fdch instituc\u00ed v Godotu \u00b7/);
+  const target=workbench.querySelector('.ci-spisovna-actions');
+  if(!total||!target)return;
+  const badge=document.createElement('div'),value=document.createElement('b'),label=document.createElement('span');
+  badge.className='ci-ed-registry-count';value.textContent=total[1];
+  label.textContent=en?'Documents in the registry':'Listin v registru';badge.append(value,label);target.before(badge);
+})();
+/* Use existing rendered feed and existing latest article destination; no additional fetch. */
+window.addEventListener('DOMContentLoaded',()=>{
+  const ribbon=document.querySelector('.ci-v7-now'), current=document.querySelector('.nav [data-nav-current-article]');
+  const feed=document.querySelector('[data-shared-news-feed]');
+  if(!ribbon||!current||!feed)return;
+  const target=ribbon.querySelector('a'), stamp=ribbon.querySelector('time');
+  function sync(){
+    const href=new URL(current.href,location.href);
+    if(href.origin!==location.origin||!/^\/(?:zpravy|news)\/\d{8}-\d{3}\.html$/.test(href.pathname))return;
+    const match=[...feed.querySelectorAll('.news-card h2 a[href]')].find(a=>a.href===href.href);
+    if(!match||!match.textContent.trim())return;
+    const date=href.pathname.match(/\/(\d\d)(\d\d)(\d{4})-/);
+    const shown=match.closest('.news-card').querySelector('.kicker')?.textContent.split('·')[0].trim();
+    if(!date||!shown)return;
+    target.setAttribute('href',current.getAttribute('href'));
+    target.textContent=match.textContent.trim();
+    stamp.textContent=shown;
+    stamp.dateTime=date[3]+'-'+date[2]+'-'+date[1];
+  }
+  sync();
+},{once:true});
+</script>
+</body></html>

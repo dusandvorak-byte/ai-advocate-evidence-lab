@@ -1,0 +1,884 @@
+name: Trusted incremental PDF audit
+run-name: ${{ inputs.a10_policy_readonly && 'A10 exact public copy machine review only' || '' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      a10_policy_readonly:
+        description: "Exact 21 public PDFs, private machine checks only (no release)"
+        type: boolean
+        default: false
+      a10_proof_run:
+        type: string
+        required: false
+      a10_proof_sha256:
+        type: string
+        required: false
+      recovery:
+        description: 'Explicit emergency full reconstruction (never automatic)'
+        type: boolean
+        default: false
+      retained_editorial:
+        description: 'Audit exact retained editorial projection only (no PDFs or publication)'
+        type: boolean
+        default: false
+      prior_production_receipt:
+        description: 'Verified production receipt workflow run ID, required for retained editorial'
+        type: string
+        required: false
+  pull_request:
+    branches: [main]
+    paths:
+      - 'test/spisovna-thematic.test.mjs'
+      - 'web/explorer/**'
+  push:
+    branches: [main]
+    paths-ignore:
+      - '.release/evidence-lab-publication-authorization.json'
+      # The new publisher independently verifies already privacy-authorized
+      # public derivatives. All other legacy changes keep the existing audit.
+      - '.release/cannainsider-source/**'
+      - '.release/cannainsider-capsule-authorization.json'
+      - '.release/cannainsider-public-capsule.json'
+
+permissions:
+  contents: read
+  actions: read
+  packages: read
+
+concurrency:
+  group: evidence-lab-incremental-audit-${{ github.ref }}
+  # Preserve an already running trusted audit; exact-SHA publication still rejects stale releases.
+  cancel-in-progress: false
+
+jobs:
+  route:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      audit_required: ${{ steps.classify.outputs.audit_required }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Route regular cloud-only code changes without accessing secrets
+        id: classify
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+          RETAINED_EDITORIAL: ${{ inputs.retained_editorial || false }}
+          FULL_RECOVERY: ${{ inputs.recovery || false }}
+        run: |
+          python3 - <<'PY'
+          import os, sys
+          if os.environ.get("RETAINED_EDITORIAL")=="true" and os.environ.get("FULL_RECOVERY")=="true":
+              raise SystemExit("retained editorial cannot run together with historical full reconstruction")
+          sys.path.insert(0, "scripts")
+          from routine_publication import cloud_only_push
+          import hashlib, json, re, subprocess
+          EDITORIAL_BASE = "389855fe122d914b9802391c51b8fbc3c4c155de"
+          EDITORIAL_WORKFLOW = ".github/workflows/trusted-pdf-shard-diagnostic.yml"
+          EDITORIAL_DELTA = "0d455a4ad6a4157969bd73ac12c91f190640a59c8cdd2e2e746cd7cadebf9d87"
+          editorial_pin = rb'(?m)^          EDITORIAL_DELTA = "[0-9a-f]{64}"$'
+          editorial_pin_zero = b'          EDITORIAL_DELTA = "' + b'0'*64 + b'"'
+
+          def exact_retained_editorial_push(before, after):
+              # One reviewed source push only. No path prefix exemption and no artifact.
+              if before != EDITORIAL_BASE or not re.fullmatch(r"[a-f0-9]{40}",after):
+                  return False
+              def git(*args):
+                  return subprocess.check_output(["git",*args],stderr=subprocess.DEVNULL,timeout=10)
+              try:
+                  git("merge-base","--is-ancestor",before,after)
+                  changed=git("diff","--name-only","--no-renames","-z",before,after).split(b"\0")[:-1]
+                  if len(changed)!=28 or EDITORIAL_WORKFLOW.encode() not in changed:
+                      return False
+                  rows=[]
+                  for path in sorted(p.decode("utf-8") for p in changed):
+                      entry=git("ls-tree","-z",after,"--",path)
+                      if not entry.startswith(b"100644 blob ") or entry.split(b"\t",1)[1]!=path.encode()+b"\0":
+                          return False
+                      payload=git("show",after+":"+path)
+                      if path==EDITORIAL_WORKFLOW:
+                          payload,count=re.subn(editorial_pin,editorial_pin_zero,payload)
+                          if count!=1:return False
+                      rows.append([path,hashlib.sha256(payload).hexdigest()])
+                  return hashlib.sha256(json.dumps(rows,ensure_ascii=True,separators=(",",":")).encode()).hexdigest()==EDITORIAL_DELTA
+              except (subprocess.SubprocessError,ValueError,IndexError):
+                  return False
+          # One exact protected bootstrap for non-PDF successor tooling only.
+          EDITORIAL_BOOTSTRAP_BASE = "4ad7d3e90399416fcaf9f2273b466cc10dd03960"
+          EDITORIAL_BOOTSTRAP_DELTA = "ad2c18209357196c9d90139818f574e76bb85acc9cfb44c7db2971e2cdc83210"
+          editorial_bootstrap_pin = rb'(?m)^          EDITORIAL_BOOTSTRAP_DELTA = "[0-9a-f]{64}"$'
+          editorial_bootstrap_zero = b'          EDITORIAL_BOOTSTRAP_DELTA = "' + b'0'*64 + b'"'
+
+          def exact_retained_editorial_bootstrap(before, after):
+              if before!=EDITORIAL_BOOTSTRAP_BASE or not re.fullmatch(r"[a-f0-9]{40}",after):
+                  return False
+              def git(*args):
+                  return subprocess.check_output(["git",*args],stderr=subprocess.DEVNULL,timeout=10)
+              try:
+                  if git("rev-parse",after+"^1").strip()!=before.encode():return False
+                  changed=git("diff","--name-only","--no-renames","-z",before,after).split(b"\0")[:-1]
+                  expected=('.github/workflows/trusted-pdf-shard-diagnostic.yml', 'cannainsider3/activate-public-mirror.py', 'cannainsider3/editorial-retained-cover.mjs', 'cannainsider3/editorial-retained-payload.py', 'cannainsider3/editorial-retained-successor.py', 'cannainsider3/prepare-retained-editorial-audit.py', 'cannainsider3/test_retained_editorial_cover.py', 'ops/release-pipeline/publisher_capsule.py')
+                  if len(changed)!=len(expected) or set(changed)!={p.encode() for p in expected}:
+                      return False
+                  rows=[]
+                  for path in sorted(expected):
+                      entry=git("ls-tree","-z",after,"--",path)
+                      if not re.fullmatch(rb"100644 blob [a-f0-9]{40}\t"+re.escape(path.encode())+b"\0",entry):
+                          return False
+                      payload=git("show",after+":"+path)
+                      if path==EDITORIAL_WORKFLOW:
+                          payload,count=re.subn(editorial_bootstrap_pin,editorial_bootstrap_zero,payload)
+                          if count!=1:return False
+                      rows.append([path,hashlib.sha256(payload).hexdigest()])
+                  return hashlib.sha256(json.dumps(rows,ensure_ascii=True,separators=(",",":")).encode()).hexdigest()==EDITORIAL_BOOTSTRAP_DELTA
+              except (subprocess.SubprocessError,ValueError,IndexError):
+                  return False
+          CATALOG_BOOTSTRAP_BASE = "561339f9284a94d5abf4d93b305eeba60b394765"
+          CATALOG_BOOTSTRAP_DELTA = "7ff972c3f49f0640f6609370354cd07a990159777a8a633ec773f41224f27585"
+          def exact_catalog_bootstrap(before, after):
+              if before!=CATALOG_BOOTSTRAP_BASE or not re.fullmatch(r"[a-f0-9]{40}",after):
+                  return False
+              expected=(EDITORIAL_WORKFLOW,"cannainsider3/activate-public-mirror.py",
+                        "cannainsider3/editorial-retained-payload.py","cannainsider3/editorial-retained-successor.py",
+                        "cannainsider3/institution-catalog-assets.mjs","cannainsider3/prepare-retained-editorial-audit.py",
+                        "cannainsider3/a35-kc-card.mjs","cannainsider3/a35-translation-assets.mjs",
+                        "cannainsider3/recipient-metadata-transaction.py","cannainsider3/sync-public-mirrors.py",
+                        "cannainsider3/test_retained_editorial_cover.py","cannainsider3/test_archive_restoration.py",
+                        "ops/release-pipeline/publisher_capsule.py")
+              def git(*args):
+                  return subprocess.check_output(["git",*args],stderr=subprocess.DEVNULL,timeout=10)
+              try:
+                  if git("rev-parse",after+"^1").strip()!=before.encode():return False
+                  changed=git("diff","--name-only","--no-renames","-z",before,after).split(b"\0")[:-1]
+                  if len(changed)!=len(expected) or set(changed)!={p.encode() for p in expected}:return False
+                  rows=[]
+                  for path in sorted(expected):
+                      entry=git("ls-tree","-z",after,"--",path)
+                      if not re.fullmatch(rb"100644 blob [a-f0-9]{40}\t"+re.escape(path.encode())+b"\0",entry):
+                          return False
+                      payload=git("show",after+":"+path)
+                      if path==EDITORIAL_WORKFLOW:
+                          payload,n=re.subn(rb'(?m)^          CATALOG_BOOTSTRAP_DELTA = "[0-9a-f]{64}"$',
+                                           b'          CATALOG_BOOTSTRAP_DELTA = "'+b'0'*64+b'"',payload)
+                          if n!=1:return False
+                      rows.append([path,hashlib.sha256(payload).hexdigest()])
+                  return hashlib.sha256(json.dumps(rows,ensure_ascii=True,separators=(",",":")).encode()).hexdigest()==CATALOG_BOOTSTRAP_DELTA
+              except (subprocess.SubprocessError,ValueError,IndexError):
+                  return False
+
+          R81_BOOTSTRAP_BASE = "fbb274df4c866ae069bc84f1d217e8fd1ebbed5b"
+          R81_BOOTSTRAP_DELTA = "28949ecb8156bf4292f009a2dc4a464b25a88ee689cb64572d520c7c79cb14f7"
+          def exact_r81_bootstrap(before, after):
+              if before!=R81_BOOTSTRAP_BASE or not re.fullmatch(r"[a-f0-9]{40}",after):
+                  return False
+              expected=('.github/workflows/trusted-pdf-shard-diagnostic.yml', 'cannainsider3/activate-public-mirror.py', 'cannainsider3/editorial-retained-payload.py', 'cannainsider3/editorial-retained-successor.py', 'cannainsider3/global-scroll.mjs', 'cannainsider3/global-scroll.test.mjs', 'cannainsider3/home-layout-assets.mjs', 'cannainsider3/prepare-retained-editorial-audit.py', 'cannainsider3/test_activate_public_mirror.py', 'cannainsider3/test_r81_home_layout.py', 'ops/release-pipeline/publisher_capsule.py', 'ops/release-pipeline/r8.1-authored/app.mjs', 'ops/release-pipeline/r8.1-authored/live-dockets.js', 'ops/release-pipeline/r8.1-authored/registry.mjs', 'ops/release-pipeline/r8.1-authored/thematic.mjs')
+              def git(*args):
+                  return subprocess.check_output(["git",*args],stderr=subprocess.DEVNULL,timeout=10)
+              try:
+                  if git("rev-parse",after+"^1").strip()!=before.encode():return False
+                  changed=git("diff","--name-only","--no-renames","-z",before,after).split(b"\0")[:-1]
+                  if len(changed)!=len(expected) or set(changed)!={p.encode() for p in expected}:
+                      return False
+                  rows=[]
+                  for path in sorted(expected):
+                      entry=git("ls-tree","-z",after,"--",path)
+                      if not re.fullmatch(rb"100644 blob [a-f0-9]{40}\t"+re.escape(path.encode())+b"\0",entry):
+                          return False
+                      payload=git("show",after+":"+path)
+                      if path==EDITORIAL_WORKFLOW:
+                          payload,n=re.subn(rb'(?m)^          R81_BOOTSTRAP_DELTA = "[0-9a-f]{64}"$',
+                                           b'          R81_BOOTSTRAP_DELTA = "'+b'0'*64+b'"',payload)
+                          if n!=1:return False
+                      rows.append([path,hashlib.sha256(payload).hexdigest()])
+                  return hashlib.sha256(json.dumps(rows,ensure_ascii=True,separators=(",",":")).encode()).hexdigest()==R81_BOOTSTRAP_DELTA
+              except (subprocess.SubprocessError,ValueError,IndexError):
+                  return False
+
+          before,after=os.environ.get("BEFORE",""),os.environ["AFTER"]
+          # This branch can only skip a legacy audit, never mint a release
+          # artifact; the existing protected manual job verifies the prior
+          # receipt, both public origins, and the complete 15-blob artifact.
+          successor_push=False
+          if os.environ["GITHUB_EVENT_NAME"]=="push":
+              from pathlib import Path
+              # Never execute a proposed successor router to decide if that
+              # same push bypasses legacy preparation. Use the protected parent.
+              if re.fullmatch(r"[a-f0-9]{40}",before):
+                  try:
+                      trusted=subprocess.check_output(["git","show",before+":cannainsider3/editorial-retained-successor.py"],
+                                                      stderr=subprocess.DEVNULL,timeout=10)
+                      namespace={}
+                      exec(compile(trusted,"protected-before-editorial-successor","exec"),namespace)
+                      successor_push=namespace["approved_push"](Path("."),before,after)
+                  except (subprocess.SubprocessError,ValueError,KeyError):
+                      pass
+          date_push=False
+          if os.environ["GITHUB_EVENT_NAME"]=="push" and re.fullmatch(r"[a-f0-9]{40}",before):
+              # Only exact source or authorization paths; code is unchanged in these commits.
+              try:
+                  changed=subprocess.check_output(["git","diff","--name-only","--no-renames","-z",before,after],timeout=10).split(b"\0")[:-1]
+                  source_path=b".release/cannainsider-source/date-corrections.json"
+                  auth_paths={b".release/cannainsider-capsule-authorization.json",b".release/cannainsider-public-capsule.json"}
+                  if changed==[source_path] or (len(changed)==2 and set(changed)==auth_paths):
+                      from pathlib import Path
+                      trusted=subprocess.check_output(["git","show",before+":ops/release-pipeline/publisher_capsule.py"],stderr=subprocess.DEVNULL,timeout=10)
+                      namespace={"__file__":str(Path("ops/release-pipeline/publisher_capsule.py").resolve())}
+                      exec(compile(trusted,"protected-before-date-correction","exec"),namespace)
+                      date_push=namespace["approved_date_push"](Path("."),before,after)
+              except (subprocess.SubprocessError,ValueError,KeyError,IndexError):
+                  pass
+          skip = (os.environ["GITHUB_EVENT_NAME"] == "push"
+                  and (exact_retained_editorial_push(before,after) or exact_retained_editorial_bootstrap(before,after) or exact_catalog_bootstrap(before,after) or exact_r81_bootstrap(before,after) or successor_push or date_push or cloud_only_push(before,after)))
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write("audit_required=" + ("false" if skip else "true") + "\n")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write("editorial_successor=" + ("true" if successor_push else "false") + "\n")
+          print("Reviewed non-PDF source change; no legacy audit or audit artifact." if skip else "Legacy audit required.")
+          PY
+
+      - name: Verify the exact Explorer successor UI regression
+        if: steps.classify.outputs.editorial_successor == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -d ops/release-pipeline/r8.1-authored ]]; then
+            npm install --prefix "$RUNNER_TEMP/r81-esbuild" --no-audit --no-fund --save-exact --ignore-scripts esbuild@0.28.2
+            export CANNAINSIDER_REVIEW_ESBUILD="$RUNNER_TEMP/r81-esbuild/node_modules/.bin/esbuild"
+            [[ "$("$CANNAINSIDER_REVIEW_ESBUILD" --version)" == "0.28.2" ]]
+          fi
+          node --test test/spisovna-thematic.test.mjs
+
+  explorer-ui-contract:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact review-only R8.1 parent delta
+        env:
+          R81_HEAD: ${{ github.event.pull_request.head.sha }}
+          R81_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          python3 - <<'PY'
+          import json,os,re,subprocess
+          from pathlib import Path
+          import importlib.util
+          head,base=os.environ["R81_HEAD"],os.environ["R81_BASE"]
+          if not all(re.fullmatch(r"[0-9a-f]{40}",x) for x in (head,base)):raise SystemExit("invalid review head or base")
+          intent_path=".release/cannainsider-web-successor.json"
+          merge_base=subprocess.check_output(["git","merge-base",base,head]).decode().strip()
+          changed=subprocess.check_output(["git","diff","--name-only",merge_base,head,"--",intent_path]).decode().splitlines()
+          if not changed:raise SystemExit(0)  # inherited intent is not a new successor
+          try:
+              raw=subprocess.check_output(["git","show",head+":.release/cannainsider-web-successor.json"],stderr=subprocess.DEVNULL)
+          except subprocess.CalledProcessError:
+              raise SystemExit(0)
+          intent=json.loads(raw)
+          if intent.get("schema")!="retained-editorial-home-layout-v1":raise SystemExit(0)
+          before=subprocess.check_output(["git","rev-parse",head+"^1"]).decode().strip()
+          if subprocess.check_output(["git","diff","--name-only",before,head,"--",intent_path]).decode().splitlines()!=[intent_path]:
+              raise SystemExit("reviewed R8.1 source intent must be the exact head commit")
+          if before!=merge_base:
+              import hashlib
+              workflow=".github/workflows/trusted-pdf-shard-diagnostic.yml"
+              def git(*args):return subprocess.check_output(["git",*args],stderr=subprocess.DEVNULL)
+              parents=git("rev-list","--parents","-n","1",before).decode().split()
+              if parents!=[before,merge_base]:raise SystemExit("mixed R8.1 review must have exactly the sealed code parent")
+              expected=('.github/workflows/trusted-pdf-shard-diagnostic.yml', 'cannainsider3/activate-public-mirror.py', 'cannainsider3/editorial-retained-payload.py', 'cannainsider3/editorial-retained-successor.py', 'cannainsider3/global-scroll.mjs', 'cannainsider3/global-scroll.test.mjs', 'cannainsider3/home-layout-assets.mjs', 'cannainsider3/prepare-retained-editorial-audit.py', 'cannainsider3/test_activate_public_mirror.py', 'cannainsider3/test_r81_home_layout.py', 'ops/release-pipeline/publisher_capsule.py', 'ops/release-pipeline/r8.1-authored/app.mjs', 'ops/release-pipeline/r8.1-authored/live-dockets.js', 'ops/release-pipeline/r8.1-authored/registry.mjs', 'ops/release-pipeline/r8.1-authored/thematic.mjs')
+              if set(git("diff","--name-only","--no-renames","-z",merge_base,before).split(b"\0")[:-1])!={p.encode() for p in expected}:
+                  raise SystemExit("R8.1 code parent path set differs")
+              rows=[];declared=None
+              for path in sorted(expected):
+                  entry=git("ls-tree","-z",before,"--",path)
+                  if not re.fullmatch(rb"100644 blob [a-f0-9]{40}\t"+re.escape(path.encode())+b"\0",entry):raise SystemExit("R8.1 code parent mode differs")
+                  raw=git("show",before+":"+path)
+                  if path==workflow:
+                      base_pin=re.findall(rb'(?m)^          R81_BOOTSTRAP_BASE = "([0-9a-f]{40})"$',raw)
+                      seal=re.findall(rb'(?m)^          R81_BOOTSTRAP_DELTA = "([0-9a-f]{64})"$',raw)
+                      if base_pin!=[merge_base.encode()] or len(seal)!=1:raise SystemExit("R8.1 code parent anchor differs")
+                      declared=seal[0].decode()
+                      raw,n=re.subn(rb'(?m)^          R81_BOOTSTRAP_DELTA = "[0-9a-f]{64}"$',b'          R81_BOOTSTRAP_DELTA = "'+b'0'*64+b'"',raw)
+                      if n!=1:raise SystemExit("R8.1 code parent normalization differs")
+                  rows.append([path,hashlib.sha256(raw).hexdigest()])
+              if hashlib.sha256(json.dumps(rows,ensure_ascii=True,separators=(",",":")).encode()).hexdigest()!=declared:raise SystemExit("R8.1 code parent seal differs")
+          spec=importlib.util.spec_from_file_location("r81_successor","cannainsider3/editorial-retained-successor.py")
+          mod=importlib.util.module_from_spec(spec);spec.loader.exec_module(mod)
+          if mod.verify_source_delta(Path("."),before,head)!=intent:raise SystemExit("R8.1 exact source delta differs")
+          print("Exact review-only R8.1 parent gate PASS",head)
+          PY
+      - name: Verify authored and compact Explorer properties
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -d ops/release-pipeline/r8.1-authored ]]; then
+            npm install --prefix "$RUNNER_TEMP/r81-esbuild" --no-audit --no-fund --save-exact --ignore-scripts esbuild@0.28.2
+            export CANNAINSIDER_REVIEW_ESBUILD="$RUNNER_TEMP/r81-esbuild/node_modules/.bin/esbuild"
+            [[ "$("$CANNAINSIDER_REVIEW_ESBUILD" --version)" == "0.28.2" ]]
+          fi
+          node --test test/spisovna-thematic.test.mjs
+
+      - name: Verify R8.1 exact retained and scroll guards
+        if: ${{ hashFiles('cannainsider3/test_r81_home_layout.py') != '' }}
+        run: |
+          (cd cannainsider3 && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -q test_retained_editorial test_retained_editorial_successor test_retained_editorial_cover test_r81_home_layout)
+          node --test cannainsider3/global-scroll.test.mjs
+
+  retained-editorial:
+    needs: route
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.retained_editorial && !inputs.recovery && !inputs.a10_policy_readonly
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify the exact retained projection against both anchored snapshots
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRIOR_RECEIPT: ${{ inputs.prior_production_receipt }}
+        run: |
+          set -euo pipefail
+          [[ "$PRIOR_RECEIPT" =~ ^[1-9][0-9]*$ ]]
+          (cd cannainsider3 && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -q test_retained_editorial test_retained_editorial_successor test_retained_editorial_cover)
+          if [[ -f cannainsider3/test_r81_home_layout.py ]]; then (cd cannainsider3 && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -q test_r81_home_layout); node --test cannainsider3/global-scroll.test.mjs; fi
+          if [[ -d ops/release-pipeline/r8.1-authored ]]; then
+            npm install --prefix "$RUNNER_TEMP/r81-esbuild" --no-audit --no-fund --save-exact --ignore-scripts esbuild@0.28.2
+            export CANNAINSIDER_REVIEW_ESBUILD="$RUNNER_TEMP/r81-esbuild/node_modules/.bin/esbuild"
+            [[ "$("$CANNAINSIDER_REVIEW_ESBUILD" --version)" == "0.28.2" ]]
+          fi
+          if [[ -f .release/cannainsider-web-successor.json ]]; then node --test test/spisovna-thematic.test.mjs; fi
+          python3 cannainsider3/prepare-retained-editorial-audit.py --prior-receipt-run "$PRIOR_RECEIPT" --output "$RUNNER_TEMP/editorial-payload.zip" --proof "$RUNNER_TEMP/editorial-proof.json"
+      - name: Retain the protected editorial artifact (no activation)
+        uses: actions/upload-artifact@v4
+        with:
+          name: trusted-public-tree-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/editorial-payload.zip
+            ${{ runner.temp }}/editorial-proof.json
+          if-no-files-found: error
+          retention-days: 3
+  audit:
+    needs: route
+    if: github.ref == 'refs/heads/main' && needs.route.outputs.audit_required == 'true' && !(github.event_name == 'workflow_dispatch' && (inputs.retained_editorial || inputs.a10_policy_readonly))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.16'
+      - name: Select pinned runtime for the expensive hardening phase
+        if: vars.EVIDENCE_LAB_PDF_RUNTIME_MATERIALIZE == '1'
+        env:
+          EVIDENCE_LAB_PDF_RUNTIME_IMAGE: ${{ vars.EVIDENCE_LAB_PDF_RUNTIME_IMAGE }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$EVIDENCE_LAB_PDF_RUNTIME_IMAGE" =~ ^ghcr\.io/dusandvorak-byte/ai-advocate-evidence-lab/pdf-runtime@sha256:[0-9a-f]{64}$ ]]
+          export DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/registry-auth.XXXXXX")
+          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker pull "$EVIDENCE_LAB_PDF_RUNTIME_IMAGE"
+          docker logout ghcr.io
+          unset GH_TOKEN
+          engine=$(bash ops/pdf-runtime/run-offline-transform.sh engine)
+          [[ "$engine" =~ ^[0-9a-f]{64}$ ]]
+          echo "EVIDENCE_LAB_RUNTIME_ENGINE_SHA256=$engine" >> "$GITHUB_ENV"
+          echo "EVIDENCE_LAB_PDF_RUNTIME_IMAGE=$EVIDENCE_LAB_PDF_RUNTIME_IMAGE" >> "$GITHUB_ENV"
+          echo 'EVIDENCE_LAB_PDF_RUNTIME_MATERIALIZE=1' >> "$GITHUB_ENV"
+
+      - name: Fail early on normalized recent-record metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          trap 'git restore -- project-memory/documents-2026.json' EXIT
+          node scripts/build-site.mjs --check-recent-record-metadata
+          node --test test/recent-record-metadata.test.mjs
+          node --test test/canonical-metadata-preflight.test.mjs
+
+      - name: Install only necessary host orchestration dependencies
+        env:
+          RUNTIME_MATERIALIZE: ${{ vars.EVIDENCE_LAB_PDF_RUNTIME_MATERIALIZE }}
+        run: |
+          set -euo pipefail
+          # The verified image supplies MuPDF for hardening and fallback.
+          # Host Node validators still need Poppler, and Python privacy
+          # regressions use qpdf. Never download the 49 MB MuPDF package
+          # on the host when the immutable hardening pilot is enabled.
+          if [[ "$RUNTIME_MATERIALIZE" == 1 ]]; then
+            test "$EVIDENCE_LAB_PDF_RUNTIME_MATERIALIZE" = 1
+            test -n "$EVIDENCE_LAB_RUNTIME_ENGINE_SHA256"
+            bash scripts/ensure-ci-pdf-tools.sh poppler-utils qpdf
+          else
+            bash scripts/ensure-ci-pdf-tools.sh mupdf-tools poppler-utils qpdf
+          fi
+          python3 -m pip install --disable-pip-version-check --timeout 20 --retries 1 reportlab==5.1.0 pillow==13.0.0 pymupdf==2.1
+
+      - name: Ověřit syntaxi kritických WEB validátorů
+        run: |
+          node --check scripts/validate-live-dockets-contract.mjs
+          node --check scripts/validate-process-chain-contract.mjs
+          node --check scripts/build-nsz-prelitigation-timeline.mjs
+          node --check scripts/build-court-publication-index.mjs
+          node --check scripts/validate-court-publication-index.mjs
+          node --check scripts/validate-euda-2026-10-19.mjs
+          node --check scripts/validate-five-originals-2026-10-20.mjs
+          node --check scripts/validate-prague-a17-a23-2026-10-20.mjs
+          node --check scripts/validate-six-pending-originals-2026-10-20.mjs
+          node --check scripts/validate-october-24-seven-pending-records.mjs
+          node --check scripts/validate-2026-10-26-uoou-pcr.mjs
+          node --check scripts/validate-vsz-praha-mk-church-2026-10-30.mjs
+          node --check scripts/validate-active-court-dockets.mjs
+
+      - name: Ověřit bezpečný prototyp Evidence Lab admin (syntetická data)
+        run: |
+          node --check prototype/evidence-admin/validate.mjs
+          node --check prototype/evidence-admin/validate.test.mjs
+          node --test prototype/evidence-admin/validate.test.mjs
+
+      - name: Ověřit Phase 2 backend foundation (syntetické soubory)
+        run: |
+          node --check prototype/evidence-admin/backend/pdf-gate.mjs
+          node --check prototype/evidence-admin/backend/review-workflow.mjs
+          node --check prototype/evidence-admin/backend/backend.test.mjs
+          node --test prototype/evidence-admin/backend/backend.test.mjs
+
+      - name: Ověřit izolované Phase 2 API a bezpečnostní testy
+        run: |
+          node --check prototype/evidence-admin/backend/local-demo-api.mjs
+          node --check prototype/evidence-admin/backend/local-demo-api.test.mjs
+          node --test prototype/evidence-admin/backend/local-demo-api.test.mjs
+
+      - name: Test live PDF SHA-256 propagation guard (synthetic fixtures only)
+        run: |
+          node --check scripts/verify-live-pdf.mjs
+          node --check scripts/verify-live-pdf.test.mjs
+          node --test scripts/verify-live-pdf.test.mjs
+
+      - name: Regress orphan checkout verifier survival (no publication)
+        run: |
+          node --check scripts/verify-live-pdf-workflow.test.mjs
+          node --test scripts/verify-live-pdf-workflow.test.mjs
+
+      - name: Regress held CT pilot exclusion (synthetic fixtures)
+        run: |
+          node --check scripts/verify-approved-ct-pilot.mjs
+          node --test test/verify-held-ct-pilot.test.mjs
+          node --test test/verify-approved-december-batch.test.mjs
+
+      - name: Regress standalone generated PDF preflight (synthetic fixtures)
+        run: |
+          node --check scripts/ensure-generated-state-pdfs.mjs
+          node --test test/ensure-generated-state-pdfs.test.mjs
+
+      - name: Validate final OKTE public relations logic (synthetic fixtures)
+        run: |
+          node --check scripts/validate-okte-final-relations.mjs
+          node --test test/validate-okte-final-relations.test.mjs
+
+      - name: Regress CZ/EN and return-anchor checker with synthetic fixtures
+        run: |
+          node --check scripts/validate-public-navigation.mjs
+          node --test test/validate-public-navigation.test.mjs
+
+      - name: Enforce binding privacy redaction in generated public copies
+        run: |
+          python3 -m py_compile scripts/publication_redaction.py
+          python3 -m py_compile scripts/harden-public-pdf-privacy.py
+          python3 -m py_compile scripts/generated_pdf_signatures.py
+          python3 -m py_compile scripts/audit-release-evidence-2026-11-13.py scripts/audit-release-evidence-sliced.py
+          python3 -m py_compile scripts/materialize-godot-state-text-pdfs.py
+          python3 -m py_compile scripts/materialize-godot-late-state-pdfs.py
+          python3 -m py_compile scripts/materialize-uoou-2026-08-26.py
+          python3 -m py_compile scripts/materialize-euda-2026-09-25.py
+          python3 -m py_compile scripts/materialize-state-pdfs-2026-09-03.py
+          python3 -m py_compile scripts/materialize-msp-2026-09-08.py
+          python3 -m py_compile scripts/materialize-gibs-2026-09-08.py
+          python3 -m py_compile scripts/materialize-state-pdf-2026-10-01.py
+          python3 -m py_compile scripts/materialize-euda-access-documents-2026-10-01.py
+          python3 -m py_compile scripts/materialize-ekk-evidence-2026-10-02.py
+          python3 -m py_compile scripts/materialize-four-records-2026-10-03.py
+          python3 -m py_compile scripts/materialize-state-responses-2026-10-07.py
+          python3 -m py_compile scripts/materialize-justice-slalom-2026-10-12.py
+          python3 -m py_compile scripts/materialize-2026-10-15-godot-slalom.py
+          node --check scripts/materialize-os-praha4-public-copy.mjs
+
+      - name: Provision private redaction policy only inside runner temp
+        shell: bash
+        env:
+          PRIVATE_POLICY_B64: ${{ secrets.EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_B64 }}
+          PRIVATE_POLICY_HMAC_KEY: ${{ secrets.EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_HMAC_KEY }}
+          PRIVATE_POLICY_V2_B64: ${{ secrets.EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_V2_B64 }}
+          PRIVATE_POLICY_V2_HMAC_KEY: ${{ secrets.EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_V2_HMAC_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$PRIVATE_POLICY_B64"
+          test -n "$PRIVATE_POLICY_HMAC_KEY"
+          POLICY_PATH="$RUNNER_TEMP/evidence-lab-private-redaction-policy.json"
+          printf '%s' "$PRIVATE_POLICY_B64" | base64 --decode > "$POLICY_PATH"
+          chmod 600 "$POLICY_PATH"
+          echo "EVIDENCE_LAB_PRIVATE_REDACTION_POLICY=$POLICY_PATH" >> "$GITHUB_ENV"
+          echo "EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_HMAC_KEY=$PRIVATE_POLICY_HMAC_KEY" >> "$GITHUB_ENV"
+          # Only provision the new policy when the exact reviewed receipt opts
+          # in. Held builds and unrelated archive PDFs still use v1.
+          if python3 -c 'import json,sys; sys.exit(0 if json.load(open(".release/pending/ct-pilot-2026-11-23.json"))["publish"] is True else 1)'; then
+            test -n "$PRIVATE_POLICY_V2_B64"
+            test -n "$PRIVATE_POLICY_V2_HMAC_KEY"
+            V2_PATH="$RUNNER_TEMP/evidence-lab-private-redaction-policy-v2.json"
+            (umask 077; printf '%s' "$PRIVATE_POLICY_V2_B64" | base64 --decode > "$V2_PATH")
+            chmod 600 "$V2_PATH"
+            echo "EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_V2=$V2_PATH" >> "$GITHUB_ENV"
+            echo "EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_V2_HMAC_KEY=$PRIVATE_POLICY_V2_HMAC_KEY" >> "$GITHUB_ENV"
+          fi
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          path = Path(os.environ["RUNNER_TEMP"]) / "evidence-lab-private-redaction-policy.json"
+          data = json.loads(path.read_text("utf-8"))
+          if data.get("policy_id") != "evidence-lab-private-redaction-policy":
+              raise SystemExit("private policy identity mismatch")
+          if data.get("revision") != 1 or data.get("revision_token") != "2026-11-17-v1":
+              raise SystemExit("private policy revision mismatch")
+          if not data.get("rules") or not data.get("forbidden"):
+              raise SystemExit("private policy is incomplete")
+          print("Private redaction policy provisioned in runner temp; private literals not logged.")
+          PY
+
+      - name: Fetch independently pinned late public copies (read only)
+        if: github.event_name == 'workflow_dispatch' && inputs.recovery
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo "EVIDENCE_LAB_ENFORCE_LATE_PINS=1" >> "$GITHUB_ENV"
+          if python3 scripts/fetch-pinned-late-baseline.py "$RUNNER_TEMP/pinned-late-baseline"; then
+            echo "EVIDENCE_LAB_PINNED_LATE_BASELINE=$RUNNER_TEMP/pinned-late-baseline/prior" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Pinned prior artifact unavailable or unverified; use canonical hardening and exact early pin checks."
+          fi
+
+      - name: Snapshot canonical registry before build reconciliation
+        run: |
+          set -euo pipefail
+          cp project-memory/documents-2026.json "$RUNNER_TEMP/canonical-documents-2026-prebuild.json"
+          echo "EVIDENCE_LAB_CANONICAL_REGISTRY=$RUNNER_TEMP/canonical-documents-2026-prebuild.json" >> "$GITHUB_ENV"
+
+      - name: Verify synthetic privacy regressions before either build path
+        run: |
+          python3 test/publication_redaction.test.py
+          python3 test/pdf-audit-ledger.test.py
+
+      - name: Select routine append or explicit recovery
+        id: route
+        env:
+          REQUEST_RECOVERY: ${{ github.event_name == 'workflow_dispatch' && inputs.recovery }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "$REQUEST_RECOVERY" == "true" ]]; then
+            echo "mode=recovery" >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=incremental" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Refresh audited public tree with append-only changes
+        if: steps.route.outputs.mode == 'incremental'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/routine_publication.py
+
+      - name: Emergency full reconstruction (explicit manual recovery only)
+        if: steps.route.outputs.mode == 'recovery'
+        run: |
+          set -euo pipefail
+          TIMEFORMAT='[prepare timing] elapsed=%3R s'
+          run_timed() {
+            printf '[prepare timing] command: %s\n' "$*"
+            time "$@"
+          }
+          run_timed bash ops/whole-tree-reuse/prepare-source-inputs.sh
+          run_timed node scripts/build-site.mjs
+          run_timed node scripts/cleanup-godot-duplicate-timers.mjs
+          run_timed node scripts/patch-godot-reverse-reactions.mjs
+          run_timed node scripts/finalize-public-labels.mjs
+          run_timed node scripts/finalize-md-english-surfaces.mjs
+          run_timed node scripts/build-justice-slalom.mjs
+          run_timed node scripts/repair-chronology-deep-links.mjs
+          run_timed node scripts/validate-chronology-deep-links.mjs
+          run_timed node scripts/audit-godot-pdf-links.mjs
+          run_timed node scripts/build-language-access.mjs
+          run_timed node scripts/validate-release-exclusions.mjs
+          run_timed node scripts/validate-public-navigation.mjs
+      - name: Validate all final web contracts before staging
+        run: bash scripts/validate-final-web-contracts.sh
+
+      - name: Assemble exact staged publication tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf release-site
+          mkdir -p release-site
+          cp -a web/. release-site/
+          mkdir -p release-site/web
+          cp -a web/. release-site/web/
+          # Bind the staged release registry to the post-build canonical SHA state.
+          cp project-memory/documents-2026.json release-site/data/documents-2026.json
+          cp project-memory/documents-2026.json release-site/web/data/documents-2026.json
+          node scripts/release-cache-version.mjs --write release-site "$GITHUB_SHA"
+          node scripts/release-cache-version.mjs --verify release-site "$GITHUB_SHA"
+          touch release-site/.nojekyll release-site/web/.nojekyll
+          printf '%s\n' "$GITHUB_SHA" > release-site/.source-commit
+          printf '%s\n' "$GITHUB_SHA" > release-site/web/.source-commit
+
+      - name: Reverify canonical PDF provenance on exact staged tree
+        env:
+          EVIDENCE_LAB_REQUIRE_TRUSTED_PROVENANCE_ROOT: '1'
+          EVIDENCE_LAB_PUBLICATION_ROOT: ${{ github.workspace }}/release-site
+          EVIDENCE_LAB_CANONICAL_PROVENANCE_CONTRACT_SHA256: ${{ secrets.EVIDENCE_LAB_CANONICAL_PROVENANCE_CONTRACT_SHA256 }}
+        run: |
+          set -euo pipefail
+          test -n "$EVIDENCE_LAB_CANONICAL_PROVENANCE_CONTRACT_SHA256"
+          python3 scripts/validate-canonical-pdf-sha-provenance.py
+
+      - name: Enforce exact approved CT digest on both staged trees
+        run: |
+          node scripts/verify-approved-ct-pilot.mjs --staged
+          node scripts/verify-approved-december-batch.mjs --staged
+
+      - name: Ensure pinned final audit image
+        if: vars.EVIDENCE_LAB_PDF_RUNTIME_IMAGE != ''
+        env:
+          RUNTIME_IMAGE: ${{ vars.EVIDENCE_LAB_PDF_RUNTIME_IMAGE }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$RUNTIME_IMAGE" =~ ^ghcr\.io/dusandvorak-byte/ai-advocate-evidence-lab/pdf-runtime@sha256:[0-9a-f]{64}$ ]]
+          if ! docker image inspect "$RUNTIME_IMAGE" >/dev/null 2>&1; then
+            export DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/registry-auth.XXXXXX")
+            trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+            printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+            docker pull "$RUNTIME_IMAGE"
+            docker logout ghcr.io
+          fi
+
+      - name: Restore authenticated prior machine facts or start cold
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 ops/release-pipeline/restore_machine_facts.py "$RUNNER_TEMP/incremental-pdf-facts"
+
+      - name: Verify cache coverage before expensive PDF analysis
+        if: github.event_name == 'push'
+        timeout-minutes: 3
+        env:
+          EVIDENCE_LAB_INCREMENTAL_FINAL_AUDIT: '1'
+          EVIDENCE_LAB_INCREMENTAL_CACHE_DIR: ${{ runner.temp }}/incremental-pdf-facts
+          EVIDENCE_LAB_PUBLICATION_ROOT: ${{ github.workspace }}/release-site
+          EVIDENCE_LAB_CANONICAL_REGISTRY: ${{ github.workspace }}/project-memory/documents-2026.json
+          EVIDENCE_LAB_PDF_RUNTIME_IMAGE: ${{ vars.EVIDENCE_LAB_PDF_RUNTIME_IMAGE }}
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s ops/release-pipeline -p test_cache_coverage.py
+          if [[ -n "$EVIDENCE_LAB_PDF_RUNTIME_IMAGE" ]]; then
+            bash ops/release-pipeline/check-cached-pdf-coverage.sh
+          else
+            python3 ops/release-pipeline/cache_coverage.py
+          fi
+
+      - name: Reuse verified PDF facts; scan only missing exact identities
+        id: incremental_scan
+        env:
+          EVIDENCE_LAB_INCREMENTAL_FINAL_AUDIT: '1'
+          EVIDENCE_LAB_INCREMENTAL_CACHE_DIR: ${{ runner.temp }}/incremental-pdf-facts
+          EVIDENCE_LAB_PDF_SHARD_WORKERS: '4'
+          EVIDENCE_LAB_PUBLICATION_ROOT: ${{ github.workspace }}/release-site
+          EVIDENCE_LAB_CANONICAL_REGISTRY: ${{ github.workspace }}/project-memory/documents-2026.json
+          EVIDENCE_LAB_PDF_RUNTIME_IMAGE: ${{ vars.EVIDENCE_LAB_PDF_RUNTIME_IMAGE }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$EVIDENCE_LAB_PDF_RUNTIME_IMAGE" ]]; then
+            bash ops/pdf-runtime/run-offline-fragment.sh incremental
+          else
+            python3 scripts/audit-release-evidence-sliced.py incremental
+          fi
+          if [[ -f "$RUNNER_TEMP/incremental-pdf-facts/cache-ready" ]] && [[ "$(cat "$RUNNER_TEMP/incremental-pdf-facts/cache-ready")" == "$GITHUB_SHA" ]]; then
+            echo 'cache_ready=1' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Verify all fragments are present and assemble
+        env:
+          EVIDENCE_LAB_REGISTRY_FACTS_REUSE: '1'
+          EVIDENCE_LAB_INCREMENTAL_FINAL_AUDIT: '1'
+          EVIDENCE_LAB_PUBLICATION_ROOT: ${{ github.workspace }}/release-site
+          EVIDENCE_LAB_CANONICAL_REGISTRY: ${{ github.workspace }}/project-memory/documents-2026.json
+          EXPECTED_HEAD_SHA: ${{ github.sha }}
+          EXPECTED_BASE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            export EXPECTED_BASE_SHA="$(git rev-parse --verify "${EXPECTED_HEAD_SHA}^1")"
+          fi
+          test -f review-artifacts/release-audit-fragments/pdf-shard-0-of-1.json
+          python3 scripts/audit-release-evidence-sliced.py assemble 1
+
+      - name: Upload prepared public tree and hardening report
+        uses: actions/upload-artifact@v4
+        with:
+          name: trusted-public-tree-${{ github.sha }}
+          path: |
+            web
+            release-site
+            !web/**/.*
+            !web/**/.*/**
+            !release-site/**/.*
+            !release-site/**/.*/**
+            release-site/.source-commit
+            release-site/web/.source-commit
+            release-site/.nojekyll
+            release-site/web/.nojekyll
+            project-memory/documents-2026.json
+            project-memory/privacy-hardening-report.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 3
+
+      # Optional cache maintenance after the authoritative audit has passed.
+      # Never part of the production authorization decision.
+      - name: Preserve compatible facts across runner contexts
+        if: github.event_name == 'push' && steps.incremental_scan.outputs.cache_ready == '1'
+        continue-on-error: true
+        timeout-minutes: 2
+        run: python3 ops/release-pipeline/restore_machine_facts.py --merge-retained "$RUNNER_TEMP/incremental-pdf-facts"
+
+      - name: Upload authenticated incremental machine facts
+        if: github.event_name == 'push' && steps.incremental_scan.outputs.cache_ready == '1'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: incremental-pdf-machine-facts-${{ github.sha }}
+          path: ${{ runner.temp }}/incremental-pdf-facts/entries/*.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Upload sanitized release evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidence-lab-pdf-shard-diagnostic-${{ github.sha }}
+          path: review-artifacts/release-evidence-audit.json
+          if-no-files-found: warn
+          retention-days: 7
+
+  a10-policy-readonly:
+    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.a10_policy_readonly && !inputs.recovery && !inputs.retained_editorial
+    needs: route
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+      packages: read
+    env:
+      A10_PROOF_RUN: ${{ inputs.a10_proof_run }}
+      A10_PROOF_SHA: ${{ inputs.a10_proof_sha256 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify exact A10 prior read-only proof and dual-host public bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OTHER_INPUT: ${{ inputs.prior_production_receipt }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test -z "$OTHER_INPUT"
+          python3 scripts/a10-policy-readonly.py prepare
+      - name: Select pinned runtime for the expensive hardening phase
+        if: vars.EVIDENCE_LAB_PDF_RUNTIME_MATERIALIZE == '1'
+        env:
+          EVIDENCE_LAB_PDF_RUNTIME_IMAGE: ${{ vars.EVIDENCE_LAB_PDF_RUNTIME_IMAGE }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$EVIDENCE_LAB_PDF_RUNTIME_IMAGE" =~ ^ghcr\.io/dusandvorak-byte/ai-advocate-evidence-lab/pdf-runtime@sha256:[0-9a-f]{64}$ ]]
+          export DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/registry-auth.XXXXXX")
+          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker pull "$EVIDENCE_LAB_PDF_RUNTIME_IMAGE"
+          docker logout ghcr.io
+          unset GH_TOKEN
+          engine=$(bash ops/pdf-runtime/run-offline-transform.sh engine)
+          [[ "$engine" =~ ^[0-9a-f]{64}$ ]]
+          echo "EVIDENCE_LAB_RUNTIME_ENGINE_SHA256=$engine" >> "$GITHUB_ENV"
+          echo "EVIDENCE_LAB_PDF_RUNTIME_IMAGE=$EVIDENCE_LAB_PDF_RUNTIME_IMAGE" >> "$GITHUB_ENV"
+          echo 'EVIDENCE_LAB_PDF_RUNTIME_MATERIALIZE=1' >> "$GITHUB_ENV"
+
+      - name: Provision private redaction policy only inside runner temp
+        shell: bash
+        env:
+          PRIVATE_POLICY_B64: ${{ secrets.EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_B64 }}
+          PRIVATE_POLICY_HMAC_KEY: ${{ secrets.EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_HMAC_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$PRIVATE_POLICY_B64"
+          test -n "$PRIVATE_POLICY_HMAC_KEY"
+          POLICY_PATH="$RUNNER_TEMP/evidence-lab-private-redaction-policy.json"
+          printf '%s' "$PRIVATE_POLICY_B64" | base64 --decode > "$POLICY_PATH"
+          chmod 600 "$POLICY_PATH"
+          echo "EVIDENCE_LAB_PRIVATE_REDACTION_POLICY=$POLICY_PATH" >> "$GITHUB_ENV"
+          echo "EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_HMAC_KEY=$PRIVATE_POLICY_HMAC_KEY" >> "$GITHUB_ENV"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          path = Path(os.environ["RUNNER_TEMP"]) / "evidence-lab-private-redaction-policy.json"
+          data = json.loads(path.read_text("utf-8"))
+          if data.get("policy_id") != "evidence-lab-private-redaction-policy":
+              raise SystemExit("private policy identity mismatch")
+          if data.get("revision") != 1 or data.get("revision_token") != "2026-11-17-v1":
+              raise SystemExit("private policy revision mismatch")
+          if not data.get("rules") or not data.get("forbidden"):
+              raise SystemExit("private policy is incomplete")
+          print("Private redaction policy provisioned in runner temp; private literals not logged.")
+          PY
+
+
+      - name: Inspect exact 21 copies in immutable scanner, no network or modification
+        run: |
+          set -euo pipefail
+          test "$EVIDENCE_LAB_PDF_RUNTIME_MATERIALIZE" = 1
+          bash ops/pdf-runtime/run-offline-fragment.sh a10-policy
+      - name: Remove private policy and temporary public-copy inputs
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/a10-policy-input"
+          rm -f "$RUNNER_TEMP/evidence-lab-private-redaction-policy.json"
+      - name: Retain sanitized machine proof only (not authorization or trusted tree)
+        uses: actions/upload-artifact@v4
+        with:
+          name: cannainsider-a10-machine-policy-${{ github.run_id }}-${{ github.run_attempt }}
+          path: review-artifacts/release-audit-fragments/a10-machine-policy.json
+          if-no-files-found: error
+          retention-days: 7

@@ -1,0 +1,1281 @@
+"""Routine append: authenticated prior public tree, exact new copies, shared surfaces.
+
+Not a private-intake or publication-authorization mechanism. No implicit
+full reconstruction. Unsupported source changes require explicit recovery.
+"""
+import hashlib
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import tempfile
+
+from pdf_audit_incremental import trusted_origin
+from publication_redaction import verified_private_policy_identity
+from pdf_transform_snapshot import audit_index
+import publication_repair as repair
+from historical_validation_metadata import restore as restore_historical_validation_metadata
+
+ROOT = Path(__file__).resolve().parents[1]
+MANIFEST = "project-memory/document-sources.json"
+REGISTRY = "project-memory/documents-2026.json"
+TRANSLATIONS = "project-memory/english-godot-translations.json"
+HARDENING = "project-memory/privacy-hardening-report.json"
+RECONCILIATION = "project-memory/pdf-reconciliation-report.json"
+DECEMBER = ".release/pending/december-five-exact-review.json"
+TRUSTED_WORKFLOW = ".github/workflows/trusted-pdf-shard-diagnostic.yml"
+# Permit only the exact deletion of the unused experimental artifact steps.
+# All other changes to the authoritative workflow remain recovery-only.
+EXPERIMENTAL_BASELINE_BLOCK = b"      # Optional evidence for the incremental experiment; absence is never\n      # permission to skip the authoritative audit or publication checks.\n      - name: Create baseline byte evidence (experimental)\n        id: incremental_baseline\n        continue-on-error: true\n        run: |\n          set -euo pipefail\n          node scripts/baseline-release-evidence.mjs --create release-site review-artifacts/release-evidence-audit.json review-artifacts/incremental-baseline.json review-artifacts/audited-registry-index.json\n      - name: Upload baseline byte evidence (experimental)\n        if: steps.incremental_baseline.outcome == 'success'\n        continue-on-error: true\n        uses: actions/upload-artifact@v4\n        with:\n          name: incremental-baseline-${{ github.sha }}\n          path: |\n            review-artifacts/incremental-baseline.json\n            review-artifacts/audited-registry-index.json\n          if-no-files-found: error\n          retention-days: 7\n"
+OPERATIONAL = {".release/evidence-lab-publication-authorization.json",
+               "ops/whole-tree-reuse/refresh-request.json"}
+# Auditing implementation and isolated test changes do not modify the
+# already-authenticated public tree. The current final scanner, exact registry,
+# byte inventory, policy authentication and final release gates still run.
+# Explicit paths/statuses only: never allow source/policy/document edits,
+# arbitrary Python files, deletions or renames through this exception.
+AUDIT_ONLY_DELTA = frozenset({
+    ("M", ".github/workflows/pdf-audit-ledger-shadow.yml"),
+    ("M", "scripts/pdf_audit_engine_fingerprint.py"),
+    ("M", "scripts/pdf_audit_incremental.py"),
+    ("A", "scripts/pdf_final_audit_identity.py"),
+    ("M", "scripts/pdf_final_audit_identity.py"),
+    ("A", "test/pdf-final-audit-identity.test.py"),
+    ("M", "test/pdf-final-audit-identity.test.py"),
+    ("M", "scripts/audit-release-evidence-2026-11-13.py"),
+    ("M", "test/publication_redaction.test.py"),
+    ("M", "scripts/routine_publication.py"),
+    ("M", "ops/whole-tree-reuse/test_routine_publication.py"),
+    ("A", "scripts/publication_repair.py"),
+    ("M", "scripts/publication_repair.py"),
+    ("A", "ops/whole-tree-reuse/test_publication_repair.py"),
+    ("M", "ops/whole-tree-reuse/test_publication_repair.py"),
+    ("A", "scripts/publication_queue.py"),
+    ("M", "scripts/publication_queue.py"),
+    ("A", "docs/two-publication-lanes.md"),
+    ("M", "docs/two-publication-lanes.md"),
+})
+# Reviewed presentation-only change from PR #416. Exact Git blobs, not a
+# wildcard for renderer or arbitrary source changes. The authenticated tree,
+# immutable PDF inventory, exact registry history and final gates still run.
+PRESENTATION_DELTA = {
+    ("M", "scripts/finalize-public-labels.mjs"): ("ab532d044499afaf8a8335d74574bc561663122e", "31642cec6bef69b866c67c4e86bf3e9b39c41e0a"),
+    ("A", "scripts/render-latest-records.mjs"): (None, "695ea5d58360cd57a1a239797eea5d711f66f199"),
+    ("A", "scripts/render-latest-records.test.mjs"): (None, "f73d1585958a17ac8f01aa6a4d69315b64f2436b"),
+    ("M", "scripts/validate-public-navigation.mjs"): ("56d7dfe33ffdd72d56d0c418b4db3b1f2f1327fd", "8e465a1b5157184fb013133dc2f65888c6699143"),
+    ("M", "test/validate-public-navigation.test.mjs"): ("34d00b67e27ed4f67304229398d16d99fe3e4491", "4923d2a94ebe6245a4116d3694bc1dc95a482b20"),
+    ("M", "scripts/validate-live-dockets-contract.mjs"): ("a299e630de675c61a9e0c673c48e5da99398815d", "48ba7c80d7496f38fde60006ad0de7720d52ec7d"),
+}
+# Exact reviewed cache preflight and concurrency change. No wildcard for workflow changes.
+CACHE_PREFLIGHT_DELTA = {
+    ('M', '.github/workflows/trusted-pdf-shard-diagnostic.yml'): ('3c73419aad0a11411a4db577ecff0199aa32ed9a', '70fd275f66c5c062e3ecf55bd187da4402e80034'),
+    ('A', 'ops/release-pipeline/cache_coverage.py'): (None, '6fc920cf9c9add2b3d3fe9810d4d52e8c9525015'),
+    ('A', 'ops/release-pipeline/check-cached-pdf-coverage.sh'): (None, 'ffa4e9de5f40d00ea189a357ef8edf048ae692bb'),
+    ('A', 'ops/release-pipeline/test_cache_coverage.py'): (None, 'baa7780e173b95f582a5a23f1cdb16246b2f0cba'),
+}
+# Exact reviewed date-semantics changes; never a general renderer exemption.
+ATTACHMENT_DATE_DELTA = {
+    ("M", "scripts/build-dynamic-chronology.mjs"): ("8f31b028ff1c7e75a1f47960c225be2f29922749", "d4cdd72002cd785545e4829c8d69e4c9c791649a"),
+    ("M", "scripts/finalize-state-attachment-surfaces.mjs"): ("a858921d7dbc5a57b62ac42b18ee8077a1fbd885", "3664d8ff5f94f6f1e8e7962a9820705dcd063aaa"),
+    ("M", "test/recent-record-metadata.test.mjs"): ("734be417f057891d56551bef9cc4c96986b6f090", "eec859459141a485d777e15647a8b8b27e2debc3"),
+    ("M", "project-memory/document-schema.json"): ("112068552daad75ee1c9c2073257c6aebadee65b", "9020c6d5b5172fdb83fcc1372e04dbfec52bc943"),
+    ("A", "scripts/attachment-record-date.mjs"): (None, "7d23b77b18e138ef0c98a7dbae1236363f22ce12"),
+}
+# Reviewed signed-original audit migration, exact old/new blobs.
+SIGNED_ORIGINAL_AUDIT_DELTA = {('M', 'scripts/audit-release-evidence-2026-11-13.py'): ('2933d24a47621a7c0cef502a4ec371ad1a88f309', '20840930c467572a5922b944e7752ad1538332a0'), ('M', 'scripts/audit-release-evidence-sliced.py'): ('1d6f5ef930553abd6b8f9925fbbf0b0ecb59aca8', 'fec32548179f07e05671c29db48ebe996bc369ac'), ('M', 'scripts/pdf_transform_snapshot.py'): ('4ba05db99ade40f9a93bb6498e35801dab830eaf', 'ddc188dc1aa0095dc3d580e75c5b0e8f1352552e'), ('A', 'scripts/signed_original_revisions.py'): (None, 'fe90296dcd99a03ab1ba316df7d3cefa1e65785f'), ('A', 'test/signed_original_revisions.test.py'): (None, '55754e99bf577324e602dc3ab2e7a8e5d231a9d6')}
+# Exact, independently reviewed presentation assets and reporting-only workflow.
+# Never permit arbitrary JS/CSS or workflow edits through incremental restore.
+PROJECTION_RELEASE_DELTA = {
+    ("A", "tests/justice-slalom-projection.test.mjs"): (None, "a7d723dbb4884a15b8e26dd0dcd23edd56bd0016"),
+    ("M", "web/justice-slalom-anchor.js"): ("22e598a2605c22fc23802493aee9cb8d5bb8b41a", "637fe99c4984af960fe327de20d55887d5a690e2"),
+    ("A", "web/justice-slalom-live.mjs"): (None, "4296d1a3ef34d44d0f61c2003bd603c28343120b"),
+    ("A", "web/justice-slalom-projection.mjs"): (None, "b72902564fd6cd6a6ebce897a6aa037cefca09e7"),
+    ("M", "web/justice-slalom.css"): ("44948a2be800d95dbf11bc5998ff3ab8650e6050", "02afac50c04956a7c2a7c6966ce3ae8d492f7918"),
+}
+PUBLISH_SUMMARY_DELTA = {
+    ("M", ".github/workflows/publish-gh-pages-branch.yml"): ("cedb015e6576c8dee4f9f9d4258eaa589e8f3a45", "bf1ab44b4a73283634747480a96a968c0180107f"),
+}
+
+
+# Exact reporting/readback-only migration from PR #439. The source audit
+# must remain independent of live Cloudflare synchronization.
+PRODUCTION_READBACK_DELTA = {
+    ("M", ".github/workflows/publish-gh-pages-branch.yml"): ("bf1ab44b4a73283634747480a96a968c0180107f", "8a10a295dabd492b4f13e402f9b35567110f8cf9"),
+    ("A", ".github/workflows/cannainsider-production-readback.yml"): (None, "418e25ec4839c4049158a0afbcf7680c8d5d4ea1"),
+    ("A", "docs/authoritative-production-readback.md"): (None, "a712fecdfa0f87cd3916504f09844a078a5901e2"),
+    ("A", "scripts/verify-cannainsider-production.mjs"): (None, "22f97754cf7f4a8730f66054ceb23b32af50da71"),
+    ("A", "test/verify-cannainsider-production.test.mjs"): (None, "1f76f1a8312d0e89cfcf2c282d3ab9c800973fc2"),
+}
+# Older compatible baselines may predate the earlier reporting-only migration.
+CUMULATIVE_PRODUCTION_READBACK_DELTA = {
+    **PRODUCTION_READBACK_DELTA,
+    ("M", ".github/workflows/publish-gh-pages-branch.yml"): (
+        PUBLISH_SUMMARY_DELTA[("M", ".github/workflows/publish-gh-pages-branch.yml")][0],
+        PRODUCTION_READBACK_DELTA[("M", ".github/workflows/publish-gh-pages-branch.yml")][1]),
+}
+
+
+# Exact cache-discovery-only maintenance; machine-facts engine and MACs unchanged.
+CLOUD_CACHE_DISCOVERY_DELTA = {
+    ("M", "ops/release-pipeline/restore_machine_facts.py"): ("ba26d6437120532e5442218473c5cc67c93261f2", "af400a685e727a8809504694f14aeb2a30d81118"),
+    ("M", "ops/release-pipeline/test_restore_machine_facts.py"): ("9d4783d95363c073468a1c1cad8855e70a06d3d9", "67446b7cc7df01fa4789c0870350e59045ab440e"),
+}
+
+
+# Exact author-preserving bilingual navigation update, merged PR #458.
+# Both old and new Git blob identities are bound to the verified audit base.
+CHARTA_NAV_DELTA = {
+    ("M", "web/en.html"): ("e24f541dd808631c7746d8e00c024ce1756ad905", "d288e312d1e2330e5e5382d685ced8ff3d4988b2"),
+    ("M", "web/news-feed.js"): ("b89bbe58a212c58a5820395329116b1ca0921443", "b2689f114f767374b27094c30aa2f889c0aef570"),
+    ("M", "web/news/index.html"): ("457e3366d4b6113981df20b43cf4c6d653928248", "b772020bc50a6cb89347dcce3a6fc5e43b6baa0b"),
+    ("M", "web/zpravy/15122026-014.html"): ("96e08c73a299497c305297947fabd260016ac39d", "cdba29bf3c991c077a188c4a5cd65c73ef423718"),
+    ("M", "web/zpravy/index.html"): ("125a17e3ba83398a745359f83077a3c6181ed018", "7f524b528bb0a06e9892ec6261f1578ccc831845"),
+}
+# The reviewed authority regression strengthened the cloud single-writer rule;
+# it is not a general exception for changes to shared security tests.
+AUTHORITY_REGRESSION_DELTA = {
+    ("M", "test/production_write_authority.test.py"): ("b4f1393ae9d80a5d798b32785e5a720db7fd309b", "e874b44060a7b1c6a4051372ff547603b7e7d709"),
+}
+
+
+# Exact layout-only revision: both article inputs are pinned, whether the
+# authenticated baseline predates or already contains the earlier navigation.
+CHARTA_LAYOUT_DELTA = {
+    ("M", "web/zpravy/15122026-014.html"): ("cdba29bf3c991c077a188c4a5cd65c73ef423718", "1d86764a401a86c1610a194af46cb7bfbd0a07e5"),
+    ("M", "web/news/15122026-014.html"): ("d457993eb8b08f2769b8547ea8cc39452193f3d4", "ea8a2df2f6d19b45de476513c1407fa29f0446ee"),
+}
+CHARTA_NAV_LAYOUT_DELTA = {
+    **CHARTA_NAV_DELTA,
+    **CHARTA_LAYOUT_DELTA,
+    ("M", "web/zpravy/15122026-014.html"): (
+        CHARTA_NAV_DELTA[("M", "web/zpravy/15122026-014.html")][0],
+        CHARTA_LAYOUT_DELTA[("M", "web/zpravy/15122026-014.html")][1]),
+}
+CHARTA_DELTAS = (CHARTA_NAV_DELTA, CHARTA_LAYOUT_DELTA, CHARTA_NAV_LAYOUT_DELTA)
+CHARTA_ARTICLES = ("zpravy/15122026-014.html", "news/15122026-014.html")
+CHARTA_GENERATED = frozenset(("en.html", "news/index.html", "zpravy/index.html"))
+CHARTA_TRANSLATE = b'<script src="/ai-advocate-evidence-lab/auto-translate.js?v=20260817-1-fix-20260825-2255" defer></script>'
+
+
+def reviewed_charta_paths(base,head,changes):
+    """Match one exact complete delta; never admit partial or mixed variants."""
+    all_paths={rel for delta in CHARTA_DELTAS for _,rel in delta}
+    relevant=[entry for entry in changes if entry[1] in all_paths]
+    for delta in CHARTA_DELTAS:
+        if set(relevant)==set(delta) and exact_reviewed_delta(base,head,relevant,delta):
+            return frozenset(rel for _,rel in delta)
+    return frozenset()
+
+
+def projection_assets(modified):
+    assets=set()
+    paths={rel for _,rel in PROJECTION_RELEASE_DELTA}
+    found=paths & set(modified)
+    require(not found or found==paths,"incomplete reviewed projection delta")
+    assets.update(rel[4:] for rel in found if rel.startswith("web/"))
+    variants=tuple({rel for _,rel in delta} for delta in CHARTA_DELTAS)
+    found=set(modified)&set.union(*variants)
+    require(not found or found in variants,"incomplete reviewed Charter delta")
+    assets.update(rel[4:] for rel in found)
+    return tuple(sorted(assets))
+
+
+def verify_projection_assets(root,templates,asset_paths,*,built=False):
+    """Exact restore first; verify the generated projection contract after build.
+
+    Immutable JS/CSS remains byte-exact. Both authored HTML inputs remain
+    byte-exact except the single known language-access injection. Generated
+    landing/archive pages retain their precise Charter navigation and cards;
+    all ordinary build, registry and PDF integrity checks remain mandatory.
+    """
+    def read(rel):
+        p=root/rel
+        require(p.is_file() and not p.is_symlink(),"nonregular reviewed projection asset")
+        return p.read_bytes()
+    for rel in asset_paths:
+        current=read(rel)
+        if not built or rel not in CHARTA_GENERATED|set(CHARTA_ARTICLES):
+            require(current==templates[rel],"reviewed projection asset changed during restoration or build")
+    if not built or not (set(asset_paths)&(CHARTA_GENERATED|set(CHARTA_ARTICLES))):
+        return
+    for rel in CHARTA_ARTICLES:
+        source=templates[rel]
+        require(source.count(b"</body>")==1 and source.count(CHARTA_TRANSLATE)<=1,
+                "invalid Charter source template")
+        expected=source if CHARTA_TRANSLATE in source else source.replace(b"</body>",CHARTA_TRANSLATE+b"</body>",1)
+        require(read(rel)==expected,"Charter authored page changed during build")
+    for rel,prefix in (("index.html","zpravy"),("en.html","news")):
+        current=read(rel)
+        link=b'data-nav-current-article href="'+prefix.encode()+b'/15122026-014.html"'
+        require(current.count(b"data-nav-current-article")==1 and current.count(link)==1,
+                "Charter current navigation missing or duplicated")
+    for rel in ("news/index.html","zpravy/index.html"):
+        pattern=rb'<article class="archive-item">(?:(?!</article>).)*REPORT 15122026-014(?:(?!</article>).)*</article>'
+        expected=re.findall(pattern,templates[rel],re.S)
+        require(len(expected)==1 and re.findall(pattern,read(rel),re.S)==expected,
+                "Charter archive card changed or duplicated")
+
+# Reviewed bounded restore orchestration: exact code and workflow bytes.
+# No change to machine-fact identity, MAC validation or authoritative scan.
+MULTI_CONTEXT_CACHE_DELTA = {
+    ("M", ".github/workflows/trusted-pdf-shard-diagnostic.yml"): ("70fd275f66c5c062e3ecf55bd187da4402e80034", "f7bacb12879eb5535b6e870dce1f6fd13925d08c"),
+    ("A", "ops/release-pipeline/restore_machine_facts.py"): (None, "ba26d6437120532e5442218473c5cc67c93261f2"),
+    ("A", "ops/release-pipeline/test_restore_machine_facts.py"): (None, "9d4783d95363c073468a1c1cad8855e70a06d3d9"),
+}
+# The prior exact cache preflight migration may still be part of a cumulative
+# delta from an older verified baseline. Bind its original workflow blob to
+# the new exact final blob, and require every old/new migration file.
+CUMULATIVE_MULTI_CONTEXT_CACHE_DELTA = {
+    **CACHE_PREFLIGHT_DELTA,
+    **MULTI_CONTEXT_CACHE_DELTA,
+    ("M", ".github/workflows/trusted-pdf-shard-diagnostic.yml"): (
+        CACHE_PREFLIGHT_DELTA[("M", ".github/workflows/trusted-pdf-shard-diagnostic.yml")][0],
+        MULTI_CONTEXT_CACHE_DELTA[("M", ".github/workflows/trusted-pdf-shard-diagnostic.yml")][1]),
+}
+
+# Exact, independently reviewed private intake transport from PR #396.
+# It does not participate in building the public tree or authorizing publication.
+PRIVATE_INTAKE_DELTA = {
+    ("A", "scripts/private-drive-intake-adapter.py"): (None, "c550b977e77f05aba0b680634afb9d3eac7a63f2"),
+}
+
+# Exact two-file preflight maintenance from PR #451; no public-tree changes.
+BOUNDED_CACHE_RECOVERY_DELTA = {
+    ("M", "ops/release-pipeline/cache_coverage.py"): ("6fc920cf9c9add2b3d3fe9810d4d52e8c9525015", "e207bdfb35a78f47d0434d8a770456a75f954725"),
+    ("M", "ops/release-pipeline/test_cache_coverage.py"): ("baa7780e173b95f582a5a23f1cdb16246b2f0cba", "d68fb38ec5a5e77448903e4b415c24efb344bf68"),
+}
+
+SUPPLEMENT = re.compile(r"project-memory/documents-2026-supplement-[a-zA-Z0-9-]+\.json")
+PDF_PATH = re.compile(r"web/documents/\d{4}-\d{2}-\d{2}/[a-zA-Z0-9_-]+\.pdf")
+HEX = re.compile(r"[0-9a-f]{64}")
+SHA = re.compile(r"[0-9a-f]{40}")
+TEMPLATES = ("index.html","en.html","kc/index.html","kc/en.html",
+             "zpravy/04082026-010.html","news/04082026-010.html",
+             "zpravy/index.html","news/index.html","zpravy/07082026-011.html",
+             "zpravy/15122026-014.html","news/15122026-014.html")
+
+# Two exact known audited source commits differ only in reviewed guard/audit
+# implementation, not public content. Permit this initial migration once.
+MIGRATION_BASE = "cfa0c0b636ffd8fc7fcdebdfb8ca3de036cd3f95"
+# One-time reviewed boundary between the last authenticated legacy public tree
+# and the merged Publisher/CannaInsider 3.0 + bilingual Charta article state.
+# This is an exact commit identity, never a path wildcard.
+PUBLISHER3_BOUNDARY_SOURCE = "fb885e281c61c2d6942232f62e06691c356ac8de"
+PUBLISHER3_BOUNDARY = "508d7c7637620391d015aa48fb64ea8562be4ed8"
+PUBLISHER_WEB_CLASSIFIER_SOURCE = "bb69186dc6dd5fe3377f587f1f777eb9f58d5a78"
+PUBLISHER_WEB_CLASSIFIER_BOUNDARY = "5b0aebee5fce77167079b6461ad095114994302f"
+PUBLISHER_WEB_ASSETS_SOURCE = "dead0627804ecf89e198bdfaa9ab0fefa1041034"
+PUBLISHER_WEB_ASSETS_BOUNDARY = "756aeeccbda76424a88e9e5eef1bdcf6c825d104"
+DIRECT_PUBLISHER_SOURCE = "2fe6e584747dedd96f4e21969b1e30feff583d1c"
+DIRECT_PUBLISHER_BOUNDARY = "3650016bef2473d1a68716790c528cac22d14cfb"
+WEB_ONLY_PUBLISHER_SOURCE = "52ee7a344599c5f3aa57f6d855f2cb1bdf422ace"
+WEB_ONLY_PUBLISHER_BOUNDARY = "aee12e957a8c9f598709edf1ece426eba017246d"
+# Exact reviewed post-boundary navigation repair from PR #471. This is not a
+# wildcard for JavaScript changes: both old and new Git blob identities bind it.
+WEB_ONLY_INFRA_DELTA = {
+    ("M", ".github/workflows/cannainsider-publish.yml"): ("ebb6cca970e8b8c6ab477ad634198ae21a533d8a", "340becbac4dc949499e5d31f73771d22fa20c957"),
+    ("M", "cannainsider3/sync-public-mirrors.py"): ("e4b49f7508c048ff792346eef2c29067dd42ac25", "2638e6530e3e3928dfc0fa2383e092e9db2d16f6"),
+    ("M", "cannainsider3/activate-public-mirror.py"): ("ac2cded723810b14583b801d782d5169d807ae66", "d5a1662208ad89769b4128563a017bc7d200be1a"),
+    ("M", "cannainsider3/test_activate_public_mirror.py"): ("751a8f78d1cbb2564a686489ac44955734436193", "d6f1c846f3258744ac23a0267487c639e1e6fe5a"),
+}
+CURRENT_NAV_REPAIR_DELTA = {
+    ("M", "scripts/sync-public-surfaces.mjs"): (
+        "6e238ef3a5eae6f3da1ace4f6616b5c5436c1893",
+        "c546b0755f068c38ae3347758c54b5383128b11a"),
+}
+# Exact reviewed Publisher fast-path classifier transition from PR #475.
+PUBLISHER_WEB_CLASSIFIER_DELTA = {
+    ("M", ".release/evidence-lab-publication-authorization.json"): ("fb295f0dae12979d82271e0ea7977c975c06fb84", "c576f0c6d997146bea1be6a81bb82c058aa52d75"),
+    ("M", "cannainsider3/activate-public-mirror.py"): ("7cdc644489d596527f9eebf008ce456e3f4c7668", "ab9875febaa0b66f144827e3fb36e66c018260ce"),
+    ("M", "cannainsider3/test_activate_public_mirror.py"): ("858c9c8d73567eaa4c722f24dfed821f527dbef7", "7020ae24aebaa9d1be1044cf52839d64f212d78f"),
+}
+LEGACY_BASELINES = {MIGRATION_BASE,"72fdd461f0582086bb0218025541348280a0410e","d234c552a9a9c59f24081f045f7712dae1f2faca","bd57b6cb86d219ab035005c391bf0ef180f8febb","627413c8cb8ecd0b680e13bfe177dc496889760e"}
+MIGRATION_DELTA = frozenset({("M",".github/workflows/publish-gh-pages-branch.yml"), ("M",".github/workflows/validate-evidence-lab-2.yml"), ("M","test/release-audit-poll.test.py"), ("M","test/workflow_git_lineage_binding.test.py"), ("M","scripts/routine_publication.py"), ("A","ops/release-pipeline/select_release.py")})
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+def file_sha(p):
+    with p.open("rb") as f:
+        return hashlib.file_digest(f,"sha256").hexdigest()
+
+def load(p):
+    return json.loads(p.read_bytes())
+
+def dump(p,value):
+    p.write_text(json.dumps(value,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+
+def git(*args):
+    return subprocess.check_output(["git","-C",str(ROOT),*args],timeout=60)
+
+def git_json(commit,rel):
+    return json.loads(git("show",commit+":"+rel))
+
+def changes_between(base,head):
+    parts=git("diff","--name-status","-z","--no-renames",base,head).split(b"\0")
+    require(parts[-1]==b"" and len(parts)%2==1,"invalid source delta")
+    return [(parts[i].decode("ascii"),parts[i+1].decode("utf-8")) for i in range(0,len(parts)-1,2)]
+
+def comparison_base(source,head):
+    if source == WEB_ONLY_PUBLISHER_SOURCE:
+        status=subprocess.run(["git","-C",str(ROOT),"merge-base","--is-ancestor",WEB_ONLY_PUBLISHER_BOUNDARY,head],
+                              stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=30).returncode
+        require(status in (0,1),"cannot establish reviewed web-only Publisher ancestry")
+        if status == 0:
+            return WEB_ONLY_PUBLISHER_BOUNDARY
+    if source == DIRECT_PUBLISHER_SOURCE:
+        status=subprocess.run(["git","-C",str(ROOT),"merge-base","--is-ancestor",DIRECT_PUBLISHER_BOUNDARY,head],
+                              stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=30).returncode
+        require(status in (0,1),"cannot establish reviewed direct Publisher ancestry")
+        if status == 0:
+            return DIRECT_PUBLISHER_BOUNDARY
+    if source == PUBLISHER_WEB_ASSETS_SOURCE:
+        status=subprocess.run(["git","-C",str(ROOT),"merge-base","--is-ancestor",PUBLISHER_WEB_ASSETS_BOUNDARY,head],
+                              stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=30).returncode
+        require(status in (0,1),"cannot establish reviewed Publisher web-assets ancestry")
+        if status == 0:
+            return PUBLISHER_WEB_ASSETS_BOUNDARY
+    if source == PUBLISHER_WEB_CLASSIFIER_SOURCE:
+        status=subprocess.run(["git","-C",str(ROOT),"merge-base","--is-ancestor",PUBLISHER_WEB_CLASSIFIER_BOUNDARY,head],
+                              stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=30).returncode
+        require(status in (0,1),"cannot establish reviewed Publisher classifier ancestry")
+        if status == 0:
+            return PUBLISHER_WEB_CLASSIFIER_BOUNDARY
+    if source == PUBLISHER3_BOUNDARY_SOURCE:
+        status=subprocess.run(["git","-C",str(ROOT),"merge-base","--is-ancestor",PUBLISHER3_BOUNDARY,head],
+                              stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=30).returncode
+        require(status in (0,1),"cannot establish Publisher 3 migration ancestry")
+        if status == 0:
+            return PUBLISHER3_BOUNDARY
+    if source not in LEGACY_BASELINES:
+        return source
+    # A PR can start before MIGRATION_BASE and integrate it as a second
+    # parent. Earlier first-parent commits are not descendants of the
+    # corrected baseline and cannot be the reviewed migration boundary.
+    commits=git("rev-list","--first-parent","--reverse",MIGRATION_BASE+".."+head).decode().splitlines()
+    for commit in commits:
+        status=subprocess.run(["git","-C",str(ROOT),"merge-base","--is-ancestor",MIGRATION_BASE,commit],
+                              stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=30).returncode
+        require(status in (0,1),"cannot establish migration ancestry")
+        if status!=0:
+            continue
+        # A reviewed PR may add its migration files over several commits.
+        # Accept only prefixes of the exact reviewed delta, and select the
+        # earliest complete boundary. Never absorb an unrelated change or
+        # a later update into the migration exemption.
+        changes=changes_between(MIGRATION_BASE,commit)
+        delta=set(changes)
+        require(len(changes)==len(delta) and delta<=MIGRATION_DELTA,
+                "unexpected migration scope")
+        if delta==MIGRATION_DELTA:
+            return commit
+    raise ValueError("complete integrated migration missing")
+
+def is_experimental_cleanup(before,after):
+    return (before.count(EXPERIMENTAL_BASELINE_BLOCK)==1 and
+            before.replace(EXPERIMENTAL_BASELINE_BLOCK,b'',1)==after)
+
+# Isolate only named, cloud-exclusive implementation paths from the legacy
+# baseline comparison. Never ignore a public tree, policy, shared scanner,
+# actual capsule, arbitrary directory, deletion or rename. Keep the existing
+# audit gates for every remaining change.
+CLOUD_ONLY_CODE = frozenset({
+    ".github/workflows/cannainsider-publish.yml",
+    "cannainsider3/activate-public-mirror.py",
+    "cannainsider3/d1-runtime-state.py",
+    "cannainsider3/prepare-archive-repairs.py",
+    "cannainsider3/production-bindings.json",
+    "cannainsider3/sync-public-mirrors.py",
+    "cannainsider3/test_activate_public_mirror.py",
+    "cannainsider3/wrangler.production.json",
+    "cannainsider3/wrangler.d1.json",
+    "ops/release-pipeline/publisher_capsule.py",
+    "ops/release-pipeline/test_publisher_capsule.py",
+    "scripts/private-drive-intake-adapter.py",
+    "scripts/scoped_owner_v2.py",
+    "test/test_private_drive_handoff.py",
+    "test/d1_runtime_state.test.py",
+    "docs/publisher-optimization-20261217.md",
+})
+CLOUD_ROUTING_WORKFLOW_BEFORE = frozenset({
+    "f7bacb12879eb5535b6e870dce1f6fd13925d08c",
+    "f76089963becae35690f4094fb33c845e1bf4828",
+})
+CLOUD_ROUTING_WORKFLOW_AFTER = "7d891d7cef25fa08e044d9bd816240c3a56978e8"
+
+
+def legacy_source_delta(base, head, changes):
+    require(len({rel for _, rel in changes}) == len(changes), "duplicate delta path")
+    retained = []
+    for status, rel in changes:
+        if rel in CLOUD_ONLY_CODE and status in ("A", "M"):
+            before, after = git("ls-tree", base, "--", rel), git("ls-tree", head, "--", rel)
+            regular = rb"100644 blob [0-9a-f]{40}\t" + re.escape(rel.encode("utf-8")) + rb"\n"
+            if ((status == "A" and before == b"") or
+                    (status == "M" and re.fullmatch(regular, before))) and re.fullmatch(regular, after):
+                continue
+        if status == "M" and rel == TRUSTED_WORKFLOW:
+            before, after = git("ls-tree", base, "--", rel), git("ls-tree", head, "--", rel)
+            expected = lambda h: f"100644 blob {h}\t{rel}\n".encode()
+            if before in {expected(h) for h in CLOUD_ROUTING_WORKFLOW_BEFORE} and after == expected(CLOUD_ROUTING_WORKFLOW_AFTER):
+                continue
+        retained.append((status, rel))
+    return retained
+
+
+# One exact code-only restoration bootstrap, never a document or capsule bypass.
+ARCHIVE_RESTORE_BOOTSTRAP_BASE = "5a56d214d1de9a67642c1acf054008e4c718535d"
+ARCHIVE_RESTORE_BOOTSTRAP_DELTA = "c6277a0c5883f6f9460c7b7ebc22b5e4b67a51abb939bdb41bc25e4d2826c26d"
+ARCHIVE_RESTORE_BOOTSTRAP_PATHS = (
+    ".github/workflows/cannainsider-publish.yml",
+    "cannainsider3/activate-public-mirror.py",
+    "cannainsider3/archive-restoration.mjs",
+    "cannainsider3/restoration_contract.py",
+    "cannainsider3/sync-public-mirrors.py",
+    "cannainsider3/test_archive_restoration.py",
+    "ops/release-pipeline/publisher_capsule.py",
+    "scripts/routine_publication.py",
+)
+
+def exact_archive_restore_bootstrap(base,head,changes):
+    if base!=ARCHIVE_RESTORE_BOOTSTRAP_BASE or not SHA.fullmatch(head):
+        return False
+    if len(changes)!=len(ARCHIVE_RESTORE_BOOTSTRAP_PATHS) or {p for _,p in changes}!=set(ARCHIVE_RESTORE_BOOTSTRAP_PATHS):
+        return False
+    if any(status not in ("A","M") for status,_ in changes):
+        return False
+    if git("rev-parse",head+"^1").strip()!=base.encode():
+        return False
+    rows=[]
+    for path in sorted(ARCHIVE_RESTORE_BOOTSTRAP_PATHS):
+        entry=git("ls-tree",head,"--",path)
+        if not re.fullmatch(rb"100644 blob [a-f0-9]{40}\t"+re.escape(path.encode())+rb"\n",entry):
+            return False
+        payload=git("show",head+":"+path)
+        if path=="scripts/routine_publication.py":
+            payload,n=re.subn(rb'(?m)^ARCHIVE_RESTORE_BOOTSTRAP_DELTA = "[0-9a-f]{64}"$',
+                              b'ARCHIVE_RESTORE_BOOTSTRAP_DELTA = "'+b'0'*64+b'"',payload)
+            if n!=1:return False
+        rows.append([path,hashlib.sha256(payload).hexdigest()])
+    return hashlib.sha256(json.dumps(rows,ensure_ascii=True,separators=(",",":")).encode()).hexdigest()==ARCHIVE_RESTORE_BOOTSTRAP_DELTA
+
+def cloud_only_push(base, head):
+    """No-secret preflight for the actual push, not an audit or approval.
+
+    Unknown ancestry, empty changes, nonregular files, deletions, shared
+    code and any inspection error must run the existing legacy audit.
+    """
+    if not (SHA.fullmatch(base) and SHA.fullmatch(head)
+            and base != "0"*40 and base != head):
+        return False
+    try:
+        if git("rev-parse","HEAD").decode().strip() != head:
+            return False
+        git("merge-base","--is-ancestor",base,head)
+        changes = changes_between(base,head)
+        if exact_archive_restore_bootstrap(base,head,changes):return True
+        if archive_restore_authorization_delta(base,head,changes):return True
+        return bool(changes) and all(rel in CLOUD_ONLY_CODE for _,rel in changes) and not legacy_source_delta(base,head,changes)
+    except (OSError, ValueError, UnicodeError, subprocess.SubprocessError):
+        return False
+
+
+def exact_reviewed_delta(base,head,changes,expected_delta):
+    paths={rel for _,rel in expected_delta}
+    actual={x for x in changes if x[1] in paths}
+    if not actual:
+        return False
+    if actual!=set(expected_delta):
+        return False
+    for (_,rel),(before,after) in expected_delta.items():
+        for commit,digest in ((base,before),(head,after)):
+            expected=(f"100644 blob {digest}\t{rel}\n".encode() if digest else b"")
+            if git("ls-tree",commit,"--",rel)!=expected:
+                return False
+    return True
+
+
+PUBLISHER_AUTH = ".release/cannainsider-capsule-authorization.json"
+PUBLISHER_CAPSULE = ".release/cannainsider-public-capsule.json"
+PUBLISHER_SOURCE = ".release/cannainsider-source/"
+
+def archive_restore_authorization_delta(base,head,changes):
+    """Recognize only the two-file typed authorization, never grant deployment.
+
+    No PDF source is involved: the exact historic bytes are authenticated by
+    the existing restoration planner before any public ref or R2 stage.
+    """
+    paths={PUBLISHER_AUTH,PUBLISHER_CAPSULE}
+    if len(changes)!=2 or {rel for _,rel in changes}!=paths or any(status not in ("A","M") for status,_ in changes):
+        return False
+    if not (SHA.fullmatch(base) and SHA.fullmatch(head)):
+        return False
+    if git("rev-list","--parents","-n","1",head).decode().split()!=[head,base]:
+        return False
+    raw={}
+    for status,rel in changes:
+        prior=git("ls-tree",base,"--",rel)
+        regular=rb"100644 blob [a-f0-9]{40}\t"+re.escape(rel.encode())+rb"\n"
+        if not ((status=="A" and not prior) or (status=="M" and re.fullmatch(regular,prior))):
+            return False
+        raw[rel]=git("show",head+":"+rel)
+        blob=hashlib.sha1(b"blob "+str(len(raw[rel])).encode()+b"\0"+raw[rel]).hexdigest()
+        if git("ls-tree",head,"--",rel)!=f"100644 blob {blob}\t{rel}\n".encode():
+            return False
+    capsule_contract=import_at("publisher_capsule_contract",ROOT/"ops/release-pipeline/publisher_capsule.py")
+    try:
+        if "archive_restoration_v1" not in capsule_contract.parse(raw[PUBLISHER_CAPSULE]):
+            return False
+        cap=capsule_contract.verify_capsule(raw[PUBLISHER_CAPSULE],raw[PUBLISHER_AUTH])
+        return cap["source_sha"]==base and cap["documents"]==[]
+    except (ValueError,TypeError,KeyError):
+        return False
+
+
+def verified_publisher_handoff(base,head,changes):
+    """Return only paths proven by the existing Publisher capsule contract.
+
+    Every commit touching Publisher source/capsule paths in the comparison range
+    must be either one isolated source handoff or its immediate two-file
+    authorization child. This is transaction validation, not a .release bypass.
+    """
+    relevant={rel for _,rel in changes if rel in (PUBLISHER_AUTH,PUBLISHER_CAPSULE) or rel.startswith(PUBLISHER_SOURCE)}
+    if not relevant:
+        return frozenset()
+    capsule_contract=import_at("publisher_capsule_contract",ROOT/"ops/release-pipeline/publisher_capsule.py")
+    commits=git("rev-list","--reverse","--topo-order",base+".."+head,"--",PUBLISHER_AUTH,PUBLISHER_CAPSULE,PUBLISHER_SOURCE).decode().splitlines()
+    require(commits,"Publisher paths changed without a transaction")
+    covered=set();sources=set()
+    for commit in commits:
+        parents=git("rev-list","--parents","-n","1",commit).decode().split()
+        require(len(parents)==2,"Publisher transaction commit must have one parent")
+        parent=parents[1];delta=changes_between(parent,commit);paths={rel for _,rel in delta}
+        if paths=={PUBLISHER_AUTH,PUBLISHER_CAPSULE}:
+            raw_capsule=git("show",commit+":"+PUBLISHER_CAPSULE)
+            raw_auth=git("show",commit+":"+PUBLISHER_AUTH)
+            cap=capsule_contract.verify_capsule(raw_capsule,raw_auth)
+            source=cap["source_sha"]
+            if "archive_restoration_v1" in cap:
+                require(archive_restore_authorization_delta(parent,commit,delta),"invalid exact archive restoration authorization delta")
+                covered.update(paths)
+                continue
+            require(parent==source and source in sources,"authorization is not immediate child of a verified source handoff")
+            registry=json.loads(git("show",source+":"+PUBLISHER_SOURCE+"data/documents-2026.json"))
+            rows=capsule_contract.by_id(registry)
+            require(set(rows)=={d["id"] for d in cap["documents"]},"source registry differs from authorized batch")
+            expected={PUBLISHER_SOURCE+"data/documents-2026.json"}
+            for d in cap["documents"]:
+                require(capsule_contract.public_identity(rows[d["id"]])==d,"source registry identity differs from capsule")
+                path=PUBLISHER_SOURCE+d["pdf"];expected.add(path)
+                pdf=git("show",source+":"+path)
+                capsule_contract.verify_pdf(d,pdf,pdf)
+            tree=set(git("ls-tree","-r","--name-only",source,"--",PUBLISHER_SOURCE).decode().splitlines())
+            require(tree==expected,"source handoff tree contains unrelated or missing objects")
+            covered.update(paths)
+        else:
+            require(paths and all(rel.startswith(PUBLISHER_SOURCE) for rel in paths),"Publisher transaction changes unrelated paths")
+            require(all(status in ("A","M","D") for status,_ in delta),"invalid Publisher source status")
+            sources.add(commit);covered.update(paths)
+    require(relevant<=covered,"unverified Publisher path in comparison delta")
+    return frozenset(relevant)
+
+# Exact reviewed capsule/test changes, independent of the document transaction.
+CAPSULE_REVIEWED_BLOBS = {
+    "ops/release-pipeline/publisher_capsule.py": (
+        {"1394d28aa4abb4eb78d42367cbc075c80155bfb7"}, "465624ed8421516eb5bef01f00fe48719fc30e39"),
+    "ops/release-pipeline/test_publisher_capsule.py": (
+        {"453ba6b02ef85fa88d8652358e6cba40d88b9823", "814a2091e2d59d58d151bbfbd51847f2e28263bf"}, "73e8010ea858858a917bff4a70f496b44f94dc81"),
+}
+
+# Reviewed technical Publisher transitions do not alter PDF audit identities.
+PUBLISHER_TECHNICAL_DELTA = {
+    ("M", ".github/workflows/cannainsider-publish.yml"): ("340becbac4dc949499e5d31f73771d22fa20c957", "d7eda4a67e29f6c7df5440e400ddc36049297d75"),
+    ("M", "cannainsider3/sync-public-mirrors.py"): ("2638e6530e3e3928dfc0fa2383e092e9db2d16f6", "58e7940b3277f5003ea24d81e7dad952a681d5d7"),
+    ("M", "cannainsider3/test_activate_public_mirror.py"): ("d6f1c846f3258744ac23a0267487c639e1e6fe5a", "d4564a2f1d373aa8ae3c1be1aa61d60c06d25caf"),
+    ("A", "cannainsider3/wrangler.d1.json"): (None, "86b5b0d87499637c287fd43fedf0b6045b8b5c78"),
+}
+
+# Exact paired read-only verifier and regression adjustment for web-only.
+WEB_ONLY_READBACK_DELTA = {
+    ("M","scripts/verify-cannainsider-production.mjs"): ("22f97754cf7f4a8730f66054ceb23b32af50da71","24b5236898fe8fce22e9f1220d06aa540f4223c7"),
+    ("M","test/verify-cannainsider-production.test.mjs"): ("1f76f1a8312d0e89cfcf2c282d3ab9c800973fc2","26e470544d6b613963d456510c77beefa85dfaa7"),
+}
+
+
+def reviewed_publisher_technical_paths(base,head,changes):
+    reviewed = PUBLISHER_TECHNICAL_DELTA | AUTHORITY_REGRESSION_DELTA
+    paths=frozenset(rel for status,rel in changes
+                     if (status,rel) in reviewed
+                     and exact_reviewed_delta(base,head,changes,{(status,rel):reviewed[(status,rel)]}))
+    if exact_reviewed_delta(base,head,changes,WEB_ONLY_READBACK_DELTA):
+        paths|=frozenset(rel for _,rel in WEB_ONLY_READBACK_DELTA)
+    return paths
+
+
+# Exact reviewed A10 read-only code/ledger blobs. No PDF, source capsule,
+# private policy contract, public registry or production authorization path.
+# An independent normal audit still runs; this is only ancestor compatibility.
+A10_READONLY_DELTA = {
+    ('M', '.github/workflows/cannainsider-publish.yml'): ('8f4169ba0c6e802ebee9b54fa6642ce10b189c4e', '9b77b9c6fe9c89e912daa764ef6bba7df18c3e59'),
+    ('M', '.github/workflows/trusted-pdf-shard-diagnostic.yml'): ('385588d60b9a053ace8f3ae01051a601badf1792', '64314f299b5d42813bfcae7e9b020481b595a4e8'),
+    ('M', 'ops/pdf-runtime/run-offline-fragment.sh'): ('6c019588f306e99fc343ee7c94aa483e0b6391ee', 'e4efe4d5263e1ee228a84aebc5f9d4c3ae2b65ff'),
+    ('M', 'cannainsider3/recipient-metadata-transaction.py'): ('483a77d6f2409f17dffcb59bdd381580473607e0', 'ec40cbc2b808b26fc246c82533a1db0b518eee10'),
+    ('M', 'ops/release-pipeline/publisher_capsule.py'): ('ec534ca0f7537151a2cf88504895dc9ec7002468', '0e8efb6bb92c472ff1ea60869b331cd7d7b5b280'),
+    ('A', 'ops/release-pipeline/publisher_public_copy_sha_reconciliation.py'): (None, 'e63ae305a39622b065f6b371860660f71efd4d50'),
+    ('A', 'ops/release-pipeline/test_publisher_public_copy_sha_reconciliation.py'): (None, 'a7da9f4264bc5c362147a47d365f97c9fe84923a'),
+    ('A', 'ops/release-pipeline/test_public_copy_sha_review_integration.py'): (None, 'fd5c96b4fd7a8fd230de08224cbf11c4731aacd3'),
+    ('A', 'cannainsider3/public-copy-sha-readonly-proof.py'): (None, 'f16715505c2b4508a0785f61c7eafa4f20a64c8e'),
+    ('A', 'cannainsider3/test_public_copy_sha_readonly_proof.py'): (None, '69fab44a2c421db3d8f18d02c242969563563748'),
+    ('A', 'ops/release-pipeline/a10-review-ledger.json'): (None, '3074958483b156b025a6bc8af804688508d21d47'),
+    ('A', 'scripts/a10-policy-readonly.py'): (None, '1b87abef4e0e63b1feca07c26c29b08b98a027c2'),
+    ('A', 'scripts/test_a10_policy_readonly.py'): (None, 'c389afd7c814c44712ade872d62ff15f57cf74ef'),
+    ('M', 'ops/release-pipeline/select_release.py'): ('5f3e03da37d63036a071b309d34336292567c58e', '847ff70d02f37a48053a875aa0f50f833be22a3a'),
+    ('M', 'ops/release-pipeline/test_completion_identity.py'): ('f66568472833d90072dd3f2487592a3e20d44a45', 'e22dd94d4e0d1c2955ca38db8c832f4baf9114b8'),
+    ('M', 'ops/whole-tree-reuse/test_routine_publication.py'): ('da1d0c83e5e615616d92b730c88ada8c2d09fc58', '6ff453e6469bb519b550230502661a0abf9bc1f1'),
+}
+
+A10_EXECUTABLE_WRAPPER = "ops/pdf-runtime/run-offline-fragment.sh"
+
+def reviewed_a10_readonly_paths(base,head,changes):
+    # The existing generic matcher is intentionally 100644-only. Preserve
+    # the single historical executable wrapper as 100755 on BOTH endpoints;
+    # never accept a lost executable bit or broaden the rule to other files.
+    paths={rel for _,rel in A10_READONLY_DELTA}
+    actual={x for x in changes if x[1] in paths}
+    if actual!=set(A10_READONLY_DELTA):
+        return frozenset()
+    executable=("M",A10_EXECUTABLE_WRAPPER)
+    regular={k:v for k,v in A10_READONLY_DELTA.items() if k!=executable}
+    if not exact_reviewed_delta(base,head,changes,regular):
+        return frozenset()
+    before,after=A10_READONLY_DELTA[executable]
+    for commit,digest in ((base,before),(head,after)):
+        if git("ls-tree",commit,"--",A10_EXECUTABLE_WRAPPER)!=f"100755 blob {digest}\t{A10_EXECUTABLE_WRAPPER}\n".encode():
+            return frozenset()
+    return frozenset(paths)
+
+# Exact successor of the already verified d21140a9 normal audit. Only
+# the read-only policy preparation transport, diagnostics and two regressions.
+# Existing normal audit and private policy/scanner/auth gates remain mandatory.
+A10_POLICY_PREPARE_DELTA = {
+    ('M', 'scripts/a10-policy-readonly.py'): ('1b87abef4e0e63b1feca07c26c29b08b98a027c2', 'c6656d804682b817626c7bc3b8587b1319249c46'),
+    ('M', 'scripts/test_a10_policy_readonly.py'): ('c389afd7c814c44712ade872d62ff15f57cf74ef', '73921c0c6d4a6facf4dc843775990948fc7e6c48'),
+    ('M', 'ops/whole-tree-reuse/test_routine_publication.py'): ('6ff453e6469bb519b550230502661a0abf9bc1f1', '53e60ab51ce16db2175d668edd1fa826b81c9802'),
+}
+
+def reviewed_a10_policy_prepare_paths(base,head,changes):
+    if not exact_reviewed_delta(base,head,changes,A10_POLICY_PREPARE_DELTA):
+        return frozenset()
+    return frozenset(rel for _,rel in A10_POLICY_PREPARE_DELTA)
+
+# Exact, already reviewed MK69581 runtime/policy successor. This admits only
+# six exact changed code/contract/test identities for the proven predecessor.
+# Normal incremental audit and all private policy/authorization gates remain.
+MK69581_REVIEW_BASE = "97ab2c0195e0d051450a7134d3cb6fc442b33c86"
+MK69581_REVIEW_DELTA = {
+    ('M', 'ops/release-pipeline/private-pdf-policy-publisher-bound.json'): ('f5f860de7b01a45c97d57a30977417e8ae303913', 'c1167c88b456894efb9a9900133eaeda6251a778'),
+    ('M', 'ops/release-pipeline/private_pdf_preflight.py'): ('5962e8bbc82c9e0e245ccdcdd869ae6667f4c100', 'c69522f3338d63746566f67d133d07754a481212'),
+    ('M', 'ops/release-pipeline/verify_bound_preflight.py'): ('4b589f20313e2ce81d147c612d67faa89fc8d704', '9f21933f1ee26df11879b768db91cdf4a96f05d3'),
+    ('M', 'project-memory/cannainsider-cloud-intake-contract.json'): ('373e723895d328b62044dd371df5c5430388be82', '19ad8bf0be23481991bd1e3a226b2b13c30cd664'),
+    ('M', 'test/test_private_pdf_preflight.py'): ('7fe5102a115865956ef468c49911af98d5454c26', '0f9a00f40acddbd7aca44fe277e6e42dcd41b2fa'),
+    ('M', 'test/test_publisher_runtime_binding.py'): ('81806c77d7a6ce368a7004969bc550318293831d', 'c6b9586b5dc6e64334d13f45ef63c30e66dd36ca'),
+}
+
+def reviewed_mk69581_paths(base,head,changes):
+    if base != MK69581_REVIEW_BASE or not exact_reviewed_delta(base,head,changes,MK69581_REVIEW_DELTA):
+        return frozenset()
+    return frozenset(rel for _,rel in MK69581_REVIEW_DELTA)
+
+def reviewed_capsule_paths(base,head,changes):
+    verified=set()
+    for status,rel in changes:
+        if status!="M" or rel not in CAPSULE_REVIEWED_BLOBS:
+            continue
+        before,after=CAPSULE_REVIEWED_BLOBS[rel]
+        if any(exact_reviewed_delta(base,head,changes,{(status,rel):(old,after)}) for old in before):
+            verified.add(rel)
+    return frozenset(verified)
+
+def is_reviewed_presentation(base,head,changes):
+    return exact_reviewed_delta(base,head,changes,PRESENTATION_DELTA)
+
+
+def is_repair_build_migration(before,after):
+    a=b"prepared.scope !== 'trusted-append-only-web-v1'"
+    b=b"!['trusted-append-only-web-v1','trusted-archive-repair-web-v1'].includes(prepared.scope)"
+    c=b"await run('scripts/verify-approved-december-batch.mjs');"
+    d=c+b"\nawait timedChild('python3', 'scripts/publication_repair.py', ['--verify-active']);"
+    e=b"if (!shadow && !incremental) {\nawait run('scripts/materialize-binary-sources.mjs');"
+    f=b"if (!shadow && !incremental) {\nawait timedChild('python3', 'scripts/publication_repair.py', ['--verify-recovery-safe']);\nawait run('scripts/materialize-binary-sources.mjs');"
+    return all(before.count(x)==1 for x in (a,c,e)) and before.replace(a,b,1).replace(c,d,1).replace(e,f,1)==after
+
+def is_repair_reconciliation_migration(before,after):
+    a=b"  return status.includes('publication_policy_hardened')"
+    b=b"  return (status.includes('verified_byte_identical_original') &&\n      doc.public.sha256 === doc.public.source_original_sha256 &&\n      /^[a-f0-9]{64}$/.test(doc.public.sha256 || ''))\n    || status.includes('publication_policy_hardened')"
+    return before.count(a)==1 and before.replace(a,b,1)==after
+
+def classify_delta(changes, *, verified_publisher_paths=frozenset(), reviewed_web_only_infra=False, experimental_cleanup=False, reviewed_presentation=False, reviewed_current_nav_repair=False, repair_build_migration=False, repair_reconciliation_migration=False, reviewed_cache_preflight=False, reviewed_attachment_dates=False, reviewed_signed_original_audit=False, reviewed_projection_release=False, reviewed_publish_summary=False, reviewed_multi_context_cache=False, reviewed_cumulative_multi_context_cache=False, reviewed_production_readback=False, reviewed_cumulative_production_readback=False, reviewed_private_intake=False, reviewed_bounded_cache_recovery=False, reviewed_cloud_cache_discovery=False, reviewed_a10_readonly_paths=frozenset(), reviewed_a10_policy_prepare_paths=frozenset(), reviewed_mk69581_paths=frozenset()):
+    supplements,pdfs,modified=set(),set(),set()
+    seen=set()
+    for status,rel in changes:
+        require(rel not in seen,"duplicate delta path")
+        seen.add(rel)
+        if rel in verified_publisher_paths:
+            modified.add(rel)
+        elif rel in reviewed_a10_readonly_paths and (status,rel) in A10_READONLY_DELTA:
+            modified.add(rel)
+        elif rel in reviewed_a10_policy_prepare_paths and (status,rel) in A10_POLICY_PREPARE_DELTA:
+            modified.add(rel)
+        elif rel in reviewed_mk69581_paths and (status,rel) in MK69581_REVIEW_DELTA:
+            modified.add(rel)
+        elif (status,rel) in WEB_ONLY_INFRA_DELTA and reviewed_web_only_infra:
+            modified.add(rel)
+        elif status=="A" and SUPPLEMENT.fullmatch(rel):
+            supplements.add(rel)
+        elif status=="A" and PDF_PATH.fullmatch(rel):
+            pdfs.add(rel)
+        elif status=="M" and rel==TRUSTED_WORKFLOW and experimental_cleanup:
+            modified.add(rel)
+        elif (status,rel) in PRESENTATION_DELTA and reviewed_presentation:
+            modified.add(rel)
+        elif (status,rel) in CURRENT_NAV_REPAIR_DELTA and reviewed_current_nav_repair:
+            modified.add(rel)
+        elif (status,rel) in ATTACHMENT_DATE_DELTA and reviewed_attachment_dates:
+            modified.add(rel)
+        elif (status,rel) in CACHE_PREFLIGHT_DELTA and reviewed_cache_preflight:
+            modified.add(rel)
+        elif status=="M" and rel=="scripts/build-site.mjs" and repair_build_migration:
+            modified.add(rel)
+        elif status=="M" and rel=="scripts/reconcile-public-pdfs.mjs" and repair_reconciliation_migration:
+            modified.add(rel)
+        elif (status,rel) in SIGNED_ORIGINAL_AUDIT_DELTA and reviewed_signed_original_audit:
+            modified.add(rel)
+        elif (status,rel) in PROJECTION_RELEASE_DELTA and reviewed_projection_release:
+            modified.add(rel)
+        elif (status,rel) in PUBLISH_SUMMARY_DELTA and reviewed_publish_summary:
+            modified.add(rel)
+        elif (status,rel) in MULTI_CONTEXT_CACHE_DELTA and reviewed_multi_context_cache:
+            modified.add(rel)
+        elif (status,rel) in CUMULATIVE_MULTI_CONTEXT_CACHE_DELTA and reviewed_cumulative_multi_context_cache:
+            modified.add(rel)
+        elif (status,rel) in PRODUCTION_READBACK_DELTA and reviewed_production_readback:
+            modified.add(rel)
+        elif (status,rel) in CUMULATIVE_PRODUCTION_READBACK_DELTA and reviewed_cumulative_production_readback:
+            modified.add(rel)
+        elif (status,rel) in PRIVATE_INTAKE_DELTA and reviewed_private_intake:
+            modified.add(rel)
+        elif (status,rel) in BOUNDED_CACHE_RECOVERY_DELTA and reviewed_bounded_cache_recovery:
+            modified.add(rel)
+        elif (status,rel) in CLOUD_CACHE_DISCOVERY_DELTA and reviewed_cloud_cache_discovery:
+            modified.add(rel)
+        elif (status,rel) in AUDIT_ONLY_DELTA:
+            modified.add(rel)
+        elif status=="M" and rel in OPERATIONAL|{MANIFEST,TRANSLATIONS,DECEMBER}:
+            modified.add(rel)
+        else:
+            raise ValueError("non-append source change")
+    require(bool(supplements)==bool(pdfs)==(MANIFEST in modified)==(TRANSLATIONS in modified),
+            "append needs PDFs, supplement, manifest and English metadata")
+    require(DECEMBER not in modified or bool(supplements),"held batch cannot be enabled alone")
+    return supplements,pdfs,modified
+
+def route_delta(changes, **options):
+    require(len({rel for _,rel in changes})==len(changes),"duplicate delta path")
+    batches={rel for status,rel in changes if status=="A" and repair.BATCH.fullmatch(rel)}
+    if not batches:
+        require(not any(repair.BATCH.fullmatch(rel) for _,rel in changes),"retained repair receipt is immutable")
+        return "new",classify_delta(changes,**options)
+    require(len(batches)==1,"one independent repair batch per release")
+    pdfs={rel for status,rel in changes if status=="M" and rel.startswith("web/") and repair.PATH.fullmatch(rel[4:])}
+    require(pdfs and ("M",MANIFEST) in changes,"repair requires exact replacements and bound supplement")
+    residual=[(status,rel) for status,rel in changes if rel not in batches|pdfs|{MANIFEST}]
+    require(not any(repair.BATCH.fullmatch(rel) for _,rel in residual),"retained repair receipt is immutable")
+    other=classify_delta(residual,**options)
+    require(not other[0] and not other[1] and TRANSLATIONS not in other[2] and DECEMBER not in other[2],
+            "new and repair queues must release separately")
+    return "repair",(batches,pdfs,other[2]|{MANIFEST})
+
+def source_paths(manifest):
+    rows=manifest.get("sources")
+    require(manifest.get("status")=="binding" and isinstance(rows,list) and rows,"invalid manifest")
+    paths=[r["path"] for r in rows]
+    require(len(paths)==len(set(paths)),"duplicate manifest path")
+    return paths
+
+def appended_sources(old,new,expected):
+    a,b=old["sources"],new["sources"]
+    require({k:v for k,v in old.items() if k!="sources"}==
+            {k:v for k,v in new.items() if k!="sources"} and b[:len(a)]==a,"historical manifest changed")
+    source_paths(old)
+    source_paths(new)
+    extra=b[len(a):]
+    require({r["path"] for r in extra}==expected and all(r.get("role")=="batch" for r in extra),
+            "unbound supplement")
+    return extra
+
+def verify_translations(old,new,ids):
+    require({k:v for k,v in old.items() if k!="documents"}==
+            {k:v for k,v in new.items() if k!="documents"},"historical translations changed")
+    a,b=old["documents"],new["documents"]
+    require(all(b.get(k)==v for k,v in a.items()) and set(b)-set(a)==ids and all(b[k] for k in ids),
+            "English translations must be exact additions")
+
+def by_id(registry):
+    rows=registry.get("documents")
+    require(isinstance(rows,list),"invalid registry")
+    out={}
+    for row in rows:
+        key=row.get("id")
+        require(isinstance(key,str) and key and key not in out,"duplicate or missing ID")
+        out[key]=row
+    return out
+
+def candidate_identity(doc):
+    p=doc.get("public") or {}
+    rel="web/"+str(p.get("pdf") or "")
+    digest=p.get("sha256")
+    size=p.get("source_public_size_bytes")
+    pages=p.get("source_public_page_count",p.get("source_original_page_count"))
+    require(doc.get("release_excluded") is not True and PDF_PATH.fullmatch(rel)
+            and isinstance(digest,str) and HEX.fullmatch(digest)
+            and isinstance(p.get("source_original_sha256"),str) and HEX.fullmatch(p["source_original_sha256"])
+            and type(size) is int and 0<size<=64*1024*1024 and type(pages) is int and 0<pages<=10000
+            and isinstance(p.get("approval_receipt"),str) and p["approval_receipt"].strip(),
+            "new PDF lacks exact-copy metadata or approval reference")
+    return rel,digest,size,pages
+
+def verify_history(before,after,ids):
+    a,b=by_id(before),by_id(after)
+    require(set(b)==set(a)|ids and not set(a)&ids,"unexpected registry membership")
+    require(all(b[k]==v for k,v in a.items()),"historical registry record changed")
+
+def pdf_inventory(root):
+    require(root.is_dir() and not root.is_symlink(),"invalid public tree")
+    rows={}
+    for p in root.rglob("*"):
+        require(not p.is_symlink() and (p.is_dir() or p.is_file()),"nonregular public entry")
+        if p.is_file():
+            with p.open("rb") as f:
+                prefix=f.read(1024)
+            if p.suffix.lower()==".pdf" or b"%PDF-" in prefix:
+                rows[p.relative_to(root).as_posix()]=file_sha(p)
+    return rows
+
+def import_at(name,path):
+    spec=importlib.util.spec_from_file_location(name,path)
+    module=importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+def successful_audit_runs(api, *, push_only=False):
+    """Bounded pagination over successful legacy runs, including route-only runs.
+
+    No artifact is trusted by this listing. The consumers still verify exact
+    run identity, ancestry, artifact names/digests and authenticated contents.
+    GitHub filtered run listings are capped at 1000 results.
+    """
+    query = "actions/workflows/trusted-pdf-shard-diagnostic.yml/runs?branch=main&status=success"
+    if push_only:
+        query += "&event=push"
+    seen = set()
+    for page in range(1,11):
+        listing = api(query + f"&per_page=100&page={page}")
+        rows = listing.get("workflow_runs", [])
+        if not isinstance(rows, list) or len(rows) > 100:
+            raise ValueError("invalid workflow run listing")
+        for run in rows:
+            if not isinstance(run, dict):
+                raise ValueError("invalid workflow run entry")
+            rid = run.get("id")
+            if type(rid) is int and rid > 0 and rid not in seen:
+                seen.add(rid)
+                yield run
+        if len(rows) < 100:
+            return
+
+
+def find_baseline(root,current):
+    helper=import_at("routine_artifact_fetch",ROOT/"scripts/fetch-benchmark-release.py")
+    for run in successful_audit_runs(helper.api):
+        source,rid=run.get("head_sha",""),run.get("id")
+        if (type(rid) is not int or rid<=0 or rid==current["run_id"] or not SHA.fullmatch(source)
+                or run.get("run_attempt")!=1 or run.get("event") not in ("push","workflow_dispatch")):
+            continue
+        listing=helper.api(f"actions/runs/{rid}/artifacts?per_page=100")
+        artifacts={}
+        for kind,prefix in (("tree","trusted-public-tree-"),("report","evidence-lab-pdf-shard-diagnostic-")):
+            matches=[a for a in listing.get("artifacts",[]) if a.get("name")==prefix+source and a.get("expired") is False]
+            if len(matches)==1:
+                a=matches[0]
+                value=a.get("digest","")
+                if type(a.get("id")) is int and a["id"]>0 and isinstance(value,str) and re.fullmatch(r"sha256:[0-9a-f]{64}",value):
+                    artifacts[kind]=(a["id"],value[7:])
+        if len(artifacts)!=2:
+            continue
+        if subprocess.run(["git","-C",str(ROOT),"merge-base","--is-ancestor",source,current["source_commit"]],
+                          stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=30).returncode:
+            continue
+        try:
+            base=comparison_base(source,current["source_commit"])
+            full_delta=changes_between(base,current["source_commit"])
+            a10_readonly_paths=reviewed_a10_readonly_paths(base,current["source_commit"],full_delta)
+            a10_policy_prepare_paths=reviewed_a10_policy_prepare_paths(base,current["source_commit"],full_delta)
+            mk69581_paths=reviewed_mk69581_paths(base,current["source_commit"],full_delta)
+            delta=legacy_source_delta(base,current["source_commit"],full_delta)
+            cleanup=False
+            if ("M",TRUSTED_WORKFLOW) in delta:
+                cleanup=is_experimental_cleanup(git("show",base+":"+TRUSTED_WORKFLOW),
+                    git("show",current["source_commit"]+":"+TRUSTED_WORKFLOW))
+            build_migration=False
+            if ("M","scripts/build-site.mjs") in delta:
+                build_migration=is_repair_build_migration(git("show",base+":scripts/build-site.mjs"),
+                    git("show",current["source_commit"]+":scripts/build-site.mjs"))
+            reconciliation_migration=False
+            if ("M","scripts/reconcile-public-pdfs.mjs") in delta:
+                rel="scripts/reconcile-public-pdfs.mjs"
+                reconciliation_migration=is_repair_reconciliation_migration(
+                    git("show",base+":"+rel),git("show",current["source_commit"]+":"+rel))
+            plan=route_delta(delta,verified_publisher_paths=verified_publisher_handoff(base,current["source_commit"],delta)|reviewed_capsule_paths(base,current["source_commit"],delta)|reviewed_publisher_technical_paths(base,current["source_commit"],delta)|reviewed_charta_paths(base,current["source_commit"],delta),reviewed_web_only_infra=exact_reviewed_delta(base,current["source_commit"],delta,WEB_ONLY_INFRA_DELTA),experimental_cleanup=cleanup,
+                reviewed_presentation=is_reviewed_presentation(base,current["source_commit"],delta),
+                reviewed_current_nav_repair=exact_reviewed_delta(base,current["source_commit"],delta,CURRENT_NAV_REPAIR_DELTA),
+                reviewed_attachment_dates=exact_reviewed_delta(base,current["source_commit"],delta,ATTACHMENT_DATE_DELTA),
+                repair_build_migration=build_migration,repair_reconciliation_migration=reconciliation_migration,
+                reviewed_cache_preflight=exact_reviewed_delta(base,current["source_commit"],delta,CACHE_PREFLIGHT_DELTA),
+                reviewed_signed_original_audit=exact_reviewed_delta(base,current["source_commit"],delta,SIGNED_ORIGINAL_AUDIT_DELTA),
+                reviewed_projection_release=exact_reviewed_delta(base,current["source_commit"],delta,PROJECTION_RELEASE_DELTA),
+                reviewed_publish_summary=exact_reviewed_delta(base,current["source_commit"],delta,PUBLISH_SUMMARY_DELTA),
+                reviewed_multi_context_cache=exact_reviewed_delta(base,current["source_commit"],delta,MULTI_CONTEXT_CACHE_DELTA),
+                reviewed_cumulative_multi_context_cache=exact_reviewed_delta(base,current["source_commit"],delta,CUMULATIVE_MULTI_CONTEXT_CACHE_DELTA),
+                reviewed_production_readback=exact_reviewed_delta(base,current["source_commit"],delta,PRODUCTION_READBACK_DELTA),
+                reviewed_cumulative_production_readback=exact_reviewed_delta(base,current["source_commit"],delta,CUMULATIVE_PRODUCTION_READBACK_DELTA),
+                reviewed_private_intake=exact_reviewed_delta(base,current["source_commit"],delta,PRIVATE_INTAKE_DELTA),
+                reviewed_bounded_cache_recovery=exact_reviewed_delta(base,current["source_commit"],delta,BOUNDED_CACHE_RECOVERY_DELTA),
+                reviewed_cloud_cache_discovery=exact_reviewed_delta(base,current["source_commit"],delta,CLOUD_CACHE_DISCOVERY_DELTA),
+                reviewed_a10_readonly_paths=a10_readonly_paths,
+                reviewed_a10_policy_prepare_paths=a10_policy_prepare_paths, reviewed_mk69581_paths=mk69581_paths)
+        except ValueError as exc:
+            # Safe CI diagnostics: expose only the candidate run/source and the
+            # fixed validation reason. Never emit scanner matches or private values.
+            print(json.dumps({"event":"prior-tree-candidate-rejected","run_id":rid,
+                              "source_sha":source,"reason":str(exc)}),flush=True)
+            continue
+        helper.fetch(root,"prior",rid,source,artifacts,allowed_events=("push","workflow_dispatch"))
+        return root/"prior",source,base,plan
+    raise ValueError("no compatible verified ancestor tree; explicit recovery required")
+
+def verify_baseline(prior,source):
+    tree=prior/"tree"
+    report=load(prior/"report/release-evidence-audit.json")
+    final,_=audit_index(report,source,file_sha(ROOT/"scripts/publication_redaction.py"),
+                        verified_private_policy_identity())
+    expected={p:r["sha256"] for p,r in final.items()}
+    roots={p:h for p,h in expected.items() if not p.startswith("web/")}
+    require(roots and expected==(roots|{"web/"+p:h for p,h in roots.items()}),"prior mirror coverage mismatch")
+    require(pdf_inventory(tree/"web")==roots and pdf_inventory(tree/"release-site")==expected,
+            "prior audited PDF inventory or bytes differ")
+    for rel in (".source-commit","web/.source-commit"):
+        require((tree/"release-site"/rel).read_text().strip()==source,"prior source mismatch")
+    registry=(tree/REGISTRY).read_bytes()
+    require(all((tree/p).read_bytes()==registry for p in ("web/data/documents-2026.json",
+                "release-site/data/documents-2026.json","release-site/web/data/documents-2026.json")),
+            "prior canonical registry differs")
+    hard=load(tree/HARDENING)
+    require(hard==report["privacy_hardening"],"prior hardening differs")
+    registry_data=json.loads(registry)
+    exceptional=[row for row in final.values() if row["checks"].get("pdf_signed_original_revisions_verified") is True]
+    if exceptional:
+        import signed_original_revisions as signed_original
+        require({row["published_path"] for row in exceptional}==
+                {signed_original.PATH,"web/"+signed_original.PATH},
+                "incomplete signed original baseline aliases")
+        matches=[row for row in registry_data["documents"] if row.get("id")==signed_original.ID]
+        require(len(matches)==1 and signed_original.exact_candidate(matches[0],signed_original.SHA),
+                "signed original baseline registry mismatch")
+        history=matches[0]["public"].get("repair_history")
+        require(isinstance(history,list) and bool(history),"missing signed repair history")
+        receipt=repair.validate_receipt(history[-1])
+        require((receipt["id"],receipt["path"],receipt["new_sha256"],receipt["fidelity"])==
+                (signed_original.ID,signed_original.PATH,signed_original.SHA,"byte_identical"),
+                "signed repair history mismatch")
+    return tree,registry_data,hard,roots
+
+def candidate_metadata_acceptable(item,result,actual_sha):
+    """Preserve inspected XMP only on a byte-identical source document.
+
+    No change to derivative requirements. A matching original SHA is a
+    provenance condition, not privacy clearance. The caller still requires
+    every authenticated scanner, structural and release condition.
+    """
+    if result.get("xmp_present") is False:
+        return True
+    if result.get("xmp_present") is not True:
+        return False
+    public=item.get("public") or {}
+    status=" ".join(str(public.get(k) or "") for k in
+                    ("verification_status","public_copy_note","pdf")).lower()
+    return bool(HEX.fullmatch(str(actual_sha)) and
+                public.get("sha256")==actual_sha and
+                public.get("source_original_sha256")==actual_sha and
+                public.get("verification_status")=="verified_byte_identical_original" and
+                not re.search(r"(?i)(verejna|veřejná|textova|textová|redigovan|public[-_ ]?copy|generated|public_copy|text_copy|redacted|not_byte_identical)",status) and
+                result.get("reasons")==[] and
+                result.get("metadata_private_hits")==[] and
+                result.get("raw_private_hits")==[] and
+                result.get("decoded_private_hits")==[] and
+                result.get("visible_private_hits")==[] and
+                result.get("text_scan_ok") is True and
+                result.get("decoded_scan_ok") is True and
+                result.get("qpdf_structurally_valid") is True and
+                result.get("pdf_revision_markers_bound") is True and
+                result.get("pdf_single_revision_only") is True and
+                result.get("embedded_file_count")==0)
+
+
+def exact_inspector():
+    scanner=import_at("routine_new_scan",ROOT/"scripts/harden-public-pdf-privacy.py")
+    from publication_redaction import sealed_v2_pdf_snapshot,prepared_private_byte_matchers
+    matchers=prepared_private_byte_matchers()
+    identity=verified_private_policy_identity()
+    def inspect(data,digest,pages,row):
+        import signed_original_revisions as signed_original
+        if digest==signed_original.SHA:
+            require(signed_original.exact_candidate(row,digest) and pages==signed_original.PAGES,
+                    "signed original identity mismatch")
+            audit=import_at("signed_original_candidate_audit",ROOT/"scripts/audit-release-evidence-2026-11-13.py")
+            facts=signed_original.scan(data,audit._pdf_facts_uncached)
+            require(facts.get("pdf_signed_original_revisions_verified") is True
+                    and verified_private_policy_identity()==identity,
+                    "signed original requires authenticated historical revision scan")
+            return
+        with sealed_v2_pdf_snapshot(data,digest) as snapshot:
+            result=scanner.inspect_pdf_deep(snapshot,matchers)
+        require(result.get("source_sha256")==digest and result.get("page_count")==pages
+                and result.get("reasons")==[] and result.get("text_scan_ok") is True
+                and result.get("decoded_scan_ok") is True and result.get("qpdf_structurally_valid") is True
+                and result.get("pdf_revision_markers_bound") is True and result.get("pdf_single_revision_only") is True
+                and result.get("embedded_file_count")==0 and candidate_metadata_acceptable(row,result,digest)
+                and verified_private_policy_identity()==identity,"new PDF requires private remediation")
+    return inspect
+
+def read_additions(base,plan,before):
+    supplements,pdfs,modified=plan
+    old_manifest,new_manifest=git_json(base,MANIFEST),load(ROOT/MANIFEST)
+    extra=appended_sources(old_manifest,new_manifest,supplements)
+    require(before.get("canonical_sources")==source_paths(old_manifest),"prior source manifest differs")
+    raw={}
+    for item in extra:
+        rel=item["path"]
+        require(git("ls-tree","HEAD","--",rel).startswith(b"100644 blob "),"nonregular supplement")
+        for key,row in by_id(load(ROOT/rel)).items():
+            require(key not in raw,"duplicate new ID")
+            raw[key]=row
+    ids=set(raw)
+    require(not ids&set(by_id(before)),"existing document cannot be replaced")
+    for rel in source_paths(old_manifest):
+        require(not ids&{r["id"] for r in git_json(base,rel)["documents"]},"new ID aliases historical or held source")
+    if ids:
+        verify_translations(git_json(base,TRANSLATIONS),load(ROOT/TRANSLATIONS),ids)
+    require({candidate_identity(d)[0] for d in raw.values()}==pdfs and len(raw)==len(pdfs),"new PDF ownership mismatch")
+    if DECEMBER in modified:
+        old,new=git_json(base,DECEMBER),load(ROOT/DECEMBER)
+        require(old.get("stage_approved_copies") is False and new==(old|{"stage_approved_copies":True}),
+                "unexpected December receipt change")
+        pins={r["id"]:("web/"+r["path"],r["sha"],r["size"],r["pages"]) for r in new["rows"]}
+        require(set(pins)<=ids and all(candidate_identity(raw[k])==v for k,v in pins.items()),"December exact batch mismatch")
+    if not ids:
+        return [],{},new_manifest
+    # Canonical normalization for new IDs only. Historical public provenance
+    # comes from the authenticated audited baseline, not a second raw rebuild.
+    source=ROOT/REGISTRY
+    saved=source.read_bytes()
+    try:
+        subprocess.run(["node","scripts/normalize-canonical-data.mjs"],cwd=ROOT,check=True,timeout=60)
+        normalized=by_id(load(source))
+    finally:
+        source.write_bytes(saved)
+    rows,payloads=[],{}
+    inspect_exact=exact_inspector()
+    for key in sorted(ids):
+        row=normalized[key]
+        rel,digest,size,pages=candidate_identity(row)
+        require(candidate_identity(raw[key])==(rel,digest,size,pages),"normalization changed exact candidate")
+        p=ROOT/rel
+        require(not p.is_symlink() and p.is_file() and git("ls-tree","HEAD","--",rel).startswith(b"100644 blob "),
+                "new PDF is not a regular committed source")
+        data=p.read_bytes()
+        require(len(data)==size and sha(data)==digest,"new candidate byte identity mismatch")
+        inspect_exact(data,digest,pages,row)
+        payloads[rel[4:]]=data
+        rows.append(row)
+    return rows,payloads,new_manifest
+
+def read_repairs(base,plan,before,hard,historic,report):
+    batches,pdfs,_=plan
+    old_manifest,new_manifest=git_json(base,MANIFEST),load(ROOT/MANIFEST)
+    appended_sources(old_manifest,new_manifest,batches)
+    require(before.get("canonical_sources")==source_paths(old_manifest),"prior repair manifest differs")
+    path=next(iter(batches))
+    require(git("ls-tree","HEAD","--",path).startswith(b"100644 blob "),"nonregular repair receipt")
+    data=load(ROOT/path)
+    from historical_validation_metadata import PINS
+    protected={row[1] for row in PINS}
+    protected|={str(x.get("output","")).removeprefix("web/") for x in report.get("generated_public_derivatives",[])}
+    protected|={x.get("id") for x in report.get("okte_originals",{}).get("annexes",[])}
+    for key in ("id68_source_public_fidelity","redacted_okte_analysis"):
+        protected.add(report.get(key,{}).get("id"))
+    protected|={r["id"] for r in load(ROOT/DECEMBER)["rows"]}
+    protected.add("doc-cz-dd-2026-11-23-os-praha4-10-c-69-2026-ct-doplneni")
+    replacements=repair.validate_batch(data,before,historic,protected)
+    require({"web/"+r["path"] for r in data["repairs"]}==pdfs,"unbound replacement path")
+    payloads={}
+    helper=import_at("repair_review_fetch",ROOT/"scripts/fetch-benchmark-release.py")
+    inspect_exact=exact_inspector()
+    for r in data["repairs"]:
+        repair.verify_reviews(r,helper.api)
+        rel="web/"+r["path"]
+        p=ROOT/rel
+        require(p.is_file() and not p.is_symlink() and
+                all(git("ls-tree",c,"--",rel).startswith(b"100644 blob ") for c in (base,"HEAD")),
+                "repair requires a regular existing committed PDF")
+        raw=p.read_bytes()
+        require(len(raw)==r["size"] and sha(raw)==r["new_sha256"],"replacement byte identity mismatch")
+        inspect_exact(raw,r["new_sha256"],r["pages"],replacements[r["id"]])
+        payloads[r["path"]]=raw
+    result=json.loads(json.dumps(before))
+    result["documents"]=[replacements.get(r["id"],r) for r in result["documents"]]
+    result["canonical_sources"]=source_paths(new_manifest)
+    n=result["normalization"]
+    n["source_count"]=len(new_manifest["sources"])
+    n["discovered_supplement_count"]=sum(bool(SUPPLEMENT.fullmatch(x)) for x in result["canonical_sources"])
+    n["source_documents_before_deduplication"]+=len(replacements)
+    n["merged_document_count"]=len(result["documents"])
+    new_hard=repair.update_hardening(hard,data["repairs"])
+    new_hard["incremental_repair"]={"new_exact_copies_inspected":len(replacements),
+                                     "historical_pdfs_rebuilt":0}
+    return result,payloads,new_hard
+
+def merge_registry(before,rows,manifest):
+    result=json.loads(json.dumps(before))
+    result["documents"].extend(rows)
+    result["canonical_sources"]=source_paths(manifest)
+    if rows:
+        from datetime import datetime,timezone
+        n=result["normalization"]
+        n["source_count"]=len(manifest["sources"])
+        n["discovered_supplement_count"]=sum(bool(SUPPLEMENT.fullmatch(x)) for x in result["canonical_sources"])
+        n["source_documents_before_deduplication"]+=len(rows)
+        n["merged_document_count"]=len(result["documents"])
+        n["filled_user_titles_from_existing_title"]+=sum(x.get("user_title_basis")=="deterministic_copy_from_existing_title" for x in rows)
+        for side in ("incoming_from_state_or_public_institution","outgoing_from_user_or_alliance"):
+            n[side]=sum(x.get("submission_side")==side for x in result["documents"])
+        n["unclassified"]=len(result["documents"])-n["incoming_from_state_or_public_institution"]-n["outgoing_from_user_or_alliance"]
+        n["updated_at"]=datetime.now(timezone.utc).isoformat()
+    verify_history(before,result,{r["id"] for r in rows})
+    return result
+
+def main():
+    current=trusted_origin(os.environ)
+    require(git("rev-parse","HEAD").decode().strip()==current["source_commit"]
+            and not git("status","--porcelain","--untracked-files=no"),"not a clean exact trusted checkout")
+    temp=Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)
+    require(not temp.is_relative_to(ROOT),"unsafe runner directory")
+    with tempfile.TemporaryDirectory(prefix="routine-publication-",dir=temp) as work:
+        prior,source,base,plan=find_baseline(Path(work),current)
+        tree,before,hard,historic=verify_baseline(prior,source)
+        lane,delta=plan
+        rows=[]
+        if lane=="repair":
+            registry,payloads,new_hard=read_repairs(base,delta,before,hard,historic,
+                load(prior/"report/release-evidence-audit.json"))
+        else:
+            rows,payloads,manifest=read_additions(base,delta,before)
+            require(not set(payloads)&set(historic),"historical PDF overwrite forbidden")
+            registry=merge_registry(before,rows,manifest)
+        asset_paths=projection_assets(delta[2])
+        templates={rel:(ROOT/"web"/rel).read_bytes() for rel in (*TEMPLATES,*asset_paths)}
+        for rel in asset_paths:
+            require((ROOT/"web"/rel).is_file() and not (ROOT/"web"/rel).is_symlink(),
+                    "nonregular reviewed projection asset")
+        old_reconciliation=(tree/"web/data/pdf-reconciliation-report.json").read_bytes()
+        import_at("routine_restore",ROOT/"ops/whole-tree-reuse/prepared_tree.py").restore(tree)
+        for rel,data in templates.items():
+            (ROOT/"web"/rel).write_bytes(data)
+        for rel,data in payloads.items():
+            target=ROOT/"web"/rel
+            target.parent.mkdir(parents=True,exist_ok=True)
+            if lane=="repair":
+                require(target.is_file() and not target.is_symlink() and
+                        file_sha(target)==historic[rel],"stale restored replacement target")
+                target.write_bytes(data)
+            else:
+                with target.open("xb") as f:
+                    f.write(data)
+        dump(ROOT/REGISTRY,registry)
+        restored=restore_historical_validation_metadata(ROOT,before,hard,historic)
+        print(json.dumps({"event":"historical-validation-receipts-restored","count":restored}),flush=True)
+        if lane=="repair":
+            dump(ROOT/HARDENING,new_hard)
+            (ROOT/RECONCILIATION).write_bytes(old_reconciliation)
+        elif rows:
+            hard["physical_pdf_count"]=len(historic)+len(payloads)
+            hard["incremental_append"]={"prior_source":source,"new_exact_copies_inspected":len(rows),
+                                        "historical_pdfs_rebuilt":0}
+            dump(ROOT/HARDENING,hard)
+            subprocess.run(["node","scripts/reconcile-public-pdfs.mjs"],cwd=ROOT,check=True,timeout=180)
+        else:
+            (ROOT/RECONCILIATION).write_bytes(old_reconciliation)
+        ids={r["id"] for r in rows}
+        expected=historic|{rel:sha(data) for rel,data in payloads.items()}
+        def verify_current(*,built=False):
+            now=load(ROOT/REGISTRY)
+            if lane=="repair":
+                require(by_id(now)==by_id(registry),"repair changed unrelated record or metadata")
+                repair.verify_active(ROOT)
+            else:
+                verify_history(before,now,ids)
+            current_docs=by_id(now)
+            require(all(candidate_identity(current_docs[r["id"]])==candidate_identity(r) for r in rows),"new exact record changed")
+            require(pdf_inventory(ROOT/"web")==expected,"surface update changed PDF bytes or inventory")
+            verify_projection_assets(ROOT/"web",templates,asset_paths,built=built)
+        verify_current()
+        shutil.copyfile(ROOT/RECONCILIATION,ROOT/"web/data/pdf-reconciliation-report.json")
+        for script in ("apply-justice-slalom-2026-10-12-case-links.mjs","prepare-md-english-build.mjs"):
+            subprocess.run(["node","scripts/"+script],cwd=ROOT,check=True,timeout=60)
+        with (temp/"routine-publication-prepared.json").open("x",encoding="utf-8") as f:
+            json.dump({"scope":"trusted-archive-repair-web-v1" if lane=="repair" else "trusted-append-only-web-v1",
+                       "source_sha":current["source_commit"],"prior_source":source,
+                       "new_pdf_count":len(rows),"repair_pdf_count":len(payloads) if lane=="repair" else 0},f)
+        subprocess.run(["node","scripts/build-site.mjs","--trusted-incremental-surfaces"],cwd=ROOT,check=True,timeout=600)
+        verify_current(built=True)
+        print(json.dumps({"event":"trusted-incremental-public-tree","prior_source":source,
+                          "retained_pdf_count":len(historic)-(len(payloads) if lane=="repair" else 0),"new_pdf_count":len(rows),
+                          "repair_pdf_count":len(payloads) if lane=="repair" else 0,"lane":lane,
+                          "historical_pdfs_materialized":0,"publication_authorized":False}),flush=True)
+
+if __name__=="__main__":
+    try:
+        main()
+    except Exception as exc:
+        # Never log private scanner values or invoke a full-build fallback.
+        code = {
+            "non-append source change": "AUDIT-E001",
+            "no compatible verified ancestor tree; explicit recovery required": "AUDIT-E002",
+            "complete integrated migration missing": "AUDIT-E003",
+        }.get(str(exc), "AUDIT-E999") if type(exc) is ValueError else "AUDIT-E999"
+        # Emit only numeric line locations in this module, never traceback text or locals.
+        locations = []
+        tb = exc.__traceback__
+        while tb is not None:
+            if tb.tb_frame.f_code.co_filename == __file__:
+                locations.append(str(tb.tb_lineno))
+            tb = tb.tb_next
+        location = ",".join(locations) or "unknown"
+        raise SystemExit("Routine publication blocked: "+code+" "+type(exc).__name__+" lines="+location+
+                         ". Check reviewed append inputs and retained audit; explicit recovery only.") from None

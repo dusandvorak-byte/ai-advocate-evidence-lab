@@ -1,0 +1,32 @@
+﻿{
+    "schema":  "inspector-adoption-proposal-v1",
+    "checkpoint":  "PATCH-232",
+    "base_commit":  "64243beeffac6e29ce42d2bd9798c7aa118ae2c8",
+    "current_version":  "0.1.12",
+    "proposed_version":  "0.1.13",
+    "status":  "PENDING_AUTHENTICATED_ADOPTION",
+    "inspector_sha256":  "495d2c7d3965c26079cc43540b5f5d0417d770822f9a0b89489698fe26fc8504",
+    "policy_sha256":  "22e2c112d13213107cd55782a64591a4f9d79f526bd8d088f10c13ffc359f5a4",
+    "regression_sha256":  "4b88c7ba0df2042a03934e747bd37e94528fa62eaa6e3d2240d95afdbd77bb5a",
+    "regression_tests_passed":  24,
+    "original_documents_passed":  12,
+    "automatic_anonymization":  false,
+    "automatic_pdf_modification":  false,
+    "existing_publisher_only":  true,
+    "vons_dependency":  false,
+    "security_review_completed":  false,
+    "plugin_identity_authenticated":  false,
+    "plugin_updated":  false,
+    "production_contract_changed":  false,
+    "authenticated_preflight":  false,
+    "publication_authorized":  false,
+    "required_before_adoption":  [
+                                     "Complete source security review",
+                                     "Resolve policy and Inspector consistency",
+                                     "Verify authenticated plugin identity",
+                                     "Verify actual installed plugin source hashes",
+                                     "Verify production receipt compatibility",
+                                     "Update existing production contract",
+                                     "Pass independent integration checks"
+                                 ]
+}

@@ -1,0 +1,40 @@
+{
+  "schema_version": "1.0",
+  "status": "binding_private_intake_and_exact_public_audit",
+  "policy_id": "evidence-lab-private-redaction-policy",
+  "revision": 2,
+  "revision_token": "2026-12-14-v2",
+  "approved_file_sha256": "fda64aabb78e1d1b29cda70bd7fc9e9cd15c98b8b78f1b5d796c900cb0232f18",
+  "approved_file_size_bytes": 4969,
+  "hmac_algorithm": "sha256",
+  "hmac_domain": "EvidenceLab-policy-v2-exact-file",
+  "approved_policy_hmac": "c71e2326c4f227fa7f73c279e4dcab045f12a03485fb7c1b260aa6addfae32de",
+  "private_policy_env": "EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_V2",
+  "hmac_key_env": "EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_V2_HMAC_KEY",
+  "allow_private_policy_inside_repository": false,
+  "fail_closed": true,
+  "verified_provisioning": {
+    "commit": "8682afcfec34c69c35cb28de0b4518d210e5da17",
+    "run_id": 49186296666,
+    "job_id": 151310643043
+  },
+  "scope": {
+    "document_id": "doc-cz-dd-2026-11-23-os-praha4-10-c-69-2026-ct-doplneni",
+    "public_candidate_sha256": "c5939f8db8e6acdc91a91e1c707414420ca063b1c39b466588844accc09d2f84",
+    "size_bytes": 1508981,
+    "page_count": 10,
+    "owner_decision_reference": "https://github.com/dusandvorak-byte/ai-advocate-evidence-lab/issues/293#issuecomment-7683241965",
+    "public_path": "documents/2026-11-23/2026-11-23-os-praha4-10-c-69-2026-ct-doplneni.pdf",
+    "source_original_sha256": "fed3669ffdef7f3fdd6be4a79dd330eb6b1ac34851342e630685e7cd4df860ad",
+    "final_owner_decision_reference": "https://github.com/dusandvorak-byte/ai-advocate-evidence-lab/issues/293#issuecomment-7683876983",
+    "review_evidence_reference": "https://github.com/dusandvorak-byte/ai-advocate-evidence-lab/issues/293#issuecomment-7684099900",
+    "private_review_receipt_sha256": "63429f4d9da8ed98e946d0686fb271cacc6729e1f25ed15315c5312394451f76",
+    "context_review_attestation_path": ".release/pending/ct-pilot-context-review-attestation.json"
+  },
+  "automatic_pdf_rewrite_enabled": false,
+  "visual_review_required": true,
+  "production_release_authorized": false,
+  "legacy_contract_unchanged": true,
+  "note": "Exact full-file authentication, limited to the approved CT candidate. Existing v1 policy remains mandatory for all other PDFs. Scoped production audit requires exact release receipt, canonical registry identity, fresh authenticated checks, and unchanged bytes. This contract does not authorize deployment or claim a completed private audit.",
+  "production_audit_scope_enabled": true
+}

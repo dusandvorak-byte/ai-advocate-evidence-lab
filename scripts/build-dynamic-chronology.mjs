@@ -1,4 +1,6 @@
+import {validDocumentIssueDate} from './attachment-record-date.mjs';
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { publicPdfIsDerivative } from './justice-slalom-pdf-provenance.mjs';
 
 const articlePath = 'web/zpravy/04082026-010.html';
 const homePath = 'web/index.html';
@@ -98,7 +100,7 @@ const ids = new Set();
 const documents = [...registry.documents].sort(compareDocuments);
 
 for (const item of documents) {
-  if (!item.id || !item.issue_date || !item.institution_id) throw new Error(`Neúplný dokument: ${JSON.stringify(item)}`);
+  if (!item.id || !validDocumentIssueDate(item) || !item.institution_id) throw new Error(`Neúplný dokument: ${JSON.stringify(item)}`);
   if (!String(item.user_title || '').trim()) throw new Error(`Dokument ${item.id} nemá popis toho, co se stalo (user_title). Povinný formát: kdo · datum · č. j./sp. zn. · co se stalo.`);
   if (!institutionMap.has(item.institution_id)) throw new Error(`Dokument ${item.id} odkazuje na neznámou instituci ${item.institution_id}`);
   if (ids.has(item.id)) throw new Error(`Duplicitní stabilní ID dokumentu: ${item.id}`);
@@ -165,7 +167,7 @@ const renderChronologyRow = (item, index) => {
   const number = chronologyNumber(index);
   const sourceFilings = filingsForState(item);
   const remedies = remediesForState(item);
-  const okteAnnexLink = item.id === 'doc-cz-pcr-krpo-2026-10-30-krpm-145410-2' ? ' · <a href="listiny/2026-11-02-evidence-krpm.html#okte-originaly">10 původních příloh OKTE</a>' : '';
+  const okteAnnexLink = item.id === 'doc-cz-pcr-krpo-2026-10-30-krpm-145410-2' ? ' · <a href="listiny/2026-11-02-evidence-krpm.html#okte-originaly">10 příloh OKTE</a>' : '';
   return `<tr id="${escapeHtml(item.id)}" data-state-love-id="${escapeHtml(item.id)}" data-row-number="${number}" data-issue-date="${escapeHtml(item.issue_date)}" data-submission-side="incoming_from_state_or_public_institution"><td class="slalom-number">${number}</td><td><time datetime="${escapeHtml(item.issue_date)}">${escapeHtml(formatDate(item.issue_date))}</time></td><td>${escapeHtml(subjectName)}</td><td>${escapeHtml(referenceText(item))}</td><td>${escapeHtml(item.user_title)} · <a href="${escapeHtml(link.href)}"${target}>${escapeHtml(link.label)}</a>${okteAnnexLink}</td><td class="state-love-relation-cell">${renderRelated(sourceFilings)}</td><td class="state-love-relation-cell">${renderRelated(remedies)}</td></tr>`;
 };
 
@@ -208,8 +210,10 @@ for (const item of documents) {
   const institution = institutionMap.get(item.institution_id);
   const name = institution?.name_cs || institution?.name || item.institution_id;
   const published = item.public || {};
+  const publicCopy = publicPdfIsDerivative(item) || /redacted|redigovan|public.copy|verejna.kopie|generated_public_copy/i.test(`${published.verification_status || ''} ${published.pdf || ''}`);
+  const pdfLabel = publicCopy ? 'Otevřít redigovanou veřejnou kopii PDF' : 'Otevřít originální listinu v PDF';
   const directPdf = published.pdf
-    ? `<p><a href="${escapeHtml(normalizePublicPath(published.pdf))}" target="_blank" rel="noopener">Otevřít originální listinu v PDF</a></p>`
+    ? `<p><a href="${escapeHtml(normalizePublicPath(published.pdf))}" target="_blank" rel="noopener">${pdfLabel}</a></p>`
     : '<p><b>Originální PDF:</b> dosud není fyzicky uloženo ve veřejném repozitáři. Tato stránka je stabilním veřejným evidenčním odkazem.</p>';
   const cases = Array.isArray(item.case_ids) && item.case_ids.length ? `<p><b>Řízení:</b> ${item.case_ids.map(escapeHtml).join(', ')}</p>` : '';
   const relations = Array.isArray(item.relations) && item.relations.length ? `<h2>Procesní vazby</h2><ul>${item.relations.map(rel => `<li>${escapeHtml(rel.type || rel.relation_type || 'souvisí')} ${escapeHtml(rel.target_id || rel.document_id || '')}</li>`).join('')}</ul>` : '';

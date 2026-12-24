@@ -1,3 +1,4 @@
+import { validateV9HomeDockets } from './validate-v9-home-dockets.mjs';
 import { readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -38,15 +39,31 @@ await import('./finalize-chronology-order.mjs');
 const manifest = JSON.parse(await readFile('web/data/build-manifest.json', 'utf8'));
 const pdfReport = JSON.parse(await readFile('web/data/pdf-reconciliation-report.json', 'utf8'));
 const pdfAudit = JSON.parse(await readFile('web/data/godot-pdf-audit.json', 'utf8'));
-const registry = JSON.parse(await readFile('project-memory/documents-2026.json', 'utf8'));
+// Use the same merged, release-filtered canonical sources as sync-public-surfaces.mjs.
+// The base documents-2026.json is only one source; later records live in supplements.
+const sourceManifest = JSON.parse(await readFile('project-memory/document-sources.json', 'utf8'));
+if (!Array.isArray(sourceManifest.sources)) throw new Error('PRODUCTION-GATE: missing canonical sources');
+const mergedDocuments = new Map();
+for (const source of sourceManifest.sources) {
+  const payload = JSON.parse(await readFile(source.path, 'utf8'));
+  if (!Array.isArray(payload.documents)) throw new Error(`PRODUCTION-GATE: ${source.path} missing documents array`);
+  for (const item of payload.documents) {
+    const previous = mergedDocuments.get(item.id) || {};
+    mergedDocuments.set(item.id, {
+      ...previous,
+      ...item,
+      public: { ...(previous.public || {}), ...(item.public || {}) }
+    });
+  }
+}
+const canonicalById = new Map([...mergedDocuments].filter(([, item]) => item.release_excluded !== true));
 const stateCount = manifest?.counts?.state_public_submissions;
 const verifiedPdfCount = pdfReport?.linked_pdf_count;
 if (!Number.isInteger(stateCount) || stateCount < 1) throw new Error(`PRODUCTION-GATE state-count: neplatná hodnota ${stateCount}`);
 if (!Number.isInteger(verifiedPdfCount) || verifiedPdfCount < 1) throw new Error(`PRODUCTION-GATE pdf-count: neplatná hodnota ${verifiedPdfCount}`);
 
-const stateRecords = (registry.documents || [])
-  .filter(item => item.issue_date >= '2026-05-01' && (item.document_type === 'state_record' || item.submission_side === 'incoming_from_state_or_public_institution'));
-const canonicalById = new Map((registry.documents || []).map(item => [item.id, item]));
+const stateRecords = [...canonicalById.values()]
+  .filter(item => item.issue_date >= '2026-05-01' && item.document_type === 'state_record');
 const stateDates = stateRecords.map(item => item.issue_date).filter(Boolean).sort();
 const latestIssueDate = stateDates.at(-1);
 if (!latestIssueDate) throw new Error('PRODUCTION-GATE latest-date: chybí datum poslední státní listiny');
@@ -74,11 +91,8 @@ const churchHome = await readFile('web/kc/index.html', 'utf8');
 const churchEn = await readFile('web/kc/en.html', 'utf8');
 const liveDockets = await readFile('web/live-dockets.js', 'utf8');
 const newsFeed = await readFile('web/news-feed.js', 'utf8');
-for (const label of ['Godot online – rozhodnutí státních a veřejných institucí od 1. května 2026. Přijde Státu lásky čas?', 'Aktivní soudní řízení od 1. května 2026', 'justicni-slalom']) {
-  if (!liveDockets.includes(label)) throw new Error(`Finální generátor postrádá lištu: ${label}`);
-}
+validateV9HomeDockets(liveDockets);
 if (!home.includes('<script src="live-dockets.js" defer></script>')) throw new Error('Finální titulní strana nenačítá generátor tří lišt');
-if (liveDockets.includes('Předžalobní řízení on-line od 1. května 2026') || liveDockets.includes('Státní láska online od 1. května 2026')) throw new Error('Finální generátor obsahuje zrušené lišty');
 if (liveDockets.includes("document.getElementById('latest-records')?.remove()")) throw new Error('RUNTIME-GATE: live-dockets.js odstraňuje synchronizovaný blok nejnovějších listin');
 if (/Chronologický seznam \d+ listin sbírky Godot/i.test(newsFeed) || /chronological list of \d+ public records in the Godot/i.test(newsFeed)) throw new Error('NEWS-FEED-GATE: sdílený feed obsahuje ručně zapsaný počet Godota');
 const article = await readFile('web/zpravy/04082026-010.html', 'utf8');
@@ -133,3 +147,26 @@ requireText('latest-kpr', article, 'KPR 5080/2026');
 requireText('latest-osz-fm', article, '1 ZN 7061/2026-79');
 
 console.log(`Veřejná formulace sjednocena (${replacements} náhrad); 4/4 plochy, aktuální počty, dynamická parita nejnovějších karet a produkční brána byly finálně ověřeny.`);
+
+// Publish verified state attachments separately from the standalone Godot count.
+// Terminal projection derives dates and links only from the hardened canonical registry.
+const {finalizeAttachmentSurfaces}=await import('./finalize-state-attachment-surfaces.mjs');
+await finalizeAttachmentSurfaces();
+
+// Verify and truthfully label the already-pinned late evidence public derivatives.
+const {finalizeLateEvidencePublicLabels}=await import('./late-original-public-provenance.mjs');
+await finalizeLateEvidencePublicLabels();
+
+// Homepages share one read-only projection of the final public canonical registry.
+const {renderLatestRecords}=await import('./render-latest-records.mjs');
+const latestRegistry=JSON.parse(await readFile('project-memory/documents-2026.json','utf8'));
+const latestTranslations=JSON.parse(await readFile('project-memory/english-godot-translations.json','utf8'));
+const latestInstitutions=JSON.parse(await readFile('project-memory/institutions.json','utf8')).institutions;
+for(const [file,lang] of [['index.html','cs'],['en.html','en'],['kc/index.html','cs'],['kc/en.html','en']]){
+  const target='web/'+file;
+  await writeFile(target,renderLatestRecords(await readFile(target,'utf8'),latestRegistry.documents,lang,{
+    translations:latestTranslations,institutions:latestInstitutions,
+    chronologyHref:'https://cannainsider.eu/chronology/?lang='+lang
+  }),'utf8');
+}
+console.log('LATEST_RECORDS_DISCLOSURE_OK: four homepages; canonical dates and counts; three visible date groups.');

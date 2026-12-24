@@ -1,0 +1,34 @@
+name: Whole prepared tree reuse synthetic tests
+on:
+  pull_request:
+    paths: ['ops/whole-tree-reuse/**', '.github/workflows/trusted-pdf-shard-diagnostic.yml', '.github/workflows/whole-tree-reuse-tests.yml']
+  push:
+    branches: [main]
+    paths: ['ops/whole-tree-reuse/**', '.github/workflows/trusted-pdf-shard-diagnostic.yml', '.github/workflows/whole-tree-reuse-tests.yml']
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch only the exact reviewed Charter layout fixtures
+        uses: actions/checkout@v4
+        with:
+          ref: 4aedd2bd106d08bd3bf49c734077208d407b52b5
+          path: .charta-layout-fixture
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /web/zpravy/15122026-014.html
+            /web/news/15122026-014.html
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.16'
+      - name: Test full-tree input and output binding, fallback, and tamper rejection
+        env:
+          CHARTA_LAYOUT_FIXTURE: ${{ github.workspace }}/.charta-layout-fixture
+        run: python3 -m unittest discover -s ops/whole-tree-reuse -p 'test_*.py'

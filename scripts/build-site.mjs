@@ -1,5 +1,6 @@
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
+import { captureShadowInputs, requireShadowInputs, verifyShadowOutputs } from './shadow-surface-inputs.mjs';
 
 const source = {
   documents: 'project-memory/documents-2026.json',
@@ -19,17 +20,80 @@ const output = { article: 'web/zpravy/04082026-010.html', home: 'web/index.html'
 const correctTitle = 'Godot online – rozhodnutí státních a veřejných institucí od 1. května 2026. Přijde Státu lásky čas?';
 const wrongTitle = 'Pavouk český křižák z Branibor';
 const readJson = async file => JSON.parse(await readFile(file, 'utf8'));
-const run = script => new Promise((resolve, reject) => {
-  const child = spawn(globalThis.process.execPath, [script], { stdio: 'inherit' });
-  child.on('error', reject);
-  child.on('exit', code => code === 0 ? resolve() : reject(new Error(`${script} skončil kódem ${code}`)));
+// Performance diagnostics only: fixed script name, elapsed time and result.
+// Do not log arguments, environment variables, PDF contents or private policy.
+const timedChild = (executable, script, args = []) => new Promise((resolve, reject) => {
+  const started = performance.now();
+  let finished = false;
+  const finish = (status, error) => {
+    if (finished) return;
+    finished = true;
+    console.log(JSON.stringify({ event: 'evidence-build-step', script, elapsed_ms: Math.round(performance.now() - started), status }));
+    if (error) reject(error); else resolve();
+  };
+  try {
+    const child = spawn(executable, [script, ...args], { stdio: 'inherit' });
+    child.on('error', error => finish('error', error));
+    child.on('exit', (code, signal) => code === 0
+      ? finish('success')
+      : finish('failure', new Error(`${script} skončil kódem ${code}${signal ? ' (' + signal + ')' : ''}`)));
+  } catch (error) {
+    finish('error', error);
+  }
 });
-const runPython = script => new Promise((resolve, reject) => {
-  const child = spawn('python3', [script], { stdio: 'inherit' });
-  child.on('error', reject);
-  child.on('exit', code => code === 0 ? resolve() : reject(new Error(`${script} skončil kódem ${code}`)));
-});
+const run = (script, ...args) => timedChild(globalThis.process.execPath, script, args);
+const runPython = script => timedChild('python3', script);
 const publicPath = value => String(value || '').replace(/^\.\//, '').replace(/^\/+/, '').replace(/^web\//, '');
+
+// Explicit isolated experiment only. Normal trusted workflow invokes this file
+// without arguments and always takes the complete build path.
+const cli = globalThis.process.argv.slice(2);
+// Read-only metadata preflight through the same canonical entrypoint. Restore
+// the exact source registry even if normalization or validation rejects it.
+if (cli.length === 1 && cli[0] === '--check-recent-record-metadata') {
+  await run('scripts/validate-architecture.mjs');
+  const original = await readFile(source.documents);
+  try {
+    await run('scripts/normalize-canonical-data.mjs');
+    await run('scripts/validate-recent-record-metadata.mjs');
+  } finally {
+    await writeFile(source.documents, original);
+  }
+  globalThis.process.exit(0);
+}
+if (cli.length === 1 && cli[0] === '--shadow-input-fingerprint') {
+  console.log((await captureShadowInputs(globalThis.process.cwd())).inputSha);
+  globalThis.process.exit(0);
+}
+const shadow = cli.length === 2 && cli[0] === '--shadow-surfaces-only';
+const prepareProvenanceOnly = cli.length === 1 && cli[0] === '--prepare-provenance-only';
+const incremental = cli.length === 1 && cli[0] === '--trusted-incremental-surfaces';
+if (cli.length && !shadow && !prepareProvenanceOnly && !incremental) throw Error('Unknown build arguments');
+if (incremental) {
+  const env = globalThis.process.env;
+  const repo = 'dusandvorak-byte/ai-advocate-evidence-lab';
+  if (env.GITHUB_ACTIONS !== 'true' || env.GITHUB_REF !== 'refs/heads/main' ||
+      !['push','workflow_dispatch'].includes(env.GITHUB_EVENT_NAME) ||
+      env.GITHUB_REPOSITORY !== repo ||
+      env.GITHUB_WORKFLOW_REF !== repo+'/.github/workflows/trusted-pdf-shard-diagnostic.yml@refs/heads/main' ||
+      !env.RUNNER_TEMP || !/^[a-f0-9]{40}$/.test(env.GITHUB_SHA || ''))
+    throw Error('Trusted incremental preparation required');
+  const prepared = await readJson(env.RUNNER_TEMP+'/routine-publication-prepared.json');
+  if (!['trusted-append-only-web-v1','trusted-archive-repair-web-v1'].includes(prepared.scope) || prepared.source_sha !== env.GITHUB_SHA)
+    throw Error('Incremental prepared input identity mismatch');
+}
+const shadowBefore = shadow ? await requireShadowInputs(globalThis.process.cwd(),cli[1]) : null;
+
+// The real generated output is still validated after the build. Reject an
+// incompatible authored V9 masthead or accordion before PDF materialization
+// and privacy hardening, rather than spending minutes on a known UI error.
+{
+  const { enforceHomepageBrand } = await import('./enforce-homepage-brand.mjs');
+  const { validateV9HomeDockets } = await import('./validate-v9-home-dockets.mjs');
+  enforceHomepageBrand(await readFile(output.home, 'utf8'));
+  validateV9HomeDockets(await readFile('web/live-dockets.js', 'utf8'));
+}
+
 
 // A checked-out page may contain yesterday's generated archive. Its PDF links
 // must not enter the intermediate build before the terminal archive writer
@@ -41,6 +105,8 @@ for (const file of ['web/index.html','web/en.html','web/kc/index.html','web/kc/e
 }
 
 await run('scripts/validate-architecture.mjs');
+if (!shadow && !incremental) {
+await timedChild('python3', 'scripts/publication_repair.py', ['--verify-recovery-safe']);
 await run('scripts/materialize-binary-sources.mjs');
 await run('scripts/apply-justice-slalom-2026-10-12-case-links.mjs');
 await runPython('scripts/materialize-pdf-release-2026-09-29.py');
@@ -61,9 +127,31 @@ await runPython('scripts/materialize-redacted-originals-2026-10-16.py');
 await runPython('scripts/validate-redacted-originals-2026-10-16.py');
 await run('scripts/build-kasace-2026-10-30.mjs');
 await run('scripts/build-late-evidence-2026-11-02.mjs');
+// Standalone builds must reconstruct the current privacy-safe generated PDF derivatives.
+await run('scripts/ensure-generated-state-pdfs.mjs');
 await run('scripts/normalize-canonical-data.mjs');
 await run('scripts/materialize-os-praha4-public-copy.mjs');
+// Resolve PDF ownership before hardening records each document's public digest.
 await run('scripts/reconcile-public-pdfs.mjs');
+// Read-only checkpoint: verify historical source provenance around privacy hardening.
+await run('scripts/diagnose-interpelace-380.mjs', 'before-hardening');
+// Recreate generated source SHA bridges and case registries on a trusted
+// checkout before restoring independently verified final public PDF bytes.
+// Never use this mode as a complete build or publication authorization.
+if (prepareProvenanceOnly) {
+  console.log('Prepared source provenance only; no hardened or publishable output claimed.');
+  globalThis.process.exit(0);
+}
+if (process.env.EVIDENCE_LAB_PDF_RUNTIME_MATERIALIZE === '1') {
+  await timedChild('bash', 'ops/pdf-runtime/run-offline-transform.sh', ['harden']);
+} else {
+  await runPython('scripts/harden-public-pdf-privacy.py');
+}
+await run('scripts/diagnose-interpelace-380.mjs', 'after-hardening');
+await run('scripts/reconcile-public-pdfs.mjs');
+await runPython('scripts/sync-deterministic-public-sha.py');
+await run('scripts/refresh-okte-public-annexes.mjs');
+}
 await run('scripts/audit-registries.mjs');
 
 const documentsRegistry = await readJson(source.documents);
@@ -125,8 +213,8 @@ article = article
 await writeFile(output.article, article, 'utf8');
 const home = await readFile(output.home, 'utf8');
 const liveDockets = await readFile('web/live-dockets.js', 'utf8');
-for (const bar of ['Godot online – rozhodnutí státních a veřejných institucí od 1. května 2026. Přijde Státu lásky čas?','Aktivní soudní řízení od 1. května 2026','justicni-slalom']) if (!liveDockets.includes(bar)) throw new Error(`Generátor titulní stránky neobsahuje lištu: ${bar}`);
-for (const obsolete of ['Předžalobní řízení on-line od 1. května 2026','Státní láska online od 1. května 2026']) if (liveDockets.includes(obsolete)) throw new Error(`Generátor obsahuje zrušenou lištu: ${obsolete}`);
+const { validateV9HomeDockets } = await import('./validate-v9-home-dockets.mjs');
+validateV9HomeDockets(liveDockets);
 if (!home.includes('<script src="live-dockets.js" defer></script>')) throw new Error('Titulní stránka nenačítá kanonický generátor tří lišt');
 if (!home.includes('id="procesni-casovace"')) throw new Error('Mezikrok buildu neobsahuje procesní historii před finálním nahrazením');
 if (!article.includes('id="procesni-casovace"')) throw new Error('Mezikrok Godota neobsahuje procesní historii před finálním nahrazením');
@@ -196,4 +284,38 @@ const manifest = {
 };
 await writeFile(`${output.data}/build-manifest.json`, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
 await run('scripts/add-original-pdf-links-2026-11-02.mjs');
+await run('scripts/add-interpelace-380-links.mjs');
+await run('scripts/validate-interpelace-380.mjs');
+await run('scripts/add-november-evidence-index.mjs');
+// Fail closed if the published canonical JSON loses ten verified OKTE annex links.
+await run('scripts/validate-okte-final-relations.mjs');
+// Reconcile href fragments only after all public HTML writers have completed.
+await run('scripts/repair-chronology-deep-links.mjs');
+await run('scripts/validate-chronology-deep-links.mjs');
+await run('scripts/validate-release-exclusions.mjs');
+// An exact owner-approved PDF must survive every materialization and privacy pass unchanged.
+// If hardening changes the bytes, fail closed instead of silently publishing a replacement.
+await run('scripts/verify-approved-ct-pilot.mjs');
+await run('scripts/verify-approved-december-batch.mjs');
+await timedChild('python3', 'scripts/publication_repair.py', ['--verify-active']);
 console.log(`Evidence Lab 2.0 build: stát/veřejné instituce ${expectedStateCount}; naše podání ${expectedOurCount}; celkem ${expectedTotalCount}; titulní strana = Godot = manifest; ${publicPdfLinks.length} aktivních PDF; ${finalTimerRegistry.timers.length} živých procesních časovačů.`);
+
+if (shadow || incremental) {
+  // Match the terminal surface sequence in trusted-pdf-shard-diagnostic.yml.
+  // This still is not a trusted release audit or a publish command.
+  await run('scripts/cleanup-godot-duplicate-timers.mjs');
+  await run('scripts/patch-godot-reverse-reactions.mjs');
+  await run('scripts/finalize-public-labels.mjs');
+  await run('scripts/finalize-md-english-surfaces.mjs');
+  await run('scripts/build-justice-slalom.mjs');
+  await run('scripts/repair-chronology-deep-links.mjs');
+  await run('scripts/validate-chronology-deep-links.mjs');
+  await run('scripts/audit-godot-pdf-links.mjs');
+  await run('scripts/build-language-access.mjs');
+  await run('scripts/validate-release-exclusions.mjs');
+  await run('scripts/validate-public-navigation.mjs');
+  if (shadow) {
+    await timedChild('bash','scripts/validate-final-web-contracts.sh');
+    console.log(JSON.stringify(await verifyShadowOutputs(globalThis.process.cwd(),shadowBefore)));
+  }
+}
