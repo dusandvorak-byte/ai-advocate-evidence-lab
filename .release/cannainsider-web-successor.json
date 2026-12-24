@@ -1,56 +1,56 @@
 {
   "schema": "retained-editorial-review-v2",
-  "base_sha": "561696822fc0cb4457b282909626266623437371",
-  "prior_receipt_run": 51556377684,
-  "prior_receipt_sha256": "28522e7cf480d7d65235da48cbca216ea7e454ecc5b77a465cb23d462d18b9f7",
-  "prior_worker_version": "25576e30-8e3f-4824-92ba-77a02e06d96f",
+  "base_sha": "a893a21bc78f31203c6ef96038f547afe576a397",
+  "prior_receipt_run": 51558752999,
+  "prior_receipt_sha256": "f8f9553c1d10804e4a2954567752eef95f84e3252d779147a1a9873415b330c9",
+  "prior_worker_version": "8522ba34-4213-4cd1-a614-1a9b6a8f1d4c",
   "prior_release_sha": "320e987d10d99930419662ffd9d5a4aa559968c8",
   "changes": {
     "index.html": {
-      "prior_source_sha256": "cd9d004d5e59addc83f69fe06505825127aa536d0f4f5fbd09dd2e926f509b88",
-      "next_source_sha256": "2cfd3156bf6c694fcca23b0775cdd59505df5d6d00da98534f9768b48a0eb383",
-      "prior_payload_sha256": "58abde5959660b8ad6b51ba342ac7fa80aeed74e633aff1eb8078c75e003176b",
-      "next_payload_sha256": "14b557fdfb400175bdf3ef5e6680cc9ba4821c17849649727d13397e0c97ae3b",
+      "prior_source_sha256": "2cfd3156bf6c694fcca23b0775cdd59505df5d6d00da98534f9768b48a0eb383",
+      "next_source_sha256": "380bbe12c2015ee671d72f84df0b2c294428749761026d6ac06e5ef066bdbd99",
+      "prior_payload_sha256": "14b557fdfb400175bdf3ef5e6680cc9ba4821c17849649727d13397e0c97ae3b",
+      "next_payload_sha256": "4e4698ca2303d84d1b7cd48d334de65014f8f347d01fc2ff28e585a44e2c53d6",
       "splices": [
         {
-          "old": "color:#fff;text-align:center;text-shadow:0 0 2px #38554a,0 1px 2px rgba(37,66,55,.8);",
-          "new": "color:#ac781b;text-align:center;text-shadow:0 0 1px #fff4bf,0 1px 2px rgba(99,60,8,.55);"
+          "old": "@keyframes ci-season-fall{from{transform:translate3d(0,0,0) rotate(-18deg)}50%{transform:translate3d(12px,calc(50vh + 22px),0) rotate(25deg)}to{transform:translate3d(var(--ci-snow-drift),calc(100vh + 44px),0) rotate(75deg)}}",
+          "new": "#ci-season-snow i span{display:block;animation:ci-season-sway var(--ci-snow-sway-time) ease-in-out var(--ci-snow-delay) infinite alternate;transform-origin:center}\n@keyframes ci-season-fall{from{transform:translate3d(0,0,0)}to{transform:translate3d(var(--ci-snow-drift),calc(100vh + 44px),0)}}\n@keyframes ci-season-sway{from{transform:translate3d(calc(-1 * var(--ci-snow-sway)),0,0) rotate(-32deg)}to{transform:translate3d(var(--ci-snow-sway),0,0) rotate(48deg)}}"
         },
         {
-          "old": "@keyframes ci-season-fall{from{transform:translate3d(0,0,0)}to{transform:translate3d(var(--ci-snow-drift),calc(100vh + 44px),0)}}",
-          "new": "@keyframes ci-season-fall{from{transform:translate3d(0,0,0) rotate(-18deg)}50%{transform:translate3d(12px,calc(50vh + 22px),0) rotate(25deg)}to{transform:translate3d(var(--ci-snow-drift),calc(100vh + 44px),0) rotate(75deg)}}"
+          "old": "flake.textContent=i%3===0?'❅':'•';\n      const time=10+(i*7%11);",
+          "new": "const crystal=document.createElement('span');crystal.textContent=i%3===0?'❅':'•';flake.append(crystal);\n      const time=14+(i*7%13);"
         },
         {
-          "old": "const flake=document.createElement('i'),size=9+(i%5)*2;",
-          "new": "const flake=document.createElement('i'),size=12+(i%5)*2;"
+          "old": "((i+.5)*100/count)+'%'",
+          "new": "((i+.25+(i*7%9)/18)*100/count)+'%'"
         },
         {
-          "old": "String(.64+(i%4)*.1)",
-          "new": "String(.80+(i%4)*.05)"
+          "old": "flake.style.setProperty('--ci-snow-drift',((i%5)-2)*14+'px');",
+          "new": "flake.style.setProperty('--ci-snow-drift',((i%7)-3)*19+'px');\n      flake.style.setProperty('--ci-snow-sway',((i%2===0?1:-1)*(16+(i*11%21)))+'px');\n      flake.style.setProperty('--ci-snow-sway-time',(2.4+(i*7%11)*.23)+'s');"
         }
       ]
     },
     "en.html": {
-      "prior_source_sha256": "cf62d71dfd11554afaffe391a886c3881f6360a027f0259dc33945a2ecc83d8b",
-      "next_source_sha256": "9155a66e4399d5b66ff853a7682b5835addbc50b580a644cec8659b4a67422ab",
-      "prior_payload_sha256": "c39c40da9c9a0e32c33d07e2faaeb4fcd972760ca4c104ec66e4972a2fb000bc",
-      "next_payload_sha256": "6de2d0a32baf754c1761f281fc82b4a12786007cba75693aab9cc61c0d3a4d77",
+      "prior_source_sha256": "9155a66e4399d5b66ff853a7682b5835addbc50b580a644cec8659b4a67422ab",
+      "next_source_sha256": "8b97063bc44b93a7fa88f9b039931bd7db393a7eeb04cf88016aeb4e1a191ddc",
+      "prior_payload_sha256": "6de2d0a32baf754c1761f281fc82b4a12786007cba75693aab9cc61c0d3a4d77",
+      "next_payload_sha256": "6aa5b64a47fcb03654feffaaa28b8bd295f4646af5e169a191022dd8e3c06122",
       "splices": [
         {
-          "old": "color:#fff;text-align:center;text-shadow:0 0 2px #38554a,0 1px 2px rgba(37,66,55,.8);",
-          "new": "color:#ac781b;text-align:center;text-shadow:0 0 1px #fff4bf,0 1px 2px rgba(99,60,8,.55);"
+          "old": "@keyframes ci-season-fall{from{transform:translate3d(0,0,0) rotate(-18deg)}50%{transform:translate3d(12px,calc(50vh + 22px),0) rotate(25deg)}to{transform:translate3d(var(--ci-snow-drift),calc(100vh + 44px),0) rotate(75deg)}}",
+          "new": "#ci-season-snow i span{display:block;animation:ci-season-sway var(--ci-snow-sway-time) ease-in-out var(--ci-snow-delay) infinite alternate;transform-origin:center}\n@keyframes ci-season-fall{from{transform:translate3d(0,0,0)}to{transform:translate3d(var(--ci-snow-drift),calc(100vh + 44px),0)}}\n@keyframes ci-season-sway{from{transform:translate3d(calc(-1 * var(--ci-snow-sway)),0,0) rotate(-32deg)}to{transform:translate3d(var(--ci-snow-sway),0,0) rotate(48deg)}}"
         },
         {
-          "old": "@keyframes ci-season-fall{from{transform:translate3d(0,0,0)}to{transform:translate3d(var(--ci-snow-drift),calc(100vh + 44px),0)}}",
-          "new": "@keyframes ci-season-fall{from{transform:translate3d(0,0,0) rotate(-18deg)}50%{transform:translate3d(12px,calc(50vh + 22px),0) rotate(25deg)}to{transform:translate3d(var(--ci-snow-drift),calc(100vh + 44px),0) rotate(75deg)}}"
+          "old": "flake.textContent=i%3===0?'❅':'•';\n      const time=10+(i*7%11);",
+          "new": "const crystal=document.createElement('span');crystal.textContent=i%3===0?'❅':'•';flake.append(crystal);\n      const time=14+(i*7%13);"
         },
         {
-          "old": "const flake=document.createElement('i'),size=9+(i%5)*2;",
-          "new": "const flake=document.createElement('i'),size=12+(i%5)*2;"
+          "old": "((i+.5)*100/count)+'%'",
+          "new": "((i+.25+(i*7%9)/18)*100/count)+'%'"
         },
         {
-          "old": "String(.64+(i%4)*.1)",
-          "new": "String(.80+(i%4)*.05)"
+          "old": "flake.style.setProperty('--ci-snow-drift',((i%5)-2)*14+'px');",
+          "new": "flake.style.setProperty('--ci-snow-drift',((i%7)-3)*19+'px');\n      flake.style.setProperty('--ci-snow-sway',((i%2===0?1:-1)*(16+(i*11%21)))+'px');\n      flake.style.setProperty('--ci-snow-sway-time',(2.4+(i*7%11)*.23)+'s');"
         }
       ]
     }
