@@ -57,7 +57,8 @@ class RoutineTests(unittest.TestCase):
             commit,rel=args[1],args[-1]
             before,after=next(v for k,v in r.A10_READONLY_DELTA.items() if k[1]==rel)
             blob=before if commit=="base" else after
-            return ("100644 blob "+blob+"\t"+rel+"\n").encode() if blob else b""
+            filemode="100755" if rel==r.A10_EXECUTABLE_WRAPPER else "100644"
+            return (filemode+" blob "+blob+"\t"+rel+"\n").encode() if blob else b""
         with patch.object(r,"git",side_effect=fake_git):
             verified=r.reviewed_a10_readonly_paths("base","head",delta)
             self.assertEqual(verified,{rel for _,rel in delta})
@@ -76,7 +77,7 @@ class RoutineTests(unittest.TestCase):
                 commit,rel=args[1],args[-1]
                 before,after=next(v for k,v in r.A10_READONLY_DELTA.items() if k[1]==rel)
                 blob=before if commit=="base" else after
-                filemode="100644"
+                filemode="100755" if rel==r.A10_EXECUTABLE_WRAPPER else "100644"
                 if rel==bad and commit=="head":
                     if mode: filemode="120000"
                     else: blob="0"*40
@@ -88,6 +89,75 @@ class RoutineTests(unittest.TestCase):
                     self.assertFalse(r.reviewed_a10_readonly_paths("base","head",delta))
         with self.assertRaises(ValueError):
             r.route_delta(delta)
+
+
+    def test_a10_actual_legacy_base_and_combined_source_lineage_mode(self):
+        # Authenticated full #368 021ce095… => #579 merge 1fe63b… delta:
+        # exact #472 source 3057ebd7… / auth de9b2707…, #473 source
+        # da7800c2… / auth 027a970b…, then the 17 A10 code paths.
+        # Transaction authentication remains separate in verified_publisher_handoff;
+        # this regression tests routing using precisely its covered source paths.
+        source=[
+            ('M', '.release/cannainsider-capsule-authorization.json'),
+            ('M', '.release/cannainsider-public-capsule.json'),
+            ('M', '.release/cannainsider-source/data/documents-2026.json'),
+            ('D', '.release/cannainsider-source/documents/2026-11-07/2026-11-07-msp-podnet-5to248.pdf'),
+            ('D', '.release/cannainsider-source/documents/2026-11-09/2026-11-09-msp-podnet-5to248.pdf'),
+            ('D', '.release/cannainsider-source/documents/2026-11-11/2026-11-11-kpr-nsz-msp-pp-ncoz-spolecne-doplneni.pdf'),
+            ('D', '.release/cannainsider-source/documents/2026-11-12/2026-11-12-ksz-ostrava-dohled-osz-olomouc.pdf'),
+            ('D', '.release/cannainsider-source/documents/2026-11-12/2026-11-12-os-prostejov-st-11-2026-stiznost.pdf'),
+            ('D', '.release/cannainsider-source/documents/2026-11-18/2026-11-18-cak-doplneni-sest-odmitnuti.pdf'),
+            ('D', '.release/cannainsider-source/documents/2026-11-22/2026-11-22-cak-druhe-doplneni.pdf'),
+            ('D', '.release/cannainsider-source/documents/2026-11-23/2026-11-23-us-pruvodni-dopis-9to315.pdf'),
+            ('D', '.release/cannainsider-source/documents/2026-11-23/2026-11-23-us-pruvodni-dopis-9to316.pdf'),
+            ('D', '.release/cannainsider-source/documents/2026-12-03/2026-12-03-msp-zadost-spisova-znacka.pdf'),
+            ('D', '.release/cannainsider-source/documents/2026-12-12/2026-12-12-aliance-pravne-dukazni-inventura.pdf'),
+            ('D', '.release/cannainsider-source/documents/2026-12-13/2026-12-13-pcr-doplneni-trestniho-podnetu-a-zadosti.pdf'),
+            ('D', '.release/cannainsider-source/documents/2026-12-13/2026-12-13-pcr-gibs-spolecna-stiznost.pdf'),
+            ('A', '.release/cannainsider-source/documents/2026-12-15/2026-12-15-ks-brno-29a93-spolecne-doplneni-part-01.pdf'),
+            ('A', '.release/cannainsider-source/documents/2026-12-15/2026-12-15-ks-brno-29a93-spolecne-doplneni-part-02.pdf'),
+            ('A', '.release/cannainsider-source/documents/2026-12-15/2026-12-15-ks-brno-29a93-spolecne-doplneni-part-03.pdf'),
+            ('A', '.release/cannainsider-source/documents/2026-12-15/2026-12-15-ks-brno-29a93-spolecne-doplneni-part-04.pdf'),
+            ('A', '.release/cannainsider-source/documents/2026-12-15/2026-12-15-ks-brno-29a93-spolecne-doplneni-part-05.pdf'),
+            ('A', '.release/cannainsider-source/documents/2026-12-15/2026-12-15-ks-brno-29a93-spolecne-doplneni-part-06.pdf'),
+        ]
+        code=list(r.A10_READONLY_DELTA)+[("M","scripts/routine_publication.py")]
+        full=source+code
+        self.assertEqual(len(full),39)
+        verified_source={path for _,path in source}
+        def fake_git(*args):
+            commit,rel=args[1],args[-1]
+            before,after=next(v for k,v in r.A10_READONLY_DELTA.items() if k[1]==rel)
+            blob=before if commit=="base" else after
+            mode="100755" if rel==r.A10_EXECUTABLE_WRAPPER else "100644"
+            return (mode+" blob "+blob+"\t"+rel+"\n").encode() if blob else b""
+        with patch.object(r,"git",side_effect=fake_git):
+            exact=r.reviewed_a10_readonly_paths("base","head",full)
+            filtered=r.legacy_source_delta("base","head",full)
+            self.assertEqual(exact,{rel for _,rel in r.A10_READONLY_DELTA})
+            self.assertEqual(r.route_delta(filtered,verified_publisher_paths=verified_source,
+                            reviewed_a10_readonly_paths=exact)[1][:2],(set(),set()))
+            # The A10 route NEVER authenticates the unrelated source transfers.
+            self.assertTrue(exact.isdisjoint(verified_source))
+            with self.assertRaises(ValueError):
+                r.route_delta(filtered,reviewed_a10_readonly_paths=exact)
+            with self.assertRaises(ValueError):
+                r.route_delta(filtered,verified_publisher_paths=verified_source-{source[0][1]},
+                              reviewed_a10_readonly_paths=exact)
+        # Reproduce the actual #579 mode drift (755 -> 644) and reject both
+        # endpoint substitutions. Existing generic matcher still forbids 755.
+        for endpoint in ("base","head"):
+            def wrong_wrapper(*args):
+                result=fake_git(*args)
+                return result.replace(b"100755 blob ",b"100644 blob ",1) if args[1]==endpoint and args[-1]==r.A10_EXECUTABLE_WRAPPER else result
+            with self.subTest(endpoint=endpoint),patch.object(r,"git",side_effect=wrong_wrapper):
+                self.assertFalse(r.reviewed_a10_readonly_paths("base","head",full))
+        ordinary=next(path for _,path in r.A10_READONLY_DELTA if path!=r.A10_EXECUTABLE_WRAPPER)
+        def wrong_other(*args):
+            result=fake_git(*args)
+            return result.replace(b"100644 blob ",b"100755 blob ",1) if args[-1]==ordinary else result
+        with patch.object(r,"git",side_effect=wrong_other):
+            self.assertFalse(r.reviewed_a10_readonly_paths("base","head",full))
 
     def test_publisher_technical_boundary(self):
         delta=list(r.PUBLISHER_TECHNICAL_DELTA)
