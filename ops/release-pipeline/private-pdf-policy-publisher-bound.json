@@ -20,7 +20,9 @@
     "Review candidate: IN20 only, exactly two unchanged click-only legacy institutional URI links and exactly 110 preexisting thin vector-rule pixels covered by the original signature appearance, with no text overlap. The default HTTPS-only URI rule remains; distinct exact-profile policy switches and separate URI contextual review and certificate trust are required. No general URI or overlapping signature exception.",
     "Conditional reviewed candidate: only two exact Adobe-linearized fully signed files, complete independently matching closed raw xref/object streams and signed EOF scope. QPDF final --check returns exit 3 with exact pinned non-content linearization hint diagnostics, not warning-free PASS; no generalized diagnostic/repair exception. Separate adoption, context, certificate trust and publication authorization required.",
     "Review candidate: exactly one digest-pinned OUT-49 C2PA append. No general embedded-file or automatic-action exception. Require raw prefix and complete historical graph identity, exact first-page internal catalog destination, sole bounded C2PA JUMBF attachment and independently recomputed asset hash, unchanged pages and historical Info/XMP; native final Info convenience projection explicitly differs. Both sealed revisions require QPDF exit 0 without warnings. Separately authenticate the official C2PA validation report and verify signer chain and issuer revocation; no trusted signing time claimed. Independently review provenance, context, privacy and approval; C2PA does not prove filing or content accuracy.",
-    "Review candidate: MK69581/2024 only, exact digest and length, one single-revision three-page original, one click-only historical official mailto, exact annotation and action identities in both parsers. Default HTTPS-only remains; no general mailto exception, no claim of current delivery or cryptographic signature, no bypass of QPDF, resource, privacy or authorization gates."
+    "Review candidate: MK69581/2024 only, exact digest and length, one single-revision three-page original, one click-only historical official mailto, exact annotation and action identities in both parsers. Default HTTPS-only remains; no general mailto exception, no claim of current delivery or cryptographic signature, no bypass of QPDF, resource, privacy or authorization gates.",
+    "Review candidates: MK73197/2015 and MK34460/2013 only, each individually digest, length, page, catalog, annotation, action and reference-count pinned; single revision, strictly one historical click-only official mailto, no other navigation or signature/attachments. Default HTTPS-only and strict QPDF remain. Separate URI context, provenance, privacy and exact authorization required; no general exception.",
+    "Review candidate: exactly MV-127234-6/OBP-2026 SHA-256 and length, visible signature append wholly confined to a previously blank page region; one unchanged click-only HTTPS link; exact xref/action/widget resources, all prior text and raster pixels preserved outside signature, strict QPDF on sealed prefix and final PDF. Separate signature trust, URI context, privacy and approval remain mandatory; no generalized signature or URI exception."
   ],
   "simple_pdf_profile": {
     "max_bytes": 67108864,
@@ -45,7 +47,8 @@
       "signed_visible_in20_xref_candidate",
       "exact_itext_visible_classic_signature_v1",
       "exact_adobe_linearized_signed_hint_warning_v1",
-      "exact_out49_c2pa_append_v1"
+      "exact_out49_c2pa_append_v1",
+      "exact_mv144_visible_xref_stream_signature_v1"
     ],
     "signed_incremental_profile": "one_inactive_xref_stream_signature_v1",
     "signed_visible_incremental_profile": "one_exact_visible_xref_stream_signature_v1",
@@ -55,7 +58,9 @@
     "exact_classic_signed_profile": "exact_itext_visible_classic_signature_v1",
     "exact_linearized_signed_profile": "exact_adobe_linearized_signed_hint_warning_v1",
     "exact_c2pa_append_profile": "exact_out49_c2pa_append_v1",
-    "exact_mk69581_uri_profile": "exact_mk69581_single_revision_one_official_historical_mailto_v1"
+    "exact_mk69581_uri_profile": "exact_mk69581_single_revision_one_official_historical_mailto_v1",
+    "exact_mk_annex_uri_profile": "exact_mk73197_mk34460_single_revision_official_mailto_v1",
+    "exact_mv144_visible_signature_profile": "exact_mv144_visible_xref_stream_signature_v1"
   },
   "development_candidate": true,
   "runtime_backend": "qpdf-pypdf-pymupdf-poppler-free-v1"

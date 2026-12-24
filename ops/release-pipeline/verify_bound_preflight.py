@@ -67,8 +67,11 @@ def check_receipt(receipt_raw, intake_raw, *, receipt_sha256, intake_sha256,
         exact(r["candidate_size_bytes"],272778,"MK69581 size")
         exact(r["pages"],3,"MK69581 pages")
         exact(r["document_id"],"doc-cz-mk-2024-09-05-mk-69581-2024-socns","MK69581 document identity")
-        exact(b["module_sha256"],"6b960e07220c298c664f64ba33cc4ae37707240b095004fcf4170b74d2622012","MK69581 exact module")
-        exact(b["policy_sha256"],"447ef08ce5d06e54280b749a97364cfc566d7965b2003e3bec5ba0ea05027960","MK69581 exact policy")
+        if (b["module_sha256"], b["policy_sha256"]) not in {
+            ("6b960e07220c298c664f64ba33cc4ae37707240b095004fcf4170b74d2622012", "447ef08ce5d06e54280b749a97364cfc566d7965b2003e3bec5ba0ea05027960"),
+            ("8aaf3b61c08291a44b6c75e28cf6fc633e3b1324bcf194147031a271383dc937", "668a7d937cac7e874427761bd1bb8d00d698a037cc8b1c0a3ae70b19e171347a"),
+        }:
+            raise ValueError("MK69581 exact module/policy mismatch")
         exact(r["revision_profile"],"single_revision","MK69581 revision")
         exact(r["qpdf_backend"],"qpdf_cli","MK69581 strict QPDF backend")
         exact(nav["exact_mk69581_uri_profile"],"exact_mk69581_single_revision_one_official_historical_mailto_v1","MK69581 URI profile")
@@ -81,6 +84,33 @@ def check_receipt(receipt_raw, intake_raw, *, receipt_sha256, intake_sha256,
         if (set(nav) != set(expected) | {"raw_pdf_action_checks_completed","exact_mk69581_uri_profile"}
                 or "qpdf_exact_linearization_warning_reviewed" in r["checks"]):
             raise ValueError("mixed or unexpected MK69581 exception markers")
+    elif ("exact_mk_annex_uri_profile" in nav or r["candidate_sha256"] in {
+            "062eb8434c118d36af466cc66f6a80e30f42de248b19fda8cef19c96458c7fff",
+            "185800c980cb925e811245eb8f8cf81a0ebf2502571d2d609935defae5d72fb3"}):
+        allowed = {
+            "062eb8434c118d36af466cc66f6a80e30f42de248b19fda8cef19c96458c7fff": (122193, 3, "doc-cz-mk-2015-12-02-mk-73197-2015-oc", 124),
+            "185800c980cb925e811245eb8f8cf81a0ebf2502571d2d609935defae5d72fb3": (124868, 2, "doc-cz-mk-2013-07-23-mk-34460-2013-oc", 117),
+        }
+        if r["candidate_sha256"] not in allowed:
+            raise ValueError("MK annex exact receipt identity mismatch")
+        size, pages, document_id, refs = allowed[r["candidate_sha256"]]
+        exact(r["candidate_size_bytes"], size, "MK annex size")
+        exact(r["pages"], pages, "MK annex pages")
+        exact(r["document_id"], document_id, "MK annex document identity")
+        exact(b["module_sha256"], "8aaf3b61c08291a44b6c75e28cf6fc633e3b1324bcf194147031a271383dc937", "MK annex exact module")
+        exact(b["policy_sha256"], "668a7d937cac7e874427761bd1bb8d00d698a037cc8b1c0a3ae70b19e171347a", "MK annex exact policy")
+        exact(r["revision_profile"], "single_revision", "MK annex revision")
+        exact(r["qpdf_backend"], "qpdf_cli", "MK annex strict QPDF backend")
+        expected = {"exact_mk_annex_uri_profile": "exact_mk73197_mk34460_single_revision_official_mailto_v1",
+                    "reviewed_legacy_uri_links": 1, "https_links": 0, "outline_entries": 0,
+                    "signature_widgets": 0, "signature_fields": 0, "signed_values": 0,
+                    "signature_objects": [], "signature_trust_review_required": False,
+                    "uri_context_review_required": True, "raw_pdf_action_checks": 2,
+                    "raw_pdf_references": refs, "raw_pdf_action_checks_completed": True}
+        exact(set(nav), set(expected), "MK annex closed navigation fields")
+        for k, v in expected.items(): exact(nav[k], v, k)
+        if "qpdf_exact_linearization_warning_reviewed" in r["checks"]:
+            raise ValueError("mixed MK annex exception markers")
     elif (r.get("revision_profile") == "signed_visible_in20_xref_candidate"
             or "reviewed_legacy_uri_links" in nav or "reviewed_horizontal_rule_overlap_pixels" in nav):
         exact(r["revision_profile"],"signed_visible_in20_xref_candidate","reviewed IN20 profile")
@@ -141,6 +171,27 @@ def check_receipt(receipt_raw, intake_raw, *, receipt_sha256, intake_sha256,
         exact(nav["signature_objects"][0]["covers_document_end"],True,"linearized EOF coverage")
         if any(k in nav for k in ("verified_classic_internal_destination","verified_classic_absent_xref_count","reviewed_legacy_uri_links","reviewed_horizontal_rule_overlap_pixels")):
             raise ValueError("mixed linearized exception markers")
+    mv144_marker = (r.get("revision_profile")=="exact_mv144_visible_xref_stream_signature_v1"
+                    or r["candidate_sha256"]=="913bcdf7ae3cc5f6c822ac083688bda3030cbe738d915172f5b7afaebd1a44a1"
+                    or "exact_mv144_visible_signature_profile" in nav)
+    if mv144_marker:
+        exact(r["revision_profile"],"exact_mv144_visible_xref_stream_signature_v1","MV144 exact revision profile")
+        exact(r["candidate_sha256"],"913bcdf7ae3cc5f6c822ac083688bda3030cbe738d915172f5b7afaebd1a44a1","MV144 exact identity")
+        exact(r["document_id"],"doc-cz-mv-2026-10-12-mv-127234-6-obp-2026","MV144 document")
+        exact(r["candidate_size_bytes"],189582,"MV144 size")
+        exact(r["pages"],1,"MV144 pages")
+        exact(b["module_sha256"],"8aaf3b61c08291a44b6c75e28cf6fc633e3b1324bcf194147031a271383dc937","MV144 exact module")
+        exact(b["policy_sha256"],"668a7d937cac7e874427761bd1bb8d00d698a037cc8b1c0a3ae70b19e171347a","MV144 exact policy")
+        exact(r["qpdf_backend"],"qpdf_cli","MV144 strict QPDF backend")
+        expected={"exact_mv144_visible_signature_profile":"exact_mv144_visible_xref_stream_signature_v1",
+                  "raw_pdf_action_checks_completed":True,"raw_pdf_action_checks":2,"raw_pdf_references":177,
+                  "https_links":1,"outline_entries":0,"signature_fields":1,"signed_values":1,
+                  "signature_widgets":1,"signature_objects":[{"xref":176,"byte_range":[0,159062,188974,608],"covers_document_end":True}],
+                  "signature_trust_review_required":True,"uri_context_review_required":True}
+        exact(set(nav),set(expected),"MV144 navigation marker set")
+        for k,v in expected.items(): exact(nav[k],v,k)
+        if "qpdf_exact_linearization_warning_reviewed" in r["checks"]:
+            raise ValueError("MV144 warning exception prohibited")
     c2pa_marker = (r.get("revision_profile")=="exact_out49_c2pa_append_v1" or
                    r["candidate_sha256"]=="ff64c35f15aaebf60ab7f2df236ee6ac907bff4ef747f8936d74544168e1055c" or
                    any(k.startswith(("verified_c2pa_","c2pa_")) for k in nav))
