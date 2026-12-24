@@ -1,12 +1,12 @@
 {
   "documents": [],
   "prior_release_sha": "320e987d10d99930419662ffd9d5a4aa559968c8",
-  "prior_worker_version": "edf9a7b1-adb4-466a-8fc6-fa02d1f4dced",
+  "prior_worker_version": "7ba92abd-0c3f-451b-9f93-05b1b2d0d788",
   "schema_version": 1,
-  "source_sha": "97dc20155eaac57cfcdcf2291fa7f8292b73790f",
+  "source_sha": "308e4cf03425dc23f5c5e7727864bd7a92851a02",
   "web_assets": {
-    "artifact_sha256": "500a7c48a0bf6ee04ea5d70236a0fd4e57addeb29e6d6c509e1523a9e4f94b16",
-    "audit_run": 51553899264,
+    "artifact_sha256": "dc0948b481d5d81dd634312e5d91523fe9dc013659e0244826c2808c639704bd",
+    "audit_run": 51555920493,
     "paths": [
       "assets/editorial/charta-77-redakcni-ilustrace.webp",
       "auto-translate.js",
@@ -28,6 +28,6 @@
       "zpravy/15122026-014.html",
       "zpravy/index.html"
     ],
-    "source_sha": "97dc20155eaac57cfcdcf2291fa7f8292b73790f"
+    "source_sha": "308e4cf03425dc23f5c5e7727864bd7a92851a02"
   }
 }
