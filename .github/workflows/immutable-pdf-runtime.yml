@@ -54,29 +54,54 @@ jobs:
     if: needs.scope.outputs.mode == 'build'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
     outputs:
       image_id: ${{ steps.build.outputs.image_id }}
       archive_sha: ${{ steps.build.outputs.archive_sha }}
+      build_mode: ${{ steps.build.outputs.build_mode }}
       dependency_artifact_id: ${{ steps.base_artifact.outputs.artifact-id }}
       dependency_artifact_digest: ${{ steps.base_artifact.outputs.artifact-digest }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Build exact dependency-only runtime
-        id: build
+      - name: Select authenticated dependency-only producer (main push only)
+        id: consumer
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && github.actor == github.repository_owner
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          mkdir "$RUNNER_TEMP/runtime-export"
-          python3 ops/release-pipeline/verified_runtime_reuse.py --dependency-fingerprint --target "$GITHUB_SHA" --output "$RUNNER_TEMP/runtime-export/dependency-inputs.json"
-          docker build --no-cache --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" -f ops/pdf-runtime/Dockerfile.candidate -t evidence-runtime:local ops/pdf-runtime
-          docker save evidence-runtime:local | gzip -1 > "$RUNNER_TEMP/runtime-export/runtime.tar.gz"
-          image_id=$(docker image inspect evidence-runtime:local --format '{{.Id}}')
-          archive_sha=$(sha256sum "$RUNNER_TEMP/runtime-export/runtime.tar.gz" | cut -d' ' -f1)
-          printf '%s\n' "$image_id" > "$RUNNER_TEMP/runtime-export/image-id.txt"
-          printf '%s  runtime.tar.gz\n' "$archive_sha" > "$RUNNER_TEMP/runtime-export/runtime.tar.gz.sha256"
+          python3 ops/release-pipeline/verified_runtime_reuse.py --reuse-dependency-base --target "$GITHUB_SHA" --output "$RUNNER_TEMP/runtime-export"
+      - name: Build exact dependency-only runtime
+        id: build
+        env:
+          REUSED: ${{ steps.consumer.outputs.dependency_reused || 'false' }}
+        run: |
+          set -euo pipefail
+          if [[ "$REUSED" == true ]]; then
+            image_id=$(cat "$RUNNER_TEMP/runtime-export/image-id.txt")
+            archive_sha=$(cut -d' ' -f1 "$RUNNER_TEMP/runtime-export/runtime.tar.gz.sha256")
+            [[ "$archive_sha" =~ ^[0-9a-f]{64}$ && "$image_id" =~ ^sha256:[0-9a-f]{64}$ ]]
+            (cd "$RUNNER_TEMP/runtime-export" && sha256sum -c runtime.tar.gz.sha256)
+            build_mode=reused-verified-base
+          else
+            [[ "$REUSED" == false ]]
+            mkdir "$RUNNER_TEMP/runtime-export"
+            python3 ops/release-pipeline/verified_runtime_reuse.py --dependency-fingerprint --target "$GITHUB_SHA" --output "$RUNNER_TEMP/runtime-export/dependency-inputs.json"
+            docker build --no-cache --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" -f ops/pdf-runtime/Dockerfile.candidate -t evidence-runtime:local ops/pdf-runtime
+            docker save evidence-runtime:local | gzip -1 > "$RUNNER_TEMP/runtime-export/runtime.tar.gz"
+            image_id=$(docker image inspect evidence-runtime:local --format '{{.Id}}')
+            archive_sha=$(sha256sum "$RUNNER_TEMP/runtime-export/runtime.tar.gz" | cut -d' ' -f1)
+            printf '%s\n' "$image_id" > "$RUNNER_TEMP/runtime-export/image-id.txt"
+            printf '%s  runtime.tar.gz\n' "$archive_sha" > "$RUNNER_TEMP/runtime-export/runtime.tar.gz.sha256"
+            build_mode=full-build
+          fi
           echo "image_id=$image_id" >> "$GITHUB_OUTPUT"
           echo "archive_sha=$archive_sha" >> "$GITHUB_OUTPUT"
+          echo "build_mode=$build_mode" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         id: base_artifact
         with:
@@ -109,10 +134,18 @@ jobs:
           bash -n ops/pdf-runtime/run-offline-transform.sh
           test "$(git ls-tree HEAD -- ops/pdf-runtime/run-offline-fragment.sh | cut -d' ' -f1)" = 100755
           test -x ops/pdf-runtime/run-offline-fragment.sh
+      - name: Recheck reused dependency inputs in the fresh verification checkout
+        if: needs.build.outputs.build_mode == 'reused-verified-base'
+        run: |
+          set -euo pipefail
+          python3 ops/release-pipeline/verified_runtime_reuse.py --dependency-fingerprint --target "$GITHUB_SHA" --output "$RUNNER_TEMP/current-dependency-inputs.json"
+          cmp "$RUNNER_TEMP/current-dependency-inputs.json" "$RUNNER_TEMP/runtime-export/dependency-inputs.json"
+          python3 -c 'import json,sys; assert json.load(open(sys.argv[1]))["eligible"] is True' "$RUNNER_TEMP/current-dependency-inputs.json"
       - name: Load identical image without installing packages
         env:
           EXPECTED_ARCHIVE: ${{ needs.build.outputs.archive_sha }}
           EXPECTED_IMAGE: ${{ needs.build.outputs.image_id }}
+          EXPECTED_BUILD_MODE: ${{ needs.build.outputs.build_mode }}
         run: |
           set -euo pipefail
           archive="$RUNNER_TEMP/runtime-export/runtime.tar.gz"
@@ -120,6 +153,11 @@ jobs:
           printf '%s  %s\n' "$EXPECTED_ARCHIVE" "$archive" | sha256sum -c
           docker load -i "$archive"
           test "$(docker image inspect evidence-runtime:local --format '{{.Id}}')" = "$EXPECTED_IMAGE"
+          if [[ "$EXPECTED_BUILD_MODE" == reused-verified-base ]]; then
+            test "$(docker image inspect evidence-runtime:local --format '{{.Os}}/{{.Architecture}}')" = linux/amd64
+          else
+            test "$EXPECTED_BUILD_MODE" = full-build
+          fi
           font=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
           printf '%s  %s\n' ae7b7855e115a5966d8b1b3f80f254ccc117ec86f9965e202ee2940453837280 "$font" | sha256sum -c
           args=(run --rm --user "$(id -u):$(id -g)" --network none --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp:rw,nosuid,nodev,size=2g -e HOME=/tmp -e PYTHONDONTWRITEBYTECODE=1 -v "$font:/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf:ro" -v "$GITHUB_WORKSPACE:/repo:ro" -w /repo "$EXPECTED_IMAGE")
@@ -242,16 +280,17 @@ jobs:
           compression-level: 0
           retention-days: 7
 
-      # Stage 1: retain producer evidence only. No job consumes it or changes
-      # the existing full build or package-publication gate.
+      # Only a real full build may start a new producer chain. Reused bases
+      # are verified freshly, but never refresh the originating artifact age.
       - name: Bind exact dependency-only producer after fresh tests
         id: producer
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && needs.build.outputs.build_mode == 'full-build'
         env:
           EXPECTED_ARCHIVE: ${{ needs.build.outputs.archive_sha }}
           EXPECTED_IMAGE: ${{ needs.build.outputs.image_id }}
           DEPENDENCY_ARTIFACT_ID: ${{ needs.build.outputs.dependency_artifact_id }}
           DEPENDENCY_ARTIFACT_DIGEST: ${{ needs.build.outputs.dependency_artifact_digest }}
+          DEPENDENCY_BUILD_MODE: ${{ needs.build.outputs.build_mode }}
         run: |
           set -euo pipefail
           image_platform=$(docker image inspect "$EXPECTED_IMAGE" --format '{{.Os}}/{{.Architecture}}')
