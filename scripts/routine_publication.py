@@ -661,6 +661,20 @@ def reviewed_a10_readonly_paths(base,head,changes):
             return frozenset()
     return frozenset(paths)
 
+# Exact successor of the already verified d21140a9 normal audit. Only
+# the read-only policy preparation transport, diagnostics and two regressions.
+# Existing normal audit and private policy/scanner/auth gates remain mandatory.
+A10_POLICY_PREPARE_DELTA = {
+    ('M', 'scripts/a10-policy-readonly.py'): ('1b87abef4e0e63b1feca07c26c29b08b98a027c2', 'c6656d804682b817626c7bc3b8587b1319249c46'),
+    ('M', 'scripts/test_a10_policy_readonly.py'): ('c389afd7c814c44712ade872d62ff15f57cf74ef', '73921c0c6d4a6facf4dc843775990948fc7e6c48'),
+    ('M', 'ops/whole-tree-reuse/test_routine_publication.py'): ('6ff453e6469bb519b550230502661a0abf9bc1f1', '53e60ab51ce16db2175d668edd1fa826b81c9802'),
+}
+
+def reviewed_a10_policy_prepare_paths(base,head,changes):
+    if not exact_reviewed_delta(base,head,changes,A10_POLICY_PREPARE_DELTA):
+        return frozenset()
+    return frozenset(rel for _,rel in A10_POLICY_PREPARE_DELTA)
+
 def reviewed_capsule_paths(base,head,changes):
     verified=set()
     for status,rel in changes:
@@ -689,7 +703,7 @@ def is_repair_reconciliation_migration(before,after):
     b=b"  return (status.includes('verified_byte_identical_original') &&\n      doc.public.sha256 === doc.public.source_original_sha256 &&\n      /^[a-f0-9]{64}$/.test(doc.public.sha256 || ''))\n    || status.includes('publication_policy_hardened')"
     return before.count(a)==1 and before.replace(a,b,1)==after
 
-def classify_delta(changes, *, verified_publisher_paths=frozenset(), reviewed_web_only_infra=False, experimental_cleanup=False, reviewed_presentation=False, reviewed_current_nav_repair=False, repair_build_migration=False, repair_reconciliation_migration=False, reviewed_cache_preflight=False, reviewed_attachment_dates=False, reviewed_signed_original_audit=False, reviewed_projection_release=False, reviewed_publish_summary=False, reviewed_multi_context_cache=False, reviewed_cumulative_multi_context_cache=False, reviewed_production_readback=False, reviewed_cumulative_production_readback=False, reviewed_private_intake=False, reviewed_bounded_cache_recovery=False, reviewed_cloud_cache_discovery=False, reviewed_a10_readonly_paths=frozenset()):
+def classify_delta(changes, *, verified_publisher_paths=frozenset(), reviewed_web_only_infra=False, experimental_cleanup=False, reviewed_presentation=False, reviewed_current_nav_repair=False, repair_build_migration=False, repair_reconciliation_migration=False, reviewed_cache_preflight=False, reviewed_attachment_dates=False, reviewed_signed_original_audit=False, reviewed_projection_release=False, reviewed_publish_summary=False, reviewed_multi_context_cache=False, reviewed_cumulative_multi_context_cache=False, reviewed_production_readback=False, reviewed_cumulative_production_readback=False, reviewed_private_intake=False, reviewed_bounded_cache_recovery=False, reviewed_cloud_cache_discovery=False, reviewed_a10_readonly_paths=frozenset(), reviewed_a10_policy_prepare_paths=frozenset()):
     supplements,pdfs,modified=set(),set(),set()
     seen=set()
     for status,rel in changes:
@@ -698,6 +712,8 @@ def classify_delta(changes, *, verified_publisher_paths=frozenset(), reviewed_we
         if rel in verified_publisher_paths:
             modified.add(rel)
         elif rel in reviewed_a10_readonly_paths and (status,rel) in A10_READONLY_DELTA:
+            modified.add(rel)
+        elif rel in reviewed_a10_policy_prepare_paths and (status,rel) in A10_POLICY_PREPARE_DELTA:
             modified.add(rel)
         elif (status,rel) in WEB_ONLY_INFRA_DELTA and reviewed_web_only_infra:
             modified.add(rel)
@@ -890,6 +906,7 @@ def find_baseline(root,current):
             base=comparison_base(source,current["source_commit"])
             full_delta=changes_between(base,current["source_commit"])
             a10_readonly_paths=reviewed_a10_readonly_paths(base,current["source_commit"],full_delta)
+            a10_policy_prepare_paths=reviewed_a10_policy_prepare_paths(base,current["source_commit"],full_delta)
             delta=legacy_source_delta(base,current["source_commit"],full_delta)
             cleanup=False
             if ("M",TRUSTED_WORKFLOW) in delta:
@@ -920,7 +937,8 @@ def find_baseline(root,current):
                 reviewed_private_intake=exact_reviewed_delta(base,current["source_commit"],delta,PRIVATE_INTAKE_DELTA),
                 reviewed_bounded_cache_recovery=exact_reviewed_delta(base,current["source_commit"],delta,BOUNDED_CACHE_RECOVERY_DELTA),
                 reviewed_cloud_cache_discovery=exact_reviewed_delta(base,current["source_commit"],delta,CLOUD_CACHE_DISCOVERY_DELTA),
-                reviewed_a10_readonly_paths=a10_readonly_paths)
+                reviewed_a10_readonly_paths=a10_readonly_paths,
+                reviewed_a10_policy_prepare_paths=a10_policy_prepare_paths)
         except ValueError as exc:
             # Safe CI diagnostics: expose only the candidate run/source and the
             # fixed validation reason. Never emit scanner matches or private values.
