@@ -151,4 +151,24 @@ class Recovery(unittest.TestCase):
   self.assertNotIn('CLOUDFLARE_API_TOKEN',final)
   self.assertNotIn('private-context.json',provider)
   self.assertNotIn('private-context.json',(ROOT/'cannainsider3/a11-protected-transaction.py').read_text())
+ def test_498_rebind_distinguishes_append_builder_from_original_receipt(self):
+  # The #504 append and #483 original have distinct authenticated builder identities.
+  # Exercise the actual returned field expression without loading production data.
+  import ast
+  tree=ast.parse((ROOT/'cannainsider3/recipient-metadata-transaction.py').read_text())
+  func=next(n for n in tree.body if getattr(n,'name',None)=='rebind_a11_after_authenticated_a10_504')
+  result=next(n.value for n in ast.walk(func) if isinstance(n,ast.Return) and isinstance(n.value,ast.Dict)
+              and any(isinstance(k,ast.Constant) and k.value=='a10_original_builder_sha' for k in n.value.keys))
+  fields={k.value:v for k,v in zip(result.keys,result.values) if isinstance(k,ast.Constant)}
+  def evaluate(field,env):return eval(compile(ast.Expression(fields[field]),'<a11-rebind-field>','eval'),{'__builtins__':{}},env)
+  for old_auth,append_auth in (('a'*40,'b'*40),('c'*40,'d'*40)):
+   env={'old':{'authorization_sha':old_auth},'append':{'authorization_sha':append_auth}}
+   self.assertEqual(evaluate('a10_original_builder_sha',env),append_auth)
+   self.assertNotEqual(evaluate('a10_original_builder_sha',env),old_auth)
+   self.assertEqual(evaluate('original_worker_receipt_sha256',{'sha':a.sha,'old_receipt_raw':b'original'}),a.sha(b'original'))
+  legacy=next(n for n in tree.body if getattr(n,'name',None)=='rebind_a11_after_authenticated_a10')
+  extras=next(n.value for n in ast.walk(legacy) if isinstance(n,ast.Assign) and isinstance(n.value,ast.Dict)
+              and any(isinstance(k,ast.Constant) and k.value=='a10_original_builder_sha' for k in n.value.keys))
+  legacy_field=next(v for k,v in zip(extras.keys,extras.values) if isinstance(k,ast.Constant) and k.value=='a10_original_builder_sha')
+  self.assertEqual(ast.unparse(legacy_field),"old['authorization_sha']")
 if __name__=='__main__':unittest.main(verbosity=2)
