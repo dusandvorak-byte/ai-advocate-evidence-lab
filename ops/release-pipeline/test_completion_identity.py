@@ -1,5 +1,7 @@
 import copy
 import unittest
+from unittest.mock import patch
+import select_release as selector
 from completion_identity import select_completed_run, REPO, WORKFLOW
 
 SHA = "a"*40
@@ -48,6 +50,47 @@ class IdentityTests(unittest.TestCase):
             del a[key]
             with self.subTest(key=key), self.assertRaises(ValueError):
                 select_completed_run(a, run(), run(), SHA)
+
+class A10CompletionTests(unittest.TestCase):
+    def make_review(self):
+        return {**run(),"event":"workflow_dispatch","display_title":selector.A10_READONLY_TITLE,"created_at":"2026-12-24T04:00:00Z","id":124}
+    def jobs(self):
+        return {"total_count":5,"jobs":[dict(run_id=124,name=n,status="completed",conclusion=c) for n,c in selector.A10_READONLY_JOBS.items()]}
+    def test_exact_authenticated_review(self):
+        with patch.object(selector,"api",return_value=self.jobs()) as api:
+            self.assertTrue(selector.completed_a10_readonly(self.make_review(),SHA))
+            api.assert_called_once_with("actions/runs/124/attempts/1/jobs?per_page=100")
+    def test_title_alone_never_excludes(self):
+        for j in [dict(total_count=0,jobs=[]),dict(total_count=5,jobs=[{**x,"conclusion":"success"} for x in self.jobs()["jobs"]])]:
+            with patch.object(selector,"api",return_value=j), self.assertRaises(ValueError):
+                selector.completed_a10_readonly(self.make_review(),SHA)
+    def test_failed_pending_never_excluded(self):
+        for status,conclusion in [("queued",None),("in_progress",None),("completed","failure")]:
+            with patch.object(selector,"api") as api:
+                self.assertFalse(selector.completed_a10_readonly({**self.make_review(),"status":status,"conclusion":conclusion},SHA))
+                api.assert_not_called()
+    def test_match_title_push_not_excluded(self):
+        with patch.object(selector,"api") as api:
+            self.assertFalse(selector.completed_a10_readonly({**self.make_review(),"event":"push"},SHA))
+            api.assert_not_called()
+    def test_latest_ordinary_still_selected(self):
+        normal={**run(),"created_at":"2026-12-24T03:00:00Z"}
+        review=self.make_review()
+        with patch.object(selector,"api",side_effect=[{"total_count":2,"workflow_runs":[normal,review]},self.jobs()]):
+            self.assertEqual(selector.latest_run(SHA),normal)
+    def test_no_fallback_pending_or_failed_normal(self):
+        older={**run(),"created_at":"2026-12-24T02:00:00Z"}
+        for status,conclusion in [("queued",None),("in_progress",None),("completed","failure")]:
+            normal={**run(),"id":125,"created_at":"2026-12-24T05:00:00Z","status":status,"conclusion":conclusion}
+            with patch.object(selector,"api",side_effect=[{"total_count":3,"workflow_runs":[older,self.make_review(),normal]},self.jobs()]):
+                self.assertEqual(selector.latest_run(SHA),normal)
+    def test_bad_attempt_or_run_identity(self):
+        j=self.jobs();j["jobs"][0]["run_id"]=999
+        with patch.object(selector,"api",return_value=j),self.assertRaises(ValueError):
+            selector.completed_a10_readonly(self.make_review(),SHA)
+    def test_only_review_does_not_create_audit(self):
+        with patch.object(selector,"api",side_effect=[{"total_count":1,"workflow_runs":[self.make_review()]},self.jobs()]):
+            self.assertIsNone(selector.latest_run(SHA))
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

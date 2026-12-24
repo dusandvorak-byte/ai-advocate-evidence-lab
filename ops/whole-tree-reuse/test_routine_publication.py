@@ -50,6 +50,45 @@ class RoutineTests(unittest.TestCase):
             with self.subTest(invalid=invalid),self.assertRaises(ValueError):
                 r.classify_delta(delta+[invalid])
 
+    def test_exact_a10_readonly_delta_and_normal_append(self):
+        delta=list(r.A10_READONLY_DELTA)
+        self.assertTrue(delta)
+        def fake_git(*args):
+            commit,rel=args[1],args[-1]
+            before,after=next(v for k,v in r.A10_READONLY_DELTA.items() if k[1]==rel)
+            blob=before if commit=="base" else after
+            return ("100644 blob "+blob+"\t"+rel+"\n").encode() if blob else b""
+        with patch.object(r,"git",side_effect=fake_git):
+            verified=r.reviewed_a10_readonly_paths("base","head",delta)
+            self.assertEqual(verified,{rel for _,rel in delta})
+            self.assertEqual(r.route_delta(delta,reviewed_a10_readonly_paths=verified)[1][:2],(set(),set()))
+            self.assertEqual(r.route_delta(delta+self.delta,reviewed_a10_readonly_paths=verified)[1][:2],({self.s},{self.p}))
+            self.assertFalse(r.reviewed_a10_readonly_paths("base","head",delta[:-1]))
+        self.assertTrue(all(not p.startswith((".release/","web/","project-memory/")) for _,p in delta))
+        for bad in [("M",self.p),("A","web/unapproved.pdf"),("M","project-memory/private-redaction-policy-contract.json"),("A",".release/cannainsider-source/a10-review.json")]:
+            with self.subTest(bad=bad),self.assertRaises(ValueError):
+                r.route_delta(delta+[bad],reviewed_a10_readonly_paths=verified)
+
+    def test_a10_one_altered_blob_or_mode_never_accepted(self):
+        delta=list(r.A10_READONLY_DELTA)
+        def git_for_bad(bad,mode):
+            def fake_git(*args):
+                commit,rel=args[1],args[-1]
+                before,after=next(v for k,v in r.A10_READONLY_DELTA.items() if k[1]==rel)
+                blob=before if commit=="base" else after
+                filemode="100644"
+                if rel==bad and commit=="head":
+                    if mode: filemode="120000"
+                    else: blob="0"*40
+                return (filemode+" blob "+blob+"\t"+rel+"\n").encode() if blob else b""
+            return fake_git
+        for _,path in delta:
+            for mode in (False,True):
+                with self.subTest(path=path,mode=mode),patch.object(r,"git",side_effect=git_for_bad(path,mode)):
+                    self.assertFalse(r.reviewed_a10_readonly_paths("base","head",delta))
+        with self.assertRaises(ValueError):
+            r.route_delta(delta)
+
     def test_publisher_technical_boundary(self):
         delta=list(r.PUBLISHER_TECHNICAL_DELTA)
         def fake_git(*args):
