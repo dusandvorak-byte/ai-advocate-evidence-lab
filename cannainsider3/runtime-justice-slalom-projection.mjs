@@ -19,6 +19,17 @@ const institutionEn = Object.freeze({
   "CZ-NSS": "Supreme Administrative Court",
   "CZ-US": "Constitutional Court"
 });
+// Exact page-bound role evidence describes the addressee, not a dispatch or
+// delivery event. Legacy rows retain their historical metadata unless explicitly
+// reconciled against the same PDF, same role and exact previous reference.
+export function reviewedRecipientEvidence(d,r){
+ const v=r?.recipient_evidence_v1;
+ if(!v||v.basis!=='source_page_review'||v.pdf_sha256!==d.public?.sha256||
+   !/^[a-f0-9]{64}$/.test(v.pdf_sha256||'')||!Number.isInteger(v.page)||v.page<1||
+   (Number.isInteger(d.public.source_public_page_count)&&v.page>d.public.source_public_page_count))return null;
+ return {recipient_basis:'source_page_review',recipient_source_page:v.page,recipient_source_sha256:v.pdf_sha256,
+   recipient_delivery:'not_independently_verified',recipient_dispatch:'not_independently_verified'};
+}
 export function projectSlalom(registry, baseline, manifest, institutionRegistry) {
   const fail = m => { throw Error("Slalom projection: "+m); };
   const require = (ok,m) => {if(!ok)fail(m);};
@@ -35,7 +46,19 @@ export function projectSlalom(registry, baseline, manifest, institutionRegistry)
   const rows=old.map(r=>{
     const d=byId.get(r.document_id);
     require(d&&d.submission_side==="outgoing_from_user_or_alliance"&&published(d)&&d.public.pdf===r.pdf&&d.public.sha256===r.pdf_sha256&&d.issue_date===r.date,"baseline disagrees with public registry: "+r.document_id);
-    return {...r};
+    const result={...r},roles=d.justice_slalom?.recipients||d.recipients,matches=Array.isArray(roles)?roles.filter(v=>v?.institution_id===r.recipient_id&&v.role===r.role):[];
+    if(matches.length===1){
+      const chosen=matches[0],proof=reviewedRecipientEvidence(d,chosen);
+      if(proof){
+        Object.assign(result,proof);
+        const prev=chosen.recipient_evidence_v1.reconcile_prior_reference;
+        if(typeof prev==='string'&&prev&&chosen.reference===''&&
+           (r.reference===prev||(r.reference===''&&r.related_reference===prev))){
+          result.reference='';result.related_reference=prev;
+        }
+      }
+    }
+    return result;
   });
   const usedPaths=new Set(rows.map(r=>r.pdf)), usedHashes=new Set(rows.map(r=>r.pdf_sha256));
   const usedSources=new Set([...existing].map(id=>byId.get(id)?.public?.source_original_sha256).filter(hex));
@@ -50,12 +73,19 @@ export function projectSlalom(registry, baseline, manifest, institutionRegistry)
     const recipients=d.justice_slalom?.recipients||d.recipients;
     if(!Array.isArray(recipients)||!recipients.length){skip("recipient_metadata_missing");continue;}
     if(recipients.some(r=>!r||typeof r!=='object')||new Set(recipients.map(r=>r.institution_id)).size!==recipients.length||recipients.some(r=>!names.has(r.institution_id)||!/^[A-Za-z0-9-]+$/.test(r.institution_id)||!["primary","copy","simultaneous","through"].includes(r.role)||!(r.subject_cs||d.user_title))){skip("recipient_metadata_incomplete");continue;}
+    // A role that explicitly claims source-page evidence must not silently
+    // become ordinary metadata if its exact PDF/page proof is invalid. Hold
+    // this NEW filing atomically rather than exposing a partial recipient
+    // set as complete. Independent valid filings and all baseline historic
+    // rows retain their established identity; absent evidence on legitimate
+    // legacy metadata is not the same as an invalid explicit proof.
+    if(recipients.some(r=>Object.hasOwn(r,'recipient_evidence_v1')&&!reviewedRecipientEvidence(d,r))){skip("recipient_evidence_invalid");continue;}
     if(usedPaths.has(d.public.pdf)||usedHashes.has(d.public.sha256)||(hex(d.public.source_original_sha256)&&usedSources.has(d.public.source_original_sha256))){skip("possible_duplicate");continue;}
     const kind=hex(d.public.source_original_sha256)&&d.public.source_original_sha256===d.public.sha256?"original":"redacted_public_copy";
     const newRows=recipients.map((r,i)=>{
       const institution=names.get(r.institution_id);
       const oldName=old.find(x=>x.recipient_id===r.institution_id);
-      return {id:d.id+"--"+r.institution_id,document_id:d.id,archive_number:d.justice_slalom?.archive_number??null,recipient_order:i,date:d.issue_date,recipient_id:r.institution_id,recipient_cs:institution.name_cs||institution.name,recipient_en:institution.name_en||institutionEn[r.institution_id]||oldName?.recipient_en||institution.name,role:r.role,reference:r.reference||"",...(r.basis==="owner_attestation"?{recipient_basis:r.basis}:{}),...(typeof r.unit_cs==="string"&&r.unit_cs?{recipient_unit_cs:r.unit_cs}:{}),"subject_cs":r.subject_cs||d.user_title,subject_en:r.subject_en||d.title_en||titleEn[d.id]||null,pdf:d.public.pdf,pdf_sha256:d.public.sha256,pdf_kind:kind,projection_only:true,date_basis:"issue_date"};
+      return {id:d.id+"--"+r.institution_id,document_id:d.id,archive_number:d.justice_slalom?.archive_number??null,recipient_order:i,date:d.issue_date,recipient_id:r.institution_id,recipient_cs:institution.name_cs||institution.name,recipient_en:institution.name_en||institutionEn[r.institution_id]||oldName?.recipient_en||institution.name,role:r.role,reference:r.reference||"",...(r.basis==="owner_attestation"?{recipient_basis:r.basis}:{}),...(reviewedRecipientEvidence(d,r)||{}),...(typeof r.unit_cs==="string"&&r.unit_cs?{recipient_unit_cs:r.unit_cs}:{}),"subject_cs":r.subject_cs||d.user_title,subject_en:r.subject_en||d.title_en||titleEn[d.id]||null,pdf:d.public.pdf,pdf_sha256:d.public.sha256,pdf_kind:kind,projection_only:true,date_basis:"issue_date"};
     });
     require(newRows.every(r=>!rowIds.has(r.id)),"duplicate addressee row");
     for(const r of newRows){rowIds.add(r.id);rows.push(r);}

@@ -1,0 +1,3511 @@
+{
+  "schema": "cannainsider_a11_combined_exact_source_review_v1",
+  "authority": "NONE_REVIEW_ONLY",
+  "source_main": "269fb886a4bd53de5d012df52c957ca7bff46189",
+  "reviewed_code_head": "8454e20b3fce6b6d5a8e9d49a4eec5c490c98a75",
+  "predecessor": {
+    "release_run": 51562596523,
+    "receipt_sha256": "6d70268c01e57ac472f60b438daf4d3e015f31d8be021a9c117768efa906ba8d",
+    "runtime_version": "1204a907-3451-4197-9172-8738bcee67ac",
+    "runtime_revision": "320e987d10d99930419662ffd9d5a4aa559968c8",
+    "runtime_snapshot_sha256": "1d6f9608003b4076cccc24c2f10351a7e3b9ad13a218bcb8724aee8a7111aa95",
+    "canonical_sha256": "165221d9d1c800289814cbabb6a5c1ee2d0eb1e9abfff59bccc0f66d6d9eb93e",
+    "registry_sha256": "d1a5f94af9979089362ac1f66fabe79d8f34e4c8f89c3c12671abb73b5e4c833",
+    "slalom_sha256": "498bd8de6ad54b651f4ba6461952b548870b086251e370cefc402f922932e1a8",
+    "institutions_sha256": "041b6bf4e68ee8126c7aa8dd765dd1aebcd62a5d2e72c7d5ef36ee18d5828d65",
+    "release_sha256": "ec27c971c6a060b6e1f0468b89bb8aced1285fb9aa06da6621636c94eb34cb1d"
+  },
+  "review_digests": {
+    "pairs": "ef30bde11ebf2d235646d3f1871b70d156b23443ddba57bfcd431fe2759d58f5",
+    "roles": "df59545c0be7e457e06cbcc06ff84705f3be6f36b75789f29c58ef5cc0b0a90e",
+    "missing": "298936dbd3ec75a369f7f51d34707722f15f5489a6796cf70ab20331c4bd9033",
+    "legacy": "cd22ac0d7d4c96b00d5cda6a178299ef48a6a36d0fd154c6db2c43c6de3f661f",
+    "relations": "add9dd395bfc805fcb7ede4966a52baaf54d69e79d21df41662eed5a506aabac",
+    "references_zip": "a9c213f8a4a4d26b046f58e2a21c72f8a5049a2bb4d600fd4580d0cd39b6aed9"
+  },
+  "document_count": 492,
+  "counts": {
+    "changed_rows": 64,
+    "unchanged_rows": 428,
+    "endpoints": 108,
+    "new_edges": 14,
+    "prior_edge_overlap": 1,
+    "classified_godot_pairs": 69,
+    "unclassified_godot_pairs": 28,
+    "formal_remedies": 9,
+    "godot_pairs": 97,
+    "godot_rows": 220,
+    "slalom_rows": 364,
+    "slalom_filings": 221,
+    "slalom_pending": 13,
+    "new_recipient_roles": 15,
+    "reconciled_roles": 1,
+    "references": 3
+  },
+  "rows": [
+    {
+      "id": "doc-cz-osz-pro-2026-07-28-zn-4-2026-6",
+      "pdf": "documents/report-04082026-010/10-osz-prostejov-zn-4-2026-6-2026-07-28.pdf",
+      "sha256": "891486009e72c84963dd5c02137bc1484f931dd8bafca634405c3dc0eea174a4",
+      "changes": [
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "remedy",
+              "related_id": "doc-cz-dd-2026-08-15-zadost-soucinnost-osz-prostejov",
+              "semantic": "PROCEDURAL_SUPPLEMENT",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-dd-2026-08-15-zadost-soucinnost-osz-prostejov",
+                "pdf_sha256": "a62959a5e98364fce55801222712e697446b24cfa0a9d3e7ca465028e4b82abc",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-osz-pro-2026-07-28-zn-4-2026-6",
+                "pdf_sha256": "891486009e72c84963dd5c02137bc1484f931dd8bafca634405c3dc0eea174a4"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-msz-pha-2026-07-30-sin-48-2026-12",
+      "pdf": "documents/report-04082026-010/12-msz-praha-sin-48-2026-12-2026-07-30.pdf",
+      "sha256": "84c2821426f2c41782f2dc549c4fd936c92655b35030ba532029d3c4f753f10b",
+      "changes": [
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "remedy",
+              "related_id": "doc-cz-dd-2026-07-31-odvolani-msz-sin-48-2026-12",
+              "semantic": "FORMAL_REMEDY",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-dd-2026-07-31-odvolani-msz-sin-48-2026-12",
+                "pdf_sha256": "9521642e88f665536fe77582f3e0cf5a590e29d3479a47a6ab3d2ea0636fec7c",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-msz-pha-2026-07-30-sin-48-2026-12",
+                "pdf_sha256": "84c2821426f2c41782f2dc549c4fd936c92655b35030ba532029d3c4f753f10b"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-nsz-2026-07-30-sin-55-2026-19",
+      "pdf": "documents/report-04082026-010/13-nsz-sin-55-2026-19-2026-07-30.pdf",
+      "sha256": "5a911a6379b96ef3147bc1f56319274630d992bae389566404da88e1beec9b0a",
+      "changes": [
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "remedy",
+              "related_id": "doc-cz-dd-2026-08-01-odvolani-nsz-sin-55-2026-19",
+              "semantic": "FORMAL_REMEDY",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-dd-2026-08-01-odvolani-nsz-sin-55-2026-19",
+                "pdf_sha256": "3244fce69214f31d3f34d6bb4bb3d22e05c30b5e9bf740f37adeaa1676b6ecc9",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-nsz-2026-07-30-sin-55-2026-19",
+                "pdf_sha256": "5a911a6379b96ef3147bc1f56319274630d992bae389566404da88e1beec9b0a"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-kpr-2026-08-03-kpr-5080-2026",
+      "pdf": "documents/report-04082026-010/kpr-5080-2026-2026-08-03-verejna-kopie.pdf",
+      "sha256": "0920fe53480d0f38b18f35d99690bd0dfbd2623858a55d40fcbcef8d88d8a3e2",
+      "changes": [
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "remedy",
+              "related_id": "doc-cz-dd-2026-08-15-souhrnna-zprava-kpr-milost-amnestie",
+              "semantic": "EVIDENCE_CONTEXT",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-dd-2026-08-15-souhrnna-zprava-kpr-milost-amnestie",
+                "pdf_sha256": "a837cedec0432f247ccfed23e74bf60f6b509f5642da673670f858d8d98b04b6",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-kpr-2026-08-03-kpr-5080-2026",
+                "pdf_sha256": "0920fe53480d0f38b18f35d99690bd0dfbd2623858a55d40fcbcef8d88d8a3e2"
+              }
+            },
+            {
+              "field": "remedy",
+              "related_id": "doc-cz-citc-2026-08-03-stiznost-kpr-5080-2026",
+              "semantic": "OBJECTION_TO_HANDLING",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-citc-2026-08-03-stiznost-kpr-5080-2026",
+                "pdf_sha256": "8afbe98e33691f50772ec39900b418ca1fcba3e3d09efd82d727d446a5da0945",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-kpr-2026-08-03-kpr-5080-2026",
+                "pdf_sha256": "0920fe53480d0f38b18f35d99690bd0dfbd2623858a55d40fcbcef8d88d8a3e2"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-kpr-2026-08-07-kpr-5772-2026-2",
+      "pdf": "documents/report-04082026-010/15-kpr-5772-2026-2-2026-08-07.pdf",
+      "sha256": "1446e41acf36b0117f2b1c46a2e4ac63d0f80b196b94b6442230e5aa17f5b743",
+      "changes": [
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "remedy",
+              "related_id": "doc-cz-citc-2026-08-10-stiznost-kpr-5772-2026-2",
+              "semantic": "PROCEDURAL_COMPLAINT",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-citc-2026-08-10-stiznost-kpr-5772-2026-2",
+                "pdf_sha256": "4ff8a6ee12d39dd40d6f1244c17c94058380b159affe2304d1552f0a7b371b14",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-kpr-2026-08-07-kpr-5772-2026-2",
+                "pdf_sha256": "1446e41acf36b0117f2b1c46a2e4ac63d0f80b196b94b6442230e5aa17f5b743"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-os-pro-2026-08-07-15-nt-3105-2026-54",
+      "pdf": "documents/report-04082026-010/16-os-prostejov-15-nt-3105-2026-54-2026-08-07.pdf",
+      "sha256": "bcf3ebfbb4d351b5c30286523016cc1be3b45aea3cd9f53eefe3a5164417f037",
+      "changes": [
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "remedy",
+              "related_id": "doc-cz-dd-2026-08-10-stiznost-15-nt-3105-2026-54",
+              "semantic": "REMEDY_SUPPLEMENT",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-dd-2026-08-10-stiznost-15-nt-3105-2026-54",
+                "pdf_sha256": "e9e4663d15f92fe8043ef3c63ba4b0c40f01940870cc806adcec59c785c87f7f",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-os-pro-2026-08-07-15-nt-3105-2026-54",
+                "pdf_sha256": "bcf3ebfbb4d351b5c30286523016cc1be3b45aea3cd9f53eefe3a5164417f037"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-ms-pha-2026-08-10-18-a-23-2026-131",
+      "pdf": "documents/report-04082026-010/20-ms-praha-18-a-23-2026-131-2026-08-10.pdf",
+      "sha256": "15c2ec9cbc085a39008a07bf55f8c714f20681bd8637d85fc99c02fc7f3af246",
+      "changes": [
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "remedy",
+              "related_id": "doc-cz-dd-2026-08-10-reakce-18-a-23-2026",
+              "semantic": "PROCEDURAL_REPLY",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-dd-2026-08-10-reakce-18-a-23-2026",
+                "pdf_sha256": "a1c57fbbf3a019025ae9ef7a3f3fc6634da7661256037e20d2366cffff703a2f",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-ms-pha-2026-08-10-18-a-23-2026-131",
+                "pdf_sha256": "15c2ec9cbc085a39008a07bf55f8c714f20681bd8637d85fc99c02fc7f3af246"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-os-pro-2026-08-07-15-nt-3103-2026-53",
+      "pdf": "documents/report-04082026-010/33-os-prostejov-15-nt-3103-2026-53-2026-08-07.pdf",
+      "sha256": "af58badb773bb1be705fd14a15c32a292a9e97f69171d3d9a6c2dacf923f8c85",
+      "changes": [
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "remedy",
+              "related_id": "doc-cz-dd-2026-08-11-stiznost-15-nt-3103-2026-53",
+              "semantic": "FORMAL_REMEDY",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-dd-2026-08-11-stiznost-15-nt-3103-2026-53",
+                "pdf_sha256": "801b1ddbea27f32699f9377c438053565f8fb9532874d2b1eab2612b9d151e61",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-os-pro-2026-08-07-15-nt-3103-2026-53",
+                "pdf_sha256": "af58badb773bb1be705fd14a15c32a292a9e97f69171d3d9a6c2dacf923f8c85"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-mv-2026-08-11-mv-127234-2-obp-2026",
+      "pdf": "documents/report-04082026-010/25-mv-127234-2-obp-2026-2026-08-11.pdf",
+      "sha256": "c65c9cc5f12eab03f69c4ea1bf642c3078f4858153b385e80f141da6ea334a55",
+      "changes": [
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "remedy",
+              "related_id": "doc-cz-gfaa-2026-08-12-rozklad-mv-127234-2-obp-2026",
+              "semantic": "FORMAL_REMEDY",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-gfaa-2026-08-12-rozklad-mv-127234-2-obp-2026",
+                "pdf_sha256": "78a88b903cbebea56c29b55fafc224db03becd0826b79fb4a67c805711015ff5",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-mv-2026-08-11-mv-127234-2-obp-2026",
+                "pdf_sha256": "c65c9cc5f12eab03f69c4ea1bf642c3078f4858153b385e80f141da6ea334a55"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-gfaa-2026-08-12-rozklad-mv-127234-2-obp-2026",
+      "pdf": "documents/report-04082026-010/26-gfaa-rozklad-mv-127234-2-obp-2026-2026-08-12.pdf",
+      "sha256": "78a88b903cbebea56c29b55fafc224db03becd0826b79fb4a67c805711015ff5",
+      "changes": [
+        {
+          "field": "recipients",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "institution_id": "CZ-MV",
+              "role": "primary",
+              "reference": "",
+              "subject_cs": "Rozklad ministrovi vnitra prostřednictvím odboru bezpečnostní politiky",
+              "subject_en": "Administrative appeal to the Minister of the Interior via the Security Policy Department",
+              "recipient_evidence_v1": {
+                "basis": "source_page_review",
+                "pdf_sha256": "78a88b903cbebea56c29b55fafc224db03becd0826b79fb4a67c805711015ff5",
+                "page": 1
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-pcr-pp-2026-08-14-ppr-43826-2-cj-2026-990210-pd",
+      "pdf": "documents/report-04082026-010/31-policie-uvk-pp-ppr-43826-2-cj-2026-990210-pd-2026-08-14.pdf",
+      "sha256": "1ed871033b1ac8f113d537a6298fcaca143e196b12ae68cf4b67979b32c46d86",
+      "changes": [
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "reaction",
+              "related_id": "doc-cz-dvorak-2026-08-14-stiznost-uvk-pp-pcr-ppr-24960",
+              "semantic": "ROUTING",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-pcr-pp-2026-08-14-ppr-43826-2-cj-2026-990210-pd",
+                "pdf_sha256": "1ed871033b1ac8f113d537a6298fcaca143e196b12ae68cf4b67979b32c46d86",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-dvorak-2026-08-14-stiznost-uvk-pp-pcr-ppr-24960",
+                "pdf_sha256": "d0153366b44f68ecfae585a99965352b0c1cff2b87bb254c45a084c636e245b9"
+              }
+            },
+            {
+              "field": "remedy",
+              "related_id": "doc-cz-dd-2026-08-15-doplneni-dohledu-vsz-praha-olomouc",
+              "semantic": "EVIDENCE_CONTEXT",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-dd-2026-08-15-doplneni-dohledu-vsz-praha-olomouc",
+                "pdf_sha256": "faf334b0482413b327b04db8d965e9eaa6f5a67f196e7b35270b325a88abef83",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-pcr-pp-2026-08-14-ppr-43826-2-cj-2026-990210-pd",
+                "pdf_sha256": "1ed871033b1ac8f113d537a6298fcaca143e196b12ae68cf4b67979b32c46d86"
+              }
+            },
+            {
+              "field": "remedy",
+              "related_id": "doc-cz-dd-2026-08-15-doplneni-prezkumu-msz-praha",
+              "semantic": "EVIDENCE_CONTEXT",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-dd-2026-08-15-doplneni-prezkumu-msz-praha",
+                "pdf_sha256": "588fbf8a61b1f23e554b148f476f1b0987b8744014012b47891f45a71fdea324",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-pcr-pp-2026-08-14-ppr-43826-2-cj-2026-990210-pd",
+                "pdf_sha256": "1ed871033b1ac8f113d537a6298fcaca143e196b12ae68cf4b67979b32c46d86"
+              }
+            },
+            {
+              "field": "remedy",
+              "related_id": "doc-cz-dd-2026-08-15-doplneni-stiznosti-ministr-vnitra",
+              "semantic": "EVIDENCE_CONTEXT",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-dd-2026-08-15-doplneni-stiznosti-ministr-vnitra",
+                "pdf_sha256": "48bd07b4859bd00bbfc25ec256ed4ab3aaa4f52e35e77d5d2d4da282a1a5eda8",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-pcr-pp-2026-08-14-ppr-43826-2-cj-2026-990210-pd",
+                "pdf_sha256": "1ed871033b1ac8f113d537a6298fcaca143e196b12ae68cf4b67979b32c46d86"
+              }
+            },
+            {
+              "field": "remedy",
+              "related_id": "doc-cz-dd-2026-08-15-doplneni-zaloby-15-a-44-2026",
+              "semantic": "EVIDENCE_CONTEXT",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-dd-2026-08-15-doplneni-zaloby-15-a-44-2026",
+                "pdf_sha256": "6083da23fe9c18aad71cfc1bc8826bcf377361a2b0017db9a918d561bdd06ebd",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-pcr-pp-2026-08-14-ppr-43826-2-cj-2026-990210-pd",
+                "pdf_sha256": "1ed871033b1ac8f113d537a6298fcaca143e196b12ae68cf4b67979b32c46d86"
+              }
+            },
+            {
+              "field": "remedy",
+              "related_id": "doc-cz-dd-2026-08-15-podnet-gibs",
+              "semantic": "EVIDENCE_CONTEXT",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-dd-2026-08-15-podnet-gibs",
+                "pdf_sha256": "79e53f70e0ab6b55697627990558327583295dc13c6e494e7338203b3bda310c",
+                "page": 2
+              },
+              "other": {
+                "document_id": "doc-cz-pcr-pp-2026-08-14-ppr-43826-2-cj-2026-990210-pd",
+                "pdf_sha256": "1ed871033b1ac8f113d537a6298fcaca143e196b12ae68cf4b67979b32c46d86"
+              }
+            },
+            {
+              "field": "remedy",
+              "related_id": "doc-cz-dd-2026-08-15-seste-doplneni-predzalobni-vyzvy-nsz",
+              "semantic": "EVIDENCE_CONTEXT",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-dd-2026-08-15-seste-doplneni-predzalobni-vyzvy-nsz",
+                "pdf_sha256": "b28d7d99a27d1ab47aa0dd0c9a0e9f528e233fe57502c5430516217d4e842a40",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-pcr-pp-2026-08-14-ppr-43826-2-cj-2026-990210-pd",
+                "pdf_sha256": "1ed871033b1ac8f113d537a6298fcaca143e196b12ae68cf4b67979b32c46d86"
+              }
+            },
+            {
+              "field": "remedy",
+              "related_id": "doc-cz-dd-2026-08-15-zadost-prezkum-policejni-prezident",
+              "semantic": "SUPERVISORY_REQUEST",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-dd-2026-08-15-zadost-prezkum-policejni-prezident",
+                "pdf_sha256": "85eb830ad989b415d1db0611bc0c6e0216c1adc09d6fdd0d9ec9f01e9f1366e7",
+                "page": 2
+              },
+              "other": {
+                "document_id": "doc-cz-pcr-pp-2026-08-14-ppr-43826-2-cj-2026-990210-pd",
+                "pdf_sha256": "1ed871033b1ac8f113d537a6298fcaca143e196b12ae68cf4b67979b32c46d86"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-nsz-2026-08-13-6-nzn-1737-2026-73",
+      "pdf": "documents/report-04082026-010/60-nsz-6-nzn-1737-2026-73-2026-08-13.pdf",
+      "sha256": "a62b57b596edb857b87dd756726124a3b03b91555bcd0ffd520b8ef29e538aae",
+      "changes": [
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "remedy",
+              "related_id": "doc-cz-dd-2026-10-28-nsz-53str-specifikace-a-reakce",
+              "semantic": "EVIDENCE_CONTEXT",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-dd-2026-10-28-nsz-53str-specifikace-a-reakce",
+                "pdf_sha256": "c581658765df61ad07c05182c7f38a3410d2c3f1dab8013adfcdcfd3f25270d1",
+                "page": 16
+              },
+              "other": {
+                "document_id": "doc-cz-nsz-2026-08-13-6-nzn-1737-2026-73",
+                "pdf_sha256": "a62b57b596edb857b87dd756726124a3b03b91555bcd0ffd520b8ef29e538aae"
+              }
+            },
+            {
+              "field": "remedy",
+              "related_id": "doc-cz-dd-2026-10-28-nsz-zasahova-zaloba-podminena",
+              "semantic": "EVIDENCE_CONTEXT",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-dd-2026-10-28-nsz-zasahova-zaloba-podminena",
+                "pdf_sha256": "ab211b6d9f03a872ab9f0c484a1c9dc7a6a367d084a85c601eb0f36abe39859c",
+                "page": 2
+              },
+              "other": {
+                "document_id": "doc-cz-nsz-2026-08-13-6-nzn-1737-2026-73",
+                "pdf_sha256": "a62b57b596edb857b87dd756726124a3b03b91555bcd0ffd520b8ef29e538aae"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-vsz-olo-2026-09-15-3-vzn-239-2026-64",
+      "pdf": "documents/report-04082026-010/94-vsz-olomouc-3-vzn-239-2026-64-2026-09-15.pdf",
+      "sha256": "21c07c7c3b5bc1631c837781699daeeda77540b2dd91ff1b1cbf0ba378b9f80a",
+      "changes": [
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "reaction",
+              "related_id": "doc-cz-dd-2026-09-13-ks-ksz-vsz-doplneni-stiznosti",
+              "semantic": "DIRECT_RESPONSE_MULTI",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-vsz-olo-2026-09-15-3-vzn-239-2026-64",
+                "pdf_sha256": "21c07c7c3b5bc1631c837781699daeeda77540b2dd91ff1b1cbf0ba378b9f80a",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-dd-2026-09-13-ks-ksz-vsz-doplneni-stiznosti",
+                "pdf_sha256": "0683e7152a1618d8a7164d8add2cab4061730816f8f82b6d102b23f11a960c9c"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-ksz-brn-2026-09-16-1-kzt-475-2026-71",
+      "pdf": "documents/report-04082026-010/102-ksz-brno-1-kzt-475-2026-71-2026-09-16.pdf",
+      "sha256": "d2d474ff44a837193cd214e68fd7a0b97a073e0e67413923016ab84e59f7c3aa",
+      "changes": [
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "reaction",
+              "related_id": "doc-cz-dd-2026-09-13-ks-ksz-vsz-doplneni-stiznosti",
+              "semantic": "DIRECT_RESPONSE_MULTI",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-ksz-brn-2026-09-16-1-kzt-475-2026-71",
+                "pdf_sha256": "d2d474ff44a837193cd214e68fd7a0b97a073e0e67413923016ab84e59f7c3aa",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-dd-2026-09-13-ks-ksz-vsz-doplneni-stiznosti",
+                "pdf_sha256": "0683e7152a1618d8a7164d8add2cab4061730816f8f82b6d102b23f11a960c9c"
+              }
+            },
+            {
+              "field": "reaction",
+              "related_id": "doc-cz-dd-2026-07-26-slalom-07",
+              "semantic": "DIRECT_RESPONSE_MULTI",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-ksz-brn-2026-09-16-1-kzt-475-2026-71",
+                "pdf_sha256": "d2d474ff44a837193cd214e68fd7a0b97a073e0e67413923016ab84e59f7c3aa",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-dd-2026-07-26-slalom-07",
+                "pdf_sha256": "afbb23f879872f2fc4e653dc1252ede448d27f67f5156d3c4a3889dd87d7f9bf"
+              }
+            },
+            {
+              "field": "reaction",
+              "related_id": "doc-cz-dd-2026-07-10-slalom-06",
+              "semantic": "DIRECT_RESPONSE_MULTI",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-ksz-brn-2026-09-16-1-kzt-475-2026-71",
+                "pdf_sha256": "d2d474ff44a837193cd214e68fd7a0b97a073e0e67413923016ab84e59f7c3aa",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-dd-2026-07-10-slalom-06",
+                "pdf_sha256": "396d50bdbef705b9ddab35a7c602e202e1bbadff43f36e9bdd69c72fa93ec594"
+              }
+            },
+            {
+              "field": "remedy",
+              "related_id": "doc-cz-ekk-dd-2026-10-08-kpr-nsz-msp-pp-mv-ospro-dukazni-doplneni",
+              "semantic": "EVIDENCE_CONTEXT",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-ekk-dd-2026-10-08-kpr-nsz-msp-pp-mv-ospro-dukazni-doplneni",
+                "pdf_sha256": "1d214d32da58ef5ce6ec94eea3df57670c5da9e9e2ecc3e3ba451e71e30c4ed6",
+                "page": 2
+              },
+              "other": {
+                "document_id": "doc-cz-ksz-brn-2026-09-16-1-kzt-475-2026-71",
+                "pdf_sha256": "d2d474ff44a837193cd214e68fd7a0b97a073e0e67413923016ab84e59f7c3aa"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-vs-pha-2026-09-14-3-cmo-24-2026-26",
+      "pdf": "documents/report-04082026-010/103-vs-praha-3-cmo-24-2026-26-2026-09-14.pdf",
+      "sha256": "d94b968adc678d22417206b41406cb7b52c6845acaad70fd92e878d8c62afab7",
+      "changes": [
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "remedy",
+              "related_id": "doc-cz-ekk-2026-10-02-os-praha10-ftv-prima-doplneni-zaloby",
+              "semantic": "PROCEDURAL_SUPPLEMENT",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-ekk-2026-10-02-os-praha10-ftv-prima-doplneni-zaloby",
+                "pdf_sha256": "573d4c9292df9abb119a9455483fe57b581af5b38a0efd89dc81b9b76a92d02a",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-vs-pha-2026-09-14-3-cmo-24-2026-26",
+                "pdf_sha256": "d94b968adc678d22417206b41406cb7b52c6845acaad70fd92e878d8c62afab7"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-kpr-2026-09-29-kpr-5080-2026",
+      "pdf": "documents/report-04082026-010/104-kpr-5080-2026-2026-09-29.pdf",
+      "sha256": "05acab7924635b06a18889db7356d71a301a0867c5b0b031a95c26c2bf50aaf6",
+      "changes": [
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "reaction",
+              "related_id": "doc-cs-dd-2026-09-21-slalom-augsep-005",
+              "semantic": "PARTIAL_RESPONSE",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-kpr-2026-09-29-kpr-5080-2026",
+                "pdf_sha256": "05acab7924635b06a18889db7356d71a301a0867c5b0b031a95c26c2bf50aaf6",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cs-dd-2026-09-21-slalom-augsep-005",
+                "pdf_sha256": "f6c5decb44275ebb6b20f3874e62ce27298032972874e16e987a2b947ca0b716"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-ms-pha-2026-09-30-18-a-17-2026-186",
+      "pdf": "documents/report-04082026-010/107-ms-praha-18-a-17-2026-186-2026-09-30.pdf",
+      "sha256": "d591903661ba745139256798798a7e0ba518647fcca2ef70abca9b95b1d98bcd",
+      "changes": [
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "remedy",
+              "related_id": "doc-cz-dd-2026-10-01-ms-pha-18-a-17-procesni-vyjadreni",
+              "semantic": "PROCEDURAL_REPLY",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-dd-2026-10-01-ms-pha-18-a-17-procesni-vyjadreni",
+                "pdf_sha256": "e42245fadb2463231115bd8c56da83acba68600d0bb0ecce844aea801a5f69fa",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-ms-pha-2026-09-30-18-a-17-2026-186",
+                "pdf_sha256": "d591903661ba745139256798798a7e0ba518647fcca2ef70abca9b95b1d98bcd"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-eu-euda-2026-10-01-access-documents-1049-2001",
+      "pdf": "documents/report-04082026-010/109-euda-comparability-thc-access-documents-2026-10-01-verejna-kopie.pdf",
+      "sha256": "b6ca9e105c7b86aede0e6389a5b9015ff99f09a1e3cc0c9d51670c2cbc5be8dd",
+      "changes": [
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "reaction",
+              "related_id": "doc-en-dd-2026-09-26-slalom-augsep-082",
+              "semantic": "PROCEDURAL_ACK",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-eu-euda-2026-10-01-access-documents-1049-2001",
+                "pdf_sha256": "b6ca9e105c7b86aede0e6389a5b9015ff99f09a1e3cc0c9d51670c2cbc5be8dd",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-en-dd-2026-09-26-slalom-augsep-082",
+                "pdf_sha256": "0eca15b6ff9f03beb9aaa6469f2cd359ca8289e95e29d76f605dd7f2d5d2298a"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-ks-brn-2026-09-03-9-to-315-2026-140",
+      "pdf": "documents/report-04082026-010/110-ks-brno-9-to-315-2026-140-2026-09-03-verejna-textova-kopie.pdf",
+      "sha256": "e4fccdcc100d6d90708ceb7c4cb73f8dad0e8ad7cb2592a46e00388c942321a8",
+      "changes": [
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "reaction",
+              "related_id": "doc-cz-dd-2026-08-11-stiznost-15-nt-3103-2026-53",
+              "semantic": "DIRECT_DECISION",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-ks-brn-2026-09-03-9-to-315-2026-140",
+                "pdf_sha256": "e4fccdcc100d6d90708ceb7c4cb73f8dad0e8ad7cb2592a46e00388c942321a8",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-dd-2026-08-11-stiznost-15-nt-3103-2026-53",
+                "pdf_sha256": "801b1ddbea27f32699f9377c438053565f8fb9532874d2b1eab2612b9d151e61"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-ms-pha-2026-10-02-18-a-17-2026-191",
+      "pdf": "documents/report-04082026-010/111-ms-praha-18-a-17-2026-191-2026-10-02-verejna-textova-kopie.pdf",
+      "sha256": "c9986fc36514feb5f603c23a02b74632ff901ff37659658827e27285fe4b9b30",
+      "changes": [
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "reaction",
+              "related_id": "doc-cz-dd-2026-10-01-ms-pha-18-a-17-procesni-vyjadreni",
+              "semantic": "PROCEDURAL_STEP",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-ms-pha-2026-10-02-18-a-17-2026-191",
+                "pdf_sha256": "c9986fc36514feb5f603c23a02b74632ff901ff37659658827e27285fe4b9b30",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-dd-2026-10-01-ms-pha-18-a-17-procesni-vyjadreni",
+                "pdf_sha256": "e42245fadb2463231115bd8c56da83acba68600d0bb0ecce844aea801a5f69fa"
+              }
+            },
+            {
+              "field": "remedy",
+              "related_id": "doc-cz-dd-2026-10-04-ncoz-ms-pha-18-a-17-reakce",
+              "semantic": "PROCEDURAL_REPLY",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-dd-2026-10-04-ncoz-ms-pha-18-a-17-reakce",
+                "pdf_sha256": "4df53f5453adb6fb31c91ee1e4dfe9ee714b36f08a629dd090440adf1d50ee18",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-ms-pha-2026-10-02-18-a-17-2026-191",
+                "pdf_sha256": "c9986fc36514feb5f603c23a02b74632ff901ff37659658827e27285fe4b9b30"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-citc-2026-10-06-eu-ombudsman-euda-form-59936",
+      "pdf": "documents/report-04082026-010/112-complaint-european-ombudsman-euda-2026-10-06.pdf",
+      "sha256": "4389e972ef5877d1d9b56416c4b2062a1f3264a2603db2eb2a111423737b4148",
+      "changes": [
+        {
+          "field": "recipients",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "institution_id": "EU-OMB",
+              "role": "primary",
+              "reference": "EOWEB_COMPLAINT_ID 59936",
+              "subject_cs": "Stížnost evropskému ombudsmanovi týkající se postupu EUDA",
+              "subject_en": "Complaint to the European Ombudsman concerning EUDA",
+              "recipient_evidence_v1": {
+                "basis": "source_page_review",
+                "pdf_sha256": "4389e972ef5877d1d9b56416c4b2062a1f3264a2603db2eb2a111423737b4148",
+                "page": 1
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-ksz-brn-2026-10-01-1-kzn-1079-2026-41",
+      "pdf": "documents/report-04082026-010/113-ksz-brno-1-kzn-1079-2026-41-2026-10-01-verejna-textova-kopie.pdf",
+      "sha256": "0adb741cabe2a0110534ab2b2bf06c302df869bfe3fd9f0916c63f4a76d86712",
+      "changes": [
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "reaction",
+              "related_id": "doc-cz-dd-2026-09-13-ks-ksz-vsz-doplneni-stiznosti",
+              "semantic": "DIRECT_RESPONSE_MULTI",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-ksz-brn-2026-10-01-1-kzn-1079-2026-41",
+                "pdf_sha256": "0adb741cabe2a0110534ab2b2bf06c302df869bfe3fd9f0916c63f4a76d86712",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-dd-2026-09-13-ks-ksz-vsz-doplneni-stiznosti",
+                "pdf_sha256": "0683e7152a1618d8a7164d8add2cab4061730816f8f82b6d102b23f11a960c9c"
+              }
+            },
+            {
+              "field": "reaction",
+              "related_id": "doc-cs-dd-2026-09-03-slalom-augsep-016",
+              "semantic": "DIRECT_RESPONSE_MULTI",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-ksz-brn-2026-10-01-1-kzn-1079-2026-41",
+                "pdf_sha256": "0adb741cabe2a0110534ab2b2bf06c302df869bfe3fd9f0916c63f4a76d86712",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cs-dd-2026-09-03-slalom-augsep-016",
+                "pdf_sha256": "0a99261842643d521c54d2af24211e839da83ff57759621defd3e41c57b10535"
+              }
+            },
+            {
+              "field": "reaction",
+              "related_id": "doc-cz-dd-2026-07-27-slalom-08",
+              "semantic": "DIRECT_RESPONSE_MULTI",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-ksz-brn-2026-10-01-1-kzn-1079-2026-41",
+                "pdf_sha256": "0adb741cabe2a0110534ab2b2bf06c302df869bfe3fd9f0916c63f4a76d86712",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-dd-2026-07-27-slalom-08",
+                "pdf_sha256": "f7c806923f3ab35b7ed57c6bf5899199dd8a944d805f3b08d2a09a5a35b61091"
+              }
+            },
+            {
+              "field": "remedy",
+              "related_id": "doc-cz-ekk-dd-2026-10-08-kpr-nsz-msp-pp-mv-ospro-dukazni-doplneni",
+              "semantic": "EVIDENCE_CONTEXT",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-ekk-dd-2026-10-08-kpr-nsz-msp-pp-mv-ospro-dukazni-doplneni",
+                "pdf_sha256": "1d214d32da58ef5ce6ec94eea3df57670c5da9e9e2ecc3e3ba451e71e30c4ed6",
+                "page": 3
+              },
+              "other": {
+                "document_id": "doc-cz-ksz-brn-2026-10-01-1-kzn-1079-2026-41",
+                "pdf_sha256": "0adb741cabe2a0110534ab2b2bf06c302df869bfe3fd9f0916c63f4a76d86712"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-mv-2026-10-07-mv-134798-4-so-2026",
+      "pdf": "documents/report-04082026-010/115-mv-134798-4-so-2026-2026-10-07.pdf",
+      "sha256": "d21135cac529860b288e6c5e7812aca464193f21153d6accb3ef105302e327ce",
+      "changes": [
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "reaction",
+              "related_id": "doc-cz-gfaa-2026-08-12-rozklad-mv-127234-2-obp-2026",
+              "semantic": "DIRECT_DECISION",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-mv-2026-10-07-mv-134798-4-so-2026",
+                "pdf_sha256": "d21135cac529860b288e6c5e7812aca464193f21153d6accb3ef105302e327ce",
+                "page": 3
+              },
+              "other": {
+                "document_id": "doc-cz-gfaa-2026-08-12-rozklad-mv-127234-2-obp-2026",
+                "pdf_sha256": "78a88b903cbebea56c29b55fafc224db03becd0826b79fb4a67c805711015ff5"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-ms-pha-2026-10-06-15-ad-14-2026-13",
+      "pdf": "documents/report-04082026-010/117-ms-praha-15-ad-14-2026-13-2026-10-06.pdf",
+      "sha256": "55e7082daad163019ced6ab12d5299e94b82a4b2e4db06185c387e7956454e9e",
+      "changes": [
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "reaction",
+              "related_id": "doc-cs-dd-2026-08-31-slalom-augsep-043",
+              "semantic": "DIRECT_DECISION",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-ms-pha-2026-10-06-15-ad-14-2026-13",
+                "pdf_sha256": "55e7082daad163019ced6ab12d5299e94b82a4b2e4db06185c387e7956454e9e",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cs-dd-2026-08-31-slalom-augsep-043",
+                "pdf_sha256": "6feeec5eb0ed4c546ed905cd0ee6d81277a91a1441986127c6d9bd388d036ea2"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-ms-pha-2026-10-07-15-ad-14-2026-17",
+      "pdf": "documents/report-04082026-010/118-ms-praha-15-ad-14-2026-17-2026-10-07.pdf",
+      "sha256": "1bbcb1794a19d9f8b9a2502a5498142e7f7e0689579e1feb81e3a96d30a0c646",
+      "changes": [
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "reaction",
+              "related_id": "doc-cs-dd-2026-08-31-slalom-augsep-043",
+              "semantic": "PROCEDURAL_STEP",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-ms-pha-2026-10-07-15-ad-14-2026-17",
+                "pdf_sha256": "1bbcb1794a19d9f8b9a2502a5498142e7f7e0689579e1feb81e3a96d30a0c646",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cs-dd-2026-08-31-slalom-augsep-043",
+                "pdf_sha256": "6feeec5eb0ed4c546ed905cd0ee6d81277a91a1441986127c6d9bd388d036ea2"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-nsz-2026-10-15-sin-72-2026-16",
+      "pdf": "documents/report-04082026-010/121-nsz-sin-72-2026-16-2026-10-15-original.pdf",
+      "sha256": "d25f561cf427cc58db4d1dfa80f1e703250a86ea5da69cc2e462f76f431325be",
+      "changes": [
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "reaction",
+              "related_id": "doc-cz-dd-2026-10-10-ns-nsz-msp-mv-ppr-infz-tp",
+              "semantic": "PROCEDURAL_STEP",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-nsz-2026-10-15-sin-72-2026-16",
+                "pdf_sha256": "d25f561cf427cc58db4d1dfa80f1e703250a86ea5da69cc2e462f76f431325be",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-dd-2026-10-10-ns-nsz-msp-mv-ppr-infz-tp",
+                "pdf_sha256": "6c706aeb32f913b9e5bdc959c3d11b25cf5c92efeca4e2e978bb530d56fb4b98"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-uoou-2026-10-19-uoou-05841-26-7",
+      "pdf": "documents/report-04082026-010/122-uoou-05841-26-7-2026-10-19-original.pdf",
+      "sha256": "e6d1e2c865c5e8b9389e8b69856cac7fc5e3ef68ae4aac1cbe4ace60ab96d6a7",
+      "changes": [
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "reaction",
+              "related_id": "doc-cz-dd-2026-10-02-uoou-stiznost-necinnost",
+              "semantic": "DIRECT_RESPONSE",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-uoou-2026-10-19-uoou-05841-26-7",
+                "pdf_sha256": "e6d1e2c865c5e8b9389e8b69856cac7fc5e3ef68ae4aac1cbe4ace60ab96d6a7",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-dd-2026-10-02-uoou-stiznost-necinnost",
+                "pdf_sha256": "49231ce896fba7157d621b0a2fe36f0d2f2727aa1ecc32a787c262fbaf007dcf"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-cak-2026-10-15-10-32-000925-26-0002",
+      "pdf": "documents/report-04082026-010/123-cak-10-32-000925-26-0002-2026-10-15-original.pdf",
+      "sha256": "f96ad6a66c57b7678044f7da2a3ac5bd1c6aa6ae7f212a39f6d230eaff1c8e93",
+      "changes": [
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "reaction",
+              "related_id": "doc-cz-dd-2026-10-10-cak-uocr-pro-bono",
+              "semantic": "PROCEDURAL_STEP",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-cak-2026-10-15-10-32-000925-26-0002",
+                "pdf_sha256": "f96ad6a66c57b7678044f7da2a3ac5bd1c6aa6ae7f212a39f6d230eaff1c8e93",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-dd-2026-10-10-cak-uocr-pro-bono",
+                "pdf_sha256": "bad2fa52f01c495f84f6b1188c63a1efcfd660ee1478827bd1e499e1331dc40c"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-ms-pha-2026-10-12-18-a-17-2026-215",
+      "pdf": "documents/report-04082026-010/129-ms-praha-18-a-17-2026-215-2026-10-12-original.pdf",
+      "sha256": "8bc15e193ca6830083ec0efbc67768cfa6edb0775176174080fa5c446d8f1f1e",
+      "changes": [
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "reaction",
+              "related_id": "doc-cz-dd-2026-10-06-ms-praha-18a17-18a23-dukazni-doplneni",
+              "semantic": "RECAPITULATION",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-ms-pha-2026-10-12-18-a-17-2026-215",
+                "pdf_sha256": "8bc15e193ca6830083ec0efbc67768cfa6edb0775176174080fa5c446d8f1f1e",
+                "page": 5
+              },
+              "other": {
+                "document_id": "doc-cz-dd-2026-10-06-ms-praha-18a17-18a23-dukazni-doplneni",
+                "pdf_sha256": "b4a5b9c66e830db994c49697859182ee476d244c1ba886669e9bca5d437827f6"
+              }
+            },
+            {
+              "field": "remedy",
+              "related_id": "doc-cz-dd-2026-10-30-kasacni-ncoz-pp-18a17",
+              "semantic": "FORMAL_REMEDY",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-dd-2026-10-30-kasacni-ncoz-pp-18a17",
+                "pdf_sha256": "e6050ee05a6e778316b650e99c922b9bd3bf93c445844624c05f5bab42a4889a",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-ms-pha-2026-10-12-18-a-17-2026-215",
+                "pdf_sha256": "8bc15e193ca6830083ec0efbc67768cfa6edb0775176174080fa5c446d8f1f1e"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-ms-pha-2026-10-12-18-a-23-2026-209",
+      "pdf": "documents/report-04082026-010/130-ms-praha-18-a-23-2026-209-2026-10-12-original.pdf",
+      "sha256": "656a384e9ab8b3e83784b9514949c3a3bc9cdeba47bc5e0871a098fda453fad1",
+      "changes": [
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "reaction",
+              "related_id": "doc-cz-dd-2026-10-06-ms-praha-18a17-18a23-dukazni-doplneni",
+              "semantic": "RECAPITULATION",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-ms-pha-2026-10-12-18-a-23-2026-209",
+                "pdf_sha256": "656a384e9ab8b3e83784b9514949c3a3bc9cdeba47bc5e0871a098fda453fad1",
+                "page": 5
+              },
+              "other": {
+                "document_id": "doc-cz-dd-2026-10-06-ms-praha-18a17-18a23-dukazni-doplneni",
+                "pdf_sha256": "b4a5b9c66e830db994c49697859182ee476d244c1ba886669e9bca5d437827f6"
+              }
+            },
+            {
+              "field": "remedy",
+              "related_id": "doc-cz-dd-2026-10-30-kasacni-msp-18a23",
+              "semantic": "FORMAL_REMEDY",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-dd-2026-10-30-kasacni-msp-18a23",
+                "pdf_sha256": "6dd8a3d4902eed49b1b20da14282fbc994e14685dcdaebf9c140cd6a6de69586",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-ms-pha-2026-10-12-18-a-23-2026-209",
+                "pdf_sha256": "656a384e9ab8b3e83784b9514949c3a3bc9cdeba47bc5e0871a098fda453fad1"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-os-pro-2026-10-15-15-nt-3104-2026-238",
+      "pdf": "documents/report-04082026-010/125-os-prostejov-15-nt-3104-2026-238-2026-10-15-original.pdf",
+      "sha256": "3b4490618032cf65330d0a76f46dc04bbd63b3057836ca90e803cdc19ed72c40",
+      "changes": [
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "reaction",
+              "related_id": "doc-cz-dd-2026-10-01-os-pro-bezplatna-obhajoba-15nt3104-3106",
+              "semantic": "PROCEDURAL_STEP",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-os-pro-2026-10-15-15-nt-3104-2026-238",
+                "pdf_sha256": "3b4490618032cf65330d0a76f46dc04bbd63b3057836ca90e803cdc19ed72c40",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-dd-2026-10-01-os-pro-bezplatna-obhajoba-15nt3104-3106",
+                "pdf_sha256": "931408f1493e0a8d0a00f16ad1813bd11f41d592b4c13a73b6d535c587acb1a0"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-os-pro-2026-10-15-15-nt-3106-2026-235",
+      "pdf": "documents/report-04082026-010/126-os-prostejov-15-nt-3106-2026-235-2026-10-15-original.pdf",
+      "sha256": "121b48d5124bcb158e1d33492a210088f4e421cbd5a37ae9de88e22ebdd0b21e",
+      "changes": [
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "reaction",
+              "related_id": "doc-cz-dd-2026-10-01-os-pro-bezplatna-obhajoba-15nt3104-3106",
+              "semantic": "PROCEDURAL_STEP",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-os-pro-2026-10-15-15-nt-3106-2026-235",
+                "pdf_sha256": "121b48d5124bcb158e1d33492a210088f4e421cbd5a37ae9de88e22ebdd0b21e",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-dd-2026-10-01-os-pro-bezplatna-obhajoba-15nt3104-3106",
+                "pdf_sha256": "931408f1493e0a8d0a00f16ad1813bd11f41d592b4c13a73b6d535c587acb1a0"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-vsz-olo-2026-10-12-3-vzn-265-2026-7",
+      "pdf": "documents/report-04082026-010/127-vsz-olomouc-3-vzn-265-2026-7-2026-10-12-original.pdf",
+      "sha256": "f04a734e640e083447338a7cd09fa95201579d735daf4a42ee32c1a81b1f0a30",
+      "changes": [
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "reaction",
+              "related_id": "doc-cz-dd-2026-10-06-nsz-vsz-spolecne-dukazni-doplneni",
+              "semantic": "PARTIAL_RESPONSE",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-vsz-olo-2026-10-12-3-vzn-265-2026-7",
+                "pdf_sha256": "f04a734e640e083447338a7cd09fa95201579d735daf4a42ee32c1a81b1f0a30",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-dd-2026-10-06-nsz-vsz-spolecne-dukazni-doplneni",
+                "pdf_sha256": "2d96160c68d5cc8a7f696627d8e3599f604edf25f5ca4a31227375e963d1c1fa"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-vsz-olo-2026-10-12-3-vzn-266-2026-8",
+      "pdf": "documents/report-04082026-010/128-vsz-olomouc-3-vzn-266-2026-8-2026-10-12-original.pdf",
+      "sha256": "cea31b419907b969314b8c89bbbbcc2fb6f66158b37c46a517bb946a44e34a34",
+      "changes": [
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "reaction",
+              "related_id": "doc-cz-dd-2026-10-06-nsz-vsz-spolecne-dukazni-doplneni",
+              "semantic": "PARTIAL_ROUTING",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-vsz-olo-2026-10-12-3-vzn-266-2026-8",
+                "pdf_sha256": "cea31b419907b969314b8c89bbbbcc2fb6f66158b37c46a517bb946a44e34a34",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-dd-2026-10-06-nsz-vsz-spolecne-dukazni-doplneni",
+                "pdf_sha256": "2d96160c68d5cc8a7f696627d8e3599f604edf25f5ca4a31227375e963d1c1fa"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-pcr-pp-2026-10-16-ppr-54525-1-cj-2026-990340",
+      "pdf": "documents/report-04082026-010/134-ppcr-ppr-54525-1-cj-2026-990340-2026-10-16-original.pdf",
+      "sha256": "7fe950d5773f4b1483b1c5c356b3a283281f3150614cc08a2c13e0d50e4b2325",
+      "changes": [
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "reaction",
+              "related_id": "doc-cz-dd-2026-10-10-ns-nsz-msp-mv-ppr-infz-tp",
+              "semantic": "PARTIAL_RESPONSE",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-pcr-pp-2026-10-16-ppr-54525-1-cj-2026-990340",
+                "pdf_sha256": "7fe950d5773f4b1483b1c5c356b3a283281f3150614cc08a2c13e0d50e4b2325",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-dd-2026-10-10-ns-nsz-msp-mv-ppr-infz-tp",
+                "pdf_sha256": "6c706aeb32f913b9e5bdc959c3d11b25cf5c92efeca4e2e978bb530d56fb4b98"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-uoou-2026-10-23-uoou-05032-26-6",
+      "pdf": "documents/report-04082026-010/137-uoou-05032-26-6-2026-10-23-original.pdf",
+      "sha256": "1f2641c0fc915e7a1b1b7ce382d8add2568b3624a52d3c97723e1aba454ff505",
+      "changes": [
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "remedy",
+              "related_id": "doc-cz-batch-2026-11-25-41-uoou-doplneni-stiznosti-ct-rrtv",
+              "semantic": "PROCEDURAL_REPLY",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-batch-2026-11-25-41-uoou-doplneni-stiznosti-ct-rrtv",
+                "pdf_sha256": "fcf04f5f985bc5f8535b69738f85672f47db3a7beb8788059dbfafe4c5176096",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-uoou-2026-10-23-uoou-05032-26-6",
+                "pdf_sha256": "1f2641c0fc915e7a1b1b7ce382d8add2568b3624a52d3c97723e1aba454ff505"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-pcr-pp-2026-10-26-ppr-53675-8-cj-2026-990810",
+      "pdf": "documents/report-04082026-010/141-pcr-pp-ppr-53675-8-cj-2026-990810-2026-10-26-original.pdf",
+      "sha256": "0a8ab48739c5e0fd8916ca331d8d3611676aa9b178fc42a9d0f1c208c3b9b061",
+      "changes": [
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "reaction",
+              "related_id": "doc-cz-dd-2026-10-10-ns-nsz-msp-mv-ppr-infz-tp",
+              "semantic": "PROCEDURAL_STEP",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-pcr-pp-2026-10-26-ppr-53675-8-cj-2026-990810",
+                "pdf_sha256": "0a8ab48739c5e0fd8916ca331d8d3611676aa9b178fc42a9d0f1c208c3b9b061",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-dd-2026-10-10-ns-nsz-msp-mv-ppr-infz-tp",
+                "pdf_sha256": "6c706aeb32f913b9e5bdc959c3d11b25cf5c92efeca4e2e978bb530d56fb4b98"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-vsz-pha-2026-10-27-1-vzn-1678-2026-173",
+      "pdf": "documents/report-04082026-010/142-vsz-praha-1-vzn-1678-2026-173-2026-10-27-original.pdf",
+      "sha256": "9c892913fb7e98178ff8a92b50a059df37de43caeb1a1499df1ae203ff9eb54b",
+      "changes": [
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "reaction",
+              "related_id": "doc-cz-dd-2026-10-06-nsz-vsz-spolecne-dukazni-doplneni",
+              "semantic": "DIRECT_RESPONSE_MULTI",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-vsz-pha-2026-10-27-1-vzn-1678-2026-173",
+                "pdf_sha256": "9c892913fb7e98178ff8a92b50a059df37de43caeb1a1499df1ae203ff9eb54b",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-dd-2026-10-06-nsz-vsz-spolecne-dukazni-doplneni",
+                "pdf_sha256": "2d96160c68d5cc8a7f696627d8e3599f604edf25f5ca4a31227375e963d1c1fa"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-pcr-krpo-2026-10-30-krpm-145410-2",
+      "pdf": "documents/originaly-2026-11-02/2026-10-30-krpm-145410.pdf",
+      "sha256": "e4f9ea7d53725f2efb28f2655824b70ab89611e256681a4e3fed170e5b6b45e1",
+      "changes": [
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "remedy",
+              "related_id": "doc-cz-ekk-2026-11-03-stiznost-krpm-145410",
+              "semantic": "PROCEDURAL_COMPLAINT",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-ekk-2026-11-03-stiznost-krpm-145410",
+                "pdf_sha256": "22592920d19ceeb7e1a3eca50d828f37a812a663b2f893360928b378ef5a4db1",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-pcr-krpo-2026-10-30-krpm-145410-2",
+                "pdf_sha256": "e4f9ea7d53725f2efb28f2655824b70ab89611e256681a4e3fed170e5b6b45e1"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-os-pro-2026-10-30-15-nt-3105-vyrozumeni",
+      "pdf": "documents/originaly-2026-11-02/2026-10-30-os-prostejov-15-nt-3105.pdf",
+      "sha256": "e5ac1932cd5d7ce624b0f280b598f6d2ab01b586b619063a93f461619f0dc2f3",
+      "changes": [
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "remedy",
+              "related_id": "doc-cz-dd-2026-11-04-os-pro-stiznosti-obhajoba",
+              "semantic": "OBJECTION_TO_HANDLING",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-dd-2026-11-04-os-pro-stiznosti-obhajoba",
+                "pdf_sha256": "c5f9d2b47686d4bbf45fedb38d33773835cd10a703f77f9bf6857941bbd072db",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-os-pro-2026-10-30-15-nt-3105-vyrozumeni",
+                "pdf_sha256": "e5ac1932cd5d7ce624b0f280b598f6d2ab01b586b619063a93f461619f0dc2f3"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-os-pro-2026-10-30-15-nt-3103-vyrozumeni",
+      "pdf": "documents/originaly-2026-11-02/2026-10-30-os-prostejov-15-nt-3103.pdf",
+      "sha256": "376f2c0961683ac56032e990b988ccf03cb076392494a62caae771b0a03cece8",
+      "changes": [
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "remedy",
+              "related_id": "doc-cz-dd-2026-11-04-os-pro-stiznosti-obhajoba",
+              "semantic": "OBJECTION_TO_HANDLING",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-dd-2026-11-04-os-pro-stiznosti-obhajoba",
+                "pdf_sha256": "c5f9d2b47686d4bbf45fedb38d33773835cd10a703f77f9bf6857941bbd072db",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-os-pro-2026-10-30-15-nt-3103-vyrozumeni",
+                "pdf_sha256": "376f2c0961683ac56032e990b988ccf03cb076392494a62caae771b0a03cece8"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-os-pro-2026-11-02-15-nt-3104-2026-341",
+      "pdf": "documents/2026-11-04/2026-11-02-os-pro-15-nt-3104-341-redigovana-kopie.pdf",
+      "sha256": "ed74f8cb1745310005d751071c69b339458a708018027dbb66288c8cf7130245",
+      "changes": [
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "reaction",
+              "related_id": "doc-cz-dd-2026-10-01-os-pro-bezplatna-obhajoba-15nt3104-3106",
+              "semantic": "DIRECT_DECISION",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-os-pro-2026-11-02-15-nt-3104-2026-341",
+                "pdf_sha256": "ed74f8cb1745310005d751071c69b339458a708018027dbb66288c8cf7130245",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-dd-2026-10-01-os-pro-bezplatna-obhajoba-15nt3104-3106",
+                "pdf_sha256": "931408f1493e0a8d0a00f16ad1813bd11f41d592b4c13a73b6d535c587acb1a0"
+              }
+            },
+            {
+              "field": "remedy",
+              "related_id": "doc-cz-dd-2026-11-04-os-pro-stiznosti-obhajoba",
+              "semantic": "FORMAL_REMEDY",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-dd-2026-11-04-os-pro-stiznosti-obhajoba",
+                "pdf_sha256": "c5f9d2b47686d4bbf45fedb38d33773835cd10a703f77f9bf6857941bbd072db",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-os-pro-2026-11-02-15-nt-3104-2026-341",
+                "pdf_sha256": "ed74f8cb1745310005d751071c69b339458a708018027dbb66288c8cf7130245"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-os-pro-2026-11-02-15-nt-3106-2026-337",
+      "pdf": "documents/2026-11-04/2026-11-02-os-pro-15-nt-3106-337-redigovana-kopie.pdf",
+      "sha256": "d8d4ca6e0ef28ea1055e523dd09c4143653cb0070f56c8a27c4856baa7f0dbc3",
+      "changes": [
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "reaction",
+              "related_id": "doc-cz-dd-2026-10-01-os-pro-bezplatna-obhajoba-15nt3104-3106",
+              "semantic": "DIRECT_DECISION",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-os-pro-2026-11-02-15-nt-3106-2026-337",
+                "pdf_sha256": "d8d4ca6e0ef28ea1055e523dd09c4143653cb0070f56c8a27c4856baa7f0dbc3",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-dd-2026-10-01-os-pro-bezplatna-obhajoba-15nt3104-3106",
+                "pdf_sha256": "931408f1493e0a8d0a00f16ad1813bd11f41d592b4c13a73b6d535c587acb1a0"
+              }
+            },
+            {
+              "field": "remedy",
+              "related_id": "doc-cz-dd-2026-11-04-os-pro-stiznosti-obhajoba",
+              "semantic": "FORMAL_REMEDY",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-dd-2026-11-04-os-pro-stiznosti-obhajoba",
+                "pdf_sha256": "c5f9d2b47686d4bbf45fedb38d33773835cd10a703f77f9bf6857941bbd072db",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-os-pro-2026-11-02-15-nt-3106-2026-337",
+                "pdf_sha256": "d8d4ca6e0ef28ea1055e523dd09c4143653cb0070f56c8a27c4856baa7f0dbc3"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-batch-2026-11-25-41-uoou-doplneni-stiznosti-ct-rrtv",
+      "pdf": "documents/2026-11-16/41-uoou-doplneni-stiznosti-ct-rrtv-verejna-kopie.pdf",
+      "sha256": "fcf04f5f985bc5f8535b69738f85672f47db3a7beb8788059dbfafe4c5176096",
+      "changes": [
+        {
+          "field": "relations",
+          "before_present": true,
+          "before": [],
+          "after": [
+            {
+              "type": "reakce_na",
+              "target_id": "doc-cz-uoou-2026-10-23-uoou-05032-26-6"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-ucc-2026-12-03-ms-praha-spravni-zaloba-mk-66428",
+      "pdf": "documents/2026-12-03/ucc-zaloba-2026-12-03-verejna-kopie.pdf",
+      "sha256": "73f24feb719541b2ef466e72b37debe3cfbf7f427dc1c690af8fe008133cc548",
+      "changes": [
+        {
+          "field": "relations",
+          "before_present": true,
+          "before": [],
+          "after": [
+            {
+              "type": "reakce_na",
+              "target_id": "doc-cz-mk-2026-11-27-mk-66428-2026-olp"
+            }
+          ]
+        },
+        {
+          "field": "recipients",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "institution_id": "CZ-MS-PHA",
+              "role": "primary",
+              "reference": "",
+              "recipient_evidence_v1": {
+                "basis": "source_page_review",
+                "pdf_sha256": "73f24feb719541b2ef466e72b37debe3cfbf7f427dc1c690af8fe008133cc548",
+                "page": 1,
+                "reconcile_prior_reference": "MK 66428/2026 OLP; MK 53547/2026 SOCNS; MK-S 6893/2026 SOCNS"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-2026-11-29-soudy-cak-dukazni-dodatek",
+      "pdf": "documents/2026-11-29/soudy-cak-dukazni-dodatek-verejna-kopie.pdf",
+      "sha256": "01367cfb7ea8c968543a81413bfbe392af8a407f897d7caa87f8e34fc12ff08e",
+      "changes": [
+        {
+          "field": "recipients",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "institution_id": "CZ-KS-BRN",
+              "role": "primary",
+              "reference": "",
+              "subject_cs": "Společný důkazní dodatek krajskému soudu",
+              "subject_en": "Joint evidentiary supplement to the regional court",
+              "recipient_evidence_v1": {
+                "basis": "source_page_review",
+                "pdf_sha256": "01367cfb7ea8c968543a81413bfbe392af8a407f897d7caa87f8e34fc12ff08e",
+                "page": 1
+              }
+            },
+            {
+              "institution_id": "CZ-CAK",
+              "role": "simultaneous",
+              "reference": "10.01-000800/26-0009",
+              "subject_cs": "Společný důkazní dodatek České advokátní komoře",
+              "subject_en": "Joint evidentiary supplement to the Czech Bar Association",
+              "recipient_evidence_v1": {
+                "basis": "source_page_review",
+                "pdf_sha256": "01367cfb7ea8c968543a81413bfbe392af8a407f897d7caa87f8e34fc12ff08e",
+                "page": 1
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-mk-2026-11-27-mk-66428-2026-olp",
+      "pdf": "documents/2026-11-27/mk-66428-2026-olp-verejna-kopie.pdf",
+      "sha256": "30dcd3dc1f7dfde8c8d28757ca6e77297795637a769e09e095918fb42f67a42a",
+      "changes": [
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "reaction",
+              "related_id": "doc-cz-dd-2026-10-28-mk-dodatek-rozkladu-universal-church-of-cannabis",
+              "semantic": "RECAPITULATION",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-mk-2026-11-27-mk-66428-2026-olp",
+                "pdf_sha256": "30dcd3dc1f7dfde8c8d28757ca6e77297795637a769e09e095918fb42f67a42a",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-dd-2026-10-28-mk-dodatek-rozkladu-universal-church-of-cannabis",
+                "pdf_sha256": "23c6f669eaa1654ac12f9ab1c21ee71566d8b0bf538c4ca9c9f7dcab5451a7d9"
+              }
+            },
+            {
+              "field": "remedy",
+              "related_id": "doc-cz-ucc-2026-12-03-ms-praha-spravni-zaloba-mk-66428",
+              "semantic": "JUDICIAL_CHALLENGE",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-ucc-2026-12-03-ms-praha-spravni-zaloba-mk-66428",
+                "pdf_sha256": "73f24feb719541b2ef466e72b37debe3cfbf7f427dc1c690af8fe008133cc548",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-mk-2026-11-27-mk-66428-2026-olp",
+                "pdf_sha256": "30dcd3dc1f7dfde8c8d28757ca6e77297795637a769e09e095918fb42f67a42a"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-2026-12-16-uoou-05032-26-8",
+      "pdf": "documents/2026-12-16/2026-12-16-uoou-05032-26-8.pdf",
+      "sha256": "dbfc5779423e42a1434012f2b50daeb0df28edf69fef4c4f25f8159c7c370581",
+      "changes": [
+        {
+          "field": "relations",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "type": "reakce_na",
+              "target_id": "doc-cz-batch-2026-11-25-41-uoou-doplneni-stiznosti-ct-rrtv"
+            }
+          ]
+        },
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "reaction",
+              "related_id": "doc-cz-batch-2026-11-25-41-uoou-doplneni-stiznosti-ct-rrtv",
+              "semantic": "PROCEDURAL_ACK",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-2026-12-16-uoou-05032-26-8",
+                "pdf_sha256": "dbfc5779423e42a1434012f2b50daeb0df28edf69fef4c4f25f8159c7c370581",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-batch-2026-11-25-41-uoou-doplneni-stiznosti-ct-rrtv",
+                "pdf_sha256": "fcf04f5f985bc5f8535b69738f85672f47db3a7beb8788059dbfafe4c5176096"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-2026-11-27-mk-74550-2026-socns",
+      "pdf": "documents/2026-11-27/2026-11-27-mk-74550-2026-socns-verejna-kopie.pdf",
+      "sha256": "30b4cf415dfc991d53e9073695a06c08fd5815e2a8f99defa8b77ea50e73c4c9",
+      "changes": [
+        {
+          "field": "relations",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "type": "souvisi",
+              "target_id": "doc-cz-2026-11-26-mk-73952-2026-socns"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-2026-12-09-ms-praha-9-a-84-2026-vyzva",
+      "pdf": "documents/2026-12-09/2026-12-09-ms-praha-9-a-84-2026-vyzva-verejna-kopie.pdf",
+      "sha256": "2544a76eca18e1b6abb55152aa727e1542a407275c6ff51ce7e0e671e38fd067",
+      "changes": [
+        {
+          "field": "relations",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "type": "reakce_na",
+              "target_id": "doc-cz-ucc-2026-12-03-ms-praha-spravni-zaloba-mk-66428"
+            },
+            {
+              "type": "souvisi",
+              "target_id": "doc-cz-mk-2026-11-27-mk-66428-2026-olp"
+            }
+          ]
+        },
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "reaction",
+              "related_id": "doc-cz-ucc-2026-12-03-ms-praha-spravni-zaloba-mk-66428",
+              "semantic": "PROCEDURAL_STEP",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-2026-12-09-ms-praha-9-a-84-2026-vyzva",
+                "pdf_sha256": "2544a76eca18e1b6abb55152aa727e1542a407275c6ff51ce7e0e671e38fd067",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-ucc-2026-12-03-ms-praha-spravni-zaloba-mk-66428",
+                "pdf_sha256": "73f24feb719541b2ef466e72b37debe3cfbf7f427dc1c690af8fe008133cc548"
+              }
+            },
+            {
+              "field": "remedy",
+              "related_id": "doc-cz-2026-12-13-ms-praha-9-a-84-2026-odstraneni-vady",
+              "semantic": "PROCEDURAL_REPLY",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-2026-12-13-ms-praha-9-a-84-2026-odstraneni-vady",
+                "pdf_sha256": "b97852b47eb0a192aa78dfc7f7d38cee6a170c3904f6ed98524957df04a13641",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-2026-12-09-ms-praha-9-a-84-2026-vyzva",
+                "pdf_sha256": "2544a76eca18e1b6abb55152aa727e1542a407275c6ff51ce7e0e671e38fd067"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-2026-12-08-mv-181446-2-tp-2026",
+      "pdf": "documents/2026-12-08/2026-12-08-mv-181446-2-tp-2026-verejna-kopie.pdf",
+      "sha256": "808d1a469b794d9e82bfa21d4999899034fad276f6dc0dbf87776457ae9c209b",
+      "changes": [
+        {
+          "field": "relations",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "type": "souvisi",
+              "target_id": "doc-cz-pcr-krpo-2026-10-30-krpm-145410-2"
+            },
+            {
+              "type": "souvisi",
+              "target_id": "doc-cz-batch-2026-11-25-13-krp-msk-krpt-276756-6"
+            },
+            {
+              "type": "reakce_na",
+              "target_id": "doc-cz-ekk-2026-11-03-stiznost-krpm-145410"
+            }
+          ]
+        },
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "reaction",
+              "related_id": "doc-cz-ekk-2026-11-03-stiznost-krpm-145410",
+              "semantic": "PROCEDURAL_STEP",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-2026-12-08-mv-181446-2-tp-2026",
+                "pdf_sha256": "808d1a469b794d9e82bfa21d4999899034fad276f6dc0dbf87776457ae9c209b",
+                "page": 4
+              },
+              "other": {
+                "document_id": "doc-cz-ekk-2026-11-03-stiznost-krpm-145410",
+                "pdf_sha256": "22592920d19ceeb7e1a3eca50d828f37a812a663b2f893360928b378ef5a4db1"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-2026-11-27-nss-10-as-210-2026-25",
+      "pdf": "documents/2026-11-27/2026-11-27-nss-10-as-210-2026-25-verejna-kopie.pdf",
+      "sha256": "dfc6a66b9decf24cba556b3dd5eec494521b0ff80bf937ab68143d402877326b",
+      "changes": [
+        {
+          "field": "relations",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "type": "souvisi",
+              "target_id": "doc-cz-ms-pha-2026-10-12-18-a-23-2026-209"
+            },
+            {
+              "type": "souvisi",
+              "target_id": "doc-cz-dd-2026-10-30-kasacni-msp-18a23"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-2026-11-26-mk-73952-2026-socns",
+      "pdf": "documents/2026-11-26/2026-11-26-mk-73952-2026-socns-verejna-kopie.pdf",
+      "sha256": "59be448ffa2b1b67f1294d47efedb7de1417df7f5e6c8dd57faf1bf4f556eb5e",
+      "changes": [
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "remedy",
+              "related_id": "doc-cz-2026-11-29-mk-73952-2026-rozklad",
+              "semantic": "FORMAL_REMEDY",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-2026-11-29-mk-73952-2026-rozklad",
+                "pdf_sha256": "34ced864d6b7bb8a116de2c980654e04072af3a2f218e5dd7c0abf3e926f0272",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-2026-11-26-mk-73952-2026-socns",
+                "pdf_sha256": "59be448ffa2b1b67f1294d47efedb7de1417df7f5e6c8dd57faf1bf4f556eb5e"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-2026-11-25-os-prostejov-cak-stiznost",
+      "pdf": "documents/2026-11-25/2026-11-25-os-prostejov-cak-stiznost.pdf",
+      "sha256": "a4b3422a53c8dcf39768a6d0b57c66a72a0bb8fb410fb7619ddf39ab07dbd8fc",
+      "changes": [
+        {
+          "field": "recipients",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "institution_id": "CZ-OS-PRO",
+              "role": "primary",
+              "reference": "15 Nt 3103/2026; 15 Nt 3105/2026",
+              "subject_cs": "Společná stížnost ve věci neustanovení advokáta",
+              "subject_en": "Joint complaint concerning failure to appoint counsel",
+              "recipient_evidence_v1": {
+                "basis": "source_page_review",
+                "pdf_sha256": "a4b3422a53c8dcf39768a6d0b57c66a72a0bb8fb410fb7619ddf39ab07dbd8fc",
+                "page": 1
+              }
+            },
+            {
+              "institution_id": "CZ-CAK",
+              "role": "simultaneous",
+              "reference": "10.01-000800/26-0009",
+              "subject_cs": "Společná stížnost ve věci určení advokáta",
+              "subject_en": "Joint complaint concerning appointment of counsel",
+              "recipient_evidence_v1": {
+                "basis": "source_page_review",
+                "pdf_sha256": "a4b3422a53c8dcf39768a6d0b57c66a72a0bb8fb410fb7619ddf39ab07dbd8fc",
+                "page": 1
+              }
+            },
+            {
+              "institution_id": "CZ-US",
+              "role": "copy",
+              "reference": "I. ÚS 3406/26; II. ÚS 3407/26",
+              "subject_cs": "Stížnost zaslaná na vědomí",
+              "subject_en": "Complaint copied for information",
+              "recipient_evidence_v1": {
+                "basis": "source_page_review",
+                "pdf_sha256": "a4b3422a53c8dcf39768a6d0b57c66a72a0bb8fb410fb7619ddf39ab07dbd8fc",
+                "page": 1
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-2026-12-03-ks-brno-8-to-425-2026-580",
+      "pdf": "documents/2026-12-03/ks-brno-8-to-425-2026-580.pdf",
+      "sha256": "f43d30997fda898080d9c2406d64f3aca818b36ff2c9b261226be6c71ccfdfe1",
+      "changes": [
+        {
+          "field": "reference",
+          "before_present": false,
+          "before": null,
+          "after": "8 To 425/2026-580"
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-2026-11-18-kon-26457-2026",
+      "pdf": "documents/2026-11-18/2026-11-18-kon-26457-2026.pdf",
+      "sha256": "0beee75f9687416c203ef30b6be4c04bcad92c8cd8a62b8f53aa0279a4c58e05",
+      "changes": [
+        {
+          "field": "reference",
+          "before_present": false,
+          "before": null,
+          "after": "KON 26457/2026; DOP 4440/2026"
+        },
+        {
+          "field": "relations",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "type": "reakce_na",
+              "target_id": "doc-cz-2026-11-12-konice-dop-4440-2026-zpristupneni-spisu"
+            }
+          ]
+        },
+        {
+          "field": "godot_relation_evidence_v1",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "field": "reaction",
+              "related_id": "doc-cz-2026-11-12-konice-dop-4440-2026-zpristupneni-spisu",
+              "semantic": "DIRECT_RESPONSE",
+              "basis": "source_page_review",
+              "witness": {
+                "document_id": "doc-cz-2026-11-18-kon-26457-2026",
+                "pdf_sha256": "0beee75f9687416c203ef30b6be4c04bcad92c8cd8a62b8f53aa0279a4c58e05",
+                "page": 1
+              },
+              "other": {
+                "document_id": "doc-cz-2026-11-12-konice-dop-4440-2026-zpristupneni-spisu",
+                "pdf_sha256": "324e904680b1f4294c734537ed357219ea3ff166fb61b42807b1a496cc26b0dc"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-2026-11-11-ct-10-c-69-2026",
+      "pdf": "documents/2026-11-11/2026-11-11-ct-10-c-69-2026.pdf",
+      "sha256": "472a5ba8bf108bf1fd245e8b0e33b3b084389cf9127870b5d0d3e66573d89e41",
+      "changes": [
+        {
+          "field": "reference",
+          "before_present": false,
+          "before": null,
+          "after": "10 C 69/2026"
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-2026-11-29-mk-73952-2026-rozklad",
+      "pdf": "documents/2026-11-29/mk-73952-2026-rozklad.pdf",
+      "sha256": "34ced864d6b7bb8a116de2c980654e04072af3a2f218e5dd7c0abf3e926f0272",
+      "changes": [
+        {
+          "field": "relations",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "type": "reakce_na",
+              "target_id": "doc-cz-2026-11-26-mk-73952-2026-socns"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-2026-12-13-ms-praha-9-a-84-2026-odstraneni-vady",
+      "pdf": "documents/2026-12-13/2026-12-13-ms-praha-9-a-84-2026-odstraneni-vady.pdf",
+      "sha256": "b97852b47eb0a192aa78dfc7f7d38cee6a170c3904f6ed98524957df04a13641",
+      "changes": [
+        {
+          "field": "relations",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "type": "reakce_na",
+              "target_id": "doc-cz-2026-12-09-ms-praha-9-a-84-2026-vyzva"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-2026-11-06-os-prostejov-15-nt-3104-3106-doplneni-stiznosti",
+      "pdf": "documents/2026-11-06/2026-11-06-os-prostejov-15-nt-3104-3106-doplneni-stiznosti.pdf",
+      "sha256": "0f466dde38e32cf8c8e627633e592ddfee7d48229b89ce13d6ce17144c9b790b",
+      "changes": [
+        {
+          "field": "recipients",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "institution_id": "CZ-KS-BRN",
+              "role": "primary",
+              "reference": "",
+              "subject_cs": "Doplnění dvou stížností předkládaných krajskému soudu prostřednictvím okresního soudu",
+              "subject_en": "Supplement to two complaints to the regional court via the district court",
+              "recipient_evidence_v1": {
+                "basis": "source_page_review",
+                "pdf_sha256": "0f466dde38e32cf8c8e627633e592ddfee7d48229b89ce13d6ce17144c9b790b",
+                "page": 1
+              }
+            },
+            {
+              "institution_id": "CZ-OS-PRO",
+              "role": "through",
+              "reference": "15 Nt 3104/2026; 15 Nt 3106/2026",
+              "subject_cs": "Doplnění stížností prostřednictvím OS; žádost o úkony ve spisech",
+              "subject_en": "Complaint supplement via the district court; request for procedural steps",
+              "recipient_evidence_v1": {
+                "basis": "source_page_review",
+                "pdf_sha256": "0f466dde38e32cf8c8e627633e592ddfee7d48229b89ce13d6ce17144c9b790b",
+                "page": 1
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-2026-11-25-uoou-nsz-sin-55-72-spojeni-odvolani",
+      "pdf": "documents/2026-11-25/2026-11-25-uoou-nsz-sin-55-72-spojeni-odvolani.pdf",
+      "sha256": "07f42cb0cd4c5bed9caf99bea68fb339c4182067029d0c7f94541ea78d607565",
+      "changes": [
+        {
+          "field": "recipients",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "institution_id": "CZ-UOOU",
+              "role": "primary",
+              "reference": "UOOU-05841/26",
+              "subject_cs": "Návrh na spojení řízení a odvolání",
+              "subject_en": "Request to join proceedings and appeal",
+              "recipient_evidence_v1": {
+                "basis": "source_page_review",
+                "pdf_sha256": "07f42cb0cd4c5bed9caf99bea68fb339c4182067029d0c7f94541ea78d607565",
+                "page": 1
+              }
+            },
+            {
+              "institution_id": "CZ-NSZ",
+              "role": "simultaneous",
+              "reference": "SIN 55/2026; SIN 72/2026",
+              "subject_cs": "Současné adresování odvolání NSZ",
+              "subject_en": "Appeal also addressed to the NSZ",
+              "recipient_evidence_v1": {
+                "basis": "source_page_review",
+                "pdf_sha256": "07f42cb0cd4c5bed9caf99bea68fb339c4182067029d0c7f94541ea78d607565",
+                "page": 1
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-2026-11-18-uoou-nsz-sin-55-2026-51-odvolani",
+      "pdf": "documents/2026-11-18/2026-11-18-uoou-nsz-sin-55-2026-51-odvolani.pdf",
+      "sha256": "c805466603c62d3825684f4f7b899341fa9b16649a5395c96e243a12c9809b74",
+      "changes": [
+        {
+          "field": "recipients",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "institution_id": "CZ-UOOU",
+              "role": "primary",
+              "reference": "UOOU-05841/26",
+              "subject_cs": "Odvolání proti odmítnutí informací NSZ",
+              "subject_en": "Appeal against the NSZ refusal of information",
+              "recipient_evidence_v1": {
+                "basis": "source_page_review",
+                "pdf_sha256": "c805466603c62d3825684f4f7b899341fa9b16649a5395c96e243a12c9809b74",
+                "page": 1
+              }
+            },
+            {
+              "institution_id": "CZ-NSZ",
+              "role": "through",
+              "reference": "SIN 55/2026",
+              "subject_cs": "Odvolání prostřednictvím povinného subjektu",
+              "subject_en": "Appeal via the obligated institution",
+              "recipient_evidence_v1": {
+                "basis": "source_page_review",
+                "pdf_sha256": "c805466603c62d3825684f4f7b899341fa9b16649a5395c96e243a12c9809b74",
+                "page": 1
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-2026-12-13-os-prostejov-zadost-ustanoveni-obhajcu",
+      "pdf": "documents/2026-12-13/2026-12-13-os-prostejov-zadost-ustanoveni-obhajcu.pdf",
+      "sha256": "d70f9e386335110f60d27ba728f4520b732ffaf8d94e0efd6b62001f8bd1f8b9",
+      "changes": [
+        {
+          "field": "recipients",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "institution_id": "CZ-OS-PRO",
+              "role": "primary",
+              "reference": "15 Nt 3104/2026; 15 Nt 3106/2026",
+              "subject_cs": "Odpověď na výzvy a žádost o okamžité ustanovení obhájců",
+              "subject_en": "Response to court notices and request for immediate appointment of counsel",
+              "recipient_evidence_v1": {
+                "basis": "source_page_review",
+                "pdf_sha256": "d70f9e386335110f60d27ba728f4520b732ffaf8d94e0efd6b62001f8bd1f8b9",
+                "page": 1
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "doc-cz-2026-11-20-ks-brno-doplneni-zasahove-zaloby-nsz",
+      "pdf": "documents/2026-11-20/2026-11-20-ks-brno-doplneni-zasahove-zaloby-nsz.pdf",
+      "sha256": "ff64c35f15aaebf60ab7f2df236ee6ac907bff4ef747f8936d74544168e1055c",
+      "changes": [
+        {
+          "field": "recipients",
+          "before_present": false,
+          "before": null,
+          "after": [
+            {
+              "institution_id": "CZ-KS-BRN",
+              "role": "primary",
+              "reference": "",
+              "subject_cs": "Doplnění zásahové žaloby a nové důkazní návrhy",
+              "subject_en": "Supplement to action against interference and new evidentiary proposals",
+              "recipient_evidence_v1": {
+                "basis": "source_page_review",
+                "pdf_sha256": "ff64c35f15aaebf60ab7f2df236ee6ac907bff4ef747f8936d74544168e1055c",
+                "page": 1
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "endpoints": [
+    {
+      "id": "doc-cs-dd-2026-08-31-slalom-augsep-043",
+      "pdf": "documents/justice-slalom/2026-08/043-podani-2026-08-31.pdf",
+      "sha256": "6feeec5eb0ed4c546ed905cd0ee6d81277a91a1441986127c6d9bd388d036ea2",
+      "pages": []
+    },
+    {
+      "id": "doc-cs-dd-2026-09-03-slalom-augsep-016",
+      "pdf": "documents/justice-slalom/2026-09/016-podani-2026-09-03.pdf",
+      "sha256": "0a99261842643d521c54d2af24211e839da83ff57759621defd3e41c57b10535",
+      "pages": []
+    },
+    {
+      "id": "doc-cs-dd-2026-09-21-slalom-augsep-005",
+      "pdf": "documents/justice-slalom/2026-09/005-podani-2026-09-21.pdf",
+      "sha256": "f6c5decb44275ebb6b20f3874e62ce27298032972874e16e987a2b947ca0b716",
+      "pages": []
+    },
+    {
+      "id": "doc-cz-2026-11-06-os-prostejov-15-nt-3104-3106-doplneni-stiznosti",
+      "pdf": "documents/2026-11-06/2026-11-06-os-prostejov-15-nt-3104-3106-doplneni-stiznosti.pdf",
+      "sha256": "0f466dde38e32cf8c8e627633e592ddfee7d48229b89ce13d6ce17144c9b790b",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-2026-11-11-ct-10-c-69-2026",
+      "pdf": "documents/2026-11-11/2026-11-11-ct-10-c-69-2026.pdf",
+      "sha256": "472a5ba8bf108bf1fd245e8b0e33b3b084389cf9127870b5d0d3e66573d89e41",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-2026-11-12-konice-dop-4440-2026-zpristupneni-spisu",
+      "pdf": "documents/2026-11-12/konice-dop-4440-2026-zpristupneni-spisu.pdf",
+      "sha256": "324e904680b1f4294c734537ed357219ea3ff166fb61b42807b1a496cc26b0dc",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-2026-11-18-kon-26457-2026",
+      "pdf": "documents/2026-11-18/2026-11-18-kon-26457-2026.pdf",
+      "sha256": "0beee75f9687416c203ef30b6be4c04bcad92c8cd8a62b8f53aa0279a4c58e05",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-2026-11-18-uoou-nsz-sin-55-2026-51-odvolani",
+      "pdf": "documents/2026-11-18/2026-11-18-uoou-nsz-sin-55-2026-51-odvolani.pdf",
+      "sha256": "c805466603c62d3825684f4f7b899341fa9b16649a5395c96e243a12c9809b74",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-2026-11-20-ks-brno-doplneni-zasahove-zaloby-nsz",
+      "pdf": "documents/2026-11-20/2026-11-20-ks-brno-doplneni-zasahove-zaloby-nsz.pdf",
+      "sha256": "ff64c35f15aaebf60ab7f2df236ee6ac907bff4ef747f8936d74544168e1055c",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-2026-11-25-os-prostejov-cak-stiznost",
+      "pdf": "documents/2026-11-25/2026-11-25-os-prostejov-cak-stiznost.pdf",
+      "sha256": "a4b3422a53c8dcf39768a6d0b57c66a72a0bb8fb410fb7619ddf39ab07dbd8fc",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-2026-11-25-uoou-nsz-sin-55-72-spojeni-odvolani",
+      "pdf": "documents/2026-11-25/2026-11-25-uoou-nsz-sin-55-72-spojeni-odvolani.pdf",
+      "sha256": "07f42cb0cd4c5bed9caf99bea68fb339c4182067029d0c7f94541ea78d607565",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-2026-11-26-mk-73952-2026-socns",
+      "pdf": "documents/2026-11-26/2026-11-26-mk-73952-2026-socns-verejna-kopie.pdf",
+      "sha256": "59be448ffa2b1b67f1294d47efedb7de1417df7f5e6c8dd57faf1bf4f556eb5e",
+      "pages": [
+        1,
+        3
+      ]
+    },
+    {
+      "id": "doc-cz-2026-11-27-mk-74550-2026-socns",
+      "pdf": "documents/2026-11-27/2026-11-27-mk-74550-2026-socns-verejna-kopie.pdf",
+      "sha256": "30b4cf415dfc991d53e9073695a06c08fd5815e2a8f99defa8b77ea50e73c4c9",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-2026-11-27-nss-10-as-210-2026-25",
+      "pdf": "documents/2026-11-27/2026-11-27-nss-10-as-210-2026-25-verejna-kopie.pdf",
+      "sha256": "dfc6a66b9decf24cba556b3dd5eec494521b0ff80bf937ab68143d402877326b",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-2026-11-29-mk-73952-2026-rozklad",
+      "pdf": "documents/2026-11-29/mk-73952-2026-rozklad.pdf",
+      "sha256": "34ced864d6b7bb8a116de2c980654e04072af3a2f218e5dd7c0abf3e926f0272",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-2026-11-29-soudy-cak-dukazni-dodatek",
+      "pdf": "documents/2026-11-29/soudy-cak-dukazni-dodatek-verejna-kopie.pdf",
+      "sha256": "01367cfb7ea8c968543a81413bfbe392af8a407f897d7caa87f8e34fc12ff08e",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-2026-12-03-ks-brno-8-to-425-2026-580",
+      "pdf": "documents/2026-12-03/ks-brno-8-to-425-2026-580.pdf",
+      "sha256": "f43d30997fda898080d9c2406d64f3aca818b36ff2c9b261226be6c71ccfdfe1",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-2026-12-08-mv-181446-2-tp-2026",
+      "pdf": "documents/2026-12-08/2026-12-08-mv-181446-2-tp-2026-verejna-kopie.pdf",
+      "sha256": "808d1a469b794d9e82bfa21d4999899034fad276f6dc0dbf87776457ae9c209b",
+      "pages": [
+        3,
+        4
+      ]
+    },
+    {
+      "id": "doc-cz-2026-12-09-ms-praha-9-a-84-2026-vyzva",
+      "pdf": "documents/2026-12-09/2026-12-09-ms-praha-9-a-84-2026-vyzva-verejna-kopie.pdf",
+      "sha256": "2544a76eca18e1b6abb55152aa727e1542a407275c6ff51ce7e0e671e38fd067",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-2026-12-13-ms-praha-9-a-84-2026-odstraneni-vady",
+      "pdf": "documents/2026-12-13/2026-12-13-ms-praha-9-a-84-2026-odstraneni-vady.pdf",
+      "sha256": "b97852b47eb0a192aa78dfc7f7d38cee6a170c3904f6ed98524957df04a13641",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-2026-12-13-os-prostejov-zadost-ustanoveni-obhajcu",
+      "pdf": "documents/2026-12-13/2026-12-13-os-prostejov-zadost-ustanoveni-obhajcu.pdf",
+      "sha256": "d70f9e386335110f60d27ba728f4520b732ffaf8d94e0efd6b62001f8bd1f8b9",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-2026-12-16-uoou-05032-26-8",
+      "pdf": "documents/2026-12-16/2026-12-16-uoou-05032-26-8.pdf",
+      "sha256": "dbfc5779423e42a1434012f2b50daeb0df28edf69fef4c4f25f8159c7c370581",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-batch-2026-11-25-13-krp-msk-krpt-276756-6",
+      "pdf": "documents/2026-11-09/13-krp-msk-krpt-276756-6-verejna-kopie.pdf",
+      "sha256": "59f1c2700ae398237766902e2bb7ade560434483c994c4524594a2c3ee2e6bfe",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-batch-2026-11-25-41-uoou-doplneni-stiznosti-ct-rrtv",
+      "pdf": "documents/2026-11-16/41-uoou-doplneni-stiznosti-ct-rrtv-verejna-kopie.pdf",
+      "sha256": "fcf04f5f985bc5f8535b69738f85672f47db3a7beb8788059dbfafe4c5176096",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-cak-2026-10-15-10-32-000925-26-0002",
+      "pdf": "documents/report-04082026-010/123-cak-10-32-000925-26-0002-2026-10-15-original.pdf",
+      "sha256": "f96ad6a66c57b7678044f7da2a3ac5bd1c6aa6ae7f212a39f6d230eaff1c8e93",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-citc-2026-08-03-stiznost-kpr-5080-2026",
+      "pdf": "documents/justice-slalom/2026-08/011-podani-2026-08-03.pdf",
+      "sha256": "8afbe98e33691f50772ec39900b418ca1fcba3e3d09efd82d727d446a5da0945",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-citc-2026-08-10-stiznost-kpr-5772-2026-2",
+      "pdf": "documents/report-04082026-010/17-citc-opakovana-stiznost-kpr-5772-2026-2-2026-08-10.pdf",
+      "sha256": "4ff8a6ee12d39dd40d6f1244c17c94058380b159affe2304d1552f0a7b371b14",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-citc-2026-10-06-eu-ombudsman-euda-form-59936",
+      "pdf": "documents/report-04082026-010/112-complaint-european-ombudsman-euda-2026-10-06.pdf",
+      "sha256": "4389e972ef5877d1d9b56416c4b2062a1f3264a2603db2eb2a111423737b4148",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-dd-2026-07-10-slalom-06",
+      "pdf": "documents/justice-slalom/2026-07/06-podani-2026-07-10.pdf",
+      "sha256": "396d50bdbef705b9ddab35a7c602e202e1bbadff43f36e9bdd69c72fa93ec594",
+      "pages": []
+    },
+    {
+      "id": "doc-cz-dd-2026-07-26-slalom-07",
+      "pdf": "documents/justice-slalom/2026-07/07-podani-2026-07-26.pdf",
+      "sha256": "afbb23f879872f2fc4e653dc1252ede448d27f67f5156d3c4a3889dd87d7f9bf",
+      "pages": []
+    },
+    {
+      "id": "doc-cz-dd-2026-07-27-slalom-08",
+      "pdf": "documents/justice-slalom/2026-07/08-podani-2026-07-27.pdf",
+      "sha256": "f7c806923f3ab35b7ed57c6bf5899199dd8a944d805f3b08d2a09a5a35b61091",
+      "pages": []
+    },
+    {
+      "id": "doc-cz-dd-2026-07-31-odvolani-msz-sin-48-2026-12",
+      "pdf": "documents/justice-slalom/2026-07/18-podani-2026-07-31.pdf",
+      "sha256": "9521642e88f665536fe77582f3e0cf5a590e29d3479a47a6ab3d2ea0636fec7c",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-dd-2026-08-01-odvolani-nsz-sin-55-2026-19",
+      "pdf": "documents/justice-slalom/2026-07/36-podani-2026-08-01.pdf",
+      "sha256": "3244fce69214f31d3f34d6bb4bb3d22e05c30b5e9bf740f37adeaa1676b6ecc9",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-dd-2026-08-10-reakce-18-a-23-2026",
+      "pdf": "documents/report-04082026-010/21-dvorak-reakce-ms-praha-18-a-23-2026-2026-08-10.pdf",
+      "sha256": "a1c57fbbf3a019025ae9ef7a3f3fc6634da7661256037e20d2366cffff703a2f",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-dd-2026-08-10-stiznost-15-nt-3105-2026-54",
+      "pdf": "documents/justice-slalom/2026-08/058-podani-2026-08-10.pdf",
+      "sha256": "e9e4663d15f92fe8043ef3c63ba4b0c40f01940870cc806adcec59c785c87f7f",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-dd-2026-08-11-stiznost-15-nt-3103-2026-53",
+      "pdf": "documents/justice-slalom/2026-08/059-podani-2026-08-11.pdf",
+      "sha256": "801b1ddbea27f32699f9377c438053565f8fb9532874d2b1eab2612b9d151e61",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-dd-2026-08-15-doplneni-dohledu-vsz-praha-olomouc",
+      "pdf": "documents/justice-slalom/2026-08/073-podani-2026-08-15.pdf",
+      "sha256": "faf334b0482413b327b04db8d965e9eaa6f5a67f196e7b35270b325a88abef83",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-dd-2026-08-15-doplneni-prezkumu-msz-praha",
+      "pdf": "documents/justice-slalom/2026-08/033-podani-2026-08-15.pdf",
+      "sha256": "588fbf8a61b1f23e554b148f476f1b0987b8744014012b47891f45a71fdea324",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-dd-2026-08-15-doplneni-stiznosti-ministr-vnitra",
+      "pdf": "documents/justice-slalom/2026-08/026-podani-2026-08-15.pdf",
+      "sha256": "48bd07b4859bd00bbfc25ec256ed4ab3aaa4f52e35e77d5d2d4da282a1a5eda8",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-dd-2026-08-15-doplneni-zaloby-15-a-44-2026",
+      "pdf": "documents/justice-slalom/2026-08/028-podani-2026-08-15.pdf",
+      "sha256": "6083da23fe9c18aad71cfc1bc8826bcf377361a2b0017db9a918d561bdd06ebd",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-dd-2026-08-15-podnet-gibs",
+      "pdf": "documents/justice-slalom/2026-08/003-podani-2026-08-15.pdf",
+      "sha256": "79e53f70e0ab6b55697627990558327583295dc13c6e494e7338203b3bda310c",
+      "pages": [
+        2
+      ]
+    },
+    {
+      "id": "doc-cz-dd-2026-08-15-seste-doplneni-predzalobni-vyzvy-nsz",
+      "pdf": "documents/justice-slalom/2026-08/053-podani-2026-08-15.pdf",
+      "sha256": "b28d7d99a27d1ab47aa0dd0c9a0e9f528e233fe57502c5430516217d4e842a40",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-dd-2026-08-15-souhrnna-zprava-kpr-milost-amnestie",
+      "pdf": "documents/justice-slalom/2026-08/012-podani-2026-08-15.pdf",
+      "sha256": "a837cedec0432f247ccfed23e74bf60f6b509f5642da673670f858d8d98b04b6",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-dd-2026-08-15-zadost-prezkum-policejni-prezident",
+      "pdf": "documents/report-04082026-010/38-dvorak-zadost-prezkum-policejni-prezident-2026-08-15.pdf",
+      "sha256": "85eb830ad989b415d1db0611bc0c6e0216c1adc09d6fdd0d9ec9f01e9f1366e7",
+      "pages": [
+        2
+      ]
+    },
+    {
+      "id": "doc-cz-dd-2026-08-15-zadost-soucinnost-osz-prostejov",
+      "pdf": "documents/justice-slalom/2026-08/062-podani-2026-08-15.pdf",
+      "sha256": "a62959a5e98364fce55801222712e697446b24cfa0a9d3e7ca465028e4b82abc",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-dd-2026-09-13-ks-ksz-vsz-doplneni-stiznosti",
+      "pdf": "documents/justice-slalom/2026-09/019-podani-2026-09-13.pdf",
+      "sha256": "0683e7152a1618d8a7164d8add2cab4061730816f8f82b6d102b23f11a960c9c",
+      "pages": []
+    },
+    {
+      "id": "doc-cz-dd-2026-10-01-ms-pha-18-a-17-procesni-vyjadreni",
+      "pdf": "documents/justice-slalom/2026-10/087-podani-2026-10-01.pdf",
+      "sha256": "e42245fadb2463231115bd8c56da83acba68600d0bb0ecce844aea801a5f69fa",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-dd-2026-10-01-os-pro-bezplatna-obhajoba-15nt3104-3106",
+      "pdf": "documents/justice-slalom/2026-10/085-podani-2026-10-01.pdf",
+      "sha256": "931408f1493e0a8d0a00f16ad1813bd11f41d592b4c13a73b6d535c587acb1a0",
+      "pages": []
+    },
+    {
+      "id": "doc-cz-dd-2026-10-02-uoou-stiznost-necinnost",
+      "pdf": "documents/justice-slalom/2026-10/089-podani-2026-10-02-original.pdf",
+      "sha256": "49231ce896fba7157d621b0a2fe36f0d2f2727aa1ecc32a787c262fbaf007dcf",
+      "pages": []
+    },
+    {
+      "id": "doc-cz-dd-2026-10-04-ncoz-ms-pha-18-a-17-reakce",
+      "pdf": "documents/justice-slalom/2026-10/093-podani-2026-10-04.pdf",
+      "sha256": "4df53f5453adb6fb31c91ee1e4dfe9ee714b36f08a629dd090440adf1d50ee18",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-dd-2026-10-06-ms-praha-18a17-18a23-dukazni-doplneni",
+      "pdf": "documents/justice-slalom/2026-10/098-podani-2026-10-06-ms-praha-18a17-18a23.pdf",
+      "sha256": "b4a5b9c66e830db994c49697859182ee476d244c1ba886669e9bca5d437827f6",
+      "pages": []
+    },
+    {
+      "id": "doc-cz-dd-2026-10-06-nsz-vsz-spolecne-dukazni-doplneni",
+      "pdf": "documents/justice-slalom/2026-10/099-podani-2026-10-06-nsz-vsz.pdf",
+      "sha256": "2d96160c68d5cc8a7f696627d8e3599f604edf25f5ca4a31227375e963d1c1fa",
+      "pages": []
+    },
+    {
+      "id": "doc-cz-dd-2026-10-10-cak-uocr-pro-bono",
+      "pdf": "documents/justice-slalom/2026-10/102-podani-2026-10-10-cak-uocr-pro-bono.pdf",
+      "sha256": "bad2fa52f01c495f84f6b1188c63a1efcfd660ee1478827bd1e499e1331dc40c",
+      "pages": []
+    },
+    {
+      "id": "doc-cz-dd-2026-10-10-ns-nsz-msp-mv-ppr-infz-tp",
+      "pdf": "documents/justice-slalom/2026-10/101-podani-2026-10-10-ns-nsz-msp-mv-pp.pdf",
+      "sha256": "6c706aeb32f913b9e5bdc959c3d11b25cf5c92efeca4e2e978bb530d56fb4b98",
+      "pages": []
+    },
+    {
+      "id": "doc-cz-dd-2026-10-28-mk-dodatek-rozkladu-universal-church-of-cannabis",
+      "pdf": "documents/report-04082026-010/143-mk-2026-10-28-dodatek-rozkladu-universal-church-of-cannabis-original.pdf",
+      "sha256": "23c6f669eaa1654ac12f9ab1c21ee71566d8b0bf538c4ca9c9f7dcab5451a7d9",
+      "pages": []
+    },
+    {
+      "id": "doc-cz-dd-2026-10-28-nsz-53str-specifikace-a-reakce",
+      "pdf": "documents/originaly-2026-11-02/2026-10-28-nsz-specifikace-trestnich-podnetu-53-stran.pdf",
+      "sha256": "c581658765df61ad07c05182c7f38a3410d2c3f1dab8013adfcdcfd3f25270d1",
+      "pages": [
+        16
+      ]
+    },
+    {
+      "id": "doc-cz-dd-2026-10-28-nsz-zasahova-zaloba-podminena",
+      "pdf": "documents/originaly-2026-11-02/2026-10-28-nsz-zasahova-zaloba-22-stran.pdf",
+      "sha256": "ab211b6d9f03a872ab9f0c484a1c9dc7a6a367d084a85c601eb0f36abe39859c",
+      "pages": [
+        2
+      ]
+    },
+    {
+      "id": "doc-cz-dd-2026-10-30-kasacni-msp-18a23",
+      "pdf": "documents/originaly-2026-11-02/2026-10-30-kasacni-stiznost-msp-18a23.pdf",
+      "sha256": "6dd8a3d4902eed49b1b20da14282fbc994e14685dcdaebf9c140cd6a6de69586",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-dd-2026-10-30-kasacni-ncoz-pp-18a17",
+      "pdf": "documents/originaly-2026-11-02/2026-10-30-kasacni-stiznost-ncoz-18a17.pdf",
+      "sha256": "e6050ee05a6e778316b650e99c922b9bd3bf93c445844624c05f5bab42a4889a",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-dd-2026-11-04-os-pro-stiznosti-obhajoba",
+      "pdf": "documents/2026-11-04/2026-11-04-os-pro-stiznosti-obhajoba-redigovany-original.pdf",
+      "sha256": "c5f9d2b47686d4bbf45fedb38d33773835cd10a703f77f9bf6857941bbd072db",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-dvorak-2026-08-14-stiznost-uvk-pp-pcr-ppr-24960",
+      "pdf": "documents/justice-slalom/2026-08/065-podani-2026-08-14.pdf",
+      "sha256": "d0153366b44f68ecfae585a99965352b0c1cff2b87bb254c45a084c636e245b9",
+      "pages": []
+    },
+    {
+      "id": "doc-cz-ekk-2026-10-02-os-praha10-ftv-prima-doplneni-zaloby",
+      "pdf": "documents/justice-slalom/2026-10/092-podani-2026-10-02.pdf",
+      "sha256": "573d4c9292df9abb119a9455483fe57b581af5b38a0efd89dc81b9b76a92d02a",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-ekk-2026-11-03-stiznost-krpm-145410",
+      "pdf": "documents/2026-11-04/2026-11-03-ekk-stiznost-krpm-145410-redigovany-original.pdf",
+      "sha256": "22592920d19ceeb7e1a3eca50d828f37a812a663b2f893360928b378ef5a4db1",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-ekk-dd-2026-10-08-kpr-nsz-msp-pp-mv-ospro-dukazni-doplneni",
+      "pdf": "documents/justice-slalom/2026-10/100-podani-2026-10-08-kpr-nsz-msp-ppr-mv-ospro.pdf",
+      "sha256": "1d214d32da58ef5ce6ec94eea3df57670c5da9e9e2ecc3e3ba451e71e30c4ed6",
+      "pages": [
+        2,
+        3
+      ]
+    },
+    {
+      "id": "doc-cz-gfaa-2026-08-12-rozklad-mv-127234-2-obp-2026",
+      "pdf": "documents/report-04082026-010/26-gfaa-rozklad-mv-127234-2-obp-2026-2026-08-12.pdf",
+      "sha256": "78a88b903cbebea56c29b55fafc224db03becd0826b79fb4a67c805711015ff5",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-kpr-2026-08-03-kpr-5080-2026",
+      "pdf": "documents/report-04082026-010/kpr-5080-2026-2026-08-03-verejna-kopie.pdf",
+      "sha256": "0920fe53480d0f38b18f35d99690bd0dfbd2623858a55d40fcbcef8d88d8a3e2",
+      "pages": []
+    },
+    {
+      "id": "doc-cz-kpr-2026-08-07-kpr-5772-2026-2",
+      "pdf": "documents/report-04082026-010/15-kpr-5772-2026-2-2026-08-07.pdf",
+      "sha256": "1446e41acf36b0117f2b1c46a2e4ac63d0f80b196b94b6442230e5aa17f5b743",
+      "pages": []
+    },
+    {
+      "id": "doc-cz-kpr-2026-09-29-kpr-5080-2026",
+      "pdf": "documents/report-04082026-010/104-kpr-5080-2026-2026-09-29.pdf",
+      "sha256": "05acab7924635b06a18889db7356d71a301a0867c5b0b031a95c26c2bf50aaf6",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-ks-brn-2026-09-03-9-to-315-2026-140",
+      "pdf": "documents/report-04082026-010/110-ks-brno-9-to-315-2026-140-2026-09-03-verejna-textova-kopie.pdf",
+      "sha256": "e4fccdcc100d6d90708ceb7c4cb73f8dad0e8ad7cb2592a46e00388c942321a8",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-ksz-brn-2026-09-16-1-kzt-475-2026-71",
+      "pdf": "documents/report-04082026-010/102-ksz-brno-1-kzt-475-2026-71-2026-09-16.pdf",
+      "sha256": "d2d474ff44a837193cd214e68fd7a0b97a073e0e67413923016ab84e59f7c3aa",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-ksz-brn-2026-10-01-1-kzn-1079-2026-41",
+      "pdf": "documents/report-04082026-010/113-ksz-brno-1-kzn-1079-2026-41-2026-10-01-verejna-textova-kopie.pdf",
+      "sha256": "0adb741cabe2a0110534ab2b2bf06c302df869bfe3fd9f0916c63f4a76d86712",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-mk-2026-11-27-mk-66428-2026-olp",
+      "pdf": "documents/2026-11-27/mk-66428-2026-olp-verejna-kopie.pdf",
+      "sha256": "30dcd3dc1f7dfde8c8d28757ca6e77297795637a769e09e095918fb42f67a42a",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-ms-pha-2026-08-10-18-a-23-2026-131",
+      "pdf": "documents/report-04082026-010/20-ms-praha-18-a-23-2026-131-2026-08-10.pdf",
+      "sha256": "15c2ec9cbc085a39008a07bf55f8c714f20681bd8637d85fc99c02fc7f3af246",
+      "pages": []
+    },
+    {
+      "id": "doc-cz-ms-pha-2026-09-30-18-a-17-2026-186",
+      "pdf": "documents/report-04082026-010/107-ms-praha-18-a-17-2026-186-2026-09-30.pdf",
+      "sha256": "d591903661ba745139256798798a7e0ba518647fcca2ef70abca9b95b1d98bcd",
+      "pages": []
+    },
+    {
+      "id": "doc-cz-ms-pha-2026-10-02-18-a-17-2026-191",
+      "pdf": "documents/report-04082026-010/111-ms-praha-18-a-17-2026-191-2026-10-02-verejna-textova-kopie.pdf",
+      "sha256": "c9986fc36514feb5f603c23a02b74632ff901ff37659658827e27285fe4b9b30",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-ms-pha-2026-10-06-15-ad-14-2026-13",
+      "pdf": "documents/report-04082026-010/117-ms-praha-15-ad-14-2026-13-2026-10-06.pdf",
+      "sha256": "55e7082daad163019ced6ab12d5299e94b82a4b2e4db06185c387e7956454e9e",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-ms-pha-2026-10-07-15-ad-14-2026-17",
+      "pdf": "documents/report-04082026-010/118-ms-praha-15-ad-14-2026-17-2026-10-07.pdf",
+      "sha256": "1bbcb1794a19d9f8b9a2502a5498142e7f7e0689579e1feb81e3a96d30a0c646",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-ms-pha-2026-10-12-18-a-17-2026-215",
+      "pdf": "documents/report-04082026-010/129-ms-praha-18-a-17-2026-215-2026-10-12-original.pdf",
+      "sha256": "8bc15e193ca6830083ec0efbc67768cfa6edb0775176174080fa5c446d8f1f1e",
+      "pages": [
+        5
+      ]
+    },
+    {
+      "id": "doc-cz-ms-pha-2026-10-12-18-a-23-2026-209",
+      "pdf": "documents/report-04082026-010/130-ms-praha-18-a-23-2026-209-2026-10-12-original.pdf",
+      "sha256": "656a384e9ab8b3e83784b9514949c3a3bc9cdeba47bc5e0871a098fda453fad1",
+      "pages": [
+        1,
+        5
+      ]
+    },
+    {
+      "id": "doc-cz-msz-pha-2026-07-30-sin-48-2026-12",
+      "pdf": "documents/report-04082026-010/12-msz-praha-sin-48-2026-12-2026-07-30.pdf",
+      "sha256": "84c2821426f2c41782f2dc549c4fd936c92655b35030ba532029d3c4f753f10b",
+      "pages": []
+    },
+    {
+      "id": "doc-cz-mv-2026-08-11-mv-127234-2-obp-2026",
+      "pdf": "documents/report-04082026-010/25-mv-127234-2-obp-2026-2026-08-11.pdf",
+      "sha256": "c65c9cc5f12eab03f69c4ea1bf642c3078f4858153b385e80f141da6ea334a55",
+      "pages": []
+    },
+    {
+      "id": "doc-cz-mv-2026-10-07-mv-134798-4-so-2026",
+      "pdf": "documents/report-04082026-010/115-mv-134798-4-so-2026-2026-10-07.pdf",
+      "sha256": "d21135cac529860b288e6c5e7812aca464193f21153d6accb3ef105302e327ce",
+      "pages": [
+        3
+      ]
+    },
+    {
+      "id": "doc-cz-nsz-2026-07-30-sin-55-2026-19",
+      "pdf": "documents/report-04082026-010/13-nsz-sin-55-2026-19-2026-07-30.pdf",
+      "sha256": "5a911a6379b96ef3147bc1f56319274630d992bae389566404da88e1beec9b0a",
+      "pages": []
+    },
+    {
+      "id": "doc-cz-nsz-2026-08-13-6-nzn-1737-2026-73",
+      "pdf": "documents/report-04082026-010/60-nsz-6-nzn-1737-2026-73-2026-08-13.pdf",
+      "sha256": "a62b57b596edb857b87dd756726124a3b03b91555bcd0ffd520b8ef29e538aae",
+      "pages": []
+    },
+    {
+      "id": "doc-cz-nsz-2026-10-15-sin-72-2026-16",
+      "pdf": "documents/report-04082026-010/121-nsz-sin-72-2026-16-2026-10-15-original.pdf",
+      "sha256": "d25f561cf427cc58db4d1dfa80f1e703250a86ea5da69cc2e462f76f431325be",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-os-pro-2026-08-07-15-nt-3103-2026-53",
+      "pdf": "documents/report-04082026-010/33-os-prostejov-15-nt-3103-2026-53-2026-08-07.pdf",
+      "sha256": "af58badb773bb1be705fd14a15c32a292a9e97f69171d3d9a6c2dacf923f8c85",
+      "pages": []
+    },
+    {
+      "id": "doc-cz-os-pro-2026-08-07-15-nt-3105-2026-54",
+      "pdf": "documents/report-04082026-010/16-os-prostejov-15-nt-3105-2026-54-2026-08-07.pdf",
+      "sha256": "bcf3ebfbb4d351b5c30286523016cc1be3b45aea3cd9f53eefe3a5164417f037",
+      "pages": []
+    },
+    {
+      "id": "doc-cz-os-pro-2026-10-15-15-nt-3104-2026-238",
+      "pdf": "documents/report-04082026-010/125-os-prostejov-15-nt-3104-2026-238-2026-10-15-original.pdf",
+      "sha256": "3b4490618032cf65330d0a76f46dc04bbd63b3057836ca90e803cdc19ed72c40",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-os-pro-2026-10-15-15-nt-3106-2026-235",
+      "pdf": "documents/report-04082026-010/126-os-prostejov-15-nt-3106-2026-235-2026-10-15-original.pdf",
+      "sha256": "121b48d5124bcb158e1d33492a210088f4e421cbd5a37ae9de88e22ebdd0b21e",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-os-pro-2026-10-30-15-nt-3103-vyrozumeni",
+      "pdf": "documents/originaly-2026-11-02/2026-10-30-os-prostejov-15-nt-3103.pdf",
+      "sha256": "376f2c0961683ac56032e990b988ccf03cb076392494a62caae771b0a03cece8",
+      "pages": []
+    },
+    {
+      "id": "doc-cz-os-pro-2026-10-30-15-nt-3105-vyrozumeni",
+      "pdf": "documents/originaly-2026-11-02/2026-10-30-os-prostejov-15-nt-3105.pdf",
+      "sha256": "e5ac1932cd5d7ce624b0f280b598f6d2ab01b586b619063a93f461619f0dc2f3",
+      "pages": []
+    },
+    {
+      "id": "doc-cz-os-pro-2026-11-02-15-nt-3104-2026-341",
+      "pdf": "documents/2026-11-04/2026-11-02-os-pro-15-nt-3104-341-redigovana-kopie.pdf",
+      "sha256": "ed74f8cb1745310005d751071c69b339458a708018027dbb66288c8cf7130245",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-os-pro-2026-11-02-15-nt-3106-2026-337",
+      "pdf": "documents/2026-11-04/2026-11-02-os-pro-15-nt-3106-337-redigovana-kopie.pdf",
+      "sha256": "d8d4ca6e0ef28ea1055e523dd09c4143653cb0070f56c8a27c4856baa7f0dbc3",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-osz-pro-2026-07-28-zn-4-2026-6",
+      "pdf": "documents/report-04082026-010/10-osz-prostejov-zn-4-2026-6-2026-07-28.pdf",
+      "sha256": "891486009e72c84963dd5c02137bc1484f931dd8bafca634405c3dc0eea174a4",
+      "pages": []
+    },
+    {
+      "id": "doc-cz-pcr-krpo-2026-10-30-krpm-145410-2",
+      "pdf": "documents/originaly-2026-11-02/2026-10-30-krpm-145410.pdf",
+      "sha256": "e4f9ea7d53725f2efb28f2655824b70ab89611e256681a4e3fed170e5b6b45e1",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-pcr-pp-2026-08-14-ppr-43826-2-cj-2026-990210-pd",
+      "pdf": "documents/report-04082026-010/31-policie-uvk-pp-ppr-43826-2-cj-2026-990210-pd-2026-08-14.pdf",
+      "sha256": "1ed871033b1ac8f113d537a6298fcaca143e196b12ae68cf4b67979b32c46d86",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-pcr-pp-2026-10-16-ppr-54525-1-cj-2026-990340",
+      "pdf": "documents/report-04082026-010/134-ppcr-ppr-54525-1-cj-2026-990340-2026-10-16-original.pdf",
+      "sha256": "7fe950d5773f4b1483b1c5c356b3a283281f3150614cc08a2c13e0d50e4b2325",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-pcr-pp-2026-10-26-ppr-53675-8-cj-2026-990810",
+      "pdf": "documents/report-04082026-010/141-pcr-pp-ppr-53675-8-cj-2026-990810-2026-10-26-original.pdf",
+      "sha256": "0a8ab48739c5e0fd8916ca331d8d3611676aa9b178fc42a9d0f1c208c3b9b061",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-ucc-2026-12-03-ms-praha-spravni-zaloba-mk-66428",
+      "pdf": "documents/2026-12-03/ucc-zaloba-2026-12-03-verejna-kopie.pdf",
+      "sha256": "73f24feb719541b2ef466e72b37debe3cfbf7f427dc1c690af8fe008133cc548",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-uoou-2026-10-19-uoou-05841-26-7",
+      "pdf": "documents/report-04082026-010/122-uoou-05841-26-7-2026-10-19-original.pdf",
+      "sha256": "e6d1e2c865c5e8b9389e8b69856cac7fc5e3ef68ae4aac1cbe4ace60ab96d6a7",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-uoou-2026-10-23-uoou-05032-26-6",
+      "pdf": "documents/report-04082026-010/137-uoou-05032-26-6-2026-10-23-original.pdf",
+      "sha256": "1f2641c0fc915e7a1b1b7ce382d8add2568b3624a52d3c97723e1aba454ff505",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-vs-pha-2026-09-14-3-cmo-24-2026-26",
+      "pdf": "documents/report-04082026-010/103-vs-praha-3-cmo-24-2026-26-2026-09-14.pdf",
+      "sha256": "d94b968adc678d22417206b41406cb7b52c6845acaad70fd92e878d8c62afab7",
+      "pages": []
+    },
+    {
+      "id": "doc-cz-vsz-olo-2026-09-15-3-vzn-239-2026-64",
+      "pdf": "documents/report-04082026-010/94-vsz-olomouc-3-vzn-239-2026-64-2026-09-15.pdf",
+      "sha256": "21c07c7c3b5bc1631c837781699daeeda77540b2dd91ff1b1cbf0ba378b9f80a",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-vsz-olo-2026-10-12-3-vzn-265-2026-7",
+      "pdf": "documents/report-04082026-010/127-vsz-olomouc-3-vzn-265-2026-7-2026-10-12-original.pdf",
+      "sha256": "f04a734e640e083447338a7cd09fa95201579d735daf4a42ee32c1a81b1f0a30",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-vsz-olo-2026-10-12-3-vzn-266-2026-8",
+      "pdf": "documents/report-04082026-010/128-vsz-olomouc-3-vzn-266-2026-8-2026-10-12-original.pdf",
+      "sha256": "cea31b419907b969314b8c89bbbbcc2fb6f66158b37c46a517bb946a44e34a34",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-cz-vsz-pha-2026-10-27-1-vzn-1678-2026-173",
+      "pdf": "documents/report-04082026-010/142-vsz-praha-1-vzn-1678-2026-173-2026-10-27-original.pdf",
+      "sha256": "9c892913fb7e98178ff8a92b50a059df37de43caeb1a1499df1ae203ff9eb54b",
+      "pages": [
+        1
+      ]
+    },
+    {
+      "id": "doc-en-dd-2026-09-26-slalom-augsep-082",
+      "pdf": "documents/justice-slalom/2026-09/082-podani-2026-09-26.pdf",
+      "sha256": "0eca15b6ff9f03beb9aaa6469f2cd359ca8289e95e29d76f605dd7f2d5d2298a",
+      "pages": []
+    },
+    {
+      "id": "doc-eu-euda-2026-10-01-access-documents-1049-2001",
+      "pdf": "documents/report-04082026-010/109-euda-comparability-thc-access-documents-2026-10-01-verejna-kopie.pdf",
+      "sha256": "b6ca9e105c7b86aede0e6389a5b9015ff99f09a1e3cc0c9d51670c2cbc5be8dd",
+      "pages": [
+        1
+      ]
+    }
+  ],
+  "new_relations": [
+    {
+      "reviews": [
+        "A07-R01",
+        "REL-01"
+      ],
+      "source": {
+        "id": "doc-cz-2026-12-16-uoou-05032-26-8",
+        "pdf": "documents/2026-12-16/2026-12-16-uoou-05032-26-8.pdf",
+        "sha256": "dbfc5779423e42a1434012f2b50daeb0df28edf69fef4c4f25f8159c7c370581",
+        "page": 1
+      },
+      "target": {
+        "id": "doc-cz-batch-2026-11-25-41-uoou-doplneni-stiznosti-ct-rrtv",
+        "pdf": "documents/2026-11-16/41-uoou-doplneni-stiznosti-ct-rrtv-verejna-kopie.pdf",
+        "sha256": "fcf04f5f985bc5f8535b69738f85672f47db3a7beb8788059dbfafe4c5176096",
+        "page": 1
+      },
+      "type": "reakce_na",
+      "reviewed_predicate": "responds_to",
+      "semantic": "PROCEDURAL_ACK",
+      "reviewed_alias": "reacts_to"
+    },
+    {
+      "reviews": [
+        "A07-R02"
+      ],
+      "source": {
+        "id": "doc-cz-batch-2026-11-25-41-uoou-doplneni-stiznosti-ct-rrtv",
+        "pdf": "documents/2026-11-16/41-uoou-doplneni-stiznosti-ct-rrtv-verejna-kopie.pdf",
+        "sha256": "fcf04f5f985bc5f8535b69738f85672f47db3a7beb8788059dbfafe4c5176096",
+        "page": 1
+      },
+      "target": {
+        "id": "doc-cz-uoou-2026-10-23-uoou-05032-26-6",
+        "pdf": "documents/report-04082026-010/137-uoou-05032-26-6-2026-10-23-original.pdf",
+        "sha256": "1f2641c0fc915e7a1b1b7ce382d8add2568b3624a52d3c97723e1aba454ff505",
+        "page": 1
+      },
+      "type": "reakce_na",
+      "reviewed_predicate": "responds_to",
+      "semantic": "PROCEDURAL_REPLY"
+    },
+    {
+      "reviews": [
+        "REL-02"
+      ],
+      "source": {
+        "id": "doc-cz-2026-11-18-kon-26457-2026",
+        "pdf": "documents/2026-11-18/2026-11-18-kon-26457-2026.pdf",
+        "sha256": "0beee75f9687416c203ef30b6be4c04bcad92c8cd8a62b8f53aa0279a4c58e05",
+        "page": 1
+      },
+      "target": {
+        "id": "doc-cz-2026-11-12-konice-dop-4440-2026-zpristupneni-spisu",
+        "pdf": "documents/2026-11-12/konice-dop-4440-2026-zpristupneni-spisu.pdf",
+        "sha256": "324e904680b1f4294c734537ed357219ea3ff166fb61b42807b1a496cc26b0dc",
+        "page": 1
+      },
+      "type": "reakce_na",
+      "reviewed_predicate": "responds_to",
+      "semantic": "DIRECT_RESPONSE",
+      "reviewed_alias": "reacts_to"
+    },
+    {
+      "reviews": [
+        "REL-04"
+      ],
+      "source": {
+        "id": "doc-cz-ucc-2026-12-03-ms-praha-spravni-zaloba-mk-66428",
+        "pdf": "documents/2026-12-03/ucc-zaloba-2026-12-03-verejna-kopie.pdf",
+        "sha256": "73f24feb719541b2ef466e72b37debe3cfbf7f427dc1c690af8fe008133cc548",
+        "page": 1
+      },
+      "target": {
+        "id": "doc-cz-mk-2026-11-27-mk-66428-2026-olp",
+        "pdf": "documents/2026-11-27/mk-66428-2026-olp-verejna-kopie.pdf",
+        "sha256": "30dcd3dc1f7dfde8c8d28757ca6e77297795637a769e09e095918fb42f67a42a",
+        "page": 1
+      },
+      "type": "reakce_na",
+      "reviewed_predicate": "challenges",
+      "semantic": "JUDICIAL_CHALLENGE"
+    },
+    {
+      "reviews": [
+        "IN7-A"
+      ],
+      "source": {
+        "id": "doc-cz-2026-12-09-ms-praha-9-a-84-2026-vyzva",
+        "pdf": "documents/2026-12-09/2026-12-09-ms-praha-9-a-84-2026-vyzva-verejna-kopie.pdf",
+        "sha256": "2544a76eca18e1b6abb55152aa727e1542a407275c6ff51ce7e0e671e38fd067",
+        "page": 1
+      },
+      "target": {
+        "id": "doc-cz-ucc-2026-12-03-ms-praha-spravni-zaloba-mk-66428",
+        "pdf": "documents/2026-12-03/ucc-zaloba-2026-12-03-verejna-kopie.pdf",
+        "sha256": "73f24feb719541b2ef466e72b37debe3cfbf7f427dc1c690af8fe008133cc548",
+        "page": 1
+      },
+      "type": "reakce_na",
+      "reviewed_predicate": "responds_to",
+      "semantic": "PROCEDURAL_STEP",
+      "reviewed_alias": "reacts_to"
+    },
+    {
+      "reviews": [
+        "IN7-B"
+      ],
+      "source": {
+        "id": "doc-cz-2026-12-09-ms-praha-9-a-84-2026-vyzva",
+        "pdf": "documents/2026-12-09/2026-12-09-ms-praha-9-a-84-2026-vyzva-verejna-kopie.pdf",
+        "sha256": "2544a76eca18e1b6abb55152aa727e1542a407275c6ff51ce7e0e671e38fd067",
+        "page": 1
+      },
+      "target": {
+        "id": "doc-cz-mk-2026-11-27-mk-66428-2026-olp",
+        "pdf": "documents/2026-11-27/mk-66428-2026-olp-verejna-kopie.pdf",
+        "sha256": "30dcd3dc1f7dfde8c8d28757ca6e77297795637a769e09e095918fb42f67a42a",
+        "page": 1
+      },
+      "type": "souvisi",
+      "reviewed_predicate": "refers_to",
+      "semantic": null
+    },
+    {
+      "reviews": [
+        "IN7-C"
+      ],
+      "source": {
+        "id": "doc-cz-2026-12-13-ms-praha-9-a-84-2026-odstraneni-vady",
+        "pdf": "documents/2026-12-13/2026-12-13-ms-praha-9-a-84-2026-odstraneni-vady.pdf",
+        "sha256": "b97852b47eb0a192aa78dfc7f7d38cee6a170c3904f6ed98524957df04a13641",
+        "page": 1
+      },
+      "target": {
+        "id": "doc-cz-2026-12-09-ms-praha-9-a-84-2026-vyzva",
+        "pdf": "documents/2026-12-09/2026-12-09-ms-praha-9-a-84-2026-vyzva-verejna-kopie.pdf",
+        "sha256": "2544a76eca18e1b6abb55152aa727e1542a407275c6ff51ce7e0e671e38fd067",
+        "page": 1
+      },
+      "type": "reakce_na",
+      "reviewed_predicate": "responds_to",
+      "semantic": "PROCEDURAL_REPLY"
+    },
+    {
+      "reviews": [
+        "IN9-A"
+      ],
+      "source": {
+        "id": "doc-cz-2026-12-08-mv-181446-2-tp-2026",
+        "pdf": "documents/2026-12-08/2026-12-08-mv-181446-2-tp-2026-verejna-kopie.pdf",
+        "sha256": "808d1a469b794d9e82bfa21d4999899034fad276f6dc0dbf87776457ae9c209b",
+        "page": 3
+      },
+      "target": {
+        "id": "doc-cz-pcr-krpo-2026-10-30-krpm-145410-2",
+        "pdf": "documents/originaly-2026-11-02/2026-10-30-krpm-145410.pdf",
+        "sha256": "e4f9ea7d53725f2efb28f2655824b70ab89611e256681a4e3fed170e5b6b45e1",
+        "page": 1
+      },
+      "type": "souvisi",
+      "reviewed_predicate": "refers_to",
+      "semantic": null
+    },
+    {
+      "reviews": [
+        "IN9-B"
+      ],
+      "source": {
+        "id": "doc-cz-2026-12-08-mv-181446-2-tp-2026",
+        "pdf": "documents/2026-12-08/2026-12-08-mv-181446-2-tp-2026-verejna-kopie.pdf",
+        "sha256": "808d1a469b794d9e82bfa21d4999899034fad276f6dc0dbf87776457ae9c209b",
+        "page": 4
+      },
+      "target": {
+        "id": "doc-cz-batch-2026-11-25-13-krp-msk-krpt-276756-6",
+        "pdf": "documents/2026-11-09/13-krp-msk-krpt-276756-6-verejna-kopie.pdf",
+        "sha256": "59f1c2700ae398237766902e2bb7ade560434483c994c4524594a2c3ee2e6bfe",
+        "page": 1
+      },
+      "type": "souvisi",
+      "reviewed_predicate": "refers_to",
+      "semantic": null
+    },
+    {
+      "reviews": [
+        "IN9-C"
+      ],
+      "source": {
+        "id": "doc-cz-2026-12-08-mv-181446-2-tp-2026",
+        "pdf": "documents/2026-12-08/2026-12-08-mv-181446-2-tp-2026-verejna-kopie.pdf",
+        "sha256": "808d1a469b794d9e82bfa21d4999899034fad276f6dc0dbf87776457ae9c209b",
+        "page": 4
+      },
+      "target": {
+        "id": "doc-cz-ekk-2026-11-03-stiznost-krpm-145410",
+        "pdf": "documents/2026-11-04/2026-11-03-ekk-stiznost-krpm-145410-redigovany-original.pdf",
+        "sha256": "22592920d19ceeb7e1a3eca50d828f37a812a663b2f893360928b378ef5a4db1",
+        "page": 1
+      },
+      "type": "reakce_na",
+      "reviewed_predicate": "responds_to",
+      "semantic": "PROCEDURAL_STEP",
+      "reviewed_alias": "reacts_to"
+    },
+    {
+      "reviews": [
+        "IN16-A"
+      ],
+      "source": {
+        "id": "doc-cz-2026-11-27-nss-10-as-210-2026-25",
+        "pdf": "documents/2026-11-27/2026-11-27-nss-10-as-210-2026-25-verejna-kopie.pdf",
+        "sha256": "dfc6a66b9decf24cba556b3dd5eec494521b0ff80bf937ab68143d402877326b",
+        "page": 1
+      },
+      "target": {
+        "id": "doc-cz-ms-pha-2026-10-12-18-a-23-2026-209",
+        "pdf": "documents/report-04082026-010/130-ms-praha-18-a-23-2026-209-2026-10-12-original.pdf",
+        "sha256": "656a384e9ab8b3e83784b9514949c3a3bc9cdeba47bc5e0871a098fda453fad1",
+        "page": 1
+      },
+      "type": "souvisi",
+      "reviewed_predicate": "refers_to",
+      "semantic": null
+    },
+    {
+      "reviews": [
+        "IN16-B"
+      ],
+      "source": {
+        "id": "doc-cz-2026-11-27-nss-10-as-210-2026-25",
+        "pdf": "documents/2026-11-27/2026-11-27-nss-10-as-210-2026-25-verejna-kopie.pdf",
+        "sha256": "dfc6a66b9decf24cba556b3dd5eec494521b0ff80bf937ab68143d402877326b",
+        "page": 1
+      },
+      "target": {
+        "id": "doc-cz-dd-2026-10-30-kasacni-msp-18a23",
+        "pdf": "documents/originaly-2026-11-02/2026-10-30-kasacni-stiznost-msp-18a23.pdf",
+        "sha256": "6dd8a3d4902eed49b1b20da14282fbc994e14685dcdaebf9c140cd6a6de69586",
+        "page": 1
+      },
+      "type": "souvisi",
+      "reviewed_predicate": "refers_to",
+      "semantic": null
+    },
+    {
+      "reviews": [
+        "IN17-19"
+      ],
+      "source": {
+        "id": "doc-cz-2026-11-27-mk-74550-2026-socns",
+        "pdf": "documents/2026-11-27/2026-11-27-mk-74550-2026-socns-verejna-kopie.pdf",
+        "sha256": "30b4cf415dfc991d53e9073695a06c08fd5815e2a8f99defa8b77ea50e73c4c9",
+        "page": 1
+      },
+      "target": {
+        "id": "doc-cz-2026-11-26-mk-73952-2026-socns",
+        "pdf": "documents/2026-11-26/2026-11-26-mk-73952-2026-socns-verejna-kopie.pdf",
+        "sha256": "59be448ffa2b1b67f1294d47efedb7de1417df7f5e6c8dd57faf1bf4f556eb5e",
+        "page": 3
+      },
+      "type": "souvisi",
+      "reviewed_predicate": "refers_to",
+      "semantic": null
+    },
+    {
+      "reviews": [
+        "IN19-A"
+      ],
+      "source": {
+        "id": "doc-cz-2026-11-29-mk-73952-2026-rozklad",
+        "pdf": "documents/2026-11-29/mk-73952-2026-rozklad.pdf",
+        "sha256": "34ced864d6b7bb8a116de2c980654e04072af3a2f218e5dd7c0abf3e926f0272",
+        "page": 1
+      },
+      "target": {
+        "id": "doc-cz-2026-11-26-mk-73952-2026-socns",
+        "pdf": "documents/2026-11-26/2026-11-26-mk-73952-2026-socns-verejna-kopie.pdf",
+        "sha256": "59be448ffa2b1b67f1294d47efedb7de1417df7f5e6c8dd57faf1bf4f556eb5e",
+        "page": 1
+      },
+      "type": "reakce_na",
+      "reviewed_predicate": "challenges",
+      "semantic": "FORMAL_REMEDY"
+    }
+  ],
+  "references": [
+    {
+      "id": "doc-cz-2026-12-03-ks-brno-8-to-425-2026-580",
+      "pdf": "documents/2026-12-03/ks-brno-8-to-425-2026-580.pdf",
+      "sha256": "f43d30997fda898080d9c2406d64f3aca818b36ff2c9b261226be6c71ccfdfe1",
+      "page": 1,
+      "reference": "8 To 425/2026-580"
+    },
+    {
+      "id": "doc-cz-2026-11-18-kon-26457-2026",
+      "pdf": "documents/2026-11-18/2026-11-18-kon-26457-2026.pdf",
+      "sha256": "0beee75f9687416c203ef30b6be4c04bcad92c8cd8a62b8f53aa0279a4c58e05",
+      "page": 1,
+      "reference": "KON 26457/2026; DOP 4440/2026"
+    },
+    {
+      "id": "doc-cz-2026-11-11-ct-10-c-69-2026",
+      "pdf": "documents/2026-11-11/2026-11-11-ct-10-c-69-2026.pdf",
+      "sha256": "472a5ba8bf108bf1fd245e8b0e33b3b084389cf9127870b5d0d3e66573d89e41",
+      "page": 1,
+      "reference": "10 C 69/2026"
+    }
+  ],
+  "holds": {
+    "exact_reference": [
+      {
+        "id": "A07-R03",
+        "reason": "HOLD_EXACT_REFERENCE"
+      },
+      {
+        "id": "A07-R04",
+        "reason": "HOLD_EXACT_REFERENCE"
+      }
+    ],
+    "semantic_vocabulary": [],
+    "existing_unclassified": [
+      {
+        "id": "G011",
+        "reason": "HOLD_TARGET_IDENTITY"
+      },
+      {
+        "id": "G012",
+        "reason": "HOLD_A10_ENDPOINT"
+      },
+      {
+        "id": "G013",
+        "reason": "HOLD_TARGET_IDENTITY"
+      },
+      {
+        "id": "G015",
+        "reason": "HOLD_TARGET_IDENTITY"
+      },
+      {
+        "id": "G018",
+        "reason": "HOLD_NO_PUBLIC_PDF_ENDPOINT"
+      },
+      {
+        "id": "G020",
+        "reason": "HOLD_NO_PUBLIC_PDF_ENDPOINT"
+      },
+      {
+        "id": "G023",
+        "reason": "HOLD_NO_PUBLIC_PDF_ENDPOINT"
+      },
+      {
+        "id": "G030",
+        "reason": "HOLD_TARGET_IDENTITY"
+      },
+      {
+        "id": "G031",
+        "reason": "HOLD_TARGET_IDENTITY"
+      },
+      {
+        "id": "G038",
+        "reason": "HOLD_A10_ENDPOINT"
+      },
+      {
+        "id": "G039",
+        "reason": "HOLD_A10_ENDPOINT"
+      },
+      {
+        "id": "G040",
+        "reason": "HOLD_A10_ENDPOINT"
+      },
+      {
+        "id": "G043",
+        "reason": "AMBIGUOUS_SOURCE_SCOPE"
+      },
+      {
+        "id": "G048",
+        "reason": "HOLD_NO_PUBLIC_PDF_ENDPOINT"
+      },
+      {
+        "id": "G049",
+        "reason": "HOLD_NO_PUBLIC_PDF_ENDPOINT"
+      },
+      {
+        "id": "G050",
+        "reason": "HOLD_A10_ENDPOINT"
+      },
+      {
+        "id": "G057",
+        "reason": "HOLD_TARGET_IDENTITY"
+      },
+      {
+        "id": "G058",
+        "reason": "HOLD_A10_ENDPOINT"
+      },
+      {
+        "id": "G059",
+        "reason": "HOLD_A10_ENDPOINT"
+      },
+      {
+        "id": "G060",
+        "reason": "HOLD_A10_ENDPOINT"
+      },
+      {
+        "id": "G062",
+        "reason": "HOLD_A10_ENDPOINT"
+      },
+      {
+        "id": "G063",
+        "reason": "HOLD_A10_ENDPOINT"
+      },
+      {
+        "id": "G064",
+        "reason": "HOLD_A10_ENDPOINT"
+      },
+      {
+        "id": "G065",
+        "reason": "HOLD_NO_PUBLIC_PDF_ENDPOINT"
+      },
+      {
+        "id": "G077",
+        "reason": "HOLD_TARGET_IDENTITY"
+      },
+      {
+        "id": "G079",
+        "reason": "HOLD_NO_PUBLIC_PDF_ENDPOINT"
+      },
+      {
+        "id": "G080",
+        "reason": "HOLD_NO_PUBLIC_PDF_ENDPOINT"
+      },
+      {
+        "id": "G089",
+        "reason": "HOLD_TARGET_IDENTITY"
+      }
+    ]
+  }
+}
