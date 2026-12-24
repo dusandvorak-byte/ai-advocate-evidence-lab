@@ -850,10 +850,56 @@ MK_ANNEX_MV144_REVIEW_DELTA = {
 }
 
 
+# The latest successful ordinary trusted audit (#389) predates the exact A10
+# reauthorization, whose inventory remained byte-identical across its reset
+# and re-add. Permit this single observed predecessor only with both precise
+# authorization/capsule endpoints and that unchanged inventory. The existing
+# verified_publisher_handoff still validates every source/authorization commit;
+# these pins classify six CODE paths, not the A10 source/authorization itself.
+MK_ANNEX_MV144_RETAINED_A10_BASE = "8470b0cd07e744d1cf4edde7cad235c85b83e9a2"
+MK_ANNEX_MV144_RETAINED_A10_AUTH_DELTA = {
+    ("M",PUBLISHER_AUTH): ("ca898467784aa072fd603908570bdd07a4ef2df5","f6984f1ae46048c217d10bc47c96b764e61bff8f"),
+    ("M",PUBLISHER_CAPSULE): ("28b1b952108b8d7d8eb753f6f2d2cd1ace4012ad","b4c0b22c1e5e9c64e1cc91e94decbe72f3544b0b"),
+}
+MK_ANNEX_MV144_RETAINED_A10_INVENTORY = "31a8625f66798e21eece095241b6f7316eca5243"
+
+
 def reviewed_mk_annex_mv144_paths(base,head,changes):
-    if base not in MK_ANNEX_MV144_REVIEW_BASES or not exact_reviewed_delta(base,head,changes,MK_ANNEX_MV144_REVIEW_DELTA):
+    if base == MK_ANNEX_MV144_RETAINED_A10_BASE:
+        inventory=PUBLISHER_SOURCE+"a10-ready20.json"
+        expected=f"100644 blob {MK_ANNEX_MV144_RETAINED_A10_INVENTORY}\t{inventory}\n".encode()
+        if (any(rel==inventory for _,rel in changes)
+                or not exact_reviewed_delta(base,head,changes,MK_ANNEX_MV144_RETAINED_A10_AUTH_DELTA)
+                or any(git("ls-tree",revision,"--",inventory)!=expected for revision in (base,head))):
+            return frozenset()
+    elif base not in MK_ANNEX_MV144_REVIEW_BASES:
+        return frozenset()
+    if not exact_reviewed_delta(base,head,changes,MK_ANNEX_MV144_REVIEW_DELTA):
         return frozenset()
     return frozenset(rel for _,rel in MK_ANNEX_MV144_REVIEW_DELTA)
+
+
+# Exact #584 P1 transition, whose six changed paths are regular code/tests.
+# Retain the already verified #389 tree or an exact #588 successor; require
+# all six endpoints as a group, including those independently excluded from
+# legacy document scope by the existing cloud-only route. No stage, source
+# manifest, policy, PDF, or authorization can inherit this classification.
+P1_EXACT_REVIEW_BASES = frozenset({MK_ANNEX_MV144_RETAINED_A10_BASE,
+                                  "e45d188c49e3f2b6643446a54974c703889c6487"})
+P1_EXACT_REVIEW_DELTA = {
+    ("M",".github/workflows/cannainsider-publish.yml"): ("5e45f7cfb7a5d80ab21ba466af728bd8f4544552","2972fbec627b5c7be63a22458cc0b6b76f1b3297"),
+    ("M",".github/workflows/immutable-pdf-runtime.yml"): ("580f7d87a77709f0a1826a413be371e3ec8f8f0d","21097ccf4fd782905ae5c88d27feb4ed84ca2630"),
+    ("M","cannainsider3/sync-public-mirrors.py"): ("2af627efab7e49df0c18abc689177d1103e2b682","c391544adc7f7b4750718d6dc9db72f08b9d8359"),
+    ("A","cannainsider3/test_same_run_immutable_blob_cache.py"): (None,"78363b3441a1184f572cf16c06f1c6bed0c165da"),
+    ("M","ops/release-pipeline/verified_runtime_reuse.py"): ("5b44442c08f8110de2a568b1ae833df75af31970","764027a25126d95813f6e37f13dfc2831a4a1b45"),
+    ("M","test/test_verified_runtime_reuse.py"): ("a99d3e5f92dbefb777db6ba9497e732f6178da0d","ea995d369cafa8ba218e37a68706a1d9a282bf76"),
+}
+
+
+def reviewed_p1_exact_paths(base,head,changes):
+    if base not in P1_EXACT_REVIEW_BASES or not exact_reviewed_delta(base,head,changes,P1_EXACT_REVIEW_DELTA):
+        return frozenset()
+    return frozenset(rel for _,rel in P1_EXACT_REVIEW_DELTA)
 
 
 def reviewed_capsule_paths(base,head,changes):
@@ -884,7 +930,7 @@ def is_repair_reconciliation_migration(before,after):
     b=b"  return (status.includes('verified_byte_identical_original') &&\n      doc.public.sha256 === doc.public.source_original_sha256 &&\n      /^[a-f0-9]{64}$/.test(doc.public.sha256 || ''))\n    || status.includes('publication_policy_hardened')"
     return before.count(a)==1 and before.replace(a,b,1)==after
 
-def classify_delta(changes, *, verified_publisher_paths=frozenset(), reviewed_web_only_infra=False, experimental_cleanup=False, reviewed_presentation=False, reviewed_current_nav_repair=False, repair_build_migration=False, repair_reconciliation_migration=False, reviewed_cache_preflight=False, reviewed_attachment_dates=False, reviewed_signed_original_audit=False, reviewed_projection_release=False, reviewed_publish_summary=False, reviewed_multi_context_cache=False, reviewed_cumulative_multi_context_cache=False, reviewed_production_readback=False, reviewed_cumulative_production_readback=False, reviewed_private_intake=False, reviewed_bounded_cache_recovery=False, reviewed_cloud_cache_discovery=False, reviewed_a10_readonly_paths=frozenset(), reviewed_a10_policy_prepare_paths=frozenset(), reviewed_mk69581_paths=frozenset(), reviewed_mk_annex_mv144_paths=frozenset()):
+def classify_delta(changes, *, verified_publisher_paths=frozenset(), reviewed_web_only_infra=False, experimental_cleanup=False, reviewed_presentation=False, reviewed_current_nav_repair=False, repair_build_migration=False, repair_reconciliation_migration=False, reviewed_cache_preflight=False, reviewed_attachment_dates=False, reviewed_signed_original_audit=False, reviewed_projection_release=False, reviewed_publish_summary=False, reviewed_multi_context_cache=False, reviewed_cumulative_multi_context_cache=False, reviewed_production_readback=False, reviewed_cumulative_production_readback=False, reviewed_private_intake=False, reviewed_bounded_cache_recovery=False, reviewed_cloud_cache_discovery=False, reviewed_a10_readonly_paths=frozenset(), reviewed_a10_policy_prepare_paths=frozenset(), reviewed_mk69581_paths=frozenset(), reviewed_mk_annex_mv144_paths=frozenset(), reviewed_p1_exact_paths=frozenset()):
     supplements,pdfs,modified=set(),set(),set()
     seen=set()
     for status,rel in changes:
@@ -899,6 +945,8 @@ def classify_delta(changes, *, verified_publisher_paths=frozenset(), reviewed_we
         elif rel in reviewed_mk69581_paths and (status,rel) in MK69581_REVIEW_DELTA:
             modified.add(rel)
         elif rel in reviewed_mk_annex_mv144_paths and (status,rel) in MK_ANNEX_MV144_REVIEW_DELTA:
+            modified.add(rel)
+        elif rel in reviewed_p1_exact_paths and (status,rel) in P1_EXACT_REVIEW_DELTA:
             modified.add(rel)
         elif (status,rel) in WEB_ONLY_INFRA_DELTA and reviewed_web_only_infra:
             modified.add(rel)
@@ -1094,6 +1142,7 @@ def find_baseline(root,current):
             a10_policy_prepare_paths=reviewed_a10_policy_prepare_paths(base,current["source_commit"],full_delta)
             mk69581_paths=reviewed_mk69581_paths(base,current["source_commit"],full_delta)
             mk_annex_mv144_paths=reviewed_mk_annex_mv144_paths(base,current["source_commit"],full_delta)
+            p1_exact_paths=reviewed_p1_exact_paths(base,current["source_commit"],full_delta)
             delta=legacy_source_delta(base,current["source_commit"],full_delta)
             cleanup=False
             if ("M",TRUSTED_WORKFLOW) in delta:
@@ -1128,7 +1177,7 @@ def find_baseline(root,current):
                 reviewed_bounded_cache_recovery=exact_reviewed_delta(base,current["source_commit"],delta,BOUNDED_CACHE_RECOVERY_DELTA),
                 reviewed_cloud_cache_discovery=exact_reviewed_delta(base,current["source_commit"],delta,CLOUD_CACHE_DISCOVERY_DELTA),
                 reviewed_a10_readonly_paths=a10_readonly_paths,
-                reviewed_a10_policy_prepare_paths=a10_policy_prepare_paths, reviewed_mk69581_paths=mk69581_paths, reviewed_mk_annex_mv144_paths=mk_annex_mv144_paths)
+                reviewed_a10_policy_prepare_paths=a10_policy_prepare_paths, reviewed_mk69581_paths=mk69581_paths, reviewed_mk_annex_mv144_paths=mk_annex_mv144_paths, reviewed_p1_exact_paths=p1_exact_paths)
         except ValueError as exc:
             # Safe CI diagnostics: expose only the candidate run/source and the
             # fixed validation reason. Never emit scanner matches or private values.

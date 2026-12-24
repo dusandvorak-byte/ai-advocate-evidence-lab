@@ -282,6 +282,95 @@ class RoutineTests(unittest.TestCase):
                             self.assertFalse(r.reviewed_mk_annex_mv144_paths(base,"head",delta))
         with self.assertRaises(ValueError):r.route_delta(delta)
 
+    def test_mk_annex_mv144_exact_retained_a10_baseline_only(self):
+        base=r.MK_ANNEX_MV144_RETAINED_A10_BASE
+        self.assertEqual(base,"8470b0cd07e744d1cf4edde7cad235c85b83e9a2")
+        combined=r.MK_ANNEX_MV144_REVIEW_DELTA|r.MK_ANNEX_MV144_RETAINED_A10_AUTH_DELTA
+        delta=list(combined)+[("M","scripts/routine_publication.py"),("M","ops/whole-tree-reuse/test_routine_publication.py")]
+        inv=r.PUBLISHER_SOURCE+"a10-ready20.json"
+        def exact(*args):
+            revision,rel=args[1],args[-1]
+            h=r.MK_ANNEX_MV144_RETAINED_A10_INVENTORY if rel==inv else next(pair[0 if revision==base else 1] for (_,path),pair in combined.items() if path==rel)
+            return f"100644 blob {h}\t{rel}\n".encode()
+        approved_paths={rel for _,rel in r.MK_ANNEX_MV144_REVIEW_DELTA}
+        with patch.object(r,"git",side_effect=exact):
+            paths=r.reviewed_mk_annex_mv144_paths(base,"head",delta)
+            self.assertEqual(paths,approved_paths)
+            # Classification never itself admits authorization/capsule paths:
+            # normal verified_publisher_handoff is still independently needed.
+            with self.assertRaises(ValueError):
+                r.route_delta(delta,reviewed_mk_annex_mv144_paths=paths)
+            self.assertEqual(r.route_delta(delta,reviewed_mk_annex_mv144_paths=paths,
+                verified_publisher_paths=frozenset({r.PUBLISHER_AUTH,r.PUBLISHER_CAPSULE}))[1][:2],(set(),set()))
+            self.assertFalse(r.reviewed_mk_annex_mv144_paths(base,"head",list(r.MK_ANNEX_MV144_REVIEW_DELTA)))
+            self.assertFalse(r.reviewed_mk_annex_mv144_paths(base,"head",delta+[("M",inv)]))
+            self.assertFalse(r.reviewed_mk_annex_mv144_paths("0"*40,"head",delta))
+            for status,rel in combined:
+                self.assertFalse(r.reviewed_mk_annex_mv144_paths(base,"head",[x for x in delta if x!=(status,rel)]))
+            for bad in [("M",self.p),("M","project-memory/private-redaction-policy-contract.json"),("A",".release/unreviewed.json")]:
+                with self.assertRaises(ValueError):
+                    r.route_delta(delta+[bad],reviewed_mk_annex_mv144_paths=paths,verified_publisher_paths=frozenset({r.PUBLISHER_AUTH,r.PUBLISHER_CAPSULE}))
+        for rel in {p for _,p in combined}|{inv}:
+            for endpoint in (base,"head"):
+                for invalid in (b"100755",b"120000",b"0"*40):
+                    def changed(*args):
+                        entry=exact(*args)
+                        if args[1]==endpoint and args[-1]==rel:
+                            if len(invalid)==6:return entry.replace(b"100644",invalid,1)
+                            return b"100644 blob "+invalid+b"\t"+rel.encode()+b"\n"
+                        return entry
+                    with self.subTest(path=rel,endpoint=endpoint,invalid=invalid),patch.object(r,"git",side_effect=changed):
+                        self.assertFalse(r.reviewed_mk_annex_mv144_paths(base,"head",delta))
+
+    def test_exact_p1_cumulative_reviewed_six_path_transition(self):
+        base=r.MK_ANNEX_MV144_RETAINED_A10_BASE
+        self.assertEqual(len(r.P1_EXACT_REVIEW_DELTA),6)
+        self.assertEqual(r.P1_EXACT_REVIEW_BASES,{base,"e45d188c49e3f2b6643446a54974c703889c6487"})
+        combined=r.MK_ANNEX_MV144_REVIEW_DELTA|r.MK_ANNEX_MV144_RETAINED_A10_AUTH_DELTA|r.P1_EXACT_REVIEW_DELTA
+        delta=list(combined)+[("M","scripts/routine_publication.py"),("M","ops/whole-tree-reuse/test_routine_publication.py")]
+        inv=r.PUBLISHER_SOURCE+"a10-ready20.json"
+        def exact(*args):
+            revision,rel=args[1],args[-1]
+            h=r.MK_ANNEX_MV144_RETAINED_A10_INVENTORY if rel==inv else next(pair[0 if revision==base else 1] for (_,path),pair in combined.items() if path==rel)
+            return f"100644 blob {h}\t{rel}\n".encode() if h else b""
+        with patch.object(r,"git",side_effect=exact):
+            p1=r.reviewed_p1_exact_paths(base,"head",delta)
+            mk=r.reviewed_mk_annex_mv144_paths(base,"head",delta)
+            self.assertEqual(p1,{rel for _,rel in r.P1_EXACT_REVIEW_DELTA})
+            self.assertEqual(mk,{rel for _,rel in r.MK_ANNEX_MV144_REVIEW_DELTA})
+            # Actual classifier computes all six P1 endpoints BEFORE the
+            # existing two cloud-only paths are filtered; their presence is
+            # mandatory for the new narrowly reviewed classification.
+            retained=r.legacy_source_delta(base,"head",delta)
+            self.assertEqual(len(retained),len(delta)-2)
+            self.assertEqual(r.route_delta(retained,
+                reviewed_mk_annex_mv144_paths=mk,reviewed_p1_exact_paths=p1,
+                verified_publisher_paths=frozenset({r.PUBLISHER_AUTH,r.PUBLISHER_CAPSULE}))[1][:2],(set(),set()))
+            with self.assertRaises(ValueError):
+                r.route_delta(retained,reviewed_mk_annex_mv144_paths=mk,
+                    verified_publisher_paths=frozenset({r.PUBLISHER_AUTH,r.PUBLISHER_CAPSULE}))
+            with self.assertRaises(ValueError):
+                r.route_delta(retained,reviewed_p1_exact_paths=p1,reviewed_mk_annex_mv144_paths=mk)
+            for k in r.P1_EXACT_REVIEW_DELTA:
+                self.assertFalse(r.reviewed_p1_exact_paths(base,"head",[x for x in delta if x!=k]))
+            self.assertFalse(r.reviewed_p1_exact_paths("unknown","head",delta))
+            for bad in [("M",self.p),("M","project-memory/private-redaction-policy-contract.json"),("A",".release/unreviewed.json")]:
+                with self.assertRaises(ValueError):
+                    r.route_delta(retained+[bad],reviewed_p1_exact_paths=p1,reviewed_mk_annex_mv144_paths=mk,
+                        verified_publisher_paths=frozenset({r.PUBLISHER_AUTH,r.PUBLISHER_CAPSULE}))
+        for _,rel in r.P1_EXACT_REVIEW_DELTA:
+            for endpoint in (base,"head"):
+                for invalid in (b"100755",b"120000",b"0"*40):
+                    def changed(*args):
+                        entry=exact(*args)
+                        if args[1]==endpoint and args[-1]==rel:
+                            if not entry:return b"100644 blob "+b"0"*40+b"\t"+rel.encode()+b"\n"
+                            if len(invalid)==6:return entry.replace(b"100644",invalid,1)
+                            return b"100644 blob "+invalid+b"\t"+rel.encode()+b"\n"
+                        return entry
+                    with self.subTest(path=rel,endpoint=endpoint,invalid=invalid),patch.object(r,"git",side_effect=changed):
+                        self.assertFalse(r.reviewed_p1_exact_paths(base,"head",delta))
+
     def test_publisher_technical_boundary(self):
         delta=list(r.PUBLISHER_TECHNICAL_DELTA)
         def fake_git(*args):
