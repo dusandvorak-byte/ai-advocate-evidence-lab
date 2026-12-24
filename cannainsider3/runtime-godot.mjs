@@ -58,7 +58,7 @@ const ownSemantics=new Set(['PROCEDURAL_REPLY','PROCEDURAL_SUPPLEMENT','REMEDY_S
 export function reviewedGodotSemantic(state,other,field){
  const unknown={group:'unknown',semantic:null,evidence:null};
  const all=state.godot_relation_evidence_v1;
- if(!Array.isArray(all))return unknown;
+ if(!Array.isArray(all)||all.length>200)return unknown;
  const matches=all.filter(x=>x?.related_id===other.id&&x?.field===field);
  if(matches.length!==1)return unknown;
  const a=matches[0],allowed=field==='reaction'?stateSemantics:field==='remedy'?ownSemantics:null;

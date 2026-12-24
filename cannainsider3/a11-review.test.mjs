@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {buildA11Candidate,prepareA11Review} from './a11-review.mjs';
 import {attachLiveGodot,reviewedGodotSemantic,projectGodot} from './runtime-godot.mjs';
-import {attachProjectedSlalom} from './runtime-live-slalom-projection.mjs';
+import {attachProjectedSlalom,projectLiveSlalom} from './runtime-live-slalom-projection.mjs';
 import {reviewedRecipientEvidence} from './runtime-justice-slalom-projection.mjs';
 const IN='incoming_from_state_or_public_institution',OUT='outgoing_from_user_or_alliance';
 const scope={documents:6,godot:2,pairs:2,classified:1,hold:1,missing:1,missingHolds:1,roles:2,roleDocs:1,slalomRows:2,slalomFilings:2,slalomPending:2};
@@ -154,4 +154,31 @@ test('judicial challenge is not labeled an administrative remedy and requires pl
  }
  const invalid=structuredClone(target),sw=invalid.godot_relation_evidence_v1[0];[sw.witness,sw.other]=[{...sw.other,page:1},{document_id:sw.witness.document_id,pdf_sha256:sw.witness.pdf_sha256}];
  assert.equal(reviewedGodotSemantic(invalid,source,'remedy').group,'unknown');assert.equal(reviewedGodotSemantic(target,source,'reaction').group,'unknown');
+});
+test('new explicit recipient proof invalidates entire affected filing, not unrelated legacy/history',()=>{
+ const f=fixture(),a=run(f),target=a.canonical.documents.find(d=>d.id==='doc-out-c');
+ const projected=(c)=>projectLiveSlalom(f.slalom,c,f.unified,f.institutions.institutions);
+ const original=projected(a.canonical),baselineIDs=new Set(f.slalom.rows.map(r=>r.id));assert.equal(original.rows.length,4);
+ const legacy=a.canonical.documents.find(d=>d.id==='doc-out-a');
+ for(const mutate of [r=>r.recipient_evidence_v1.pdf_sha256='0'.repeat(64),r=>r.recipient_evidence_v1.page=0,r=>r.recipient_evidence_v1.page=3,r=>r.recipient_evidence_v1.basis='guess',r=>r.recipient_evidence_v1=null]){
+  const c=structuredClone(a.canonical),d=c.documents.find(x=>x.id===target.id);mutate(d.recipients[1]);
+  const p=projected(c);assert.equal(p.rows.length,2);assert.equal(p.filings,2);assert.equal(p.projection_pending_count,2);assert.equal(p.projection_pending_summary.recipient_evidence_invalid,1);
+  assert(!p.rows.some(r=>r.document_id===d.id));assert.equal(p.rows.filter(r=>baselineIDs.has(r.id)).length,2);assert.equal(new Set(p.rows.map(r=>r.id)).size,p.rows.length);
+  const slRows=f.slalom.rows.map(r=>'<tr id="'+r.document_id+'" data-slalom-id="'+r.id+'" data-row-number="'+r.number+'" data-document-id="'+r.document_id+'" data-filing-date="'+r.date+'" data-recipient-id="'+r.recipient_id+'"><td class="slalom-number">'+r.number+'</td><td>date</td><td>name</td><td>'+r.reference+'</td><td><a href="/'+r.pdf+'">PDF</a></td></tr>').join('');
+  const html='<!-- JUSTICE-SLALOM:BEGIN --><p class="justice-slalom-intro">intro</p><table><tbody>'+slRows+'</tbody></table><!-- JUSTICE-SLALOM:END -->';
+  for(const lang of ['cs','en']){const result=attachProjectedSlalom(html,p,lang);assert(result.includes(lang==='cs'?'1 s vadným důkazem adresáta':'1 with invalid source-page addressee evidence'));assert.equal((result.match(/data-slalom-id=/g)||[]).length,2);assert(!result.includes('doc-out-c--'));}
+ }
+ // An already historical row with a newly invalid reconciliation annotation
+ // preserves original metadata, exact identity and previous administrative ref.
+ const c=structuredClone(a.canonical),l=c.documents.find(d=>d.id===legacy.id);l.recipients[0].recipient_evidence_v1.pdf_sha256='0'.repeat(64);
+ const p=projected(c),historic=p.rows.find(r=>r.document_id===legacy.id);assert.equal(historic.reference,'OLD-ADMIN');assert(!Object.hasOwn(historic,'related_reference'));assert.equal(p.rows.length,4);
+ // Standalone legitimate legacy recipient metadata with absent evidence still projects.
+ for(const x of c.documents.find(d=>d.id===target.id).recipients)delete x.recipient_evidence_v1;
+ assert.equal(projected(c).rows.filter(r=>r.document_id===target.id).length,2);
+});
+test('oversized canonical semantic arrays remain unknown rather than increasing confidence',()=>{
+ const f=fixture(),a=run(f),d=a.canonical.documents.find(x=>x.id==='doc-state-a'),other=a.canonical.documents.find(x=>x.id==='doc-out-a');
+ assert.equal(reviewedGodotSemantic(d,other,'reaction').semantic,'DIRECT_DECISION');
+ d.godot_relation_evidence_v1.push(...Array(200).fill({basis:'invalid',field:'other',related_id:'doc-not-this-pair'}));
+ assert.equal(reviewedGodotSemantic(d,other,'reaction').group,'unknown');assert.equal(projectGodot(a.canonical,f.unified,f.institutions.institutions).rows.length,2);
 });

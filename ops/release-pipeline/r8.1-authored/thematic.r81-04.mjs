@@ -1,3 +1,4 @@
+import {relationEvidenceLabel} from './document-evidence.mjs';
 // Read-only views of the existing register projections. No duplicate data store.
 export const PATHS={godot:'/zpravy/04082026-010.html',slalom:'/ai-advocate-evidence-lab/data/justice-slalom.json',courts:'/data/active-court-dockets.json',index:'/data/court-publication-index.json',nsz:'/data/nsz-prelitigation-timeline.json'};
 const ORIGIN='https://cannainsider.eu';
@@ -215,6 +216,28 @@ function relatedGodot(doc,link,targets,remedy){
   remedy?hasRelation(target,remedyTypes,doc.id):
   hasRelation(doc,beforeTypes,target.id)||hasRelation(target,new Set(['podani_na_ktere_organ_reaguje']),doc.id)));
 }
+// Source text is preserved; only our explicit derived semantic marker is
+// localized. Both the backend and exact canonical group must substantiate the
+// witness. Unknown on either side cannot be promoted in this thematic view.
+export function thematicGodotMeaning(state,other,field,marker,language=uiLang()){
+ const unknown=language==='en'?'Meaning not established':'Význam vazby nedoložen';
+ if(!state||!other||!['reaction','remedy'].includes(field)||!marker||!['response','procedure','remedy','context'].includes(marker.group))return unknown;
+ const proofs=(state.godotRelationEvidence??[]).filter(x=>x?.field===field&&x.related_id===other.id);
+ if(proofs.length!==1||proofs[0].witness?.document_id!==marker.witness||String(proofs[0].witness?.page)!==marker.page)return unknown;
+ const label=field==='reaction'?relationEvidenceLabel(state,'reakce_na',other,language):relationEvidenceLabel(other,'reakce_na',state,language);
+ return label.startsWith(language==='en'?'Recorded link;':'Evidovaná vazba;')||!label.includes(language==='en'?'Evidence, p. ':'Důkaz, str. ')?unknown:label;
+}
+function localizedGodotCell(td,state,byId,field){
+ if(!td.querySelectorAll('.state-love-related .state-love-semantic').length)return td.textContent.trim();
+ const cell=td.cloneNode(true);
+ for(const span of cell.querySelectorAll('.state-love-related')){
+  const markers=span.querySelectorAll('.state-love-semantic');if(!markers.length)continue;
+  const id=span.getAttribute('data-related-document-id'),marker=markers[0];
+  const proof=markers.length===1?{group:span.getAttribute('data-relation-group'),witness:marker.getAttribute('data-witness-document-id'),page:marker.getAttribute('data-witness-page')}:null;
+  for(const node of markers)node.textContent=thematicGodotMeaning(state,byId.get(id),field,proof);
+ }
+ return cell.textContent.trim();
+}
 export function godotRows(markup,docs,Parser=globalThis.DOMParser){
  const byId=docsById(docs), parsed=new Parser().parseFromString(markup,'text/html');
  const tables=parsed.querySelectorAll('table.state-love-table');if(tables.length!==1)fail('Godot: nepodařilo se určit původní tabulku');
@@ -234,8 +257,10 @@ export function godotRows(markup,docs,Parser=globalThis.DOMParser){
   const hasSource=Boolean(doc.url||doc.html||legacyGodotPrimary.has(id));
   if(primary.includes(null)||primary.filter(x=>x==='source').length!==Number(hasSource)||primary.filter(x=>x==='context').length>1)
     fail('Primární odkaz Godot neodpovídá listině');
-  for(const [index,remedy] of [[5,false],[6,true]])
+  for(const [index,remedy] of [[5,false],[6,true]]){
     if(view[index].links.some(l=>!relatedGodot(doc,l,targets,remedy)))fail('Související odkaz Godot neodpovídá doložené vazbě');
+    view[index].text=localizedGodotCell(cells[index],doc,byId,remedy?'remedy':'reaction');
+  }
   // The archival HTML predates this already recorded canonical relation.
   // Show the exact cited target only here, never mint a registry edge.
   for(const rel of doc.registerLinks??[])if(rel.type==='reacts_to'){

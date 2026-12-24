@@ -73,6 +73,13 @@ export function projectSlalom(registry, baseline, manifest, institutionRegistry)
     const recipients=d.justice_slalom?.recipients||d.recipients;
     if(!Array.isArray(recipients)||!recipients.length){skip("recipient_metadata_missing");continue;}
     if(recipients.some(r=>!r||typeof r!=='object')||new Set(recipients.map(r=>r.institution_id)).size!==recipients.length||recipients.some(r=>!names.has(r.institution_id)||!/^[A-Za-z0-9-]+$/.test(r.institution_id)||!["primary","copy","simultaneous","through"].includes(r.role)||!(r.subject_cs||d.user_title))){skip("recipient_metadata_incomplete");continue;}
+    // A role that explicitly claims source-page evidence must not silently
+    // become ordinary metadata if its exact PDF/page proof is invalid. Hold
+    // this NEW filing atomically rather than exposing a partial recipient
+    // set as complete. Independent valid filings and all baseline historic
+    // rows retain their established identity; absent evidence on legitimate
+    // legacy metadata is not the same as an invalid explicit proof.
+    if(recipients.some(r=>Object.hasOwn(r,'recipient_evidence_v1')&&!reviewedRecipientEvidence(d,r))){skip("recipient_evidence_invalid");continue;}
     if(usedPaths.has(d.public.pdf)||usedHashes.has(d.public.sha256)||(hex(d.public.source_original_sha256)&&usedSources.has(d.public.source_original_sha256))){skip("possible_duplicate");continue;}
     const kind=hex(d.public.source_original_sha256)&&d.public.source_original_sha256===d.public.sha256?"original":"redacted_public_copy";
     const newRows=recipients.map((r,i)=>{

@@ -73,10 +73,26 @@ export function recordActorEvidence(row,roles,names){
   const raw=matches.length===1?matches[0]:null,name=names.get(r.actorId);
   const ev=raw?.recipient_evidence_v1;
   const proof=ev?.basis==='source_page_review'&&/^[a-f0-9]{64}$/.test(row.public?.sha256||'')&&ev.pdf_sha256===row.public.sha256&&Number.isInteger(ev.page)&&ev.page>0&&(!Number.isInteger(row.public?.source_public_page_count)||ev.page<=row.public.source_public_page_count);
-  return {...r,nameCs:name?.cs||'',nameEn:name?.en||'',reference:text(raw?.reference,250),basis:text(raw?.basis,100),unitCs:text(raw?.unit_cs,300),ambiguous:matches.length!==1,sourcePage:proof?ev.page:null,relatedReference:proof&&raw.reference===''?text(ev.reconcile_prior_reference,500):''};
+  const invalidEvidence=Boolean(raw&&Object.hasOwn(raw,'recipient_evidence_v1')&&!proof);
+  return {...r,nameCs:name?.cs||'',nameEn:name?.en||'',reference:text(raw?.reference,250),basis:text(raw?.basis,100),unitCs:text(raw?.unit_cs,300),ambiguous:matches.length!==1,invalidEvidence,sourcePage:proof?ev.page:null,relatedReference:proof&&raw.reference===''?text(ev.reconcile_prior_reference,500):''};
  });
  const unknownRoles=[row.recipients,row.justice_slalom?.recipients].flatMap(x=>Array.isArray(x)?x:[]).filter(x=>!Object.hasOwn(classificationRoles,x?.role)||typeof x?.institution_id!=='string').length;
  return {authorCs:text(row.author_cs,500),authorEn:text(row.author_en,500),recipients,unknownRoles};
+}
+// Group raw pair identities BEFORE any evidence validation. Invalid or
+// conflicting duplicates may never increase certainty by disappearing. The
+// raw relation is retained independently in registerLinks; only its optional
+// semantic proof is withheld for an ambiguous/invalid group.
+export function godotEvidenceProjection(all){
+ if(!Array.isArray(all)||all.length>200)return [];
+ const groups=new Map();
+ for(const row of all){
+  if(!['reaction','remedy'].includes(row?.field)||typeof row.related_id!=='string'||!ID.test(row.related_id))continue;
+  const key=row.field+'\0'+row.related_id;
+  if(groups.has(key))groups.set(key,null);else groups.set(key,row);
+ }
+ const valid=v=>v&&typeof v.document_id==='string'&&ID.test(v.document_id)&&/^[a-f0-9]{64}$/.test(v.pdf_sha256||'');
+ return [...groups.values()].filter(x=>x?.basis==='source_page_review'&&typeof x.semantic==='string'&&/^[A-Z_]{1,60}$/.test(x.semantic)&&valid(x.witness)&&valid(x.other)&&Number.isInteger(x.witness.page)&&x.witness.page>0).map(x=>({basis:x.basis,field:x.field,related_id:x.related_id,semantic:x.semantic,witness:{document_id:x.witness.document_id,pdf_sha256:x.witness.pdf_sha256,page:x.witness.page},other:{document_id:x.other.document_id,pdf_sha256:x.other.pdf_sha256}}));
 }
 export function project(api,canonical,institutionSource=null){
   const a=index(api),b=index(canonical);
@@ -160,8 +176,7 @@ export function project(api,canonical,institutionSource=null){
       // Project only bounded structural source-page metadata. It is not a
       // second relation registry and never creates an edge. The consumer must
       // independently match both endpoints to their exact current PDF SHA.
-      godotRelationEvidence:Array.isArray(m.godot_relation_evidence_v1)&&m.godot_relation_evidence_v1.length<=200?
-        m.godot_relation_evidence_v1.filter(x=>x?.basis==='source_page_review'&&['reaction','remedy'].includes(x.field)&&typeof x.related_id==='string'&&ID.test(x.related_id)&&typeof x.semantic==='string'&&/^[A-Z_]{1,60}$/.test(x.semantic)&&x.witness&&x.other&&[x.witness,x.other].every(v=>typeof v.document_id==='string'&&ID.test(v.document_id)&&/^[a-f0-9]{64}$/.test(v.pdf_sha256||''))&&Number.isInteger(x.witness.page)&&x.witness.page>0).map(x=>({basis:x.basis,field:x.field,related_id:x.related_id,semantic:x.semantic,witness:{document_id:x.witness.document_id,pdf_sha256:x.witness.pdf_sha256,page:x.witness.page},other:{document_id:x.other.document_id,pdf_sha256:x.other.pdf_sha256}})):[],
+      godotRelationEvidence:godotEvidenceProjection(m.godot_relation_evidence_v1),
       publicPageCount:Number.isInteger(m.public?.source_public_page_count)&&m.public.source_public_page_count>0?m.public.source_public_page_count:null,
       releaseExcluded:m.release_excluded===true,
       publicSha:url&&typeof r.sha256==='string'&&/^[a-f0-9]{64}$/.test(r.sha256)&&m.public?.sha256===r.sha256?r.sha256:null,

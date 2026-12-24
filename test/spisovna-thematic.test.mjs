@@ -3,7 +3,7 @@ import {project,verifiedPublicationDate,classifyRecord,classificationSummary} fr
 
 import {createHash} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
-const reviewedFiles=Object.freeze({"explorer/app.mjs":["f0f14bb8958604a777490f9b46b313ee5194c12ee1c8e9ca8fd2293bc6f50a75","a6f5e321537ab11384e4a60309611b91dbc7d638b6829edd75e91bcea3741403"],"explorer/thematic.mjs":["c083c088ee291b717f8942be9e5730d88b815b2e7cdc49a6d0cc140e755cede5","50e8f71e4c3df61c7bfb6daa1cf0e1d082234560c7030dcf4d732aa632d43b3d"],"explorer/registry.mjs":["a16804da2b936c727834eeeb505dc18a9ab04c8c989e3f60123c5078fe29e257","17dc5423cc85684eecf784f6d194e281d2721c7987bb1196db09346986f8679f"],"live-dockets.js":["800044e26963c57e5860b4b5b70969b5620ec632d5aac30142a87d89cf48048d","7cadcb88d297c626af90c75b4e0930bb5347bb05f25dce5030a774638a71fd4f"],"explorer/document-evidence.mjs":["1b4bc4caeea74e1299bb3ddf8d411254d51523064fd77d15d63db2369ce8eb97","1fa4c0657846caa178f0692b06717d41c53312a7c8e96bc70e9729c97d64f494"],"explorer/case-cards.mjs":["f42c1c2f946b54ee6129bf30229c32981a7b91a915070e7bbad1fbbb89ee7ca8","74b162df12fbd668d3deda4720eb10855f51b9e98e151e5a340c9fa5654a8f3f"],"explorer/curated-labels.mjs":["7ee8e8b2bbdd90f989704e8730b9782e86070cbcf63468dc35eb9ca9748c46b9","5066ef340110a00e5de8c37f1040c3c8f837c44d2e154d6e38421e41c3fe815b"],"explorer/spisovna.css":["b16918f2569305a732a2188e2f4eeab631aa198400e5a155a126c9c9016d7390","0789fd6872bc08c6365c98bc28d6f68f334e36ae166a6ac7ca0f1e7cd2830029"]});
+const reviewedFiles=Object.freeze({"explorer/app.mjs":["97f2185961f89da815b771ae12e26231ec62b0daafe80a2d75d0869234f7d03c","c4a7ed24f78466dab8dc643cd4ab48b77b41fa651122cde25e3d453937db2e95"],"explorer/thematic.mjs":["19c64ea0d739adabacdaff2f2edee88ec8ae020ab144a6b1b25f6cda5bab18ff","41a6c1e5797c46db1ec58f55b749756f625993915aa03a54bcf125ab4506fc03"],"explorer/registry.mjs":["ced2c6774a086bdf6e7e7f51d0b259c282be6d6c99c22d46ed0877d42c25755c","385d27d24b6e445f7df4c52aad1a7ed1ccd1021158ebc8109e128f041a75fc05"],"live-dockets.js":["800044e26963c57e5860b4b5b70969b5620ec632d5aac30142a87d89cf48048d","7cadcb88d297c626af90c75b4e0930bb5347bb05f25dce5030a774638a71fd4f"],"explorer/document-evidence.mjs":["1b4bc4caeea74e1299bb3ddf8d411254d51523064fd77d15d63db2369ce8eb97","1fa4c0657846caa178f0692b06717d41c53312a7c8e96bc70e9729c97d64f494"],"explorer/case-cards.mjs":["f42c1c2f946b54ee6129bf30229c32981a7b91a915070e7bbad1fbbb89ee7ca8","74b162df12fbd668d3deda4720eb10855f51b9e98e151e5a340c9fa5654a8f3f"],"explorer/curated-labels.mjs":["7ee8e8b2bbdd90f989704e8730b9782e86070cbcf63468dc35eb9ca9748c46b9","5066ef340110a00e5de8c37f1040c3c8f837c44d2e154d6e38421e41c3fe815b"],"explorer/spisovna.css":["b16918f2569305a732a2188e2f4eeab631aa198400e5a155a126c9c9016d7390","0789fd6872bc08c6365c98bc28d6f68f334e36ae166a6ac7ca0f1e7cd2830029"]});
 const digest=b=>createHash('sha256').update(b).digest('hex');
 const expectedOptions=['--charset=utf8','--target=esnext','--legal-comments=inline','--minify'];
 const lexicalSources=new Map();
@@ -275,7 +275,7 @@ test('Godot binds own publication and historical relation targets; adds only alr
  const innocent={id:'another-paper',url:'/documents/other.pdf',registerLinks:[]};
  const all=[response,request,innocent];
  function parser(first,related){const links=(href)=>href?[{getAttribute:()=>href,textContent:'link'}]:[];
-  const cells=Array.from({length:7},(_,i)=>({textContent:'text',querySelectorAll:()=>i===4?links(first):i===5?links(related):[]}));
+  const cells=Array.from({length:7},(_,i)=>({textContent:'text',querySelectorAll:selector=>selector==='a[href]'?(i===4?links(first):i===5?links(related):[]):[]}));
   return class { parseFromString(){return {querySelector:()=>null,querySelectorAll:()=>[{querySelectorAll:()=>[{getAttribute:()=>response.id,querySelectorAll:()=>cells}]}]};} };
  }
  assert.throws(()=>godotRows('',all,parser(innocent.url)),/Primární odkaz/);
@@ -441,8 +441,9 @@ test('specific archived communication is contextual, not a new reference; mismat
 });
 
 // A04+A08+A09 final reader candidate: display-only exact source provenance.
-import {recordActorEvidence} from '../web/explorer/registry.mjs';
-import {attachmentContext,evidenceType,evidenceDirection,relationEvidenceLabel} from '../web/explorer/document-evidence.mjs';
+import {recordActorEvidence,godotEvidenceProjection} from '../web/explorer/registry.mjs';
+import {attachmentContext,evidenceType,evidenceDirection,relationEvidenceLabel,evidenceRelations,graphProjection} from '../web/explorer/document-evidence.mjs';
+import {thematicGodotMeaning} from '../web/explorer/thematic.mjs';
 test('exact reviewed type and author context do not infer filing, delivery or legal force',()=>{
  const sha='39f0d44822491eb1df818ee419934e6e0ce27c3db0343ba8f1f125b29b5e6d2c',id='doc-cz-dd-2026-11-03-okte-srovnavaci-analyza';
  const d={id,document_type:'user_submission',public:{sha256:sha}};const classification=classifyRecord(d);
@@ -455,7 +456,7 @@ test('actor drawer derives only exact recorded roles; duplicate conflicting refe
  const sha='a'.repeat(64),recipient={institution_id:'CZ-X',role:'primary',reference:'',recipient_evidence_v1:{basis:'source_page_review',pdf_sha256:sha,page:2,reconcile_prior_reference:'administrative reference'}};
  const row={author_cs:'Autor',public:{sha256:sha,source_public_page_count:3},recipients:[recipient]};const names=new Map([['CZ-X',{cs:'Úřad',en:'Authority'}]]),classify=r=>recordActorEvidence(r,classifyRecord(r).roles,names);
  const a=classify(row);assert.equal(a.recipients.length,1);assert.equal(a.recipients[0].sourcePage,2);assert.equal(a.recipients[0].reference,'');assert.equal(a.recipients[0].relatedReference,'administrative reference');
- for(const bad of [{...recipient,recipient_evidence_v1:{...recipient.recipient_evidence_v1,pdf_sha256:'f'.repeat(64)}},{...recipient,recipient_evidence_v1:{...recipient.recipient_evidence_v1,page:4}}]){const r=classify({...row,recipients:[bad]}).recipients[0];assert.equal(r.sourcePage,null);assert.equal(r.relatedReference,'');}
+ for(const bad of [{...recipient,recipient_evidence_v1:{...recipient.recipient_evidence_v1,pdf_sha256:'f'.repeat(64)}},{...recipient,recipient_evidence_v1:{...recipient.recipient_evidence_v1,page:4}}]){const r=classify({...row,recipients:[bad]}).recipients[0];assert.equal(r.sourcePage,null);assert.equal(r.relatedReference,'');assert.equal(r.invalidEvidence,true);}
  const conflict=classify({...row,recipients:[recipient,{...recipient,reference:'other'}]}).recipients[0];assert.equal(conflict.ambiguous,true);assert.equal(conflict.reference,'');assert.equal(conflict.sourcePage,null);
  const unknown=classify({...row,recipients:[{institution_id:'CZ-X',role:'unknown'}]});assert.equal(unknown.recipients.length,0);assert.equal(unknown.unknownRoles,1);
 });
@@ -467,4 +468,37 @@ test('judicial challenge is not an administrative remedy; witness must be exact 
  const p={id:'out',kind:'user_submission',submissionSide:'outgoing_from_user_or_alliance',url:'/documents/out.pdf',publicSha:'a'.repeat(64),date:'2026-12-01'};
  const d={id:'decision',kind:'state_record',submissionSide:'incoming_from_state_or_public_institution',url:'/documents/in.pdf',publicSha:'b'.repeat(64),date:'2026-11-01',godotRelationEvidence:[{basis:'source_page_review',related_id:'out',field:'remedy',semantic:'JUDICIAL_CHALLENGE',witness:{document_id:'out',pdf_sha256:p.publicSha,page:1},other:{document_id:'decision',pdf_sha256:'b'.repeat(64)}}]};
  assert.match(relationEvidenceLabel(p,'reakce_na',d,'en'),/^Action challenging a decision/);const mismatch=structuredClone(d);mismatch.godotRelationEvidence[0].witness={document_id:d.id,pdf_sha256:d.publicSha,page:1};mismatch.godotRelationEvidence[0].other={document_id:p.id,pdf_sha256:p.publicSha};assert.equal(relationEvidenceLabel(p,'reakce_na',mismatch,'en'),'Recorded link; meaning not established');
+});
+
+test('A11 HIGH1: raw pair groups are counted before validation across drawer, graph and thematic, CS/EN',()=>{
+ const shaIn='a'.repeat(64),shaOut='b'.repeat(64),inId='doc-in',outId='doc-out';
+ const inRow={id:inId,document_type:'state_record',submission_side:'incoming_from_state_or_public_institution',institution_id:'CZ-X',issue_date:'2026-08-14',public:{pdf:'documents/in.pdf',sha256:shaIn,source_public_page_count:1},relations:[{type:'reakce_na',target_id:outId}]};
+ const outRow={id:outId,document_type:'user_submission',submission_side:'outgoing_from_user_or_alliance',institution_id:'CZ-X',issue_date:'2026-08-14',public:{pdf:'documents/out.pdf',sha256:shaOut,source_public_page_count:1}};
+ const api={documents:[inRow,outRow].map(d=>({id:d.id,document_type:d.document_type,institution_id:d.institution_id,side:d.submission_side,issue_date:d.issue_date,pdf:'/'+d.public.pdf,sha256:d.public.sha256,title_cs:d.id}))};
+ const good={basis:'source_page_review',field:'reaction',related_id:outId,semantic:'ROUTING',witness:{document_id:inId,pdf_sha256:shaIn,page:1},other:{document_id:outId,pdf_sha256:shaOut}};
+ const make=(annotations)=>project(api,{documents:[{...inRow,godot_relation_evidence_v1:annotations},outRow]});
+ const marker={group:'procedure',witness:inId,page:'1'};
+ const cases=[['valid',[good],true],['invalid basis duplicate',[good,{...good,basis:'invalid'}],false],['valid conflict duplicate',[good,{...good,semantic:'DIRECT_DECISION'}],false],['duplicate invalid SHA',[good,{...good,witness:{...good.witness,pdf_sha256:'x'.repeat(64)}}],false],['duplicate invalid page',[good,{...good,witness:{...good.witness,page:0}}],false],['duplicate malformed endpoint',[good,{...good,other:null}],false],['singleton wrong SHA',[{...good,witness:{...good.witness,pdf_sha256:'f'.repeat(64)}}],false],['singleton wrong endpoint SHA',[{...good,other:{...good.other,pdf_sha256:'f'.repeat(64)}}],false],['singleton page zero',[{...good,witness:{...good.witness,page:0}}],false],['singleton page beyond count',[{...good,witness:{...good.witness,page:2}}],false],['oversized',[good,...Array.from({length:200},()=>({field:'unknown'}))],false]];
+ const previous=globalThis.location;
+ try{for(const lang of ['cs','en']){globalThis.location={search:'?lang='+lang};for(const [name,annotations,known] of cases){
+  const docs=make(annotations),a=docs[0],b=docs[1],label=relationEvidenceLabel(a,'reakce_na',b,lang),unknown=lang==='en'?'Recorded link; meaning not established':'Evidovaná vazba; význam nedoložen';
+  const expected=known?(lang==='cs'?'Postoupení pro nepříslušnost · Důkaz, str. 1':'Referral for lack of competence · Evidence, p. 1'):unknown;
+  assert.equal(label,expected,name+' '+lang);assert.deepEqual(a.registerLinks,[{type:'reakce_na',target:outId}]);assert.equal(evidenceRelations(a,docs).outgoing[0].kind,expected);assert.equal(graphProjection(a,docs).items[0].edges[0].label,expected);
+  const thematic=thematicGodotMeaning(a,b,'reaction',known?marker:{group:'unknown',witness:null,page:null},lang);
+  assert.equal(thematic,known?expected:lang==='en'?'Meaning not established':'Význam vazby nedoložen',name+' thematic '+lang);
+  if(!known){const bad=thematicGodotMeaning(a,b,'reaction',marker,lang);assert.equal(bad,lang==='en'?'Meaning not established':'Význam vazby nedoložen',name+' conflicting backend marker '+lang)}
+ }}}finally{if(previous===undefined)delete globalThis.location;else globalThis.location=previous;}
+ assert.equal(godotEvidenceProjection([good,{...good,basis:'invalid'}]).length,0);
+ const docs=make([good]);for(const lang of ['cs','en'])for(const m of [{group:'unknown',witness:inId,page:'1'},{...marker,witness:outId},{...marker,page:'2'},null])assert.equal(thematicGodotMeaning(docs[0],docs[1],'reaction',m,lang),lang==='en'?'Meaning not established':'Význam vazby nedoložen');
+});
+
+test('A11 HIGH2: invalid supplied role proof is explicit unverified, never generic downgrade; legitimate metadata unaffected',()=>{
+ const sha='a'.repeat(64),valid={basis:'source_page_review',pdf_sha256:sha,page:1},ordinary={institution_id:'CZ-Y',role:'copy',reference:'Y'},good={institution_id:'CZ-X',role:'primary',reference:'',recipient_evidence_v1:valid};
+ const names=new Map([['CZ-X',{cs:'Úřad X',en:'Authority X'}],['CZ-Y',{cs:'Úřad Y',en:'Authority Y'}]]);
+ const projectRole=(recipients)=>{const row={public:{sha256:sha,source_public_page_count:1},recipients};return recordActorEvidence(row,classifyRecord(row).roles,names).recipients;};
+ const a=projectRole([good,ordinary]);assert.equal(a[0].sourcePage,1);assert.equal(a[0].invalidEvidence,false);assert.equal(a[1].sourcePage,null);assert.equal(a[1].invalidEvidence,false);assert.equal(a[1].reference,'Y');
+ for(const invalid of [{...valid,pdf_sha256:'f'.repeat(64)},{...valid,page:0},{...valid,page:2},{...valid,basis:'invalid'},null]){
+  const roles=projectRole([{...good,basis:'owner_attestation',recipient_evidence_v1:invalid},ordinary]);assert.equal(roles.length,2);assert.equal(roles[0].invalidEvidence,true);assert.equal(roles[0].sourcePage,null);assert.equal(roles[0].relatedReference,'');assert.equal(roles[1].invalidEvidence,false);assert.equal(roles[1].reference,'Y');
+ }
+ const ownerOnly=projectRole([{...ordinary,basis:'owner_attestation'}])[0];assert.equal(ownerOnly.invalidEvidence,false);assert.equal(ownerOnly.basis,'owner_attestation');
 });
