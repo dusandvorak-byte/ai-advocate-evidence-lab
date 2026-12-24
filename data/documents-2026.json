@@ -20068,6 +20068,39 @@
       "submission_side_basis": "Author/ submitting party and intended addressee are stated in the source; dispatch and delivery of this exact document are not independently established.",
       "title_en": "Dušan Dvořák’s request to the Minister of Justice for a complaint alleging violation of law – case 5 To 248/2026",
       "user_title": "Podnět Dušana Dvořáka ministrovi spravedlnosti ke stížnosti pro porušení zákona – věc 5 To 248/2026"
+    },
+    {
+      "author_cs": "Krajský soud v Brně",
+      "author_en": "Regional Court in Brno",
+      "case_ids": [
+        "case-cz-os-pro-2t104-2010-obnova"
+      ],
+      "document_type": "court_order",
+      "id": "doc-cz-2026-11-25-ks-brno-5to324-2026-590",
+      "institution_id": "CZ-KS-BRN",
+      "issue_date": "2026-11-25",
+      "public": {
+        "approval_receipt": "Authenticated owner authorization for exact faithful public PDF SHA-256 5493d7abd03c3b5194fcd10f7387dd2f038bde062a5eca83945d081903c64ce1 and Czech/English metadata, confirmed for the standard document-only Publisher; compatible authenticated bound private structural receipt and individual contextual review. Original preserved without alteration; independent delivery date not established.",
+        "pdf": "documents/2026-11-25/2026-11-25-ks-brno-5to324-2026-590.pdf",
+        "public_copy_note": "Věrná veřejná kopie, bez uživatelské certifikace /UR3; nejde o bitově totožný ani kryptograficky podepsaný originál. Zdrojové PDF je zachováno beze změny. Datum listiny 25. 11. 2026 je uvedeno na str. 3; doložka konverze 3. 12. 2026 není dokladem doručení. Str. 1 výslovně odkazuje na usnesení 15 Nt 3104/2026-341 ze dne 2. 11. 2026.",
+        "sha256": "5493d7abd03c3b5194fcd10f7387dd2f038bde062a5eca83945d081903c64ce1",
+        "source_original_sha256": "b3fa1ea21910b7f4f0cf223795ec087cf132907f8e4bd594397a383cab916c1c",
+        "source_public_page_count": 5,
+        "source_public_size_bytes": 4777559,
+        "verification_status": "published"
+      },
+      "received_date": null,
+      "reference": "5 To 324/2026-590",
+      "relations": [
+        {
+          "target_id": "doc-cz-os-pro-2026-11-02-15-nt-3104-2026-341",
+          "type": "souvisi"
+        }
+      ],
+      "submission_side": "incoming_from_state_or_public_institution",
+      "submission_side_basis": "Court order dated 25 November 2026 on page 3; conversion dated 3 December on page 5 is not an independently verified delivery date.",
+      "title_en": "Regional Court in Brno – dismissal of complaint concerning free legal defence, 5 To 324/2026-590",
+      "user_title": "Krajský soud v Brně – zamítnutí stížnosti ve věci bezplatné obhajoby, 5 To 324/2026-590"
     }
   ],
   "reconciliation": {
