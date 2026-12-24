@@ -82,6 +82,43 @@ def capture_context(contract, *, capsule_bytes, authorization_bytes, authorizati
     return context
 
 
+def prepare_public_copy_sha_review(contract, *, capsule_bytes, authorization_bytes, authorization_commit,
+                                   reviewed_ledger_raw, protected_receipt_raw, protected_evidence_raw,
+                                   prior_receipt, provider_active, provider_latest, provider_module_sha256,
+                                   d1_row, public, git_registry_raw, old_git, new_git, pdf_observations):
+    """Same Publisher prior-receipt/provider anchor, review-only A10 planning.
+    Not invoked by any production transaction, stage, CAS or workflow.
+    """
+    req(set(d1_row)=={"revision","snapshot_sha256","canonical_json","slalom_json","document_count"}
+        and type(d1_row["document_count"]) is int and d1_row["document_count"]>0,
+        "invalid raw D1 prior")
+    req(prior_receipt.get("status")=="live_readback_verified"
+        and [row.get("host") for row in prior_receipt.get("hosts",[])]==list(HOSTS)
+        and all(row.get("registry_count")==d1_row["document_count"] for row in prior_receipt["hosts"])
+        and prior_receipt.get("target_sha")==d1_row["revision"]
+        and provider_active==provider_latest==prior_receipt["runtime_version"]
+        and contract.matches(contract.SHA,provider_module_sha256)
+        and provider_module_sha256==prior_receipt.get("runtime_module_sha256"),
+        "prior receipt/provider identity differs")
+    canonical_raw=d1_row["canonical_json"].encode();slalom_raw=d1_row["slalom_json"].encode()
+    req(sha(canonical_raw+b"\0"+slalom_raw)==d1_row["snapshot_sha256"]
+        and len(json.loads(canonical_raw,object_pairs_hook=contract.unique)["documents"])==d1_row["document_count"],
+        "raw D1 snapshot/count differs")
+    context={"revision":d1_row["revision"],"worker_version":provider_active,
+             "snapshot_sha256":d1_row["snapshot_sha256"]}
+    cap=contract.verify_public_copy_sha_review_capsule(capsule_bytes,authorization_bytes,
+        reviewed_ledger_raw=reviewed_ledger_raw,protected_receipt_raw=protected_receipt_raw,
+        authenticated_authorization_commit=authorization_commit,protected_evidence_raw=protected_evidence_raw,
+        context=context)
+    module=contract.public_copy_sha_reconciliation_module()
+    return module.plan(reviewed_ledger_raw,receipt_raw=protected_receipt_raw,
+        authenticated_receipt_sha=cap[contract.PUBLIC_COPY_SHA_RECONCILIATION]["protected_provenance_receipt_sha256"],
+        authenticated_new_authorization=authorization_commit,protected_evidence_raw=protected_evidence_raw,
+        context=context,canonical_raw=canonical_raw,slalom_raw=slalom_raw,
+        git_registry_raw=git_registry_raw,public=public,old_git=old_git,new_git=new_git,
+        pdf_observations=pdf_observations)
+
+
 def git_alias_delta(contract, cap, context, prior_git_registry, candidate_registry, existing_tree, git_blob_oid):
     """One exact allowed Git blob into two aliases; no PDF/assets/source marker changes."""
     contract.verify_metadata_correction(cap,prior_git_registry,candidate_registry,set(context["institution_ids"]))

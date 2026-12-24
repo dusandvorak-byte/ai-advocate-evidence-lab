@@ -72,6 +72,33 @@ def select_run(event_run, actual, latest, target):
     require(latest.get("conclusion") == "success", "latest exact-SHA audit failed")
     return latest["id"]
 
+A10_READONLY_TITLE = "A10 exact public copy machine review only"
+A10_READONLY_JOBS = {"route":"success", "explorer-ui-contract":"skipped",
+                     "retained-editorial":"skipped", "audit":"skipped",
+                     "a10-policy-readonly":"success"}
+
+def completed_a10_readonly(run, target):
+    """Only proven successful exact A10 manual mode is not a legacy audit.
+    Pending/failed/ambiguous runs must never cause fallback to older audits.
+    """
+    trusted_run(run,target)
+    if run.get("display_title") != A10_READONLY_TITLE or run.get("event") != "workflow_dispatch":
+        return False
+    if run.get("status") != "completed" or run.get("conclusion") != "success":
+        return False
+    listing=api(f"actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs?per_page=100")
+    jobs=listing.get("jobs")
+    require(isinstance(jobs,list) and listing.get("total_count")==len(jobs)==len(A10_READONLY_JOBS),
+            "ambiguous A10 read-only jobs")
+    observed={}
+    for job in jobs:
+        require(job.get("run_id")==run["id"] and job.get("status")=="completed"
+                and job["name"] not in observed,"A10 job identity mismatch")
+        observed[job["name"]]=job.get("conclusion")
+    require(observed==A10_READONLY_JOBS,"A10 mode included unexpected workflow operation")
+    return True
+
+
 def latest_run(target):
     listing = api(f"actions/workflows/trusted-pdf-shard-diagnostic.yml/runs?branch=main&head_sha={target}&per_page=100")
     runs = listing["workflow_runs"]
@@ -82,7 +109,10 @@ def latest_run(target):
     # Reject unexpected workflow or repository entries, not just wrong SHA.
     for run in runs:
         trusted_run(run,target)
-    return max(runs,key=lambda r:(r["created_at"],r["id"]))
+    # Do not let a successfully verified read-only review shadow a normal
+    # audit. Any pending/failed normal or ambiguous A10 run remains blocking.
+    eligible=[r for r in runs if not completed_a10_readonly(r,target)]
+    return max(eligible,key=lambda r:(r["created_at"],r["id"])) if eligible else None
 
 def emit(mode, target="", run_id=None, auth=""):
     with Path(os.environ["GITHUB_ENV"]).open("a",encoding="utf-8") as out:
@@ -129,6 +159,14 @@ def main(purpose):
         trusted_run(event_run,audit_source)
         require(event_run.get("status")=="completed" and event_run.get("conclusion")=="success",
                 "non-successful completion")
+        if event_run.get("display_title")==A10_READONLY_TITLE:
+            actual_review=api(f"actions/runs/{event_run['id']}")
+            trusted_run(actual_review,audit_source)
+            require(actual_review["id"]==event_run["id"] and actual_review["run_attempt"]==event_run["run_attempt"]
+                    and actual_review.get("display_title")==event_run.get("display_title"),"A10 completion identity mismatch")
+            if completed_a10_readonly(actual_review,audit_source):
+                emit("skip")
+                return
         if purpose=="publish" and target is None:
             emit("skip")
             return

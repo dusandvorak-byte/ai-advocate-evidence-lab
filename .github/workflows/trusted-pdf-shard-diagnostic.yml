@@ -1,8 +1,19 @@
 name: Trusted incremental PDF audit
+run-name: ${{ inputs.a10_policy_readonly && 'A10 exact public copy machine review only' || '' }}
 
 on:
   workflow_dispatch:
     inputs:
+      a10_policy_readonly:
+        description: "Exact 21 public PDFs, private machine checks only (no release)"
+        type: boolean
+        default: false
+      a10_proof_run:
+        type: string
+        required: false
+      a10_proof_sha256:
+        type: string
+        required: false
       recovery:
         description: 'Explicit emergency full reconstruction (never automatic)'
         type: boolean
@@ -327,7 +338,7 @@ jobs:
 
   retained-editorial:
     needs: route
-    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.retained_editorial && !inputs.recovery
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.retained_editorial && !inputs.recovery && !inputs.a10_policy_readonly
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -364,7 +375,7 @@ jobs:
           retention-days: 3
   audit:
     needs: route
-    if: github.ref == 'refs/heads/main' && needs.route.outputs.audit_required == 'true' && !(github.event_name == 'workflow_dispatch' && inputs.retained_editorial)
+    if: github.ref == 'refs/heads/main' && needs.route.outputs.audit_required == 'true' && !(github.event_name == 'workflow_dispatch' && (inputs.retained_editorial || inputs.a10_policy_readonly))
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     steps:
@@ -777,4 +788,97 @@ jobs:
           name: evidence-lab-pdf-shard-diagnostic-${{ github.sha }}
           path: review-artifacts/release-evidence-audit.json
           if-no-files-found: warn
+          retention-days: 7
+
+  a10-policy-readonly:
+    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.a10_policy_readonly && !inputs.recovery && !inputs.retained_editorial
+    needs: route
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+      packages: read
+    env:
+      A10_PROOF_RUN: ${{ inputs.a10_proof_run }}
+      A10_PROOF_SHA: ${{ inputs.a10_proof_sha256 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify exact A10 prior read-only proof and dual-host public bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OTHER_INPUT: ${{ inputs.prior_production_receipt }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test -z "$OTHER_INPUT"
+          python3 scripts/a10-policy-readonly.py prepare
+      - name: Select pinned runtime for the expensive hardening phase
+        if: vars.EVIDENCE_LAB_PDF_RUNTIME_MATERIALIZE == '1'
+        env:
+          EVIDENCE_LAB_PDF_RUNTIME_IMAGE: ${{ vars.EVIDENCE_LAB_PDF_RUNTIME_IMAGE }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$EVIDENCE_LAB_PDF_RUNTIME_IMAGE" =~ ^ghcr\.io/dusandvorak-byte/ai-advocate-evidence-lab/pdf-runtime@sha256:[0-9a-f]{64}$ ]]
+          export DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/registry-auth.XXXXXX")
+          trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker pull "$EVIDENCE_LAB_PDF_RUNTIME_IMAGE"
+          docker logout ghcr.io
+          unset GH_TOKEN
+          engine=$(bash ops/pdf-runtime/run-offline-transform.sh engine)
+          [[ "$engine" =~ ^[0-9a-f]{64}$ ]]
+          echo "EVIDENCE_LAB_RUNTIME_ENGINE_SHA256=$engine" >> "$GITHUB_ENV"
+          echo "EVIDENCE_LAB_PDF_RUNTIME_IMAGE=$EVIDENCE_LAB_PDF_RUNTIME_IMAGE" >> "$GITHUB_ENV"
+          echo 'EVIDENCE_LAB_PDF_RUNTIME_MATERIALIZE=1' >> "$GITHUB_ENV"
+
+      - name: Provision private redaction policy only inside runner temp
+        shell: bash
+        env:
+          PRIVATE_POLICY_B64: ${{ secrets.EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_B64 }}
+          PRIVATE_POLICY_HMAC_KEY: ${{ secrets.EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_HMAC_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$PRIVATE_POLICY_B64"
+          test -n "$PRIVATE_POLICY_HMAC_KEY"
+          POLICY_PATH="$RUNNER_TEMP/evidence-lab-private-redaction-policy.json"
+          printf '%s' "$PRIVATE_POLICY_B64" | base64 --decode > "$POLICY_PATH"
+          chmod 600 "$POLICY_PATH"
+          echo "EVIDENCE_LAB_PRIVATE_REDACTION_POLICY=$POLICY_PATH" >> "$GITHUB_ENV"
+          echo "EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_HMAC_KEY=$PRIVATE_POLICY_HMAC_KEY" >> "$GITHUB_ENV"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          path = Path(os.environ["RUNNER_TEMP"]) / "evidence-lab-private-redaction-policy.json"
+          data = json.loads(path.read_text("utf-8"))
+          if data.get("policy_id") != "evidence-lab-private-redaction-policy":
+              raise SystemExit("private policy identity mismatch")
+          if data.get("revision") != 1 or data.get("revision_token") != "2026-11-17-v1":
+              raise SystemExit("private policy revision mismatch")
+          if not data.get("rules") or not data.get("forbidden"):
+              raise SystemExit("private policy is incomplete")
+          print("Private redaction policy provisioned in runner temp; private literals not logged.")
+          PY
+
+
+      - name: Inspect exact 21 copies in immutable scanner, no network or modification
+        run: |
+          set -euo pipefail
+          test "$EVIDENCE_LAB_PDF_RUNTIME_MATERIALIZE" = 1
+          bash ops/pdf-runtime/run-offline-fragment.sh a10-policy
+      - name: Remove private policy and temporary public-copy inputs
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/a10-policy-input"
+          rm -f "$RUNNER_TEMP/evidence-lab-private-redaction-policy.json"
+      - name: Retain sanitized machine proof only (not authorization or trusted tree)
+        uses: actions/upload-artifact@v4
+        with:
+          name: cannainsider-a10-machine-policy-${{ github.run_id }}-${{ github.run_attempt }}
+          path: review-artifacts/release-audit-fragments/a10-machine-policy.json
+          if-no-files-found: error
           retention-days: 7

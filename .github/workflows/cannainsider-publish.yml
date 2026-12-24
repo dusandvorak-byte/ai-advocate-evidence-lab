@@ -6,7 +6,7 @@ on:
       operation:
         description: Authorized publication or one-time read-only configuration capture
         type: choice
-        options: [publish, capture_config, recover, resume, orphan, orphan_proof, orphan_optimized, reconcile_active, recipient_metadata_only, archive_restore, relation_review_readonly]
+        options: [publish, capture_config, recover, resume, orphan, orphan_proof, orphan_optimized, reconcile_active, recipient_metadata_only, archive_restore, relation_review_readonly, public_copy_sha_review_readonly]
         default: publish
         required: true
       authorization_sha:
@@ -58,6 +58,12 @@ on:
         required: false
       relation_capsule_sha256:
         description: Exact read-only capsule SHA-256 derived from the reviewed source main commit
+        required: false
+      a10_review_sha256:
+        description: Exact immutable A10 review evidence ledger SHA-256 (public_copy_sha_review_readonly only)
+        required: false
+      a10_receipt_sha256:
+        description: Exact preceding production receipt SHA-256 (public_copy_sha_review_readonly only)
         required: false
       preflight_resume_run:
         description: Previous failed read-only public endpoint checkpoint run (optional)
@@ -116,6 +122,11 @@ jobs:
       - name: Test capsule and cold-start reconciliation
         working-directory: ops/release-pipeline
         run: python3 -m unittest -v test_publisher_capsule
+      - name: Test A10 read-only evidence and review-only metadata transaction
+        if: inputs.operation == 'public_copy_sha_review_readonly' || github.event_name == 'pull_request'
+        run: |
+          python3 cannainsider3/test_public_copy_sha_readonly_proof.py
+          (cd ops/release-pipeline && python3 test_public_copy_sha_review_integration.py && python3 test_publisher_public_copy_sha_reconciliation.py)
       - name: Test existing activation and capsule adapter
         run: python3 cannainsider3/test_activate_public_mirror.py -v
       - name: Test exact historical public copy correction
@@ -235,6 +246,73 @@ jobs:
           path: ${{ runner.temp }}/relation-readonly-proof.json
           if-no-files-found: error
           retention-days: 90
+
+  a10-readonly-review:
+    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.operation == 'public_copy_sha_review_readonly'
+    needs: verify-contract
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    environment: cannainsider-production
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      AUTH_SHA: ${{ inputs.authorization_sha }}
+      PUBLISH_OPERATION: ${{ inputs.operation }}
+      PRIOR_RECEIPT_RUN: ${{ inputs.prior_receipt_run }}
+      A10_REVIEW_SHA: ${{ inputs.a10_review_sha256 }}
+      A10_RECEIPT_SHA: ${{ inputs.a10_receipt_sha256 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Require only exact A10 read-only inputs
+        shell: bash
+        env:
+          OTHER_INPUTS: ${{ inputs.recovery_run }}${{ inputs.recovery_attempt }}${{ inputs.orphan_proof_run }}${{ inputs.recipient_proof_run }}${{ inputs.recipient_proof_attempt }}${{ inputs.recipient_proof_artifact }}${{ inputs.recipient_proof_zip_sha256 }}${{ inputs.recipient_proof_inner_sha256 }}${{ inputs.preflight_resume_run }}${{ inputs.relation_review_sha256 }}${{ inputs.relation_receipt_sha256 }}${{ inputs.relation_capsule_sha256 }}
+          RECIPIENT_DRY: ${{ inputs.recipient_dry_run }}
+          RECIPIENT_APPLY: ${{ inputs.recipient_apply }}
+          RECIPIENT_RESUME: ${{ inputs.recipient_resume_prepared }}
+          DIAGNOSE: ${{ inputs.diagnose_failed_319 }}
+        run: |
+          set -euo pipefail
+          test "$AUTH_SHA" = "$GITHUB_SHA"
+          test "$PRIOR_RECEIPT_RUN" = 51488134386
+          test "$A10_REVIEW_SHA" = 7eb3079185e45da17412d24b434e709ed30544a7fb3283d281ac76dd2482dd17
+          test "$A10_RECEIPT_SHA" = 6457a49ba66373fcd9c1f4db4f23821cfdcf3880037cdfd2ff3a201412797efc
+          test -z "$OTHER_INPUTS"
+          test "$RECIPIENT_DRY" != true && test "$RECIPIENT_APPLY" != true && test "$RECIPIENT_RESUME" != true && test "$DIAGNOSE" != true
+          test "$(sha256sum ops/release-pipeline/a10-review-ledger.json | awk '{print $1}')" = "$A10_REVIEW_SHA"
+      - name: Prepare existing pinned read-only provider client
+        run: npm install --prefix "$RUNNER_TEMP/wrangler" --no-audit --no-fund wrangler@4.173.1
+      - name: A10 exact Git/public/D1 read-only proof (fixed SELECT and GET only)
+        env:
+          CLOUDFLARE_D1_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CANNAINSIDER_WORKER_ID: ${{ vars.CANNAINSIDER_WORKER_ID || '24a684438a51443b9b6dac70f4d473f1' }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 - <<'PYCODE'
+          import importlib.util,os
+          from pathlib import Path
+          root=Path.cwd()
+          spec=importlib.util.spec_from_file_location("a10_readonly",root/"cannainsider3/public-copy-sha-readonly-proof.py")
+          m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
+          temp=Path(os.environ["RUNNER_TEMP"])
+          m.run(checkout=root,config=root/"cannainsider3/wrangler.production.json",
+              wrangler=temp/"wrangler/node_modules/wrangler/bin/wrangler.js",output=temp/"a10-readonly-proof.json")
+          PYCODE
+      - name: Retain sealed read-only proof only (no raw D1, PDF or authorization)
+        uses: actions/upload-artifact@v4
+        with:
+          name: cannainsider-a10-readonly-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/a10-readonly-proof.json
+          if-no-files-found: error
+          retention-days: 7
 
   capture-config:
     if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.operation == 'capture_config'
@@ -1026,7 +1104,7 @@ jobs:
           retention-days: 90
 
   final-readback:
-    if: github.ref == 'refs/heads/main' && !inputs.recipient_dry_run && inputs.operation != 'relation_review_readonly'
+    if: github.ref == 'refs/heads/main' && !inputs.recipient_dry_run && inputs.operation != 'relation_review_readonly' && inputs.operation != 'public_copy_sha_review_readonly'
     needs: [create-public-revision, production]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
