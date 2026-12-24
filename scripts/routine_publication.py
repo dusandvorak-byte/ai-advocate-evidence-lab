@@ -622,7 +622,7 @@ def verified_snow_handoff(base,head,commit,parent,cap,raw_capsule,seen):
 
 def exact_a10_worker_source(source,parent,delta):
     """Authenticate ONLY the isolated A10 successor-Worker inventory against
-    the existing protected review artifact and exact old #483 receipt. This
+    the existing protected review artifact and exact #504 receipt. This
     admits no PDF, registry, code, deployment or provider mutation."""
     require(len(delta)==1 and delta[0][0] in ("A","M") and delta[0][1]==PUBLISHER_SOURCE+"a10-worker-ready20.json",
             "A10 Worker inventory is not isolated")
@@ -648,7 +648,7 @@ def exact_a10_worker_source(source,parent,delta):
     proof=sync.trusted_artifact(run_id,f"a10-worker-proof-{run_id}-{n}","proof.json")
     candidate=sync.trusted_artifact(run_id,f"a10-worker-inventory-{run_id}-{n}","inventory-candidate.json")
     require(candidate==inventory_raw and hashlib.sha256(proof).hexdigest()==scope["protected_review_sha256"],"A10 Worker inventory differs from exact protected review")
-    prior,manifest=a10.protected_prior(sync)
+    prior,manifest=transport.protected_prior(sync)
     ledger=git("show",source+":"+a10.LEDGER_PATH)
     require(ledger==git("show",parent+":"+a10.LEDGER_PATH)
             and scope==transport.reviewed_scope(ledger,manifest,parent,proof),"A10 Worker source evidence differs")
@@ -779,19 +779,19 @@ WEB_ONLY_READBACK_DELTA = {
 # trusted audit #392 (51600186852). This does not authorize publication.
 A10_A11_SHARED_TECHNICAL_BASE = "fab7e2dec1d5f97f8d711db0f14f79a6fb9c64b6"
 A10_A11_SHARED_TECHNICAL_DELTA = {
-    ('A', 'cannainsider3/a10-transport-contract.py'): (None, '6b53ea263a68522bcba05a17b22797302fe91bee'),
-    ('A', 'cannainsider3/a10-worker-protected-transaction.py'): (None, '4c20e1dd1bd635bf30dacae6aefd7e247476a770'),
-    ('A', 'cannainsider3/a11-protected-transaction.py'): (None, '98f38353b0a2faf5f2dbcbb5c7218e8dbabd48bb'),
+    ('A', 'cannainsider3/a10-transport-contract.py'): (None, 'ef1010ce86e16af946c371f2369368ea242afa41'),
+    ('A', 'cannainsider3/a10-worker-protected-transaction.py'): (None, 'f96949a69bed5261f202a9b48bc0f1e9493bf9e6'),
+    ('A', 'cannainsider3/a11-protected-transaction.py'): (None, 'dbb3b23c48a22710a7eedd2a55e9adc949a22fd5'),
     ('A', 'cannainsider3/runtime-a10-transport-reconciliation.mjs'): (None, '3718a5456b8f27d0847a1985b2dfce39582c3e98'),
     ('A', 'cannainsider3/runtime-a10-transport-reconciliation.test.mjs'): (None, '2d5c771940fc550422cc0142a1ebc84911d6803c'),
-    ('A', 'cannainsider3/test_a10_transport_contract.py'): (None, '76ab270e721752298931b4f27eaecdaa54004eba'),
-    ('A', 'cannainsider3/test_a10_worker_protected_transaction.py'): (None, '54a09801555bbf3f6e74ad1c9915f4403e949a30'),
+    ('A', 'cannainsider3/test_a10_transport_contract.py'): (None, '267a7d19608a8c2200e557939251e19925d42ecc'),
+    ('A', 'cannainsider3/test_a10_worker_protected_transaction.py'): (None, '070dd9564357be3e4c3589b3223ff859240b056d'),
     ('A', 'cannainsider3/test_a11_protected_transaction.py'): (None, '9846304987fb242c6de0b9c094d18d90258f6f2d'),
     ('M', '.github/workflows/cannainsider-publish.yml'): ('2972fbec627b5c7be63a22458cc0b6b76f1b3297', '61968a666ce41e88692ec2d412ddf8032322762b'),
     ('M', 'cannainsider3/a10-same-worker-transaction.py'): ('47b012ad4dd40b86c24407bbc4079cd7fb8380a3', '3813ee673a0669e83e633fe7cc3d6346b05f7a8a'),
     ('M', 'cannainsider3/activate-public-mirror.py'): ('a794c5b194554211af95976c7a75f08d5616ef1f', '621884bdcb06c0fa2f940811356673b297e53ef5'),
     ('M', 'cannainsider3/editorial-retained-successor.py'): ('18a5e2749aecbb93b86293fa7ed8662444b5cbc2', '14b0d1e62fe731901d9ed22f328bb1e6a9a72508'),
-    ('M', 'cannainsider3/recipient-metadata-transaction.py'): ('ec40cbc2b808b26fc246c82533a1db0b518eee10', '98e69d50e8b35a78a1a59fae5f984130b1397981'),
+    ('M', 'cannainsider3/recipient-metadata-transaction.py'): ('ec40cbc2b808b26fc246c82533a1db0b518eee10', '7a57674178a92fb0a562806b1d8a7c2afbae3f7d'),
     ('M', 'cannainsider3/sync-public-mirrors.py'): ('c391544adc7f7b4750718d6dc9db72f08b9d8359', '8d198eab0bdcf2601c53a2b6175db2ceefa00266'),
     ('M', 'ops/release-pipeline/publisher_capsule.py'): ('f13339cdf230ac2dcc4d42eebc4f48e5c95c7f89', '58fa8f27ead387a54ed6ebd1895a406e14f2f7d5'),
     ('M', 'ops/release-pipeline/publisher_relation_correction.py'): ('1cbbc2b84b5910bfb221dffe201e06cd697b202a', '0503ac0e2c0a476268c5efc1ffacacffecb826c1'),
@@ -799,13 +799,32 @@ A10_A11_SHARED_TECHNICAL_DELTA = {
 A10_A11_SHARED_AUDIT_FILES = frozenset({("M","scripts/routine_publication.py"),
     ("M","ops/whole-tree-reuse/test_routine_publication.py")})
 
-def reviewed_a10_a11_joint_paths(base,head,changes):
-    """Complete exact transition only, never mixed source, PDFs or unknown code."""
-    expected=set(A10_A11_SHARED_TECHNICAL_DELTA)|A10_A11_SHARED_AUDIT_FILES
+# Cumulative #504 source/auth transaction after the verified #392 audit.
+# These precise public source endpoints do not themselves authorize writing;
+# the normal exact Publisher handoff verifier must authenticate all eleven.
+A10_A11_SHARED_504_SOURCE_DELTA = {
+    ("M", ".release/cannainsider-capsule-authorization.json"): ("f6984f1ae46048c217d10bc47c96b764e61bff8f", "329459be32d9082b1c0bc52309fea63fdce99d1a"),
+    ("M", ".release/cannainsider-public-capsule.json"): ("b4c0b22c1e5e9c64e1cc91e94decbe72f3544b0b", "c96dcf94ed153c5c119c4daebf917cfdceb8d45a"),
+    ("D", ".release/cannainsider-source/a10-ready20.json"): ("31a8625f66798e21eece095241b6f7316eca5243", None),
+    ("M", ".release/cannainsider-source/data/documents-2026.json"): ("ec55d28e00e126b86c87191c22087dddd092dd94", "232437ccb7abbe9b70866c384a12332e865552a6"),
+    ("A", ".release/cannainsider-source/documents/2026-11-27/mk-74550-2026-priloha-mk-26464-2015-oc-verna-kopie.pdf"): (None, "bd82abb5a9b69855bc718eb787c942e360a8c289"),
+    ("A", ".release/cannainsider-source/documents/2026-11-27/mk-74550-2026-priloha-mk-34460-2013-oc.pdf"): (None, "112f73fd33fa990c25ac4bf37a5210f176547a58"),
+    ("A", ".release/cannainsider-source/documents/2026-11-27/mk-74550-2026-priloha-mk-34571-2026-socns-verna-kopie.pdf"): (None, "5a7bfd6b9307f6235e74de36b9c5fada235dbcbf"),
+    ("D", ".release/cannainsider-source/documents/2026-11-27/mk-74550-2026-priloha-mk-69581-2024-socns.pdf"): ("4e7ab8655a26c1a6bb28811452b167285071f784", None),
+    ("A", ".release/cannainsider-source/documents/2026-11-27/mk-74550-2026-priloha-mk-73197-2015-oc.pdf"): (None, "cecbb0d99f7d214a48c84a0786887bd3553acc41"),
+    ("A", ".release/cannainsider-source/documents/2026-11-27/mk-74550-2026-priloha-mk-81797-2025-socns-verna-kopie.pdf"): (None, "1d22b593ef50ac0583f532d09f7ee322a23449a7"),
+    ("A", ".release/cannainsider-source/documents/report-04082026-010/120-mv-127234-6-obp-2026-2026-10-12.pdf"): (None, "79795e4806ff7947087d9a076906b2f61b2e331f"),
+}
+
+def reviewed_a10_a11_joint_paths(base,head,changes,verified_handoff=frozenset()):
+    """Exact 16 code + 2 audit files + the verified #504 11-path handoff."""
+    expected=set(A10_A11_SHARED_TECHNICAL_DELTA)|A10_A11_SHARED_AUDIT_FILES|set(A10_A11_SHARED_504_SOURCE_DELTA)
+    source_paths=frozenset(rel for _,rel in A10_A11_SHARED_504_SOURCE_DELTA)
     if (base!=A10_A11_SHARED_TECHNICAL_BASE or not SHA.fullmatch(head)
-            or len(changes)!=len(expected) or set(changes)!=expected):
+            or len(changes)!=len(expected) or set(changes)!=expected
+            or source_paths!=verified_handoff):
         return frozenset()
-    if not exact_reviewed_delta(base,head,changes,A10_A11_SHARED_TECHNICAL_DELTA):
+    if not exact_reviewed_delta(base,head,changes,A10_A11_SHARED_TECHNICAL_DELTA|A10_A11_SHARED_504_SOURCE_DELTA):
         return frozenset()
     return frozenset(rel for _,rel in A10_A11_SHARED_TECHNICAL_DELTA)
 
@@ -1229,7 +1248,6 @@ def find_baseline(root,current):
             mk69581_paths=reviewed_mk69581_paths(base,current["source_commit"],full_delta)
             mk_annex_mv144_paths=reviewed_mk_annex_mv144_paths(base,current["source_commit"],full_delta)
             p1_exact_paths=reviewed_p1_exact_paths(base,current["source_commit"],full_delta)
-            a10_a11_joint_paths=reviewed_a10_a11_joint_paths(base,current["source_commit"],full_delta)
             delta=legacy_source_delta(base,current["source_commit"],full_delta)
             cleanup=False
             if ("M",TRUSTED_WORKFLOW) in delta:
@@ -1245,6 +1263,7 @@ def find_baseline(root,current):
                 reconciliation_migration=is_repair_reconciliation_migration(
                     git("show",base+":"+rel),git("show",current["source_commit"]+":"+rel))
             verified_handoff=verified_publisher_handoff(base,current["source_commit"],delta)
+            a10_a11_joint_paths=reviewed_a10_a11_joint_paths(base,current["source_commit"],full_delta,verified_handoff)
             verified_snow_paths=(frozenset(SNOW_PATHS) if base==SNOW_BASE and
                                  frozenset(SNOW_PATHS)<=verified_handoff else frozenset())
             plan=route_delta(delta,verified_publisher_paths=verified_handoff|a10_a11_joint_paths|reviewed_capsule_paths(base,current["source_commit"],delta)|reviewed_publisher_technical_paths(base,current["source_commit"],delta)|reviewed_charta_paths(base,current["source_commit"],delta)|reviewed_a10_same_worker_paths(base,current["source_commit"],delta),reviewed_web_only_infra=exact_reviewed_delta(base,current["source_commit"],delta,WEB_ONLY_INFRA_DELTA),experimental_cleanup=cleanup,

@@ -30,8 +30,8 @@ def check_env(env,phase):
         and env.get('GITHUB_EVENT_NAME')=='workflow_dispatch' and env.get('GITHUB_JOB')==PHASE_JOB[phase]
         and env.get('PUBLISH_OPERATION')==(REVIEW_OP if phase=='review' else APPLY_OP)
         and sync.COMMIT.fullmatch(env.get('GITHUB_SHA','')) and env.get('AUTH_SHA')==env['GITHUB_SHA']
-        and env.get('A10_REVIEW_SHA')==a10.a10.REVIEW_SHA and env.get('A10_RECEIPT_SHA')==a10.PRIOR_RECEIPT_SHA
-        and positive(env,'PRIOR_RECEIPT_RUN')==a10.PRIOR_RUN,
+        and env.get('A10_REVIEW_SHA')==a10.a10.REVIEW_SHA and env.get('A10_RECEIPT_SHA')==transport.PRIOR_RECEIPT_SHA
+        and positive(env,'PRIOR_RECEIPT_RUN')==transport.PRIOR_RUN,
         'A10 Worker requires exact protected main/manual/prior receipt')
     positive(env,'GITHUB_RUN_ID');positive(env,'GITHUB_RUN_ATTEMPT')
     require(env.get('RECIPIENT_DRY_RUN')==('true' if phase=='review' else 'false') and
@@ -48,7 +48,7 @@ def inputs(env,phase):
     env=normalize(env,phase);auth=check_env(env,phase)
     require(sync.branch('main')==auth,'A10 Worker protected main advanced')
     ledger=sync.raw(a10.LEDGER_PATH,auth);require(sha(ledger)==a10.a10.REVIEW_SHA,'A10 immutable exact review ledger changed')
-    a10.historical_evidence(sync,ledger);prior,manifest=a10.protected_prior(sync)
+    a10.historical_evidence(sync,ledger);prior,manifest=transport.protected_prior(sync)
     target=transport.successor_manifest(manifest)
     def guard():require(sync.branch('main')==auth,'A10 Worker protected main advanced')
     if phase in ('git-plan','git'):return locals()
@@ -74,25 +74,25 @@ def derive(i,*,source,auth,revision,prior_row,public):
     # every old raw/public/Git byte. Its old transaction identity is not used
     # as authorization; no same-Worker write path is called.
     typed={a10.KIND:a10.reviewed_inventory(i['ledger']),'source_sha':source}
-    aliases=a10.git_aliases(sync,sync.release_tree(a10.PRIOR_REV))
-    seal,c,s=a10.derive_plan(cap=typed,ledger_raw=i['ledger'],prior_row=prior_row,public=public,manifest_raw=i['manifest'],git_aliases=aliases,auth=auth,target_revision=revision)
+    aliases=a10.git_aliases(sync,sync.release_tree(transport.PRIOR_REV))
+    seal,c,s=transport.derive_plan(cap=typed,ledger_raw=i['ledger'],prior_row=prior_row,public=public,manifest_raw=i['manifest'],git_aliases=aliases,auth=auth,target_revision=revision)
     require(seal['target_pointer']['snapshot_sha256']==transport.TARGET_SNAPSHOT,'A10 exact new target raw snapshot differs')
     seal['target_pointer']['manifest_sha256']=sha(i['target'])
     return seal,c,s
 
 def capture(i,*,source,auth,revision):
-    i['guard']();require(i['active']()==i['latest']()==a10.WORKER,'A10 exact prior Worker not sole active/latest')
-    a.verify_provider_worker_module(i['details'](a10.WORKER),a10.WORKER,a10.MODULE_SHA);i['verify_config'](a10.WORKER)
-    row=a.recipient_read_d1_release(i['account'],i['d1_token'],i['db'],a10.PRIOR_REV)
-    a10.inspect_d1(row,a10.fixed_prior_pointer())
+    i['guard']();require(i['active']()==i['latest']()==transport.WORKER,'A10 exact prior Worker not sole active/latest')
+    a.verify_provider_worker_module(i['details'](transport.WORKER),transport.WORKER,transport.MODULE_SHA);i['verify_config'](transport.WORKER)
+    row=a.recipient_read_d1_release(i['account'],i['d1_token'],i['db'],transport.PRIOR_REV)
+    transport.inspect_d1(row,transport.fixed_prior_pointer())
     observed=i['fixed_query'](a.RECIPIENT_D1_READ)
     require(len(observed)==1 and observed[0]=={k:row[k] for k in observed[0]},'A10 prior pointer differs from authenticated immutable row')
-    public=read_hosts(a10.WORKER);out=derive(i,source=source,auth=auth,revision=revision,prior_row=row,public=public)
-    i['guard']();require(i['active']()==i['latest']()==a10.WORKER and i['fixed_query'](a.RECIPIENT_D1_READ)==observed,'A10 prior moved during capture')
+    public=read_hosts(transport.WORKER);out=derive(i,source=source,auth=auth,revision=revision,prior_row=row,public=public)
+    i['guard']();require(i['active']()==i['latest']()==transport.WORKER and i['fixed_query'](a.RECIPIENT_D1_READ)==observed,'A10 prior moved during capture')
     return out,public
 
 def overlay(i):
-    return a.editorial_payload.immutable_overlay_from_verified_receipt(i['prior'],a10.WORKER,a10.MODULE_SHA,a.git_file)
+    return a.editorial_payload.immutable_overlay_from_verified_receipt(i['prior'],transport.WORKER,transport.MODULE_SHA,a.git_file)
 
 def read_pdf(i,version,peer=None):
     typed={a10.KIND:a10.reviewed_inventory(i['ledger'])}
@@ -103,18 +103,18 @@ def review(i):
     (seal,c,s),public=capture(i,source=builder,auth=builder,revision='0'*40)
     old_overlay=overlay(i);require(isinstance(old_overlay,bytes) and old_overlay,'A10 retained overlay missing')
     old_bundle=a.build_original_worker(ROOT,i['args'].wrangler,i['cfg'],i['manifest'],i['prior']['code_commit'],transport.OLD_PRIOR_BUILDER,editorial_module=old_overlay)
-    a.verify_provider_worker_module(i['details'](a10.WORKER),a10.WORKER,a10.MODULE_SHA,expected_bundle=old_bundle)
+    a.verify_provider_worker_module(i['details'](transport.WORKER),transport.WORKER,transport.MODULE_SHA,expected_bundle=old_bundle)
     candidate=a.build_original_worker(ROOT,i['args'].wrangler,i['cfg'],i['target'],i['prior']['code_commit'],builder,editorial_module=old_overlay)
     require(candidate!=old_bundle,'A10 exact Worker bundle did not change')
-    ready=read_pdf(i,a10.WORKER)
+    ready=read_pdf(i,transport.WORKER)
     check,_=capture(i,source=builder,auth=builder,revision='0'*40)
     require(check==(seal,c,s),'A10 prior changed during protected review')
     proof={'status':'a10_worker_review_verified','run_id':positive(env,'GITHUB_RUN_ID'),'run_attempt':positive(env,'GITHUB_RUN_ATTEMPT'),
         'runtime_builder_sha':builder,'prior_overlay_sha256':sha(old_overlay),'target_runtime_module_sha256':sha(candidate),
         'prior_manifest_sha256':sha(i['manifest']),'target_manifest_sha256':sha(i['target']),
-        'prior_worker_version':a10.WORKER,'prior_runtime_module_sha256':a10.MODULE_SHA,'prior_snapshot_sha256':a10.PRIOR_SNAPSHOT,
-        'target_snapshot_sha256':transport.TARGET_SNAPSHOT,'canonical_sha256':a10.TARGET_PUBLIC_SHA['canonical'],
-        'registry_sha256':a10.TARGET_PUBLIC_SHA['api'],'slalom_sha256':a10.TARGET_PUBLIC_SHA['slalom'],
+        'prior_worker_version':transport.WORKER,'prior_runtime_module_sha256':transport.MODULE_SHA,'prior_snapshot_sha256':transport.PRIOR_SNAPSHOT,
+        'target_snapshot_sha256':transport.TARGET_SNAPSHOT,'canonical_sha256':transport.TARGET_PUBLIC_SHA['canonical'],
+        'registry_sha256':transport.TARGET_PUBLIC_SHA['api'],'slalom_sha256':transport.TARGET_PUBLIC_SHA['slalom'],
         'verified_existing_public_pdf_gets':ready,'production_authority':False,'worker_writes':0,'r2_writes':0,'pdf_writes':0}
     proof_raw=enc(proof)+b'\n'
     scope=transport.reviewed_scope(i['ledger'],i['manifest'],builder,proof_raw)
@@ -145,32 +145,39 @@ def protected_owner(i):
     cap=transport.verify_capsule(raw,auth_raw,i['ledger'],inventory,i['manifest'],builder,proof)
     return cap,raw,auth_raw,proof
 
+def verify_current_git_revision(auth,target,tree):
+    require(sync.branch('main')==auth and sync.api('git/commits/'+target)['tree']['sha']==sync.api('git/commits/'+transport.PRIOR_REV)['tree']['sha'],
+        'A10 #504 exact same-tree successor or current main differs')
+    sync.verify_direct_revision(auth,target,transport.PRIOR_REV,tree,{})
+    require(sync.branch('main')==auth,'A10 #504 current main moved')
+
+
 def git_phase(i,cap,raw,proof,*,create):
-    env=i['env'];auth=i['auth'];tree=sync.release_tree(a10.PRIOR_REV)
+    env=i['env'];auth=i['auth'];tree=sync.release_tree(transport.PRIOR_REV)
     aliases=a10.git_aliases(sync,tree);require(aliases['data/documents-2026.json']==aliases['web/data/documents-2026.json'] and
-        sha(aliases['data/documents-2026.json'])==a10.GIT_CANONICAL_SHA,'A10 exact same-tree canonical aliases differ')
+        sha(aliases['data/documents-2026.json'])==transport.GIT_CANONICAL_SHA,'A10 exact same-tree canonical aliases differ')
     def live_guard():
         i['guard']()
         for h in sync.HOSTS:
             body,version=sync.read_host_raw(h,'/api/release')
-            require(version==a10.WORKER and sha(body)==a10.PUBLIC_SHA['release'],'A10 exact prior changed before Git write')
-    def verify(t):a10.verify_git_revision(sync,auth,t,tree)
+            require(version==transport.WORKER and sha(body)==transport.PUBLIC_SHA['release'],'A10 exact prior changed before Git write')
+    def verify(t):verify_current_git_revision(auth,t,tree)
     revision=sync.direct_revision(auth)
     if env.get('ORIGINAL_RUN'):
         require(sync.COMMIT.fullmatch(revision or ''),'A10 recovery exact Git revision missing');verify(revision)
     elif revision:verify(revision);live_guard()
     elif create:
-        live_guard();revision=sync.write_exact_public_revision(auth,a10.PRIOR_REV,tree,{}, {},live_guard,verify,same_tree=True)
+        live_guard();revision=sync.write_exact_public_revision(auth,transport.PRIOR_REV,tree,{}, {},live_guard,verify,same_tree=True)
     else:live_guard()
     i['guard']()
     if create:
         require(sync.COMMIT.fullmatch(revision or ''),'A10 immutable revision missing')
         return {'status':'revision_ready','release_mode':MODE,'target_sha':revision}
-    return {'status':MODE,'prior_receipt_run':a10.PRIOR_RUN}
+    return {'status':MODE,'prior_receipt_run':transport.PRIOR_RUN}
 
 def git_target(i):
     target=sync.direct_revision(i['auth']);require(sync.COMMIT.fullmatch(target or '') and target==i['env'].get('PUBLIC_SHA'),'A10 Worker exact Git job revision differs')
-    a10.verify_git_revision(sync,i['auth'],target,sync.release_tree(a10.PRIOR_REV));return target
+    verify_current_git_revision(i['auth'],target,sync.release_tree(transport.PRIOR_REV));return target
 
 def verify_review_context(i,cap,proof_raw,seal,old_overlay):
     proof=contract.parse(proof_raw);scope=cap[KIND]
@@ -179,7 +186,7 @@ def verify_review_context(i,cap,proof_raw,seal,old_overlay):
         and scope['prior_snapshot_sha256']==seal['prior_pointer']['snapshot_sha256']
         and scope['target_snapshot_sha256']==seal['target_pointer']['snapshot_sha256']==transport.TARGET_SNAPSHOT
         and scope['prior_manifest_sha256']==sha(i['manifest']) and scope['target_manifest_sha256']==sha(i['target'])
-        and scope['prior_module_sha256']==a10.MODULE_SHA and scope['prior_builder_sha']==transport.OLD_PRIOR_BUILDER
+        and scope['prior_module_sha256']==transport.MODULE_SHA and scope['prior_builder_sha']==transport.OLD_PRIOR_BUILDER
         and scope['base_code_commit']==i['prior']['code_commit'],'A10 exact protected review context differs')
     return scope
 
@@ -187,10 +194,10 @@ def state_bytes(i,cap,raw,proof_raw,revision,version,run,attempt,*,config_raw=No
     scope=cap[KIND]
     ar=contract.attempt_bytes(contract.make_attempt(cap,revision,i['auth'],raw,i['target'],(i['config_path'].read_bytes() if config_raw is None else config_raw),version))
     state={'status':'a10_worker_inactive_prepared','mode':MODE,'run_id':run,'run_attempt':attempt,'attempt_sha256':sha(ar),
-           'protected_review_sha256':sha(proof_raw),'scope_sha256':sha(enc(scope)),'prior_receipt_sha256':a10.PRIOR_RECEIPT_SHA,
-           'prior_snapshot_sha256':a10.PRIOR_SNAPSHOT,'target_snapshot_sha256':transport.TARGET_SNAPSHOT,
+           'protected_review_sha256':sha(proof_raw),'scope_sha256':sha(enc(scope)),'prior_receipt_sha256':transport.PRIOR_RECEIPT_SHA,
+           'prior_snapshot_sha256':transport.PRIOR_SNAPSHOT,'target_snapshot_sha256':transport.TARGET_SNAPSHOT,
            'prior_manifest_sha256':sha(i['manifest']),'target_manifest_sha256':sha(i['target']),
-           'prior_runtime_module_sha256':a10.MODULE_SHA,'target_runtime_module_sha256':scope['target_runtime_module_sha256'],
+           'prior_runtime_module_sha256':transport.MODULE_SHA,'target_runtime_module_sha256':scope['target_runtime_module_sha256'],
            'runtime_builder_sha':scope['runtime_builder_sha'],'prior_builder_sha':scope['prior_builder_sha'],'prior_overlay_sha256':scope['prior_overlay_sha256']}
     return ar,enc(state)+b'\n'
 
@@ -199,7 +206,7 @@ def durable(i,run,attempt):return shared.durable(i,run,attempt)
 def intent_bytes(i,cap,raw,proof,revision,run,attempt):
     scope=cap[KIND]
     return enc({'status':'a10_worker_inactive_intent','authorization_sha':i['auth'],'target_sha':revision,'capsule_sha256':sha(raw),
-      'proof_sha256':sha(proof),'prior_version':a10.WORKER,'prior_snapshot_sha256':a10.PRIOR_SNAPSHOT,
+      'proof_sha256':sha(proof),'prior_version':transport.WORKER,'prior_snapshot_sha256':transport.PRIOR_SNAPSHOT,
       'target_runtime_module_sha256':scope['target_runtime_module_sha256'],'target_manifest_sha256':scope['target_manifest_sha256'],
       'run_id':run,'run_attempt':attempt})+b'\n'
 
@@ -221,8 +228,8 @@ def prepare(i,cap,raw,auth_raw,proof):
     require(sync.trusted_artifact(run,f'a10-worker-upload-intent-{run}-{n}','a10-worker-upload-intent.json')==expected,'A10 immutable pre-upload intent differs')
     def guard():
         i['guard']();sync.direct_guard(i['auth'],revision)
-        require(i['active']()==a10.WORKER and i['fixed_query'](a.RECIPIENT_D1_READ)[0]['snapshot_sha256']==a10.PRIOR_SNAPSHOT,'A10 prior moved before inactive upload')
-    version,module=a.prepare_exact_reviewed_metadata_version(anchor=a10.WORKER,base_code_commit=scope['base_code_commit'],
+        require(i['active']()==transport.WORKER and i['fixed_query'](a.RECIPIENT_D1_READ)[0]['snapshot_sha256']==transport.PRIOR_SNAPSHOT,'A10 prior moved before inactive upload')
+    version,module=a.prepare_exact_reviewed_metadata_version(anchor=transport.WORKER,base_code_commit=scope['base_code_commit'],
         prior_builder_sha=scope['prior_builder_sha'],target_builder_sha=scope['runtime_builder_sha'],
         prior_manifest=i['manifest'],target_manifest=i['target'],prior_manifest_sha256=scope['prior_manifest_sha256'],target_manifest_sha256=scope['target_manifest_sha256'],
         prior_module_sha256=scope['prior_module_sha256'],target_module_sha256=scope['target_runtime_module_sha256'],
@@ -239,19 +246,19 @@ def public_invariants(cap,proof_raw):
     data=json.loads(raw,object_pairs_hook=contract.unique)
     require(set(data)=={'api','slalom'} and all(isinstance(v,str) for v in data.values()),'A10 public invariant archive shape differs')
     bodies={k:v.encode() for k,v in data.items()}
-    require(all(sha(b)==a10.PUBLIC_SHA[k] for k,b in bodies.items()),'A10 sealed public invariant bytes differ')
+    require(all(sha(b)==transport.PUBLIC_SHA[k] for k,b in bodies.items()),'A10 sealed public invariant bytes differ')
     return bodies
 
 def rederive(i,cap,raw,proof,version):
     revision=git_target(i)
-    require(i['latest']()==version and i['active']() in (a10.WORKER,version) and version!=a10.WORKER,'A10 prepared Worker ownership lost')
-    for v,m in ((a10.WORKER,a10.MODULE_SHA),(version,cap[KIND]['target_runtime_module_sha256'])):
+    require(i['latest']()==version and i['active']() in (transport.WORKER,version) and version!=transport.WORKER,'A10 prepared Worker ownership lost')
+    for v,m in ((transport.WORKER,transport.MODULE_SHA),(version,cap[KIND]['target_runtime_module_sha256'])):
         a.verify_provider_worker_module(i['details'](v),v,m);i['verify_config'](v)
-    row=a.recipient_read_d1_release(i['account'],i['d1_token'],i['db'],a10.PRIOR_REV)
-    a10.inspect_d1(row,a10.fixed_prior_pointer())
+    row=a.recipient_read_d1_release(i['account'],i['d1_token'],i['db'],transport.PRIOR_REV)
+    transport.inspect_d1(row,transport.fixed_prior_pointer())
     old={**public_invariants(cap,proof),'canonical':row['canonical_json'].encode(),
-         'release':enc({'version':a10.WORKER,'runtime_revision':a10.PRIOR_REV,'runtime_snapshot_sha256':a10.PRIOR_SNAPSHOT,'scope':'d1-authoritative'})}
-    require({k:sha(b) for k,b in old.items()}==a10.PUBLIC_SHA,'A10 reconstructed authenticated prior public bytes differ')
+         'release':enc({'version':transport.WORKER,'runtime_revision':transport.PRIOR_REV,'runtime_snapshot_sha256':transport.PRIOR_SNAPSHOT,'scope':'d1-authoritative'})}
+    require({k:sha(b) for k,b in old.items()}==transport.PUBLIC_SHA,'A10 reconstructed authenticated prior public bytes differ')
     seal,c,s=derive(i,source=cap['source_sha'],auth=i['auth'],revision=revision,prior_row=row,public={h:old for h in sync.HOSTS})
     retained=overlay(i);scope=verify_review_context(i,cap,proof,seal,retained)
     i['guard']();return revision,seal,c,s,row,retained,scope
@@ -271,16 +278,16 @@ def recover_prepare(i,cap,raw,auth_raw,proof):
     else:
         require(not expected&names,'A10 incomplete durable artifact pair; no recovery write')
         pre=sync.trusted_artifact(r,f'a10-worker-upload-intent-{r}-{n}','a10-worker-upload-intent.json')
-        require(i['active']()==a10.WORKER and i['latest']()!=a10.WORKER,'A10 no exact inactive orphan to adopt')
+        require(i['active']()==transport.WORKER and i['latest']()!=transport.WORKER,'A10 no exact inactive orphan to adopt')
         version=i['latest']();revision,seal,c,s,row,old,scope=rederive(i,cap,raw,proof,version)
         require(pre==intent_bytes(i,cap,raw,proof,revision,r,n),'A10 immutable original pre-upload intent differs')
         steps=[st for st in job['steps'] if st['name']=='Prepare exact A10 inactive Worker']
         require(len(steps)==1 and steps[0].get('started_at') and steps[0].get('completed_at'),'A10 original upload window absent')
         bundle=a.build_original_worker(ROOT,i['args'].wrangler,i['cfg'],i['target'],scope['base_code_commit'],scope['runtime_builder_sha'],editorial_module=old)
         require(sha(bundle)==scope['target_runtime_module_sha256'],'A10 orphan rebuilt module differs')
-        require(i['fixed_query'](a.RECIPIENT_D1_READ)[0]['snapshot_sha256']==a10.PRIOR_SNAPSHOT
+        require(i['fixed_query'](a.RECIPIENT_D1_READ)[0]['snapshot_sha256']==transport.PRIOR_SNAPSHOT
             and a.recipient_read_d1_release(i['account'],i['d1_token'],i['db'],revision,allow_missing=True) is None,'A10 orphan unexpectedly staged')
-        actual=a.verify_orphan_candidate(a10.WORKER,i['active'],i['latest'],lambda v:provider_metadata(i,v),i['details'],i['configuration'],i['cfg'],i['bindings'],
+        actual=a.verify_orphan_candidate(transport.WORKER,i['active'],i['latest'],lambda v:provider_metadata(i,v),i['details'],i['configuration'],i['cfg'],i['bindings'],
                 bundle,a.version_tag(i['target']),i['guard'],(steps[0]['started_at'],steps[0]['completed_at']))
         require(actual==version,'A10 orphan identity changed')
         origin={'kind':'exact_verified_orphan','run':r,'attempt':n,'intent_sha256':sha(pre),'target_module_sha256':sha(bundle)}
@@ -321,7 +328,7 @@ def commit(i,cap,raw,auth_raw,proof,*,recovering=False):
                 and origin=={'kind':'exact_verified_orphan','run':r,'attempt':no,'intent_sha256':sha(pre),'target_module_sha256':scope['target_runtime_module_sha256']},
                 'A10 orphan recovery proof differs')
     def guard():i['guard']();sync.direct_guard(i['auth'],revision)
-    guard();require(i['latest']()==version and i['active']() in (a10.WORKER,version),'A10 prepared Worker ownership lost')
+    guard();require(i['latest']()==version and i['active']() in (transport.WORKER,version),'A10 prepared Worker ownership lost')
     oldp,newp=seal['prior_pointer'],seal['target_pointer']
     a.recipient_verified_pointer(row,oldp,row['canonical_json'],row['slalom_json'])
     target_row=a.recipient_read_d1_release(i['account'],i['d1_token'],i['db'],revision,allow_missing=True)
@@ -331,7 +338,7 @@ def commit(i,cap,raw,auth_raw,proof,*,recovering=False):
         require(len(rows)==1 and set(rows[0])==set(pointer_fields),'A10 exact active pointer unavailable');return rows[0]
     resume=recovering and (target_row is None or env.get('RECIPIENT_RESUME_PREPARED')=='true')
     if target_row is None:
-        require(i['active']()==a10.WORKER and pointer()==oldp,'A10 cannot stage after authority moved')
+        require(i['active']()==transport.WORKER and pointer()==oldp,'A10 cannot stage after authority moved')
         d1=a.recipient_local_module('d1-runtime-state')
         sql,snapshot=d1.recipient_stage_sql({'canonical':c,'slalom':s},revision,i['auth'],sha(i['target']),oldp['revision'],oldp['snapshot_sha256'],oldp['document_count'])
         require(snapshot==newp['snapshot_sha256'],'A10 exact immutable stage differs')
@@ -347,10 +354,10 @@ def commit(i,cap,raw,auth_raw,proof,*,recovering=False):
         target_row=a.recipient_read_d1_release(i['account'],i['d1_token'],i['db'],revision)
     a.recipient_verified_pointer(target_row,newp,c.decode(),s.decode())
     def deploy(v):
-        require(v in (a10.WORKER,version),'A10 Worker deploy outside exact attempt')
+        require(v in (transport.WORKER,version),'A10 Worker deploy outside exact attempt')
         a.cli(['node',i['args'].wrangler,'versions','deploy',v+'@100','--yes','--name',a.WORKER],cwd=ROOT,env=env.copy())
     def observe(v,rollback=False):
-        peer=a10.WORKER if v==version else version;p=oldp if rollback else newp
+        peer=transport.WORKER if v==version else version;p=oldp if rollback else newp
         def bounded():
             guard();require(i['active']()==v and i['latest']()==version and pointer()==p,'A10 exact propagation ownership moved')
         def check():
@@ -359,23 +366,23 @@ def commit(i,cap,raw,auth_raw,proof,*,recovering=False):
             bounded();return True
         return a.recipient_wait_for_propagation(check,bounded)
     already=i['active']()==version and pointer()==newp
-    state=a.recipient_classify_recovery(i['active'](),i['latest'](),pointer(),a10.WORKER,version,oldp,newp)
+    state=a.recipient_classify_recovery(i['active'](),i['latest'](),pointer(),transport.WORKER,version,oldp,newp)
     mutate=a.recover_recipient_prepared if recovering and (state!='prepared_inactive' or not resume) else a.commit_recipient_prepared
-    result=mutate(prior_worker=a10.WORKER,target_worker=version,prior=oldp,target=newp,active=i['active'],latest=i['latest'],pointer=pointer,
-        query=i['query'],deploy=deploy,guard=guard,readback=lambda:observe(version),rollback_readback=lambda:observe(a10.WORKER,True),
+    result=mutate(prior_worker=transport.WORKER,target_worker=version,prior=oldp,target=newp,active=i['active'],latest=i['latest'],pointer=pointer,
+        query=i['query'],deploy=deploy,guard=guard,readback=lambda:observe(version),rollback_readback=lambda:observe(transport.WORKER,True),
         worker_first_readback=lambda:observe(version,True))
     require(result is True,'A10 exact rollback/predecessor verified; no successor receipt')
-    receipt={'status':'live_readback_verified','mode':MODE,'prior_worker_version':a10.WORKER,'prior_runtime_module_sha256':a10.MODULE_SHA,
+    receipt={'status':'live_readback_verified','mode':MODE,'prior_worker_version':transport.WORKER,'prior_runtime_module_sha256':transport.MODULE_SHA,
         'prior_builder_sha':scope['prior_builder_sha'],'runtime_builder_sha':scope['runtime_builder_sha'],'code_commit':scope['base_code_commit'],
         'prior_overlay_sha256':scope['prior_overlay_sha256'],'runtime_overlay_sha256':scope['prior_overlay_sha256'],'protected_review_run':scope['protected_review_run'],'protected_review_sha256':scope['protected_review_sha256'],
         'prior_manifest_sha256':sha(i['manifest']),'manifest_sha256':sha(i['target']),'runtime_version':version,'runtime_module_sha256':scope['target_runtime_module_sha256'],
-        'runtime_snapshot_sha256':transport.TARGET_SNAPSHOT,'runtime_revision':revision,'target_sha':revision,'baseline_sha':a10.PRIOR_REV,
+        'runtime_snapshot_sha256':transport.TARGET_SNAPSHOT,'runtime_revision':revision,'target_sha':revision,'baseline_sha':transport.PRIOR_REV,
         'source_sha':cap['source_sha'],'authorization_sha':i['auth'],'capsule_sha256':sha(raw),'editorial_overlay':i['prior']['editorial_overlay'],
-        'registry_sha256':a10.TARGET_PUBLIC_SHA['api'],'canonical_sha256':a10.TARGET_PUBLIC_SHA['canonical'],'slalom_sha256':a10.TARGET_PUBLIC_SHA['slalom'],
+        'registry_sha256':transport.TARGET_PUBLIC_SHA['api'],'canonical_sha256':transport.TARGET_PUBLIC_SHA['canonical'],'slalom_sha256':transport.TARGET_PUBLIC_SHA['slalom'],
         'changed_metadata_records':20,'held_id':a10.HELD,'verified_existing_public_pdf_gets':40,'worker_writes':1,
         'changed_documents':0,'downloaded_pdfs':0,'r2_writes':0,'pdf_writes':0,'idempotent_noop':already,
         'verified_at':datetime.datetime.now(datetime.timezone.utc).isoformat(),
-        **({'recovery_origin':origin} if origin else {}),'hosts':[{'host':h,'registry_count':492,'verified_documents':0} for h in sync.HOSTS]}
+        **({'recovery_origin':origin} if origin else {}),'hosts':[{'host':h,'registry_count':transport.COUNT,'verified_documents':0} for h in sync.HOSTS]}
     transport.verify_receipt(receipt,cap,raw,i['manifest'],i['target'])
     for name,body in (('final/receipt.json',enc(receipt)+b'\n'),('staged/legacy-public-mirror.json',i['target'])):
         p=Path(env['RUNNER_TEMP'])/name;p.parent.mkdir(mode=0o700,exist_ok=False);a.recipient_persist_once(p,body)
@@ -392,9 +399,9 @@ def verify_historical_git_revision(auth,target):
         and sync.api('compare/'+auth+'...'+head).get('status') in ('identical','ahead'),
         'A10 historical authorization not retained on protected main')
     sync.direct_guard(auth,target,recovery_head=head)
-    require(sync.api('git/commits/'+target)['tree']['sha']==sync.api('git/commits/'+a10.PRIOR_REV)['tree']['sha'],
+    require(sync.api('git/commits/'+target)['tree']['sha']==sync.api('git/commits/'+transport.PRIOR_REV)['tree']['sha'],
         'A10 historical immutable revision tree differs')
-    sync.verify_direct_revision(auth,target,a10.PRIOR_REV,sync.release_tree(a10.PRIOR_REV),{},recovery_head=head)
+    sync.verify_direct_revision(auth,target,transport.PRIOR_REV,sync.release_tree(transport.PRIOR_REV),{},recovery_head=head)
     sync.direct_guard(auth,target,recovery_head=head)
     return True
 
@@ -402,14 +409,14 @@ def verify_historical_git_revision(auth,target):
 def verify_persisted_receipt(run_id,receipt,manifest,*,same_run_final=False):
     """Authenticate standard receipt/artifacts, exact owner source proof and
     same-tree revision. No provider secrets, no independent writer."""
-    auth=receipt['authorization_sha'];ledger=sync.raw(a10.LEDGER_PATH,auth);prior,old_manifest=a10.protected_prior(sync)
+    auth=receipt['authorization_sha'];ledger=sync.raw(a10.LEDGER_PATH,auth);prior,old_manifest=transport.protected_prior(sync)
     i={'env':{'GITHUB_RUN_ID':str(run_id)},'auth':auth,'ledger':ledger,'manifest':old_manifest,'target':manifest,'prior':prior}
     cap,raw,_,proof=protected_owner(i)
     transport.verify_receipt(receipt,cap,raw,old_manifest,manifest)
     require(receipt['editorial_overlay']==prior['editorial_overlay'],'A10 receipt changed retained editorial overlay')
     if same_run_final:
         require(sync.branch('main')==auth,'A10 own final protected main advanced')
-        a10.verify_git_revision(sync,auth,receipt['target_sha'],sync.release_tree(a10.PRIOR_REV))
+        verify_current_git_revision(auth,receipt['target_sha'],sync.release_tree(transport.PRIOR_REV))
     else:verify_historical_git_revision(auth,receipt['target_sha'])
     if same_run_final:
         env=os.environ;require(check_env(env,'final')==auth and positive(env,'GITHUB_RUN_ID')==run_id,'A10 same-run final outside exact gate')
@@ -460,10 +467,10 @@ def final_readback(env):
     manifest=sync.trusted_artifact(run,'cannainsider-public-mirror-manifest','legacy-public-mirror.json',8*1024*1024)
     require(receipt['authorization_sha']==auth and receipt['target_sha']==revision,'A10 detached final receipt')
     verify_persisted_receipt(run,receipt,manifest,same_run_final=True)
-    seal={'target_pointer':{'revision':revision,'snapshot_sha256':transport.TARGET_SNAPSHOT},'target_public_hashes':a10.TARGET_PUBLIC_SHA}
+    seal={'target_pointer':{'revision':revision,'snapshot_sha256':transport.TARGET_SNAPSHOT},'target_public_hashes':transport.TARGET_PUBLIC_SHA}
     verify_readback(seal,read_hosts(receipt['runtime_version']),receipt['runtime_version']);sync.direct_guard(auth,revision)
     require(sync.branch('main')==auth,'A10 final protected main advanced')
-    print(json.dumps({'status':'live_readback_verified','mode':MODE,'target_sha':revision,'host_hashes':8,'document_count':492}))
+    print(json.dumps({'status':'live_readback_verified','mode':MODE,'target_sha':revision,'host_hashes':8,'document_count':transport.COUNT}))
 
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('--phase',required=True,choices=tuple(PHASE_JOB))

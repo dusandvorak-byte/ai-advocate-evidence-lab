@@ -62,6 +62,11 @@ def inputs(env,phase):
         old_manifest=sync.prior_manifest_bytes(contract.relation_correction_module().A11_COMBINED_REVIEW_RUN,contract.parse(old_raw),None)
         transport=a.recipient_local_module('a10-transport-contract')
     else:old_manifest=manifest;transport=None
+    append_receipt_raw=append_manifest_raw=None
+    if prior.get('mode')=='a10_metadata_worker_v1' and prior.get('baseline_sha')==tx.A11_504_PRIOR_REV:
+        append,append_manifest_raw=transport.protected_prior(sync)
+        append_receipt_raw=sync.receipt_for(transport.PRIOR_RUN,evidence=True).raw
+        require(sha(append_receipt_raw)==tx.A11_504_RECEIPT_SHA and append==contract.parse(append_receipt_raw),"A11 exact #504 receipt evidence differs")
     ledger=sync.raw(LEDGER_PATH,auth);require(sha(ledger)==contract.relation_correction_module().A11_COMBINED_SHA,'A11 source ledger changed')
     a10_ledger=sync.raw(a10.LEDGER_PATH,prior['source_sha'])
     def guard():require(sync.branch('main')==auth,'A11 protected main advanced')
@@ -88,6 +93,19 @@ def read_hosts(version,peer=None):
             body,headers=a.read_public(host,path,version,recipient_peer=peer);result[host][k]=(body,headers.get('X-CannaInsider-Version'))
     return result
 
+def anchor_count(i):
+    return 498 if i['prior'].get('baseline_sha')==tx.A11_504_PRIOR_REV else 492
+
+
+def rebind(i,*,provider_active,provider_module_sha256,d1_row,public):
+    kw=dict(ledger_raw=i['ledger'],old_receipt_raw=i['old_raw'],successor_receipt_raw=i['prior_raw'],successor_run=i['rr'],
+        manifest_raw=i['manifest'],a10_ledger_raw=i['a10_ledger'],old_manifest_raw=i.get('old_manifest'),a10_transport=i.get('transport'),
+        provider_active=provider_active,provider_latest=provider_active,provider_module_sha256=provider_module_sha256,d1_row=d1_row,public=public)
+    if anchor_count(i)==498:
+        return tx.rebind_a11_after_authenticated_a10_504(contract,a10,**kw,append_receipt_raw=i['append_receipt_raw'],append_manifest_raw=i['append_manifest_raw'])
+    return tx.rebind_a11_after_authenticated_a10(contract,a10,**kw)
+
+
 def capture(i):
     prior=i['prior'];version=i['active']()
     require(version==i['latest']()==prior['runtime_version'],'A11 live Worker not exact predecessor')
@@ -96,12 +114,10 @@ def capture(i):
     rows=i['fixed_query'](a.RECIPIENT_D1_READ);require(len(rows)==1,'A11 missing exact fixed SELECT')
     old_row=a.recipient_read_d1_release(i['account'],i['d1_token'],i['db'],prior['target_sha'])
     identity=prior_identity(i,old_row)
-    a.recipient_verified_pointer(old_row,{'revision':prior['target_sha'],**identity,'snapshot_sha256':prior['runtime_snapshot_sha256'],'document_count':492},old_row['canonical_json'],old_row['slalom_json'])
+    a.recipient_verified_pointer(old_row,{'revision':prior['target_sha'],**identity,'snapshot_sha256':prior['runtime_snapshot_sha256'],'document_count':anchor_count(i)},old_row['canonical_json'],old_row['slalom_json'])
     require(rows[0]=={k:old_row[k] for k in rows[0]},'A11 active pointer differs from authenticated immutable row')
     public=read_hosts(version)
-    c=tx.rebind_a11_after_authenticated_a10(contract,a10,ledger_raw=i['ledger'],old_receipt_raw=i['old_raw'],
-        successor_receipt_raw=i['prior_raw'],successor_run=i['rr'],manifest_raw=i['manifest'],a10_ledger_raw=i['a10_ledger'],old_manifest_raw=i.get('old_manifest'),a10_transport=i.get('transport'),
-        provider_active=version,provider_latest=version,provider_module_sha256=module,d1_row=rows[0],public=public)
+    c=rebind(i,provider_active=version,provider_module_sha256=module,d1_row=rows[0],public=public)
     i['guard']();require(i['active']()==i['latest']()==version and i['fixed_query'](a.RECIPIENT_D1_READ)==rows,'A11 predecessor drifted during capture')
     return c
 
@@ -110,10 +126,11 @@ def git_source_plan(i,c):
     paths=('data/documents-2026.json','web/data/documents-2026.json')
     require(all(tree.get(p,{}).get('mode')=='100644' and tree[p].get('type')=='blob' for p in paths),'A11 exact Git canonical aliases unavailable')
     raw=sync.git_blob(paths[0],tree)
-    require(raw==sync.git_blob(paths[1],tree) and sha(raw)==a10.GIT_CANONICAL_SHA,'A11 Git predecessor bytes changed')
+    expected_git=i['transport'].GIT_CANONICAL_SHA if anchor_count(i)==498 else a10.GIT_CANONICAL_SHA
+    require(raw==sync.git_blob(paths[1],tree) and sha(raw)==expected_git,'A11 Git predecessor bytes changed')
     data=contract.relation_correction_module().load(raw);rows={d['id']:d for d in data['documents']}
     before=contract.parse(i['ledger']);approved={r['id']:r for r in before['rows']}
-    require(len(rows)==492 and set(approved)<=set(rows),'A11 Git canonical IDs differ')
+    require(len(rows)==anchor_count(i) and set(approved)<=set(rows),'A11 Git canonical IDs differ')
     import copy
     target=copy.deepcopy(data);out={d['id']:d for d in target['documents']}
     for k,rec in approved.items():
@@ -310,7 +327,7 @@ def rederive(i,cap,raw,auth_raw,proof_raw,*,target_version):
         a.verify_provider_worker_module(i['details'](version),version,m);i['verify_config'](version)
     old_row=a.recipient_read_d1_release(i['account'],i['d1_token'],i['db'],prior['target_sha'])
     identity=prior_identity(i,old_row)
-    a.recipient_verified_pointer(old_row,{'revision':prior['target_sha'],**identity,'snapshot_sha256':prior['runtime_snapshot_sha256'],'document_count':492},old_row['canonical_json'],old_row['slalom_json'])
+    a.recipient_verified_pointer(old_row,{'revision':prior['target_sha'],**identity,'snapshot_sha256':prior['runtime_snapshot_sha256'],'document_count':anchor_count(i)},old_row['canonical_json'],old_row['slalom_json'])
     invariants=public_invariants(cap,proof_raw)
     old_slalom=replay_prior_slalom(i,old_row,invariants,proof['prior_public_sha256']['slalom'])
     prior_bodies={**invariants,'canonical':old_row['canonical_json'].encode(),'slalom':old_slalom,
@@ -320,9 +337,7 @@ def rederive(i,cap,raw,auth_raw,proof_raw,*,target_version):
     # attributed falsely to the current (possibly partially switched) Worker.
     old_projection={h:{k:(b,v) for k,b in prior_bodies.items()} for h in sync.HOSTS}
     fixed={k:old_row[k] for k in ('revision','snapshot_sha256','canonical_json','slalom_json','document_count')}
-    c=tx.rebind_a11_after_authenticated_a10(contract,a10,ledger_raw=i['ledger'],old_receipt_raw=i['old_raw'],
-        successor_receipt_raw=i['prior_raw'],successor_run=i['rr'],manifest_raw=i['manifest'],a10_ledger_raw=i['a10_ledger'],old_manifest_raw=i.get('old_manifest'),a10_transport=i.get('transport'),
-        provider_active=v,provider_latest=v,provider_module_sha256=prior['runtime_module_sha256'],d1_row=fixed,public=old_projection)
+    c=rebind(i,provider_active=v,provider_module_sha256=prior['runtime_module_sha256'],d1_row=fixed,public=old_projection)
     c['target_runtime_module_sha256']=cap[tx.A11_SCOPE]['target_runtime_module_sha256']
     old=a.editorial_payload.immutable_overlay_from_verified_receipt(prior,v,c['prior_module_sha256'],a.git_file)
     serving=i['active']()
@@ -475,7 +490,7 @@ def commit(i,cap,raw,auth_raw,proof_raw,*,recovering=False):
       'canonical_sha256':c['target_public_canonical_sha256'],'slalom_sha256':tx.A11_EXPECTED_PUBLIC_SLALOM_SHA,'authorization_sha':auth,'source_sha':cap['source_sha'],'capsule_sha256':sha(raw),
       'baseline_sha':c['prior_revision'],'target_sha':revision,'manifest_sha256':c['target_manifest_sha256'],'code_commit':c['base_code_commit'],'editorial_overlay':descriptor,
       'verified_at':datetime.datetime.now(datetime.timezone.utc).isoformat(),'changed_metadata_records':64,'changed_documents':0,'downloaded_pdfs':0,'r2_writes':0,'pdf_writes':0,'idempotent_noop':already,
-      'protected_review_run':proof['run_id'],'protected_review_sha256':sha(proof_raw),**({'recovery_origin':origin} if origin else {}),'hosts':[{'host':h,'registry_count':492,'verified_documents':0} for h in sync.HOSTS]}
+      'protected_review_run':proof['run_id'],'protected_review_sha256':sha(proof_raw),**({'recovery_origin':origin} if origin else {}),'hosts':[{'host':h,'registry_count':c['document_count'],'verified_documents':0} for h in sync.HOSTS]}
     final=Path(env['RUNNER_TEMP'])/'final';final.mkdir(mode=0o700,exist_ok=False);stage=Path(env['RUNNER_TEMP'])/'staged';stage.mkdir(mode=0o700,exist_ok=False)
     a.recipient_persist_once(final/'receipt.json',tx.encode(receipt)+b'\n');a.recipient_persist_once(stage/'legacy-public-mirror.json',c['target_manifest'])
     print(json.dumps({'status':receipt['status'],'target_sha':revision,'idempotent_noop':already}))
@@ -524,7 +539,7 @@ def verify_final_attempt_state(cap,raw,receipt,manifest,config_raw,proof_raw,att
         and receipt.get('baseline_sha')==cap['prior_release_sha'] and receipt.get('runtime_revision')==receipt.get('target_sha')
         and receipt.get('authorization_sha') and receipt.get('runtime_version')!=cap['prior_worker_version']
         and [h.get('host') for h in receipt.get('hosts',[])]==list(sync.HOSTS)
-        and all(h.get('registry_count')==492 for h in receipt['hosts']),'A11 final receipt status/scope differs')
+        and all(h.get('registry_count')==(498 if scope['prior_snapshot_sha256']==tx.A11_504_A10_SNAPSHOT else 492) for h in receipt['hosts']),'A11 final receipt status/scope differs')
     expected=contract.make_attempt(cap,receipt['target_sha'],receipt['authorization_sha'],raw,manifest,config_raw,receipt['runtime_version'])
     contract.verify_durable_attempt(attempt_raw,expected)
     state=contract.parse(state_raw)
@@ -638,7 +653,7 @@ def final_readback(env):
     # per host; the earlier protected switch already checked editorial bytes.
     verify_final_hosts(receipt,proof,read_hosts(receipt['runtime_version']))
     sync.direct_guard(auth,target)
-    print(json.dumps({'status':'live_readback_verified','mode':tx.A11_SCOPE,'target_sha':target,'host_hashes':10,'document_count':492}))
+    print(json.dumps({'status':'live_readback_verified','mode':tx.A11_SCOPE,'target_sha':target,'host_hashes':10,'document_count':proof['document_count']}))
 
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('--phase',required=True,choices=tuple(PHASE_JOB))

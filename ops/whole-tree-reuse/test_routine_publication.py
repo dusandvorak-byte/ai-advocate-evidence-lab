@@ -324,29 +324,32 @@ class RoutineTests(unittest.TestCase):
 
     def test_exact_joint_a10_a11_technical_successor_only(self):
         base=r.A10_A11_SHARED_TECHNICAL_BASE; head="f"*40
-        pairs=r.A10_A11_SHARED_TECHNICAL_DELTA
-        self.assertEqual(len(pairs),16)
-        delta=list(pairs)+list(r.A10_A11_SHARED_AUDIT_FILES)
+        pairs=r.A10_A11_SHARED_TECHNICAL_DELTA;source=r.A10_A11_SHARED_504_SOURCE_DELTA;all_pins=pairs|source
+        self.assertEqual(len(pairs),16);self.assertEqual(len(source),11)
+        covered=frozenset(rel for _,rel in source)
+        delta=list(all_pins)+list(r.A10_A11_SHARED_AUDIT_FILES)
         def exact(*args):
             revision,rel=args[1],args[-1]
-            h=next(pair[0 if revision==base else 1] for (_,path),pair in pairs.items() if path==rel)
+            h=next(pair[0 if revision==base else 1] for (_,path),pair in all_pins.items() if path==rel)
             return f"100644 blob {h}\t{rel}\n".encode() if h else b""
         with patch.object(r,"git",side_effect=exact):
-            pins=r.reviewed_a10_a11_joint_paths(base,head,delta)
+            pins=r.reviewed_a10_a11_joint_paths(base,head,delta,covered)
             self.assertEqual(pins,{rel for _,rel in pairs})
-            self.assertEqual(r.route_delta(delta,verified_publisher_paths=pins)[1][:2],(set(),set()))
+            self.assertEqual(r.route_delta(delta,verified_publisher_paths=pins|covered)[1][:2],(set(),set()))
+            self.assertFalse(r.reviewed_a10_a11_joint_paths(base,head,delta))
+            self.assertFalse(r.reviewed_a10_a11_joint_paths(base,head,delta,covered|{"unexpected"}))
             for k in delta:
-                self.assertFalse(r.reviewed_a10_a11_joint_paths(base,head,[x for x in delta if x!=k]))
+                self.assertFalse(r.reviewed_a10_a11_joint_paths(base,head,[x for x in delta if x!=k],covered))
             for extra in [("M",self.p),("A",".release/cannainsider-source/unreviewed.json"),("A","web/explorer/extra.js"),delta[0]]:
-                self.assertFalse(r.reviewed_a10_a11_joint_paths(base,head,delta+[extra]))
-            self.assertFalse(r.reviewed_a10_a11_joint_paths("0"*40,head,delta))
-        for _,rel in pairs:
+                self.assertFalse(r.reviewed_a10_a11_joint_paths(base,head,delta+[extra],covered))
+            self.assertFalse(r.reviewed_a10_a11_joint_paths("0"*40,head,delta,covered))
+        for _,rel in all_pins:
             for endpoint in (base,head):
                 def wrong(*args):
                     if args[1]==endpoint and args[-1]==rel:return b"100755 blob "+b"0"*40+b"\t"+rel.encode()+b"\n"
                     return exact(*args)
                 with self.subTest(path=rel,endpoint=endpoint),patch.object(r,"git",side_effect=wrong):
-                    self.assertFalse(r.reviewed_a10_a11_joint_paths(base,head,delta))
+                    self.assertFalse(r.reviewed_a10_a11_joint_paths(base,head,delta,covered))
 
     def test_exact_p1_cumulative_reviewed_six_path_transition(self):
         base=r.MK_ANNEX_MV144_RETAINED_A10_BASE
@@ -651,18 +654,18 @@ class RoutineTests(unittest.TestCase):
         a=r.import_at("a10_worker_routine_test",r.ROOT/"cannainsider3/a10-same-worker-transaction.py")
         transport=r.import_at("a10_worker_transport_test",r.ROOT/"cannainsider3/a10-transport-contract.py")
         ledger=(r.ROOT/a.LEDGER_PATH).read_bytes()
-        manifest=transport.stable({"documents":[{"synthetic_id":i} for i in range(99)]})[:-1]+b"\n}\n"
+        manifest=transport.stable({"documents":[{"synthetic_id":i} for i in range(transport.MANIFEST_COUNT)]})[:-1]+b"\n}\n"
         base,source,auth="1"*40,"2"*40,"3"*40
         with patch.object(transport,"PRIOR_MANIFEST_SHA",transport.sha(manifest)):
             proof=transport.stable({"status":"a10_worker_review_verified","run_id":42,"run_attempt":1,"runtime_builder_sha":base,
                 "prior_overlay_sha256":"a"*64,"target_runtime_module_sha256":"b"*64,"prior_manifest_sha256":transport.sha(manifest),
-                "target_manifest_sha256":transport.sha(transport.successor_manifest(manifest)),"prior_worker_version":a.WORKER,
-                "prior_runtime_module_sha256":a.MODULE_SHA,"prior_snapshot_sha256":a.PRIOR_SNAPSHOT,"target_snapshot_sha256":transport.TARGET_SNAPSHOT,
-                "canonical_sha256":a.TARGET_PUBLIC_SHA["canonical"],"registry_sha256":a.TARGET_PUBLIC_SHA["api"],"slalom_sha256":a.TARGET_PUBLIC_SHA["slalom"],
+                "target_manifest_sha256":transport.sha(transport.successor_manifest(manifest)),"prior_worker_version":transport.WORKER,
+                "prior_runtime_module_sha256":transport.MODULE_SHA,"prior_snapshot_sha256":transport.PRIOR_SNAPSHOT,"target_snapshot_sha256":transport.TARGET_SNAPSHOT,
+                "canonical_sha256":transport.TARGET_PUBLIC_SHA["canonical"],"registry_sha256":transport.TARGET_PUBLIC_SHA["api"],"slalom_sha256":transport.TARGET_PUBLIC_SHA["slalom"],
                 "verified_existing_public_pdf_gets":40,"production_authority":False,"worker_writes":0,"r2_writes":0,"pdf_writes":0})
             scope=transport.reviewed_scope(ledger,manifest,base,proof)
             inventory=transport.stable({"schema_version":1,transport.KIND:scope})
-            cap=transport.stable({"schema_version":1,"source_sha":source,"prior_release_sha":a.PRIOR_REV,"prior_worker_version":a.WORKER,"documents":[],transport.KIND:scope})
+            cap=transport.stable({"schema_version":1,"source_sha":source,"prior_release_sha":transport.PRIOR_REV,"prior_worker_version":transport.WORKER,"documents":[],transport.KIND:scope})
             approval=transport.stable({"schema_version":1,"authorization_scope":a.contract.SCOPE,"authorized":True,"authorized_target_sha":source,"capsule_sha256":a.sha(cap)})
             source_delta=[("A",transport.INVENTORY_PATH)];auth_delta=[("M",r.PUBLISHER_AUTH),("M",r.PUBLISHER_CAPSULE)]
             def fixture(extra=False,symlink=False,badproof=False,badjob=False,auth_only=False,source_only=False):
@@ -690,7 +693,7 @@ class RoutineTests(unittest.TestCase):
                     if name=="a10_protected_artifact_reader":return sync
                     return original(name,path)
                 comparison=auth_delta if auth_only else source_delta if source_only else source_delta+auth_delta
-                with patch.object(r,"git",side_effect=fake_git),patch.object(r,"import_at",side_effect=imports),patch.object(transport,"a10_module",return_value=a),patch.object(a,"protected_prior",return_value=({},manifest)):
+                with patch.object(r,"git",side_effect=fake_git),patch.object(r,"import_at",side_effect=imports),patch.object(transport,"a10_module",return_value=a),patch.object(transport,"protected_prior",return_value=({},manifest)):
                     return r.verified_publisher_handoff(source if auth_only else base,source if source_only else auth,comparison)
             self.assertEqual(fixture(),{p for _,p in source_delta+auth_delta})
             self.assertEqual(fixture(auth_only=True),{p for _,p in auth_delta})
