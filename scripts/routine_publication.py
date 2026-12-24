@@ -815,10 +815,24 @@ A10_SAME_WORKER_CODE_DELTA = {
     ("A","cannainsider3/test_a10_same_worker_transaction.py"): (None,"df4d9a2554727e6016aad1eeb74c1440c9245b6b"),
 }
 
+# Exact #494 diagnostic successor of the already reviewed A10 module. Both
+# endpoints must be one of these three complete, pinned two-file transitions;
+# neither unrelated files nor a mix of old/new blobs receives admission.
+A10_SAME_WORKER_DIAGNOSTIC_DELTA = {
+    ("A","cannainsider3/a10-same-worker-transaction.py"): (None,"47b012ad4dd40b86c24407bbc4079cd7fb8380a3"),
+    ("A","cannainsider3/test_a10_same_worker_transaction.py"): (None,"ec69848a42097513591761d24c548ba1167866c2"),
+}
+A10_SAME_WORKER_DIAGNOSTIC_SUCCESSOR_DELTA = {
+    ("M",rel):(A10_SAME_WORKER_CODE_DELTA[("A",rel)][1],after)
+    for (_,rel),(_,after) in A10_SAME_WORKER_DIAGNOSTIC_DELTA.items()
+}
+
 def reviewed_a10_same_worker_paths(base,head,changes):
-    if not exact_reviewed_delta(base,head,changes,A10_SAME_WORKER_CODE_DELTA):
-        return frozenset()
-    return frozenset(rel for _,rel in A10_SAME_WORKER_CODE_DELTA)
+    for delta in (A10_SAME_WORKER_CODE_DELTA,A10_SAME_WORKER_DIAGNOSTIC_DELTA,
+                  A10_SAME_WORKER_DIAGNOSTIC_SUCCESSOR_DELTA):
+        if exact_reviewed_delta(base,head,changes,delta):
+            return frozenset(rel for _,rel in delta)
+    return frozenset()
 
 def reviewed_capsule_paths(base,head,changes):
     verified=set()

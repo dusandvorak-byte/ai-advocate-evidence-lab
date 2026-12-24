@@ -70,6 +70,82 @@ MANIFEST_COUNT=99
 POINTER_FIELDS=('revision','authorization_sha','manifest_sha256','snapshot_sha256','document_count')
 D1_FIELDS=frozenset(POINTER_FIELDS)|{'canonical_json','slalom_json'}
 D1_READ='SELECT '+','.join('r.'+k for k in POINTER_FIELDS+('canonical_json','slalom_json'))+' FROM runtime_pointer p JOIN runtime_release r ON r.revision=p.revision WHERE p.singleton=1'
+# Fixed read-only observation of the exact interrupted #494 apply, bound to
+# its authenticated #493 dry-run plan. Never remove this inactive row or its
+# chunks, never read arbitrary revision content.
+FAILED_494_AUTH='ae18d5f42b8ce4ddd9acd91758b08ae0be7b2065'
+FAILED_494_TARGET='9e93bc7110918db0b6eab69c001a5d0f6775c30b'
+FAILED_494_SNAPSHOT='821ff73012cabc72d837eea5172e6f575f75d1db319338313fea56dd55c92045'
+D1_POINTER_READ='SELECT '+','.join('r.'+k+' AS '+k for k in POINTER_FIELDS)+' FROM runtime_pointer p JOIN runtime_release r ON r.revision=p.revision WHERE p.singleton=1'
+FAILED_494_CHUNKS_READ="SELECT COUNT(*) AS chunk_count FROM runtime_snapshot_chunks WHERE revision='"+FAILED_494_TARGET+"'"
+DIAGNOSTIC_STAGES=frozenset(('authorize','historical','predecessor','target_git','sealed_proof',
+    'provider_initial','active_capture','public_capture','derive','capture_stable','sealed_plan_match',
+    'pointer_read','pointer_shape','pointer_crosscheck','failed_target_git','failed_target_read',
+    'failed_target_shape','failed_target_chunks','failed_target_chunk_shape','failed_target_observe',
+    'transition_pointer','transition_guard','transition_prior','transition_existing','stage_prepare','stage_write',
+    'stage_readback','stage_verify','pointer_cas','pointer_verify','target_readback','rollback_cas',
+    'rollback_verify','rollback_readback','final_provider','receipt_write','dryrun_pdf_readback','dryrun_verify'))
+
+def diagnostic(stage,fn,*args,**kwargs):
+    # Only code-selected fixed stage IDs and closed categories are printable.
+    # Do not log exception text, SQL, response body, raw row or credentials.
+    require(stage in DIAGNOSTIC_STAGES,'unknown A10 diagnostic stage')
+    try:
+        result=fn(*args,**kwargs)
+    except Exception as exc:
+        category=('value' if isinstance(exc,ValueError) else 'key' if isinstance(exc,KeyError)
+                  else 'type' if isinstance(exc,TypeError) else 'io' if isinstance(exc,OSError)
+                  else 'subprocess' if isinstance(exc,subprocess.SubprocessError) else 'other')
+        event={'event':'a10_phase','stage':stage,'status':'hold','category':category}
+        # Existing D1 helper emits *only* this fixed format for HTTP errors;
+        # even then copy only bounded numeric status and code values.
+        if isinstance(exc,ValueError) and len(exc.args)==1 and isinstance(exc.args[0],str):
+            match=re.fullmatch(r'D1 query HTTP ([1-5][0-9]{2}) provider codes ((?:[0-9]{1,10}(?:,[0-9]{1,10}){0,7})?)',exc.args[0])
+            if match:event.update(http_status=int(match[1]),provider_codes=[int(v) for v in match[2].split(',') if v])
+        print(json.dumps(event,separators=(',',':')),file=sys.stderr,flush=True)
+        raise
+    print(json.dumps({'event':'a10_phase','stage':stage,'status':'pass'},separators=(',',':')),file=sys.stderr,flush=True)
+    return result
+
+def read_pointer_identity(query):
+    rows=diagnostic('pointer_read',query,D1_POINTER_READ)
+    diagnostic('pointer_shape',require,isinstance(rows,list) and len(rows)==1 and isinstance(rows[0],dict)
+               and set(rows[0])==set(POINTER_FIELDS),'A10 fixed pointer identity unavailable')
+    row=rows[0]
+    diagnostic('pointer_shape',require,
+        all(contract.matches(contract.COMMIT,row[k]) for k in ('revision','authorization_sha')) and
+        all(contract.matches(contract.SHA,row[k]) for k in ('manifest_sha256','snapshot_sha256')) and
+        type(row['document_count']) is int and row['document_count']>0,'A10 fixed pointer value shape differs')
+    return row
+
+def observe_failed_494(sync,query,read_row,active_pointer):
+    # This observation is deliberately separate from the new authorized
+    # transaction. Verify immutable previous Git tag/commit before SELECT.
+    require(active_pointer==fixed_prior_pointer(),'A10 failed-target observation requires exact predecessor')
+    def git_check():
+        commit=sync.api('git/commits/'+FAILED_494_TARGET)
+        require(sync.direct_revision(FAILED_494_AUTH)==FAILED_494_TARGET and
+              [p['sha'] for p in commit['parents']]==[PRIOR_REV] and
+              commit['message']=='CannaInsider exact public capsule '+FAILED_494_AUTH and
+              commit['tree']['sha']==sync.api('git/commits/'+PRIOR_REV)['tree']['sha'],
+              'A10 failed #494 immutable target differs')
+    diagnostic('failed_target_git',git_check)
+    row=diagnostic('failed_target_read',read_row,FAILED_494_TARGET,allow_missing=True)
+    if row is not None:
+        expected=dict(revision=FAILED_494_TARGET,authorization_sha=FAILED_494_AUTH,
+            manifest_sha256=MANIFEST_SHA,snapshot_sha256=FAILED_494_SNAPSHOT,document_count=COUNT)
+        diagnostic('failed_target_shape',inspect_d1,row,expected)
+    chunks=diagnostic('failed_target_chunks',query,FAILED_494_CHUNKS_READ)
+    diagnostic('failed_target_chunk_shape',require,isinstance(chunks,list) and len(chunks)==1 and
+            isinstance(chunks[0],dict) and set(chunks[0])=={'chunk_count'} and
+            type(chunks[0]['chunk_count']) is int and chunks[0]['chunk_count']>=0,
+            'A10 failed target chunk count identity unavailable')
+    result={'event':'a10_failed_494_observation','inactive_target':'exact_present' if row is not None else 'absent',
+            'remaining_chunks':chunks[0]['chunk_count'],'active_predecessor_unchanged':True,
+            'provider_writes':0}
+    print(json.dumps(result,separators=(',',':')),file=sys.stderr,flush=True)
+    return result
+
 
 
 def require(ok,message):
@@ -288,10 +364,10 @@ def transition(*,seal,parts,guard,pointer,read_row,stage,switch,readback,rollbac
     after interruption without restaging, revision changes or pointer writes.
     Foreign state never triggers mutation or rollback.
     """
-    old,new=seal['prior_pointer'],seal['target_pointer']; before=pointer(); guard()
+    old,new=seal['prior_pointer'],seal['target_pointer']; before=diagnostic('transition_pointer',pointer); diagnostic('transition_guard',guard)
     require(before in (old,new),'A10 foreign D1 pointer')
-    prior=read_row(old['revision']); inspect_d1(prior,old)
-    staged=read_row(new['revision'],allow_missing=True)
+    prior=diagnostic('transition_prior',read_row,old['revision']); diagnostic('transition_prior',inspect_d1,prior,old)
+    staged=diagnostic('transition_existing',read_row,new['revision'],allow_missing=True)
     def verify_stage(row):
         inspect_d1(row,new)
         require(row['canonical_json'].encode()==parts['canonical'] and row['slalom_json'].encode()==parts['slalom'],
@@ -300,21 +376,21 @@ def transition(*,seal,parts,guard,pointer,read_row,stage,switch,readback,rollbac
         verify_stage(staged); readback(); guard(); require(pointer()==new,'A10 no-op pointer moved')
         return 'already_live_noop'
     if staged is None:
-        sql,snapshot=d1.recipient_stage_sql(parts,new['revision'],new['authorization_sha'],new['manifest_sha256'],old['revision'],old['snapshot_sha256'],new['document_count'])
+        sql,snapshot=diagnostic('stage_prepare',d1.recipient_stage_sql,parts,new['revision'],new['authorization_sha'],new['manifest_sha256'],old['revision'],old['snapshot_sha256'],new['document_count'])
         require(snapshot==new['snapshot_sha256'],'A10 derived stage hash differs')
         guard();require(pointer()==old,'A10 predecessor moved before stage')
-        stage(sql); staged=read_row(new['revision'])
-    verify_stage(staged); guard();require(pointer()==old,'A10 predecessor moved after stage')
+        diagnostic('stage_write',stage,sql); staged=diagnostic('stage_readback',read_row,new['revision'])
+    diagnostic('stage_verify',verify_stage,staged); guard();require(pointer()==old,'A10 predecessor moved after stage')
     try:
-        switch(d1.recipient_pointer_sql(old,new)); guard(); require(pointer()==new,'A10 CAS did not reach successor')
-        readback(); guard();require(pointer()==new,'A10 successor moved after readback')
+        diagnostic('pointer_cas',switch,d1.recipient_pointer_sql(old,new)); guard(); require(diagnostic('pointer_verify',pointer)==new,'A10 CAS did not reach successor')
+        diagnostic('target_readback',readback); guard();require(pointer()==new,'A10 successor moved after readback')
         return 'switched'
     except Exception:
         guard(); current=pointer()
         require(current in (old,new),'A10 foreign state after switch; no rollback attempted')
         if current==new:
-            switch(d1.recipient_pointer_sql(old,new,rollback=True));guard();require(pointer()==old,'A10 rollback CAS failed')
-            rollback_readback();guard();require(pointer()==old,'A10 rollback pointer moved')
+            diagnostic('rollback_cas',switch,d1.recipient_pointer_sql(old,new,rollback=True));guard();require(diagnostic('rollback_verify',pointer)==old,'A10 rollback CAS failed')
+            diagnostic('rollback_readback',rollback_readback);guard();require(pointer()==old,'A10 rollback pointer moved')
         raise
 
 
@@ -528,14 +604,14 @@ def protected_git_phase(sync,env,phase):
 
 
 def protected_production_phase(sync,env,phase):
-    auth=check_env(env,phase);cap,raw,ledger=protected_authorization(sync,auth)
-    historical_evidence(sync,ledger);prior,manifest=protected_prior(sync)
+    auth=check_env(env,phase);cap,raw,ledger=diagnostic('authorize',protected_authorization,sync,auth)
+    diagnostic('historical',historical_evidence,sync,ledger);prior,manifest=diagnostic('predecessor',protected_prior,sync)
     target=env.get('PUBLIC_SHA');require(contract.matches(contract.COMMIT,target) and target==sync.direct_revision(auth),
                                      'A10 immutable target revision differs')
-    tree=sync.release_tree(PRIOR_REV);verify_git_revision(sync,auth,target,tree);aliases=git_aliases(sync,tree)
+    tree=sync.release_tree(PRIOR_REV);diagnostic('target_git',verify_git_revision,sync,auth,target,tree);aliases=git_aliases(sync,tree)
     proof=None
     if phase=='apply':
-        proof=read_proof(sync,env,cap,raw,target)
+        proof=diagnostic('sealed_proof',read_proof,sync,env,cap,raw,target)
         require(target==env.get('PROVEN_RECIPIENT_REVISION') and sha(stable(proof['plan']))==env.get('PROVEN_RECIPIENT_CONTEXT'),
             'A10 production dry-run binding differs')
     a=load_module('a10_activation',HERE/'activate-public-mirror.py')
@@ -560,27 +636,31 @@ def protected_production_phase(sync,env,phase):
         rows=a.cf_d1_query(account,d1_token,db,D1_READ)
         require(isinstance(rows,list) and len(rows)==1 and set(rows[0])==D1_FIELDS,'A10 fixed active D1 row unavailable')
         return rows[0]
+    def fixed_query(sql):
+        require(sql in (D1_POINTER_READ,FAILED_494_CHUNKS_READ),'A10 observation query not fixed')
+        return a.cf_d1_query(account,d1_token,db,sql)
     def pointer():
-        sql="SELECT "+",".join("r."+k for k in POINTER_FIELDS)+" FROM runtime_pointer p JOIN runtime_release r ON r.revision=p.revision WHERE p.singleton=1"
-        rows=a.cf_d1_query(account,d1_token,db,sql)
-        require(isinstance(rows,list) and len(rows)==1 and set(rows[0])==set(POINTER_FIELDS),"A10 fixed active pointer identity unavailable")
-        return rows[0]
+        return read_pointer_identity(fixed_query)
     def read_row(revision,*,allow_missing=False):
         require(revision in (PRIOR_REV,target),'A10 D1 read outside fixed prior/target')
         return a.recipient_read_d1_release(account,d1_token,db,revision,allow_missing=allow_missing)
     def read(host,path):
         require(host in HOSTS and (path in PATHS or path in {r['pdf'] for r in cap[KIND]['corrections']}), 'A10 GET outside exact scope')
         return a.read_public(host,path,WORKER)[0]
-    verify_provider();active_row=query_pointer();active_pointer={k:active_row[k] for k in POINTER_FIELDS}
+    diagnostic('provider_initial',verify_provider);active_row=diagnostic('active_capture',query_pointer);active_pointer={k:active_row[k] for k in POINTER_FIELDS}
     already_active=active_pointer.get('revision')==target
     require((already_active and phase=='apply') or active_pointer==fixed_prior_pointer(),'A10 D1 pointer not exact prior/target')
-    old_row=read_row(PRIOR_REV) if already_active else active_row
-    obs=read_host_public(sync,read)
-    seal,raw_c,raw_s=derive_plan(cap=cap,ledger_raw=ledger,prior_row=old_row,public=obs,manifest_raw=manifest,
+    old_row=diagnostic('transition_prior',read_row,PRIOR_REV) if already_active else active_row
+    obs=diagnostic('public_capture',read_host_public,sync,read)
+    seal,raw_c,raw_s=diagnostic('derive',derive_plan,cap=cap,ledger_raw=ledger,prior_row=old_row,public=obs,manifest_raw=manifest,
                           git_aliases=aliases,auth=auth,target_revision=target,already_active=already_active)
-    require(query_pointer()==active_row,'A10 D1 pointer moved during capture');guard()
+    diagnostic('capture_stable',require,query_pointer()==active_row,'A10 D1 pointer moved during capture');guard()
+    diagnostic('pointer_crosscheck',require,pointer()==active_pointer,'A10 fixed five-column pointer differs from authenticated row')
     if phase=='dryrun':
-        pdf_gets=verify_pdf_observations(sync,cap,read);verify_provider();require(query_pointer()==active_row,'A10 D1 changed during dry-run')
+        require(target!=FAILED_494_TARGET,'A10 old failed revision is not a fresh authorization target')
+        diagnostic('failed_target_observe',observe_failed_494,sync,fixed_query,
+            lambda revision,**kw:a.recipient_read_d1_release(account,d1_token,db,revision,**kw),active_pointer)
+        pdf_gets=diagnostic('dryrun_pdf_readback',verify_pdf_observations,sync,cap,read);verify_provider();require(query_pointer()==active_row,'A10 D1 changed during dry-run')
         verify_readback(seal,read_host_public(sync,read),rollback=True)
         result={'status':'a10_dry_run_verified','run_id':positive(env,'GITHUB_RUN_ID'),'run_attempt':positive(env,'GITHUB_RUN_ATTEMPT'),
             'capsule_sha256':sha(raw),'plan':seal,'pdf_gets':pdf_gets,'production_authority':False}
@@ -588,7 +668,7 @@ def protected_production_phase(sync,env,phase):
         save_private(p/'proof.json',enc(result)+b'\n');return {'status':result['status'],'canonical_sha_changes':20,'proof_sha256':sha((p/'proof.json').read_bytes())}
     # Apply reuses exact historical provenance and separately authorized dry-
     # run; no new candidate can be constructed from a different predecessor.
-    require(proof['plan']==seal,'A10 freshly derived active context differs from sealed dry-run')
+    diagnostic('sealed_plan_match',require,proof['plan']==seal,'A10 freshly derived active context differs from sealed dry-run')
     parts={'canonical':raw_c,'slalom':raw_s}
     def stage(sql):
         require(phase=='apply','A10 writer outside apply');guard()
@@ -618,7 +698,7 @@ def protected_production_phase(sync,env,phase):
     # Never download private policy inputs or touch Worker/R2 here.
     result=transition(seal=seal,parts=parts,guard=guard,pointer=pointer,read_row=read_row,stage=stage,switch=switch,
                 readback=readback,rollback_readback=rollback,d1=d1)
-    verify_provider()
+    diagnostic('final_provider',verify_provider)
     receipt={'status':'live_readback_verified','mode':OPERATION,'runtime_version':WORKER,'runtime_revision':target,
           'runtime_module_sha256':MODULE_SHA,'runtime_snapshot_sha256':seal['target_pointer']['snapshot_sha256'],
           'registry_sha256':seal['target_public_hashes']['api'],'canonical_sha256':seal['target_public_hashes']['canonical'],
@@ -704,7 +784,7 @@ def main():
 
 if __name__=='__main__':
     try:main()
-    except (ValueError,KeyError,TypeError,OSError,subprocess.SubprocessError):
+    except Exception:
         # Never output provider bodies, raw SQL, private D1 rows or arbitrary
         # exception values. A failed gate is a HOLD for the exact run.
         print('A10 protected transaction failed closed; inspect sealed phase identities.',file=sys.stderr)
