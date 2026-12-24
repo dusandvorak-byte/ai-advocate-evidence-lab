@@ -37,6 +37,9 @@ jobs:
         run: bash scripts/ensure-ci-pdf-tools.sh poppler-utils qpdf
       - name: Run fallback regression shard
         run: python3 "${{ matrix.test }}"
+      - name: Verify deterministic historical appendix with synthetic inputs
+        if: matrix.suite == 'public-text'
+        run: python3 test/test_deterministic_redacted_pdf.py
   fallback:
     # Keep the existing required-check name and require both shards.
     name: Public text fallback regression
