@@ -638,13 +638,28 @@ A10_READONLY_DELTA = {
     ('A', 'scripts/test_a10_policy_readonly.py'): (None, 'c389afd7c814c44712ade872d62ff15f57cf74ef'),
     ('M', 'ops/release-pipeline/select_release.py'): ('5f3e03da37d63036a071b309d34336292567c58e', '847ff70d02f37a48053a875aa0f50f833be22a3a'),
     ('M', 'ops/release-pipeline/test_completion_identity.py'): ('f66568472833d90072dd3f2487592a3e20d44a45', 'e22dd94d4e0d1c2955ca38db8c832f4baf9114b8'),
-    ('M', 'ops/whole-tree-reuse/test_routine_publication.py'): ('da1d0c83e5e615616d92b730c88ada8c2d09fc58', '8705f9bd0d4194d78bcb7af1e025fd83e2e879e3'),
+    ('M', 'ops/whole-tree-reuse/test_routine_publication.py'): ('da1d0c83e5e615616d92b730c88ada8c2d09fc58', '6ff453e6469bb519b550230502661a0abf9bc1f1'),
 }
 
+A10_EXECUTABLE_WRAPPER = "ops/pdf-runtime/run-offline-fragment.sh"
+
 def reviewed_a10_readonly_paths(base,head,changes):
-    if not exact_reviewed_delta(base,head,changes,A10_READONLY_DELTA):
+    # The existing generic matcher is intentionally 100644-only. Preserve
+    # the single historical executable wrapper as 100755 on BOTH endpoints;
+    # never accept a lost executable bit or broaden the rule to other files.
+    paths={rel for _,rel in A10_READONLY_DELTA}
+    actual={x for x in changes if x[1] in paths}
+    if actual!=set(A10_READONLY_DELTA):
         return frozenset()
-    return frozenset(rel for _,rel in A10_READONLY_DELTA)
+    executable=("M",A10_EXECUTABLE_WRAPPER)
+    regular={k:v for k,v in A10_READONLY_DELTA.items() if k!=executable}
+    if not exact_reviewed_delta(base,head,changes,regular):
+        return frozenset()
+    before,after=A10_READONLY_DELTA[executable]
+    for commit,digest in ((base,before),(head,after)):
+        if git("ls-tree",commit,"--",A10_EXECUTABLE_WRAPPER)!=f"100755 blob {digest}\t{A10_EXECUTABLE_WRAPPER}\n".encode():
+            return frozenset()
+    return frozenset(paths)
 
 def reviewed_capsule_paths(base,head,changes):
     verified=set()
