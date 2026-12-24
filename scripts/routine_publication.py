@@ -1025,6 +1025,35 @@ def reviewed_p1_exact_paths(base,head,changes):
     return frozenset(rel for _,rel in P1_EXACT_REVIEW_DELTA)
 
 
+# Exact #591 stage-two producer reuse after the verified #509 fixture audit.
+# The separate A10 Worker source/authorization must first be authenticated by
+# verified_publisher_handoff; only the three technical paths are admitted here.
+P1_STAGE2_BASE = "3c0d4611fe935e1e495d3e12c3ad28b03c112bb4"
+P1_STAGE2_CODE_DELTA = {
+    ("M",".github/workflows/immutable-pdf-runtime.yml"): ("21097ccf4fd782905ae5c88d27feb4ed84ca2630","bde6ac9fb8bd4d64e12b6be895413ed1b2521c57"),
+    ("M","ops/release-pipeline/verified_runtime_reuse.py"): ("764027a25126d95813f6e37f13dfc2831a4a1b45","424de5438a645f90ad1aa5316ac9053dfe82282e"),
+    ("M","test/test_verified_runtime_reuse.py"): ("ea995d369cafa8ba218e37a68706a1d9a282bf76","a47c194a40a1449d20dff43448eaaf40a17663fd"),
+}
+P1_STAGE2_A10_SOURCE_DELTA = {
+    ("M",".release/cannainsider-capsule-authorization.json"): ("329459be32d9082b1c0bc52309fea63fdce99d1a","e78127c6cc447026f8bc84e9d9ecc20e65d18966"),
+    ("M",".release/cannainsider-public-capsule.json"): ("c96dcf94ed153c5c119c4daebf917cfdceb8d45a","9abc8c95c72a2f9c06bd0ab49ce48ab0ad6aa719"),
+    ("A",".release/cannainsider-source/a10-worker-ready20.json"): (None,"3b5f9804c18e05f970a849a29c4475e042d4d5c8"),
+}
+P1_STAGE2_AUDIT_FILES = frozenset({("M","scripts/routine_publication.py"),
+    ("M","ops/whole-tree-reuse/test_routine_publication.py")})
+
+def reviewed_p1_stage2_paths(base,head,changes,verified_handoff=frozenset()):
+    pins=P1_STAGE2_CODE_DELTA|P1_STAGE2_A10_SOURCE_DELTA
+    expected=set(pins)|P1_STAGE2_AUDIT_FILES
+    source_paths=frozenset(rel for _,rel in P1_STAGE2_A10_SOURCE_DELTA)
+    if (base!=P1_STAGE2_BASE or not SHA.fullmatch(head)
+            or len(changes)!=len(expected) or set(changes)!=expected
+            or verified_handoff!=source_paths
+            or not exact_reviewed_delta(base,head,changes,pins)):
+        return frozenset()
+    return frozenset(rel for _,rel in P1_STAGE2_CODE_DELTA)
+
+
 def reviewed_capsule_paths(base,head,changes):
     verified=set()
     for status,rel in changes:
@@ -1284,7 +1313,7 @@ def find_baseline(root,current):
             a10_a11_joint_paths=reviewed_a10_a11_joint_paths(base,current["source_commit"],full_delta,verified_handoff)
             verified_snow_paths=(frozenset(SNOW_PATHS) if base==SNOW_BASE and
                                  frozenset(SNOW_PATHS)<=verified_handoff else frozenset())
-            plan=route_delta(delta,verified_publisher_paths=verified_handoff|a10_a11_joint_paths|reviewed_capsule_paths(base,current["source_commit"],delta)|reviewed_publisher_technical_paths(base,current["source_commit"],delta)|reviewed_charta_paths(base,current["source_commit"],delta)|reviewed_a10_same_worker_paths(base,current["source_commit"],delta)|reviewed_a10_generated_fixture_paths(base,current["source_commit"],full_delta),reviewed_web_only_infra=exact_reviewed_delta(base,current["source_commit"],delta,WEB_ONLY_INFRA_DELTA),experimental_cleanup=cleanup,
+            plan=route_delta(delta,verified_publisher_paths=verified_handoff|a10_a11_joint_paths|reviewed_capsule_paths(base,current["source_commit"],delta)|reviewed_publisher_technical_paths(base,current["source_commit"],delta)|reviewed_charta_paths(base,current["source_commit"],delta)|reviewed_a10_same_worker_paths(base,current["source_commit"],delta)|reviewed_a10_generated_fixture_paths(base,current["source_commit"],full_delta)|reviewed_p1_stage2_paths(base,current["source_commit"],full_delta,verified_handoff),reviewed_web_only_infra=exact_reviewed_delta(base,current["source_commit"],delta,WEB_ONLY_INFRA_DELTA),experimental_cleanup=cleanup,
                 reviewed_presentation=is_reviewed_presentation(base,current["source_commit"],delta),
                 reviewed_current_nav_repair=exact_reviewed_delta(base,current["source_commit"],delta,CURRENT_NAV_REPAIR_DELTA),
                 reviewed_attachment_dates=exact_reviewed_delta(base,current["source_commit"],delta,ATTACHMENT_DATE_DELTA),
