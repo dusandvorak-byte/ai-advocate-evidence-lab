@@ -472,12 +472,35 @@ def _reviewed_native_uri_bindings(doc):
     require(len(doc) == 1, 'historical URI page count')
     return dict(_REVIEWED_URI_LINKS)
 
-def check_navigation(doc, *, allow_reviewed_legacy_uris=False):
+MK69581_SHA='63647036cc8323f5d4213a06dd887180031490604027b61c81008e2723ad2331'
+MK69581_URI='mailto:epodatelna@mkcr.cz'; MK69581_URI_SHA='83cee7993d0efc76dfba38285ac93c2ddfb00db616fd9a994332995ea34ed1c7'
+def _mk69581_exact(b):require(isinstance(b,bytes) and len(b)==272778 and hashlib.sha256(b).hexdigest()==MK69581_SHA,'exact candidate mismatch')
+def _mk69581_value(u,spec):
+ from urllib.parse import urlsplit
+ x=urlsplit(u);require(u==MK69581_URI and u.isascii() and all(33<=ord(c)<127 for c in u) and hashlib.sha256(u.encode('ascii')).hexdigest()==MK69581_URI_SHA and x.scheme=='mailto' and not x.netloc and not x.query and not x.fragment and x.username is None and x.password is None and x.path=='epodatelna@mkcr.cz','exact reviewed URI mismatch')
+def _mk69581_raw_bindings(r):
+ pos=r.stream.tell();r.stream.seek(0);b=r.stream.read(272779);r.stream.seek(pos);_mk69581_exact(b)
+ require(len(r.pages)==3 and not r.is_encrypted,'page count/encryption')
+ refs=[(i,ref) for i,page in enumerate(r.pages) for ref in page.get('/Annots',[])]
+ require(len(refs)==1 and refs[0][0]==0,'exact annotation count/page')
+ ref=refs[0][1];obj=ref.get_object();require(isinstance(ref,IndirectObject) and (ref.idnum,ref.generation)==(2,0) and set(obj.keys())=={'/Type','/Subtype','/Rect','/Border','/F','/P','/StructParent','/A'} and str(obj['/Type'])=='/Annot' and str(obj['/Subtype'])=='/Link' and obj.raw_get('/P').idnum==1 and int(obj['/StructParent'])==1,'exact annotation identity')
+ a=obj.raw_get('/A');v=a.get_object();require(isinstance(a,IndirectObject) and (a.idnum,a.generation)==(3,0) and isinstance(v,DictionaryObject) and set(v.keys())=={'/S','/URI'} and str(v['/S'])=='/URI','exact action identity');_mk69581_value(str(v['/URI']),None)
+ return {id(v):id(obj)}
+def _mk69581_native_bindings(d):
+ _mk69581_exact(d.stream);require(len(d)==3 and not d.is_repaired and d.xref_length()==116,'native count')
+ ls=[(i,x) for i,page in enumerate(d) for x in page.get_links()]
+ require(len(ls)==1 and ls[0][0]==0 and ls[0][1]['xref']==2 and ls[0][1]['kind']==fitz.LINK_URI,'native exact link')
+ _mk69581_value(ls[0][1]['uri'],None);return {2:(3,'mailto',MK69581_URI_SHA)}
+
+MK69581_URI_PROFILE="exact_mk69581_single_revision_one_official_historical_mailto_v1"
+
+def check_navigation(doc, *, allow_reviewed_legacy_uris=False, allow_mk69581_uri=False):
     from urllib.parse import urlsplit
 
     links = 0
     signatures = 0
-    reviewed_links = _reviewed_native_uri_bindings(doc) if allow_reviewed_legacy_uris else {}
+    require(not (allow_reviewed_legacy_uris and allow_mk69581_uri), "profile exceptions cannot be combined")
+    reviewed_links = _mk69581_native_bindings(doc) if allow_mk69581_uri else _reviewed_native_uri_bindings(doc) if allow_reviewed_legacy_uris else {}
     seen_reviewed_links = set()
 
     for page in doc:
@@ -507,7 +530,7 @@ def check_navigation(doc, *, allow_reviewed_legacy_uris=False):
                 xref = link.get('xref')
                 if xref in reviewed_links:
                     require(xref not in seen_reviewed_links, 'duplicate historical URI link')
-                    _reviewed_uri_value(uri, reviewed_links[xref])
+                    (_mk69581_value if allow_mk69581_uri else _reviewed_uri_value)(uri, reviewed_links[xref])
                     seen_reviewed_links.add(xref)
                     continue
                 require(
@@ -680,8 +703,8 @@ def signature_inventory(doc, raw_size, *, verified_absent=()):
 
 
 
-def check_raw_pdf_actions(reader, max_objects, *, allow_reviewed_legacy_uris=False, verified_classic_proof=None, verified_c2pa_proof=None):
-    require(sum((bool(allow_reviewed_legacy_uris),verified_classic_proof is not None,verified_c2pa_proof is not None))<=1,'profile exceptions cannot be combined')
+def check_raw_pdf_actions(reader, max_objects, *, allow_reviewed_legacy_uris=False, allow_mk69581_uri=False, verified_classic_proof=None, verified_c2pa_proof=None):
+    require(sum((bool(allow_reviewed_legacy_uris),bool(allow_mk69581_uri),verified_classic_proof is not None,verified_c2pa_proof is not None))<=1,'profile exceptions cannot be combined')
     verified_classic_root=classic_raw_action_identity(reader,verified_classic_proof) if verified_classic_proof is not None else None
     verified_c2pa_roots=c2pa_raw_action_identity(reader,verified_c2pa_proof) if verified_c2pa_proof is not None else ()
     from pypdf.generic import (
@@ -690,7 +713,7 @@ def check_raw_pdf_actions(reader, max_objects, *, allow_reviewed_legacy_uris=Fal
     )
     from urllib.parse import urlsplit
 
-    reviewed_actions = _reviewed_raw_uri_bindings(reader) if allow_reviewed_legacy_uris else {}
+    reviewed_actions = _mk69581_raw_bindings(reader) if allow_mk69581_uri else _reviewed_raw_uri_bindings(reader) if allow_reviewed_legacy_uris else {}
     seen_refs = set()
     seen_direct = set()
     nodes = 0
@@ -1894,6 +1917,10 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
             prefix,_,_,_=signed_xref_read_revision(raw)
             revision_profile=('signed_visible_in20_xref_candidate' if visible_in20_enabled else
                               'signed_visible_xref_candidate' if visible_enabled else 'signed_xref_stream_candidate')
+    mk69581_enabled=(expected_sha==MK69581_SHA and publisher_poppler_free and profile.get("exact_mk69581_uri_profile")==MK69581_URI_PROFILE)
+    if mk69581_enabled:
+        _mk69581_exact(raw)
+        require(revision_profile=="single_revision" and prefix is None and declared_pages==3, "MK69581 single-revision identity mismatch")
     # All parsers read a private immutable Linux memfd snapshot, never the
     # mutable Drive path or a copied file in public Git.
     import fcntl
@@ -1965,7 +1992,7 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
             )
             require(not doc.is_encrypted and not doc.is_repaired and pages == len(reader.pages) == declared_pages and 0 < pages <= profile['max_pages'], 'page count or parser disagreement')
             raw_action_info = check_raw_pdf_actions(
-                reader, profile['max_objects'],allow_reviewed_legacy_uris=revision_profile=='signed_visible_in20_xref_candidate', verified_classic_proof=classic_proof
+                reader, profile['max_objects'],allow_reviewed_legacy_uris=revision_profile=='signed_visible_in20_xref_candidate', allow_mk69581_uri=mk69581_enabled, verified_classic_proof=classic_proof
             )
             if prefix is not None and signed_proof is None and classic_proof is None:
                 compare_hybrid_prefix(prefix, doc)
@@ -1975,8 +2002,10 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
                 form = form.get_object()
                 signature_info = check_signature_fields(form, len(raw))
             require(doc.embfile_count() == 0, 'embedded files')
-            navigation = check_navigation(doc,allow_reviewed_legacy_uris=revision_profile=='signed_visible_in20_xref_candidate')
+            navigation = check_navigation(doc,allow_reviewed_legacy_uris=revision_profile=='signed_visible_in20_xref_candidate',allow_mk69581_uri=mk69581_enabled)
             signature_objects = signature_inventory(doc, len(raw), verified_absent=classic_proof['verified_absent'] if classic_proof else ())
+            if mk69581_enabled:
+                require(form is None and not signature_objects and navigation["signature_widgets"]==0 and navigation.get("reviewed_legacy_uri_links")==1 and navigation["https_links"]==0 and navigation["uri_context_review_required"] is True, "MK69581 exact navigation/signature mismatch")
             if linearized_proof is not None:
                 require(raw_action_info['raw_pdf_action_checks']==0 and raw_action_info['raw_pdf_references']==linearized_proof['xref_rows']-1 and navigation['signature_widgets']==1 and navigation['https_links']==0 and navigation['outline_entries']==0 and navigation['uri_context_review_required'] is False and navigation['signature_trust_review_required'] is True and signature_info=={'signature_fields':1,'signed_values':1} and len(signature_objects)==1 and signature_objects[0]['covers_document_end'],'linearized active/navigation/signature mismatch')
             # Object budget already enforced.
@@ -2027,6 +2056,7 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
             require(sha(Path(path).read_bytes()) == expected_sha, 'sealed bytes differ')
             return {'schema':'cannainsider-cloud-simple-pdf-preflight-v1','status':'development_preflight_completed','candidate_sha256':expected_sha,'candidate_size_bytes':len(raw),'qpdf_backend':qpdf_backend,'policy_sha256':policy_sha,'pages':pages,'decoded_streams':streams,'metadata_streams':metadata_streams,'decoded_bytes':total_decoded,'text_pages':text_pages,'revision_profile':revision_profile,'checks':['qpdf_check','pypdf_strict','pymupdf_no_repair',crosscheck,'sealed_exact_bytes']+(['qpdf_exact_linearization_warning_reviewed'] if linearized_proof else []),'navigation':{
                 **navigation,
+                **({'exact_mk69581_uri_profile':MK69581_URI_PROFILE} if mk69581_enabled else {}),
                 **({'reviewed_horizontal_rule_overlap_pixels':signed_proof['reviewed_horizontal_rule_overlap_pixels']}
                    if revision_profile=='signed_visible_in20_xref_candidate' else {}),
                 **({'verified_classic_internal_destination':True,'verified_classic_absent_xref_count':len(classic_proof['verified_absent'])} if classic_proof else {}),

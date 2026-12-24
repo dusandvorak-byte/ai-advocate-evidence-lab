@@ -60,7 +60,28 @@ def check_receipt(receipt_raw, intake_raw, *, receipt_sha256, intake_sha256,
         exact(nav["signature_trust_review_required"], True, "signature gate")
     if nav["https_links"] or nav.get("reviewed_legacy_uri_links", 0):
         exact(nav["uri_context_review_required"], True, "URI gate")
-    if (r.get("revision_profile") == "signed_visible_in20_xref_candidate"
+    mk69581_marker = ("exact_mk69581_uri_profile" in nav or
+                      r["candidate_sha256"] == "63647036cc8323f5d4213a06dd887180031490604027b61c81008e2723ad2331")
+    if mk69581_marker:
+        exact(r["candidate_sha256"],"63647036cc8323f5d4213a06dd887180031490604027b61c81008e2723ad2331","MK69581 exact identity")
+        exact(r["candidate_size_bytes"],272778,"MK69581 size")
+        exact(r["pages"],3,"MK69581 pages")
+        exact(r["document_id"],"doc-cz-mk-2024-09-05-mk-69581-2024-socns","MK69581 document identity")
+        exact(b["module_sha256"],"6b960e07220c298c664f64ba33cc4ae37707240b095004fcf4170b74d2622012","MK69581 exact module")
+        exact(b["policy_sha256"],"447ef08ce5d06e54280b749a97364cfc566d7965b2003e3bec5ba0ea05027960","MK69581 exact policy")
+        exact(r["revision_profile"],"single_revision","MK69581 revision")
+        exact(r["qpdf_backend"],"qpdf_cli","MK69581 strict QPDF backend")
+        exact(nav["exact_mk69581_uri_profile"],"exact_mk69581_single_revision_one_official_historical_mailto_v1","MK69581 URI profile")
+        expected={"reviewed_legacy_uri_links":1,"https_links":0,"outline_entries":0,
+                  "signature_widgets":0,"signature_fields":0,"signed_values":0,
+                  "signature_objects":[],"signature_trust_review_required":False,
+                  "uri_context_review_required":True,"raw_pdf_action_checks":2,
+                  "raw_pdf_references":115}
+        for k,v in expected.items(): exact(nav[k],v,k)
+        if (set(nav) != set(expected) | {"raw_pdf_action_checks_completed","exact_mk69581_uri_profile"}
+                or "qpdf_exact_linearization_warning_reviewed" in r["checks"]):
+            raise ValueError("mixed or unexpected MK69581 exception markers")
+    elif (r.get("revision_profile") == "signed_visible_in20_xref_candidate"
             or "reviewed_legacy_uri_links" in nav or "reviewed_horizontal_rule_overlap_pixels" in nav):
         exact(r["revision_profile"],"signed_visible_in20_xref_candidate","reviewed IN20 profile")
         exact(r["candidate_sha256"],"021babfa9d2b5b8a625ded418b646c1522e120466ba134ce851ded2fbe436368","reviewed IN20 identity")

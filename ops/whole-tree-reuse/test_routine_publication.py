@@ -189,6 +189,39 @@ class RoutineTests(unittest.TestCase):
                     self.assertFalse(r.reviewed_a10_policy_prepare_paths("base","head",delta))
         with self.assertRaises(ValueError):r.route_delta(delta)
 
+    def test_mk69581_exact_six_path_successor_preserves_audit_and_rejects_changes(self):
+        delta=list(r.MK69581_REVIEW_DELTA)
+        self.assertEqual(len(delta),6)
+        base=r.MK69581_REVIEW_BASE
+        self.assertEqual(base,"97ab2c0195e0d051450a7134d3cb6fc442b33c86")
+        def fake_git(*args):
+            commit,rel=args[1],args[-1]
+            before,after=next(v for k,v in r.MK69581_REVIEW_DELTA.items() if k[1]==rel)
+            return ("100644 blob "+(before if commit==base else after)+"\t"+rel+"\n").encode()
+        with patch.object(r,"git",side_effect=fake_git):
+            exact=r.reviewed_mk69581_paths(base,"head",delta)
+            self.assertEqual(exact,{rel for _,rel in delta})
+            full=delta+[("M","scripts/routine_publication.py"),("M","ops/whole-tree-reuse/test_routine_publication.py")]
+            self.assertEqual(r.route_delta(full,reviewed_mk69581_paths=exact)[1][:2],(set(),set()))
+            self.assertFalse(r.reviewed_mk69581_paths(base,"head",delta[:-1]))
+            self.assertFalse(r.reviewed_mk69581_paths("wrong-base","head",delta))
+            self.assertFalse(r.reviewed_mk69581_paths(base,"head",delta[:-1]+[("A",delta[-1][1])]))
+            for invalid in [("M",self.p),("M","project-memory/private-redaction-policy-contract.json"),("A",".release/cannainsider-capsule-authorization.json")]:
+                with self.subTest(invalid=invalid),self.assertRaises(ValueError):
+                    r.route_delta(full+[invalid],reviewed_mk69581_paths=exact)
+        for _,target in delta:
+            for endpoint in (base,"head"):
+                for replacement in ("100755","120000","0000000000000000000000000000000000000000"):
+                    def altered(*args):
+                        value=fake_git(*args)
+                        if args[1]==endpoint and args[-1]==target:
+                            if len(replacement)==6:return value.replace(b"100644",replacement.encode(),1)
+                            return b"100644 blob "+replacement.encode()+b"\t"+target.encode()+b"\n"
+                        return value
+                    with self.subTest(target=target,endpoint=endpoint,replacement=replacement),patch.object(r,"git",side_effect=altered):
+                        self.assertFalse(r.reviewed_mk69581_paths(base,"head",delta))
+        with self.assertRaises(ValueError):r.route_delta(delta)
+
     def test_publisher_technical_boundary(self):
         delta=list(r.PUBLISHER_TECHNICAL_DELTA)
         def fake_git(*args):
