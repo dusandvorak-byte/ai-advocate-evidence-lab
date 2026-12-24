@@ -1,1 +1,86 @@
-{"documents":[{"id":"doc-cz-2026-11-26-us-3406-26-navrh","pdf":"documents/2026-11-26/2026-11-26-us-3406-26-navrh.pdf","sha256":"fc73ed0c958ef3c5c296e5d22a0da406da9153ab2809264f97e4e4480c97a4ce","size":169236},{"id":"doc-cz-2026-11-30-us-3407-26-ustavni-stiznost","pdf":"documents/2026-11-30/2026-11-30-us-3407-26-ustavni-stiznost.pdf","sha256":"0f76707a63f4c8db8f7dfda02d5f5cc5c33c2543b079a7cfb82faf402a2ccd0d","size":182992},{"id":"doc-cz-2026-11-20-ks-brno-doplneni-zasahove-zaloby-nsz","pdf":"documents/2026-11-20/2026-11-20-ks-brno-doplneni-zasahove-zaloby-nsz.pdf","sha256":"ff64c35f15aaebf60ab7f2df236ee6ac907bff4ef747f8936d74544168e1055c","size":125162}],"prior_release_sha":"63fe0262003b18c551a996336eeb2871cc92befe","prior_worker_version":"ecd12124-c2e6-44bd-8dc4-1db5709d2af0","schema_version":1,"source_sha":"7400cf7322ad9babaccdf2239044fb8daa96748a"}
+{
+  "documents": [
+    {
+      "id": "doc-cz-2026-11-22-cak-druhe-doplneni",
+      "pdf": "documents/2026-11-22/2026-11-22-cak-druhe-doplneni.pdf",
+      "sha256": "60ae56084cf2d8dba9adf59e128a9a4cb259280e479a1730cb576657a3fcf367",
+      "size": 202097
+    },
+    {
+      "id": "doc-cz-2026-11-18-cak-doplneni-sest-odmitnuti",
+      "pdf": "documents/2026-11-18/2026-11-18-cak-doplneni-sest-odmitnuti.pdf",
+      "sha256": "ef61d91c46b8041e4d70d83a697158f73c3fc1d9339b24d0dd7e8f3c26b9aa2d",
+      "size": 1035366
+    },
+    {
+      "id": "doc-cz-2026-11-12-ksz-ostrava-dohled-osz-olomouc",
+      "pdf": "documents/2026-11-12/2026-11-12-ksz-ostrava-dohled-osz-olomouc.pdf",
+      "sha256": "52178866a2ae098c4705b98cdf2d9441d2b9d9eeb4b5cdf1b8d75a9c588b4154",
+      "size": 74601
+    },
+    {
+      "id": "doc-cz-2026-11-12-os-prostejov-st-11-2026-stiznost",
+      "pdf": "documents/2026-11-12/2026-11-12-os-prostejov-st-11-2026-stiznost.pdf",
+      "sha256": "5489cbff60b5831857cef5e7d9bc29a9bd7ac149a008644ce9a82816bcf405b0",
+      "size": 244976
+    },
+    {
+      "id": "doc-cz-2026-11-11-kpr-nsz-msp-pp-ncoz-spolecne-doplneni",
+      "pdf": "documents/2026-11-11/2026-11-11-kpr-nsz-msp-pp-ncoz-spolecne-doplneni.pdf",
+      "sha256": "f65bc6cd0ffd7446483a9470d1bf55f3315aa9fff8328370d410ad21203076f8",
+      "size": 444611
+    },
+    {
+      "id": "doc-cz-2026-12-13-pcr-gibs-spolecna-stiznost",
+      "pdf": "documents/2026-12-13/2026-12-13-pcr-gibs-spolecna-stiznost.pdf",
+      "sha256": "5765dac5050424ada1f777746a864c9212c749a45208dd0f962cc135b94ce6fe",
+      "size": 253375
+    },
+    {
+      "id": "doc-cz-2026-12-13-pcr-doplneni-trestniho-podnetu-a-zadosti",
+      "pdf": "documents/2026-12-13/2026-12-13-pcr-doplneni-trestniho-podnetu-a-zadosti.pdf",
+      "sha256": "ff468e7b509ac10a11177355ff32b58b9a46ba20ae0ab707ee5250d6d62ca994",
+      "size": 145423
+    },
+    {
+      "id": "doc-cz-2026-12-12-aliance-pravne-dukazni-inventura",
+      "pdf": "documents/2026-12-12/2026-12-12-aliance-pravne-dukazni-inventura.pdf",
+      "sha256": "70c4c8a21dfff2a3050d24e8d7a7979e96a322ab19a63dada599302ecaefd456",
+      "size": 159233
+    },
+    {
+      "id": "doc-cz-2026-12-03-msp-zadost-spisova-znacka",
+      "pdf": "documents/2026-12-03/2026-12-03-msp-zadost-spisova-znacka.pdf",
+      "sha256": "ceeb47d24fdd12d57820fdc7548c83cbffc9b101550b7720152fa2e2e071e291",
+      "size": 133794
+    },
+    {
+      "id": "doc-cz-2026-11-23-us-pruvodni-dopis-9to315",
+      "pdf": "documents/2026-11-23/2026-11-23-us-pruvodni-dopis-9to315.pdf",
+      "sha256": "eb89f9aa9fe2a4dfeaf1f79ba62fcaed030b48b4e20b050ed9208f3d68778421",
+      "size": 403006
+    },
+    {
+      "id": "doc-cz-2026-11-23-us-pruvodni-dopis-9to316",
+      "pdf": "documents/2026-11-23/2026-11-23-us-pruvodni-dopis-9to316.pdf",
+      "sha256": "f56e73d09b6599ad270dc26345c8aac68341eb539aff4908d10f717bc4a79e8c",
+      "size": 287718
+    },
+    {
+      "id": "doc-cz-2026-11-09-msp-podnet-5to248",
+      "pdf": "documents/2026-11-09/2026-11-09-msp-podnet-5to248.pdf",
+      "sha256": "6e42fef9cdd354f50a36f24e60df04d515257dd1ae44d28f34e3d5dac0d1f741",
+      "size": 148472
+    },
+    {
+      "id": "doc-cz-2026-11-07-msp-podnet-5to248",
+      "pdf": "documents/2026-11-07/2026-11-07-msp-podnet-5to248.pdf",
+      "sha256": "8d2f008480363a10cf4f4d4d836ad0816610f5da6c5066cc5b6fe8b3102b3b37",
+      "size": 118704
+    }
+  ],
+  "prior_release_sha": "ce17e0094d69a43c739131228ef5964bf2172b41",
+  "prior_worker_version": "07e69cdf-fc04-4178-82e7-5f3f616c7a25",
+  "schema_version": 1,
+  "source_sha": "d2c4742c4267b39b0eecdb2ecfb35c159a600052"
+}
