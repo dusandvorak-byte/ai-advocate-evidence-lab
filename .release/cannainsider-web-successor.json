@@ -1,64 +1,56 @@
 {
   "schema": "retained-editorial-review-v2",
-  "base_sha": "7027dac4e509cf7d12691dab62a6f9a4d7d2244d",
-  "prior_receipt_run": 51554242303,
-  "prior_receipt_sha256": "81e43258cf33f17610db7e03ecade9437aeed4506fb51ecfc4697e5093a076e7",
-  "prior_worker_version": "7ba92abd-0c3f-451b-9f93-05b1b2d0d788",
+  "base_sha": "561696822fc0cb4457b282909626266623437371",
+  "prior_receipt_run": 51556377684,
+  "prior_receipt_sha256": "28522e7cf480d7d65235da48cbca216ea7e454ecc5b77a465cb23d462d18b9f7",
+  "prior_worker_version": "25576e30-8e3f-4824-92ba-77a02e06d96f",
   "prior_release_sha": "320e987d10d99930419662ffd9d5a4aa559968c8",
   "changes": {
     "index.html": {
-      "prior_source_sha256": "64f86cc1004872455f2fedde9f889aedfeffed5b3541e04eff820282ac99efba",
-      "next_source_sha256": "cd9d004d5e59addc83f69fe06505825127aa536d0f4f5fbd09dd2e926f509b88",
-      "prior_payload_sha256": "d1be060cae102465a1b85f28d9b7434e6d0a89864be335fb67a01b2d8873eec5",
-      "next_payload_sha256": "58abde5959660b8ad6b51ba342ac7fa80aeed74e633aff1eb8078c75e003176b",
+      "prior_source_sha256": "cd9d004d5e59addc83f69fe06505825127aa536d0f4f5fbd09dd2e926f509b88",
+      "next_source_sha256": "2cfd3156bf6c694fcca23b0775cdd59505df5d6d00da98534f9768b48a0eb383",
+      "prior_payload_sha256": "58abde5959660b8ad6b51ba342ac7fa80aeed74e633aff1eb8078c75e003176b",
+      "next_payload_sha256": "14b557fdfb400175bdf3ef5e6680cc9ba4821c17849649727d13397e0c97ae3b",
       "splices": [
         {
-          "old": "#ci-season-snow i{position:absolute;top:-12px;left:var(--ci-snow-x);width:var(--ci-snow-size);height:var(--ci-snow-size);border-radius:50%;background:#fff;box-shadow:0 0 2px rgba(63,80,74,.38);opacity:var(--ci-snow-opacity);animation:ci-season-fall var(--ci-snow-time) linear var(--ci-snow-delay) infinite;pointer-events:none}",
-          "new": "#ci-season-snow i{position:absolute;top:-22px;left:var(--ci-snow-x);width:var(--ci-snow-size);height:var(--ci-snow-size);font:normal var(--ci-snow-size)/1 Arial,sans-serif;color:#fff;text-align:center;text-shadow:0 0 2px #38554a,0 1px 2px rgba(37,66,55,.8);opacity:var(--ci-snow-opacity);animation:ci-season-fall var(--ci-snow-time) linear var(--ci-snow-delay) infinite;pointer-events:none}"
+          "old": "color:#fff;text-align:center;text-shadow:0 0 2px #38554a,0 1px 2px rgba(37,66,55,.8);",
+          "new": "color:#ac781b;text-align:center;text-shadow:0 0 1px #fff4bf,0 1px 2px rgba(99,60,8,.55);"
         },
         {
-          "old": "calc(100vh + 24px)",
-          "new": "calc(100vh + 44px)"
+          "old": "@keyframes ci-season-fall{from{transform:translate3d(0,0,0)}to{transform:translate3d(var(--ci-snow-drift),calc(100vh + 44px),0)}}",
+          "new": "@keyframes ci-season-fall{from{transform:translate3d(0,0,0) rotate(-18deg)}50%{transform:translate3d(12px,calc(50vh + 22px),0) rotate(25deg)}to{transform:translate3d(var(--ci-snow-drift),calc(100vh + 44px),0) rotate(75deg)}}"
         },
         {
-          "old": "const count=snowSmall.matches?10:18;",
-          "new": "const count=snowSmall.matches?16:28;"
+          "old": "const flake=document.createElement('i'),size=9+(i%5)*2;",
+          "new": "const flake=document.createElement('i'),size=12+(i%5)*2;"
         },
         {
-          "old": "const flake=document.createElement('i'),size=2+(i%4);",
-          "new": "const flake=document.createElement('i'),size=9+(i%5)*2;\n      flake.textContent=i%3===0?'❅':'•';"
-        },
-        {
-          "old": "String(.30+(i%4)*.09)",
-          "new": "String(.64+(i%4)*.1)"
+          "old": "String(.64+(i%4)*.1)",
+          "new": "String(.80+(i%4)*.05)"
         }
       ]
     },
     "en.html": {
-      "prior_source_sha256": "f872d9de33388b9e2ae36765b57c6f96f97fe947cc7313e209a490a233cd96b9",
-      "next_source_sha256": "cf62d71dfd11554afaffe391a886c3881f6360a027f0259dc33945a2ecc83d8b",
-      "prior_payload_sha256": "ef08488909ad12529bfb6b7c3b720f523f102c5b6c0a1a01dd42f19aa25b54fc",
-      "next_payload_sha256": "c39c40da9c9a0e32c33d07e2faaeb4fcd972760ca4c104ec66e4972a2fb000bc",
+      "prior_source_sha256": "cf62d71dfd11554afaffe391a886c3881f6360a027f0259dc33945a2ecc83d8b",
+      "next_source_sha256": "9155a66e4399d5b66ff853a7682b5835addbc50b580a644cec8659b4a67422ab",
+      "prior_payload_sha256": "c39c40da9c9a0e32c33d07e2faaeb4fcd972760ca4c104ec66e4972a2fb000bc",
+      "next_payload_sha256": "6de2d0a32baf754c1761f281fc82b4a12786007cba75693aab9cc61c0d3a4d77",
       "splices": [
         {
-          "old": "#ci-season-snow i{position:absolute;top:-12px;left:var(--ci-snow-x);width:var(--ci-snow-size);height:var(--ci-snow-size);border-radius:50%;background:#fff;box-shadow:0 0 2px rgba(63,80,74,.38);opacity:var(--ci-snow-opacity);animation:ci-season-fall var(--ci-snow-time) linear var(--ci-snow-delay) infinite;pointer-events:none}",
-          "new": "#ci-season-snow i{position:absolute;top:-22px;left:var(--ci-snow-x);width:var(--ci-snow-size);height:var(--ci-snow-size);font:normal var(--ci-snow-size)/1 Arial,sans-serif;color:#fff;text-align:center;text-shadow:0 0 2px #38554a,0 1px 2px rgba(37,66,55,.8);opacity:var(--ci-snow-opacity);animation:ci-season-fall var(--ci-snow-time) linear var(--ci-snow-delay) infinite;pointer-events:none}"
+          "old": "color:#fff;text-align:center;text-shadow:0 0 2px #38554a,0 1px 2px rgba(37,66,55,.8);",
+          "new": "color:#ac781b;text-align:center;text-shadow:0 0 1px #fff4bf,0 1px 2px rgba(99,60,8,.55);"
         },
         {
-          "old": "calc(100vh + 24px)",
-          "new": "calc(100vh + 44px)"
+          "old": "@keyframes ci-season-fall{from{transform:translate3d(0,0,0)}to{transform:translate3d(var(--ci-snow-drift),calc(100vh + 44px),0)}}",
+          "new": "@keyframes ci-season-fall{from{transform:translate3d(0,0,0) rotate(-18deg)}50%{transform:translate3d(12px,calc(50vh + 22px),0) rotate(25deg)}to{transform:translate3d(var(--ci-snow-drift),calc(100vh + 44px),0) rotate(75deg)}}"
         },
         {
-          "old": "const count=snowSmall.matches?10:18;",
-          "new": "const count=snowSmall.matches?16:28;"
+          "old": "const flake=document.createElement('i'),size=9+(i%5)*2;",
+          "new": "const flake=document.createElement('i'),size=12+(i%5)*2;"
         },
         {
-          "old": "const flake=document.createElement('i'),size=2+(i%4);",
-          "new": "const flake=document.createElement('i'),size=9+(i%5)*2;\n      flake.textContent=i%3===0?'❅':'•';"
-        },
-        {
-          "old": "String(.30+(i%4)*.09)",
-          "new": "String(.64+(i%4)*.1)"
+          "old": "String(.64+(i%4)*.1)",
+          "new": "String(.80+(i%4)*.05)"
         }
       ]
     }
