@@ -675,6 +675,24 @@ def reviewed_a10_policy_prepare_paths(base,head,changes):
         return frozenset()
     return frozenset(rel for _,rel in A10_POLICY_PREPARE_DELTA)
 
+# Exact, already reviewed MK69581 runtime/policy successor. This admits only
+# six exact changed code/contract/test identities for the proven predecessor.
+# Normal incremental audit and all private policy/authorization gates remain.
+MK69581_REVIEW_BASE = "97ab2c0195e0d051450a7134d3cb6fc442b33c86"
+MK69581_REVIEW_DELTA = {
+    ('M', 'ops/release-pipeline/private-pdf-policy-publisher-bound.json'): ('f5f860de7b01a45c97d57a30977417e8ae303913', 'c1167c88b456894efb9a9900133eaeda6251a778'),
+    ('M', 'ops/release-pipeline/private_pdf_preflight.py'): ('5962e8bbc82c9e0e245ccdcdd869ae6667f4c100', 'c69522f3338d63746566f67d133d07754a481212'),
+    ('M', 'ops/release-pipeline/verify_bound_preflight.py'): ('4b589f20313e2ce81d147c612d67faa89fc8d704', '9f21933f1ee26df11879b768db91cdf4a96f05d3'),
+    ('M', 'project-memory/cannainsider-cloud-intake-contract.json'): ('373e723895d328b62044dd371df5c5430388be82', '19ad8bf0be23481991bd1e3a226b2b13c30cd664'),
+    ('M', 'test/test_private_pdf_preflight.py'): ('7fe5102a115865956ef468c49911af98d5454c26', '0f9a00f40acddbd7aca44fe277e6e42dcd41b2fa'),
+    ('M', 'test/test_publisher_runtime_binding.py'): ('81806c77d7a6ce368a7004969bc550318293831d', 'c6b9586b5dc6e64334d13f45ef63c30e66dd36ca'),
+}
+
+def reviewed_mk69581_paths(base,head,changes):
+    if base != MK69581_REVIEW_BASE or not exact_reviewed_delta(base,head,changes,MK69581_REVIEW_DELTA):
+        return frozenset()
+    return frozenset(rel for _,rel in MK69581_REVIEW_DELTA)
+
 def reviewed_capsule_paths(base,head,changes):
     verified=set()
     for status,rel in changes:
@@ -703,7 +721,7 @@ def is_repair_reconciliation_migration(before,after):
     b=b"  return (status.includes('verified_byte_identical_original') &&\n      doc.public.sha256 === doc.public.source_original_sha256 &&\n      /^[a-f0-9]{64}$/.test(doc.public.sha256 || ''))\n    || status.includes('publication_policy_hardened')"
     return before.count(a)==1 and before.replace(a,b,1)==after
 
-def classify_delta(changes, *, verified_publisher_paths=frozenset(), reviewed_web_only_infra=False, experimental_cleanup=False, reviewed_presentation=False, reviewed_current_nav_repair=False, repair_build_migration=False, repair_reconciliation_migration=False, reviewed_cache_preflight=False, reviewed_attachment_dates=False, reviewed_signed_original_audit=False, reviewed_projection_release=False, reviewed_publish_summary=False, reviewed_multi_context_cache=False, reviewed_cumulative_multi_context_cache=False, reviewed_production_readback=False, reviewed_cumulative_production_readback=False, reviewed_private_intake=False, reviewed_bounded_cache_recovery=False, reviewed_cloud_cache_discovery=False, reviewed_a10_readonly_paths=frozenset(), reviewed_a10_policy_prepare_paths=frozenset()):
+def classify_delta(changes, *, verified_publisher_paths=frozenset(), reviewed_web_only_infra=False, experimental_cleanup=False, reviewed_presentation=False, reviewed_current_nav_repair=False, repair_build_migration=False, repair_reconciliation_migration=False, reviewed_cache_preflight=False, reviewed_attachment_dates=False, reviewed_signed_original_audit=False, reviewed_projection_release=False, reviewed_publish_summary=False, reviewed_multi_context_cache=False, reviewed_cumulative_multi_context_cache=False, reviewed_production_readback=False, reviewed_cumulative_production_readback=False, reviewed_private_intake=False, reviewed_bounded_cache_recovery=False, reviewed_cloud_cache_discovery=False, reviewed_a10_readonly_paths=frozenset(), reviewed_a10_policy_prepare_paths=frozenset(), reviewed_mk69581_paths=frozenset()):
     supplements,pdfs,modified=set(),set(),set()
     seen=set()
     for status,rel in changes:
@@ -714,6 +732,8 @@ def classify_delta(changes, *, verified_publisher_paths=frozenset(), reviewed_we
         elif rel in reviewed_a10_readonly_paths and (status,rel) in A10_READONLY_DELTA:
             modified.add(rel)
         elif rel in reviewed_a10_policy_prepare_paths and (status,rel) in A10_POLICY_PREPARE_DELTA:
+            modified.add(rel)
+        elif rel in reviewed_mk69581_paths and (status,rel) in MK69581_REVIEW_DELTA:
             modified.add(rel)
         elif (status,rel) in WEB_ONLY_INFRA_DELTA and reviewed_web_only_infra:
             modified.add(rel)
@@ -907,6 +927,7 @@ def find_baseline(root,current):
             full_delta=changes_between(base,current["source_commit"])
             a10_readonly_paths=reviewed_a10_readonly_paths(base,current["source_commit"],full_delta)
             a10_policy_prepare_paths=reviewed_a10_policy_prepare_paths(base,current["source_commit"],full_delta)
+            mk69581_paths=reviewed_mk69581_paths(base,current["source_commit"],full_delta)
             delta=legacy_source_delta(base,current["source_commit"],full_delta)
             cleanup=False
             if ("M",TRUSTED_WORKFLOW) in delta:
@@ -938,7 +959,7 @@ def find_baseline(root,current):
                 reviewed_bounded_cache_recovery=exact_reviewed_delta(base,current["source_commit"],delta,BOUNDED_CACHE_RECOVERY_DELTA),
                 reviewed_cloud_cache_discovery=exact_reviewed_delta(base,current["source_commit"],delta,CLOUD_CACHE_DISCOVERY_DELTA),
                 reviewed_a10_readonly_paths=a10_readonly_paths,
-                reviewed_a10_policy_prepare_paths=a10_policy_prepare_paths)
+                reviewed_a10_policy_prepare_paths=a10_policy_prepare_paths, reviewed_mk69581_paths=mk69581_paths)
         except ValueError as exc:
             # Safe CI diagnostics: expose only the candidate run/source and the
             # fixed validation reason. Never emit scanner matches or private values.

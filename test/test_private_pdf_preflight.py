@@ -296,6 +296,39 @@ class TestProfile(unittest.TestCase):
     fake=Path(td)/'not-reviewed.pdf';fake.write_bytes(b'%PDF-1.7\n%%EOF\n')
     with self.assertRaises(ValueError):PRE.exact_linearized_qpdf(fake,proof)
 
+class MK69581ProfileRegression(unittest.TestCase):
+ def make_pdf(self,uri):
+  import io
+  from pypdf import PdfReader
+  with pymupdf.open() as d:
+   for _ in range(3): d.new_page().insert_text((72,72),"Synthetic, not the reviewed input")
+   d[0].insert_link({"kind":pymupdf.LINK_URI,"from":pymupdf.Rect(72,72,200,90),"uri":uri})
+   return d.tobytes()
+ def test_matching_uri_cannot_admit_other_pdf(self):
+  import io
+  from pypdf import PdfReader
+  raw=self.make_pdf("mailto:epodatelna@mkcr.cz")
+  for kw in ({},{'allow_mk69581_uri':True},{'allow_reviewed_legacy_uris':True}):
+   with self.subTest(kw=kw):
+    with self.assertRaises(ValueError):PRE.check_raw_pdf_actions(PdfReader(io.BytesIO(raw),strict=True),20000,**kw)
+    with pymupdf.open(stream=raw,filetype="pdf") as doc:
+     with self.assertRaises(ValueError):PRE.check_navigation(doc,**kw)
+ def test_ordinary_https_unchanged(self):
+  import io
+  from pypdf import PdfReader
+  raw=self.make_pdf("https://example.org")
+  self.assertTrue(PRE.check_raw_pdf_actions(PdfReader(io.BytesIO(raw),strict=True),20000)["raw_pdf_action_checks_completed"])
+  with pymupdf.open(stream=raw,filetype="pdf") as doc:self.assertEqual(PRE.check_navigation(doc)["https_links"],1)
+ def test_wrong_uri_and_profile_mix_rejected(self):
+  import io
+  from pypdf import PdfReader
+  for uri in ("mailto:epodatelna@mk.gov.cz","mailto:epodatelna@mkcr.cz?subject=x","mailto:epodatelna@mkcr.cz#fragment"):
+   with self.assertRaises(ValueError):PRE._mk69581_value(uri,None)
+  raw=self.make_pdf("mailto:epodatelna@mkcr.cz")
+  with self.assertRaises(ValueError):PRE.check_raw_pdf_actions(PdfReader(io.BytesIO(raw),strict=True),20000,allow_mk69581_uri=True,allow_reviewed_legacy_uris=True)
+  with pymupdf.open(stream=raw,filetype="pdf") as doc:
+   with self.assertRaises(ValueError):PRE.check_navigation(doc,allow_mk69581_uri=True,allow_reviewed_legacy_uris=True)
+
 if __name__ == '__main__':
     unittest.main()
 

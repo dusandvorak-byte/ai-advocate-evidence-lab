@@ -221,6 +221,50 @@ class BoundReceiptMarkerTests(unittest.TestCase):
    q['publisher_runtime_binding']['intake_sha256']=sha(raw(ii))
    with self.assertRaises((ValueError,KeyError)):self.verify(q,ii,b)
 
+class MK69581ReceiptTests(unittest.TestCase):
+ fixture=BoundReceiptMarkerTests.fixture
+ verify=BoundReceiptMarkerTests.verify
+ def mk_fixture(self):
+  r,i,b=self.fixture("29")
+  digest="63647036cc8323f5d4213a06dd887180031490604027b61c81008e2723ad2331"
+  doc="doc-cz-mk-2024-09-05-mk-69581-2024-socns"
+  i.update(document_id=doc,declared_page_count=3)
+  i["candidate"].update(sha256=digest,size_bytes=272778)
+  b.update(module_sha256="6b960e07220c298c664f64ba33cc4ae37707240b095004fcf4170b74d2622012",policy_sha256="447ef08ce5d06e54280b749a97364cfc566d7965b2003e3bec5ba0ea05027960")
+  r.update(document_id=doc,candidate_sha256=digest,candidate_size_bytes=272778,pages=3,revision_profile="single_revision",qpdf_backend="qpdf_cli",policy_sha256=b["policy_sha256"])
+  r["publisher_runtime_binding"].update(binding_sha256=sha(raw(b)),module_sha256=b["module_sha256"],intake_sha256=sha(raw(i)))
+  r["navigation"]={"raw_pdf_action_checks_completed":True,"exact_mk69581_uri_profile":"exact_mk69581_single_revision_one_official_historical_mailto_v1","reviewed_legacy_uri_links":1,"https_links":0,"outline_entries":0,"signature_widgets":0,"signature_fields":0,"signed_values":0,"signature_objects":[],"signature_trust_review_required":False,"uri_context_review_required":True,"raw_pdf_action_checks":2,"raw_pdf_references":115}
+  return r,i,b
+ def test_mk69581_exact_receipt_compatible_but_not_authorized(self):
+  r,i,b=self.mk_fixture(); result=self.verify(r,i,b)
+  for k in ("production_ready","publication_authorized","published","signature_trust_review_required"): self.assertIs(result[k],False)
+  self.assertIs(result["contextual_review_required"],True);self.assertIs(result["uri_context_review_required"],True)
+ def test_mk69581_navigation_fails_closed(self):
+  r,i,b=self.mk_fixture()
+  for f,val in (("reviewed_legacy_uri_links",2),("https_links",1),("signature_objects",[{}]),("uri_context_review_required",False),("raw_pdf_references",114),("raw_pdf_action_checks",1),("signature_fields",1),("signed_values",1),("signature_widgets",1),("signature_trust_review_required",True),("exact_mk69581_uri_profile","other"),("reviewed_horizontal_rule_overlap_pixels",110),("verified_classic_internal_destination",True),("qpdf_final_exit_code",3)):
+   with self.subTest(field=f):
+    q=copy.deepcopy(r);q["navigation"][f]=val
+    with self.assertRaises((ValueError,KeyError)):self.verify(q,i,b)
+  q=copy.deepcopy(r);del q["navigation"]["exact_mk69581_uri_profile"];del q["navigation"]["reviewed_legacy_uri_links"]
+  with self.assertRaises((ValueError,KeyError)):self.verify(q,i,b)
+ def test_mk69581_exact_source_and_runtime_forgery(self):
+  r,i,b=self.mk_fixture()
+  for field,val in (("revision_profile","hybrid_xref_candidate"),("qpdf_backend","qpdf_cli_exact_linearization_warning"),("candidate_size_bytes",272779),("pages",2),("candidate_sha256","0"*64),("document_id","synthetic-other")):
+   q=copy.deepcopy(r);ii=copy.deepcopy(i);q[field]=val
+   if field in ("candidate_size_bytes","candidate_sha256"):ii["candidate"][{"candidate_size_bytes":"size_bytes","candidate_sha256":"sha256"}[field]]=val
+   if field=="pages":ii["declared_page_count"]=val
+   if field=="document_id":ii[field]=val
+   q["publisher_runtime_binding"]["intake_sha256"]=sha(raw(ii))
+   with self.subTest(field=field),self.assertRaises((ValueError,KeyError)):self.verify(q,ii,b)
+  for field in ("module_sha256","policy_sha256"):
+   q=copy.deepcopy(r);bb=copy.deepcopy(b);bb[field]="9"*64;q["publisher_runtime_binding"]["binding_sha256"]=sha(raw(bb))
+   if field=="module_sha256":q["publisher_runtime_binding"][field]=bb[field]
+   else:q[field]=bb[field]
+   with self.subTest(field=field),self.assertRaises((ValueError,KeyError)):self.verify(q,i,bb)
+ def test_mk69581_marker_on_other_profile_rejected(self):
+  r,i,b=self.fixture("20");r["navigation"]["exact_mk69581_uri_profile"]="exact_mk69581_single_revision_one_official_historical_mailto_v1"
+  with self.assertRaises((ValueError,KeyError)):self.verify(r,i,b)
+
 if __name__ == "__main__":
     unittest.main()
 
