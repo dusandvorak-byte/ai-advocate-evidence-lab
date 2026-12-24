@@ -1,3 +1,4 @@
+import { validateV9HomeDockets } from './validate-v9-home-dockets.mjs';
 import { readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -90,11 +91,8 @@ const churchHome = await readFile('web/kc/index.html', 'utf8');
 const churchEn = await readFile('web/kc/en.html', 'utf8');
 const liveDockets = await readFile('web/live-dockets.js', 'utf8');
 const newsFeed = await readFile('web/news-feed.js', 'utf8');
-for (const label of ['Godot online – rozhodnutí státních a veřejných institucí od 1. května 2026. Přijde Státu lásky čas?', 'Aktivní soudní řízení od 1. května 2026', 'justicni-slalom']) {
-  if (!liveDockets.includes(label)) throw new Error(`Finální generátor postrádá lištu: ${label}`);
-}
+validateV9HomeDockets(liveDockets);
 if (!home.includes('<script src="live-dockets.js" defer></script>')) throw new Error('Finální titulní strana nenačítá generátor tří lišt');
-if (liveDockets.includes('Předžalobní řízení on-line od 1. května 2026') || liveDockets.includes('Státní láska online od 1. května 2026')) throw new Error('Finální generátor obsahuje zrušené lišty');
 if (liveDockets.includes("document.getElementById('latest-records')?.remove()")) throw new Error('RUNTIME-GATE: live-dockets.js odstraňuje synchronizovaný blok nejnovějších listin');
 if (/Chronologický seznam \d+ listin sbírky Godot/i.test(newsFeed) || /chronological list of \d+ public records in the Godot/i.test(newsFeed)) throw new Error('NEWS-FEED-GATE: sdílený feed obsahuje ručně zapsaný počet Godota');
 const article = await readFile('web/zpravy/04082026-010.html', 'utf8');
