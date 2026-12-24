@@ -471,6 +471,75 @@ class RoutineTests(unittest.TestCase):
                 r.verified_publisher_handoff(base,auth,combined)
         with self.assertRaises(ValueError):r.route_delta(combined)
 
+    def test_exact_retained_snow_lineage_preserves_audit_route(self):
+        # Four independently authenticated web-only releases, no source PDF
+        # or canonical registry edits. Reconstruct the exact authorized bytes;
+        # production receipt capsule digests are immutable pins in SNOW_CHAIN.
+        base,head=r.SNOW_BASE,"f"*40
+        paths=["assets/editorial/charta-77-redakcni-ilustrace.webp","auto-translate.js",
+            "data/institutions.json","en.html","explorer/app.mjs","explorer/case-cards.mjs",
+            "explorer/curated-labels.mjs","explorer/document-evidence.mjs","explorer/index.html",
+            "explorer/registry.mjs","explorer/spisovna.css","explorer/thematic.mjs","home-layout.css",
+            "index.html","live-dockets.js","news/15122026-014.html","news/index.html",
+            "zpravy/15122026-014.html","zpravy/index.html"]
+        artifacts=["500a7c48a0bf6ee04ea5d70236a0fd4e57addeb29e6d6c509e1523a9e4f94b16",
+            "dc0948b481d5d81dd634312e5d91523fe9dc013659e0244826c2808c639704bd",
+            "6d7f6c3f185a4d38d2c3f86420ea6d7ae7cc7fdc7a6e9f1d6e6b080089332738",
+            "454fef415716522e91e89f5757e21a180c1ffe6e29e0133cdb091b13cd58891c"]
+        encode=lambda x:(json.dumps(x,indent=2,sort_keys=True)+"\n").encode()
+        def fixture(*,extra=False,tamper=False,missing=False,endpoint=False,symlink=False,wrong_parent=False):
+            data={};trees={};parents={};deltas={};commits=[];prev=r.SNOW_PRIOR_AUTH
+            prior=r.SNOW_BEFORE_BLOBS
+            for i,(source,auth,digest,worker,audit,blobs) in enumerate(r.SNOW_CHAIN):
+                cap={"schema_version":1,"source_sha":source,"prior_release_sha":r.SNOW_RELEASE,
+                     "prior_worker_version":worker,"documents":[],
+                     "web_assets":{"source_sha":source,"audit_run":audit,"artifact_sha256":artifacts[i],"paths":paths}}
+                raw=encode(cap)
+                self.assertEqual(hashlib.sha256(raw).hexdigest(),digest)
+                if i==0 and tamper:
+                    cap["web_assets"]["audit_run"]+=1;raw=encode(cap)
+                approval=encode({"schema_version":1,"authorization_scope":"publish-cannainsider-capsule",
+                    "authorized":True,"authorized_target_sha":source,"capsule_sha256":hashlib.sha256(raw).hexdigest()})
+                data[auth+":"+r.PUBLISHER_AUTH]=approval;data[auth+":"+r.PUBLISHER_CAPSULE]=raw
+                parents[source]=("e"*40 if i==0 and wrong_parent else prev);parents[auth]=source
+                deltas[source]=[("M",p) for p in r.SNOW_PATHS]+([("A","web/unrelated.html")] if i==0 and extra else [])
+                deltas[auth]=[("M",r.PUBLISHER_AUTH),("M",r.PUBLISHER_CAPSULE)]
+                for path,old,new in zip(r.SNOW_PATHS,prior,blobs):
+                    trees[prev,path]=f"100644 blob {old}\t{path}\n".encode()
+                    mode="120000" if i==0 and symlink else "100644"
+                    trees[source,path]=f"{mode} blob {new}\t{path}\n".encode()
+                    trees[auth,path]=f"100644 blob {new}\t{path}\n".encode()
+                    trees[head,path]=f"100644 blob {('a'*40 if endpoint else new)}\t{path}\n".encode()
+                for path in (r.PUBLISHER_AUTH,r.PUBLISHER_CAPSULE):
+                    trees[auth,path]=f"100644 blob {'a'*40}\t{path}\n".encode()
+                commits.append(auth);prev=auth;prior=blobs
+            for p,b in zip(r.SNOW_PATHS,r.SNOW_BEFORE_BLOBS):
+                trees[base,p]=f"100644 blob {b}\t{p}\n".encode()
+            def fake_git(*args):
+                if args[:3]==("rev-list","--reverse","--topo-order"):
+                    return ("\n".join(commits[:-1] if missing else commits)+"\n").encode()
+                if args[:4]==("rev-list","--parents","-n","1"):
+                    return f"{args[-1]} {parents[args[-1]]}\n".encode()
+                if args[:3]==("diff","--name-status","-z"):
+                    return b"\0".join(v.encode() for row in deltas[args[-1]] for v in row)+b"\0"
+                if args[0]=="show":return data[args[1]]
+                if args[0]=="ls-tree":return trees[args[1],args[-1]]
+                raise AssertionError(args)
+            return fake_git
+        delta=[("M",p) for p in (*r.SNOW_PATHS,r.PUBLISHER_AUTH,r.PUBLISHER_CAPSULE)]
+        with patch.object(r,"git",side_effect=fixture()):
+            verified=r.verified_publisher_handoff(base,head,delta)
+            self.assertEqual(verified,{p for _,p in delta})
+            self.assertEqual(r.route_delta(delta,verified_publisher_paths=verified)[1][:2],(set(),set()))
+            for path in ("web/unrelated.html","web/documents/existing.pdf"):
+                with self.assertRaises(ValueError):
+                    r.route_delta(delta+[("M",path)],verified_publisher_paths=verified)
+        for kw in ({"extra":True},{"tamper":True},{"missing":True},{"endpoint":True},{"symlink":True},{"wrong_parent":True}):
+            with self.subTest(kw=kw),patch.object(r,"git",side_effect=fixture(**kw)),self.assertRaises(ValueError):
+                r.verified_publisher_handoff(base,head,delta)
+        with patch.object(r,"git",side_effect=fixture()),self.assertRaises(ValueError):
+            r.verified_publisher_handoff("e"*40,head,delta)
+
     def test_exact_web_only_infra_migration_is_blob_pinned(self):
         delta=list(r.WEB_ONLY_INFRA_DELTA)
         with self.assertRaises(ValueError):
