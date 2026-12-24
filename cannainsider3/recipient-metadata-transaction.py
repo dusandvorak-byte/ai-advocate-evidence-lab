@@ -407,3 +407,430 @@ def seal_relation_review_proof(contract,cap,context,ledger_raw,receipt_raw):
             "classification":mod.validate_classification(mod.load(ledger_raw),context["public_canonical"],context["canonical"]),
             "changed_metadata_records":len(rec["corrections"]),"changed_documents":0,
             "r2_reads":0,"r2_writes":0,"recipient_writes":0,"production_authority":False}
+
+# A11 exact combined relation/reference/recipient proof. This adapter does not
+# register a new operation with the production dispatcher or accept an owner
+# authorization itself. Future A10-successor receipt and canonical pins must
+# be explicitly rebound; #483's literals deliberately fail closed afterwards.
+A11_PUBLIC_PATHS={"release":"/api/release","registry":"/api/registry",
+                  "canonical":"/data/documents-2026.json","slalom":"/data/justice-slalom.json",
+                  "institutions":"/data/institutions.json"}
+A11_EXPECTED_PUBLIC_CANONICAL_SHA="6a42a2bf25eacf501aa44e49bc1fa62973056faa41a1afb023d8ac15d9aa80f2"
+A11_EXPECTED_PUBLIC_SLALOM_SHA="20ef01d9e3a4065e4c1b9e39012b858952e713f4e98a6503a8d37c9dd451ce23"
+A11_EXPECTED_MANIFEST_SHA="95dedc72628137fa6ceecebac441d360ab3dc44dfa527ad0dffdca5968993910"
+A11_EXACT_A10_MARKER_SHA="d3813e6c3ddd732ca0a11e853e5582b35035d111add83835715826fe87d971c9"
+A11_SCOPE="a11_combined_metadata_v1"
+A11_EXPECTED_WEB_DIGESTS={'en.html': '918dcaf261e8d0d369efc8d9407ff8368a0a6466be9f3f415652d7d1f957475e',
+ 'explorer/app.mjs': 'c4a7ed24f78466dab8dc643cd4ab48b77b41fa651122cde25e3d453937db2e95',
+ 'explorer/case-cards.mjs': '74b162df12fbd668d3deda4720eb10855f51b9e98e151e5a340c9fa5654a8f3f',
+ 'explorer/curated-labels.mjs': '5066ef340110a00e5de8c37f1040c3c8f837c44d2e154d6e38421e41c3fe815b',
+ 'explorer/document-evidence.mjs': '1fa4c0657846caa178f0692b06717d41c53312a7c8e96bc70e9729c97d64f494',
+ 'explorer/registry.mjs': '385d27d24b6e445f7df4c52aad1a7ed1ccd1021158ebc8109e128f041a75fc05',
+ 'explorer/spisovna.css': '0789fd6872bc08c6365c98bc28d6f68f334e36ae166a6ac7ca0f1e7cd2830029',
+ 'explorer/thematic.mjs': '41a6c1e5797c46db1ec58f55b749756f625993915aa03a54bcf125ab4506fc03',
+ 'index.html': '0b20b04d13679a7d2484c7ef4e218f203927cd097d0816f4a456e56cdc85b7c3'}
+
+
+
+def capture_a11_review_context(contract, *, ledger_raw,receipt_raw,manifest_raw,
+                               provider_active,provider_latest,provider_module_sha256,
+                               d1_row,public):
+    """Consume only existing protected provider reads; no requests or writes.
+    Raw canonical/Slalom appear only in in-memory transaction context, never
+    in the sealed review proof. The public predecessor is exact independently
+    authenticated bytes from BOTH hostnames (with exact version headers).
+    """
+    mod=contract.relation_correction_module();same_hosts(public)
+    a,b=public[HOSTS[0]],public[HOSTS[1]]
+    req(set(a)==set(b)==set(A11_PUBLIC_PATHS) and a==b,"A11 public host inventory differs")
+    raw={}
+    for key in A11_PUBLIC_PATHS:
+        body,version=a[key]
+        req(isinstance(body,bytes) and version==provider_active,"A11 mixed public Worker observations")
+        raw[key]=body
+    ledger,public_prior,_=mod.a11_public_anchor(ledger_raw,receipt_raw,raw)
+    receipt=mod.load(receipt_raw);pins=ledger['predecessor'];release=mod.load(raw['release'])
+    req(provider_active==provider_latest==receipt['runtime_version']==release['version']
+        and provider_module_sha256==receipt['runtime_module_sha256'],"A11 stale Worker/module identity")
+    req(set(d1_row)=={"revision","snapshot_sha256","canonical_json","slalom_json","document_count"}
+        and d1_row['revision']==receipt['target_sha']==release['runtime_revision']==pins['runtime_revision']
+        and d1_row['document_count']==ledger['document_count']==492,
+        "A11 missing or stale raw D1 pointer")
+    c=d1_row['canonical_json'].encode();s=d1_row['slalom_json'].encode()
+    req(sha(c+b'\0'+s)==d1_row['snapshot_sha256']==release['runtime_snapshot_sha256']==pins['runtime_snapshot_sha256'],
+        "A11 raw D1 bytes do not bind current release snapshot")
+    # Replay of existing D1 append_live_snapshot strips derived projection
+    # rows. Its old runtime was independently re-rendered byte-for-byte; raw
+    # authenticated D1 substrate must match this exact reconstruction now.
+    old_public_slalom=mod.load(raw['slalom'])
+    substrate={k:v for k,v in old_public_slalom.items() if k not in ('projection_new_rows','projection_pending_count')}
+    base=[r for r in old_public_slalom['rows'] if r.get('projection_only') is not True]
+    substrate.update(rows=base,filings=len({r['document_id'] for r in base}))
+    req(len(base)==282 and substrate['filings']==165 and mod.load(s)==substrate,
+        "A11 authenticated raw Slalom substrate differs from verified replay")
+    prior=mod.load(c);corrected=mod.a11_exact_review_projection(prior,ledger_raw,receipt_raw,raw)
+    mod.verify_a11_exact_review_delta(prior,corrected,ledger_raw,receipt_raw,raw)
+    corrected_public=mod.a11_exact_review_projection(public_prior,ledger_raw,receipt_raw,raw)
+    manifest=mod.a11_retained_manifest_review(prior,corrected,manifest_raw,ledger_raw,receipt_raw,raw)
+    target_manifest=encode(manifest)+b'\n';target_c=encode(corrected);target_snapshot=sha(target_c+b'\0'+s)
+    req(sha(target_manifest)==A11_EXPECTED_MANIFEST_SHA and sha(encode(corrected_public))==A11_EXPECTED_PUBLIC_CANONICAL_SHA
+        and target_snapshot!=d1_row['snapshot_sha256'],"A11 projection/manifest differs from tested candidate")
+    # The unified transport and raw Slalom substrate are unchanged. Existing
+    # reviewed runtime dynamically materializes precisely 364 projected rows.
+    return {"status":"a11_combined_review_projection_not_authorized","ledger_sha256":sha(ledger_raw),
+            "prior_receipt_sha256":sha(receipt_raw),"prior_receipt_run":pins['release_run'],
+            "prior_worker_version":provider_active,"prior_module_sha256":provider_module_sha256,
+            "prior_revision":d1_row['revision'],"prior_snapshot_sha256":d1_row['snapshot_sha256'],
+            "target_snapshot_sha256":target_snapshot,"prior_manifest_sha256":sha(manifest_raw),"target_manifest_sha256":sha(target_manifest),
+            "prior_builder_sha":receipt['authorization_sha'],"base_code_commit":receipt['code_commit'],
+            "prior_canonical":c,"prior_raw_slalom":s,"target_canonical":target_c,"target_manifest":target_manifest,
+            "prior_public":raw,"target_public_canonical":corrected_public,
+            "document_count":492,"metadata_changed":64,"retained_changed":19,
+            "slalom_rows":364,"slalom_filings":221,"slalom_pending":13}
+
+
+
+def rebind_a11_after_authenticated_a10(contract,a10,*,ledger_raw,old_receipt_raw,successor_receipt_raw,
+        successor_run,manifest_raw,a10_ledger_raw,provider_active,provider_latest,provider_module_sha256,d1_row,public,
+        old_manifest_raw=None,a10_transport=None):
+    """Only #483 -> authenticated A10 20 exact SHA corrections.
+    Caller must obtain BOTH receipts and manifest artifacts via existing
+    receipt_for(evidence=True). Exact legacy same-Worker case remains only a
+    compatible historical proof; new A10 Worker requires an exact marker,
+    authenticated original/target module/build identities, and no PDF writes.
+    Prove old canonical/API/raw D1 byte hashes by reversing precisely A10,
+    replay sealed A11 changes, reapply A10 and retain exact marker.
+    """
+    mod=contract.relation_correction_module();old=mod.load(old_receipt_raw);successor=mod.load(successor_receipt_raw)
+    new_worker=successor.get('mode')=='a10_metadata_worker_v1'
+    req(sha(old_receipt_raw)==mod.A11_COMBINED_RECEIPT_SHA and type(successor_run) is int and successor_run>0
+        and successor_run!=mod.A11_COMBINED_REVIEW_RUN and successor.get('mode') in (a10.OPERATION,'a10_metadata_worker_v1')
+        and successor.get('status')=='live_readback_verified' and successor.get('baseline_sha')==old['target_sha']
+        and successor.get('runtime_version')==provider_active==provider_latest
+        and successor.get('runtime_module_sha256')==provider_module_sha256
+        and successor.get('manifest_sha256')==sha(manifest_raw)
+        and successor.get('editorial_overlay')==old['editorial_overlay'] and successor.get('code_commit')==old['code_commit']
+        and successor.get('changed_metadata_records')==20 and successor.get('held_id')==a10.HELD
+        and all(successor.get(k)==0 for k in ('changed_documents','downloaded_pdfs','pdf_writes','r2_writes'))
+        and successor.get('target_sha')==successor.get('runtime_revision')==d1_row['revision']!=old['target_sha']
+        and successor.get('runtime_snapshot_sha256')==d1_row['snapshot_sha256']
+        and sha(d1_row['canonical_json'].encode()+b'\0'+d1_row['slalom_json'].encode())==d1_row['snapshot_sha256'],
+        "A11 exact authenticated A10 successor differs")
+    if new_worker:
+        req(a10_transport is not None and isinstance(old_manifest_raw,bytes)
+            and sha(old_manifest_raw)==old['manifest_sha256']==successor.get('prior_manifest_sha256')
+            and successor.get('prior_worker_version')==old['runtime_version']!=provider_active
+            and successor.get('prior_runtime_module_sha256')==old['runtime_module_sha256']!=provider_module_sha256
+            and successor.get('prior_builder_sha')==old['authorization_sha']
+            and contract.matches(contract.COMMIT,successor.get('runtime_builder_sha'))
+            and successor['runtime_builder_sha']!=old['authorization_sha']
+            and successor.get('worker_writes')==1,
+            "A11 new A10 Worker exact lineage differs")
+        a10_transport.verify_successor_manifest(old_manifest_raw,manifest_raw)
+        req(a10_transport.verify_manifest(mod.load(manifest_raw)) is True,"A11 exact A10 manifest marker absent")
+        marker=mod.load(manifest_raw)[a10_transport.MARKER]
+        req(a10_transport.MARKER=='a10_transport_reconciliation_v1' and marker==a10_transport.marker() and sha(encode(marker))==A11_EXACT_A10_MARKER_SHA,
+            "A11 unreviewed persistent A10 transport marker")
+        raw_original_manifest=old_manifest_raw
+    else:
+        req(successor.get('worker_writes')==0 and provider_active==old['runtime_version']
+            and provider_module_sha256==old['runtime_module_sha256'] and sha(manifest_raw)==old['manifest_sha256']
+            and (old_manifest_raw is None or old_manifest_raw==manifest_raw),"A11 legacy same-Worker A10 lineage differs")
+        raw_original_manifest=manifest_raw
+    same_hosts(public);current=public[HOSTS[0]]
+    req(set(current)==set(A11_PUBLIC_PATHS) and current==public[HOSTS[1]]
+        and all(v==provider_active for _,v in current.values()),"A11 successor public transports differ")
+    live={k:b for k,(b,v) in current.items()};release=mod.load(live['release'])
+    req(release=={'version':provider_active,'runtime_revision':d1_row['revision'],'runtime_snapshot_sha256':d1_row['snapshot_sha256'],'scope':'d1-authoritative'}
+        and sha(live['canonical'])==successor['canonical_sha256']==a10.TARGET_PUBLIC_SHA['canonical']
+        and sha(live['registry'])==successor['registry_sha256']==a10.TARGET_PUBLIC_SHA['api']
+        and sha(live['slalom'])==successor['slalom_sha256']==a10.TARGET_PUBLIC_SHA['slalom'],
+        "A11 live A10 successor exact public digests differ")
+    reviewed=a10.reviewed_inventory(a10_ledger_raw)
+    changed={r['id'] for r in reviewed['corrections']}
+    req(not changed&{r['id'] for r in mod.load(ledger_raw)['endpoints']},"A11/A10 proof endpoints overlap")
+    raw_old=encode(a10.target_registry(reviewed,mod.load(d1_row['canonical_json'].encode()),reverse=True))
+    old_live={**live,'canonical':encode(a10.target_registry(reviewed,mod.load(live['canonical']),reverse=True)),
+         'registry':encode(a10.target_registry(reviewed,mod.load(live['registry']),api=True,reverse=True)),
+         'release':encode({'version':old['runtime_version'],'runtime_revision':old['target_sha'],
+                          'runtime_snapshot_sha256':a10.PRIOR_SNAPSHOT,'scope':'d1-authoritative'})}
+    old_d1={**d1_row,'revision':old['target_sha'],'snapshot_sha256':a10.PRIOR_SNAPSHOT,'canonical_json':raw_old.decode()}
+    old_public={h:{k:(b,old['runtime_version']) for k,b in old_live.items()} for h in HOSTS}
+    base=capture_a11_review_context(contract,ledger_raw=ledger_raw,receipt_raw=old_receipt_raw,manifest_raw=raw_original_manifest,
+        provider_active=old['runtime_version'],provider_latest=old['runtime_version'],provider_module_sha256=old['runtime_module_sha256'],
+        d1_row=old_d1,public=old_public)
+    raw_target=encode(a10.target_registry(reviewed,mod.load(base['target_canonical'])))
+    public_target=a10.target_registry(reviewed,base['target_public_canonical'])
+    req(not changed&{r['canonical']['id'] for r in mod.load(base['target_manifest'])['documents']},
+        "A11/A10 retained manifest intersects")
+    target_manifest=base['target_manifest'];extras={}
+    if new_worker:
+        unmarked=mod.load(target_manifest);req(sha(target_manifest)==A11_EXPECTED_MANIFEST_SHA and a10_transport.MARKER not in unmarked,
+            "A11 exact unmarked retained mirror delta differs")
+        marked={**unmarked,a10_transport.MARKER:marker}
+        req(a10_transport.verify_manifest(marked) is True,"A11 target cannot retain exact A10 marker")
+        target_manifest=encode(marked)+b'\n'
+        extras={'a10_marker_sha256':sha(encode(marker)),'a10_original_builder_sha':old['authorization_sha']}
+    return {**base,**extras,'prior_receipt_sha256':sha(successor_receipt_raw),'prior_receipt_run':successor_run,
+         'prior_revision':d1_row['revision'],'prior_snapshot_sha256':d1_row['snapshot_sha256'],
+         'prior_worker_version':provider_active,'prior_module_sha256':provider_module_sha256,
+         'prior_builder_sha':successor['runtime_builder_sha'] if new_worker else base['prior_builder_sha'],
+         'prior_manifest_sha256':sha(manifest_raw),'target_manifest_sha256':sha(target_manifest),'target_manifest':target_manifest,
+         'prior_canonical':d1_row['canonical_json'].encode(),'prior_public':live,
+         'target_snapshot_sha256':sha(raw_target+b'\0'+base['prior_raw_slalom']),
+         'target_canonical':raw_target,'target_public_canonical':public_target,
+         'target_public_canonical_sha256':sha(encode(public_target)),
+         'original_worker_receipt_sha256':sha(old_receipt_raw)}
+
+# Exact append-only #504 successor of reviewed #483: six disjoint incoming
+# records, unchanged 349 Slalom rows. This is not a general append rebase.
+A11_504_RECEIPT_SHA="8ba9e06ee1e9608cdc591fc2e9add56be93107a806560e5f8ffad6e84ff374df"
+A11_504_PRIOR_REV="0f6df0bd78d468e6234aa08719abab57fb7cd2be"
+A11_504_PRIOR_SNAPSHOT="f54938d8f253154b52f4916a42d3f8d7baf253bf8933813975966cbf397fe324"
+A11_504_PRIOR_MANIFEST="a58c9cfa0ec09c85f432ce78d6281ccea05c78b1be4594372ac353a4921a9192"
+A11_504_A10_MANIFEST="326b0f3dea8fe65f77280369f14aa25eea6b6c998c05c5b3d21d033a5f6f6ade"
+A11_504_A10_SNAPSHOT="9fca8c905efe384cecbd2d03995da6f7a14526f5f357600b03449748bca6ede3"
+A11_504_A10_HASHES={"canonical":"cac91725ee8b98b4107fa261d490d917dd10820578186d80e4549b348b93425c",
+    "registry":"386deb6340e3f0cab28f59656f6c722b69e8ad64ae14d9c30ff1a24bb75bbbed",
+    "slalom":"498bd8de6ad54b651f4ba6461952b548870b086251e370cefc402f922932e1a8"}
+A11_504_TARGET_CANONICAL="bfa4bb85170147874e6ad47a1df178cbe854a9f11058903d511e60d4bfd6129e"
+A11_504_TARGET_SNAPSHOT="adcc5cae16c639813bd58b965fbcace2d15a8619cbc2d36146ed2f40db4b1ac7"
+A11_504_UNMARKED_TARGET_MANIFEST="cad776090b684b20f5f9782bb5da0a3814bbce9ffd78977dbbe36538887db379"
+A11_504_MARKED_TARGET_MANIFEST="6c21bf952ee0debd3fe12d3057e03806ecafe3562e882bcb2a6481f3eff5161d"
+A11_504_IDS=frozenset({"doc-cz-mk-2013-07-23-mk-34460-2013-oc","doc-cz-mk-2015-04-21-mk-26464-2015-oc",
+    "doc-cz-mk-2015-12-02-mk-73197-2015-oc","doc-cz-mk-2025-10-10-mk-81797-2025-socns",
+    "doc-cz-mk-2026-06-09-mk-34571-2026-socns","doc-cz-mv-2026-10-12-mv-127234-6-obp-2026"})
+
+
+def rebind_a11_after_authenticated_a10_504(contract,a10,*,ledger_raw,old_receipt_raw,successor_receipt_raw,
+        successor_run,manifest_raw,a10_ledger_raw,provider_active,provider_latest,provider_module_sha256,d1_row,public,
+        old_manifest_raw,a10_transport,append_receipt_raw,append_manifest_raw):
+    """Authenticate #483 -> six exact #504 appends -> exact A10 20-only receipt.
+    Reverse only the sealed A10 cells, prove the earlier 492 projection by
+    stripping exactly six independently authenticated appends, replay A11's
+    original source proof and merge only its reviewed 64 rows / 19 mirrors.
+    """
+    import copy
+    mod=contract.relation_correction_module();append=mod.load(append_receipt_raw);old=mod.load(old_receipt_raw);successor=mod.load(successor_receipt_raw)
+    req(sha(append_receipt_raw)==A11_504_RECEIPT_SHA and sha(append_manifest_raw)==A11_504_PRIOR_MANIFEST
+        and sha(old_receipt_raw)==mod.A11_COMBINED_RECEIPT_SHA and sha(old_manifest_raw)==mod.A11_COMBINED_PRIOR_MANIFEST_SHA
+        and append['baseline_sha']==old['target_sha'] and append['target_sha']==A11_504_PRIOR_REV
+        and append['changed_documents']==append['downloaded_pdfs']==6 and append['editorial_overlay']==old['editorial_overlay']
+        and append['code_commit']==old['code_commit'] and all(h['registry_count']==498 for h in append['hosts']),"A11 exact six-document predecessor proof differs")
+    req(type(successor_run) is int and successor_run>0 and successor.get('mode')=='a10_metadata_worker_v1'
+        and successor.get('status')=='live_readback_verified' and successor.get('baseline_sha')==append['target_sha']
+        and successor.get('prior_worker_version')==append['runtime_version']!=provider_active
+        and successor.get('prior_runtime_module_sha256')==append['runtime_module_sha256']!=provider_module_sha256
+        and successor.get('prior_builder_sha')==append['authorization_sha']
+        and successor.get('runtime_version')==provider_active==provider_latest
+        and successor.get('runtime_module_sha256')==provider_module_sha256
+        and contract.matches(contract.COMMIT,successor.get('runtime_builder_sha')) and successor['runtime_builder_sha']!=append['authorization_sha']
+        and successor.get('prior_manifest_sha256')==A11_504_PRIOR_MANIFEST and successor.get('manifest_sha256')==sha(manifest_raw)==A11_504_A10_MANIFEST
+        and successor.get('editorial_overlay')==append['editorial_overlay'] and successor.get('code_commit')==append['code_commit']
+        and successor.get('changed_metadata_records')==20 and successor.get('held_id')==a10.HELD and successor.get('worker_writes')==1
+        and all(successor.get(k)==0 for k in ('changed_documents','downloaded_pdfs','pdf_writes','r2_writes'))
+        and successor.get('target_sha')==successor.get('runtime_revision')==d1_row['revision']!=append['target_sha']
+        and successor.get('runtime_snapshot_sha256')==d1_row['snapshot_sha256']==A11_504_A10_SNAPSHOT
+        and d1_row['document_count']==498 and sha(d1_row['canonical_json'].encode()+b'\0'+d1_row['slalom_json'].encode())==A11_504_A10_SNAPSHOT,
+        "A11 exact #504 successor A10 lineage differs")
+    a10_transport.verify_successor_manifest(append_manifest_raw,manifest_raw)
+    marker=mod.load(manifest_raw).get(a10_transport.MARKER)
+    req(a10_transport.verify_manifest(mod.load(manifest_raw)) and sha(encode(marker))==A11_EXACT_A10_MARKER_SHA,"A11 #504 A10 marker differs")
+    same_hosts(public);current=public[HOSTS[0]]
+    req(set(current)==set(A11_PUBLIC_PATHS) and current==public[HOSTS[1]] and all(v==provider_active for _,v in current.values()),"A11 #504 public transports differ")
+    live={k:b for k,(b,v) in current.items()}
+    req(live['release']==encode({'version':provider_active,'runtime_revision':d1_row['revision'],'runtime_snapshot_sha256':A11_504_A10_SNAPSHOT,'scope':'d1-authoritative'})
+        and all(sha(live[k])==A11_504_A10_HASHES[k] for k in A11_504_A10_HASHES)
+        and successor.get('canonical_sha256')==A11_504_A10_HASHES['canonical'] and successor.get('registry_sha256')==A11_504_A10_HASHES['registry']
+        and successor.get('slalom_sha256')==A11_504_A10_HASHES['slalom'] and live['canonical']==d1_row['canonical_json'].encode(),"A11 exact #504 A10 public/raw hashes differ")
+    reviewed=a10.reviewed_inventory(a10_ledger_raw);corrections={r['id']:r for r in reviewed['corrections']}
+    endpoints={r['id'] for r in mod.load(ledger_raw)['endpoints']}
+    req(not set(corrections)&endpoints and not A11_504_IDS&(set(corrections)|endpoints),"A11 #504 append or A10 intersects reviewed endpoints")
+    def reverse_exact(body,api=False):
+        data=mod.load(body);rows=mod.by_id(data);req(len(rows)==498 and A11_504_IDS<=set(rows),"A11 #504 exact six additions absent")
+        # Old planner requires exactly 492. Give it only the original rows,
+        # retaining full root data then transplant its exact changes back.
+        base={**data,'documents':[r for r in data['documents'] if r['id'] not in A11_504_IDS]}
+        reversed_=a10.target_registry(reviewed,base,api=api,reverse=True);by=mod.by_id(reversed_)
+        return {**data,'documents':[by.get(r['id'],r) for r in data['documents']]}
+    c=reverse_exact(live['canonical']);u=reverse_exact(live['registry'],api=True)
+    req(sha(encode(c))=="7919d0270e074e122f64a559ef8e5543f8264dce4ed70277ee669558e84a7067"
+        and sha(encode(u))=="1be93d62485db7880c55e1286f2e5b6bc7b8d7c8832b122c8a9dc459f2f53418"
+        and sha(encode(c)+b'\0'+d1_row['slalom_json'].encode())==A11_504_PRIOR_SNAPSHOT,"A11 exact #504 reversal differs")
+    pc=copy.deepcopy(c);pu=copy.deepcopy(u)
+    for q in (pc,pu):q['documents']=[r for r in q['documents'] if r['id'] not in A11_504_IDS]
+    pc['live_projection']['legacy_public_mirrors']=99;pc['live_projection']['counts']['total']=492;pc['live_projection']['counts']['incoming']=249
+    pu['counts']['legacy_public_mirrors']=99;pu['counts']['total']=492
+    raw_old=encode(pc);old_public={**live,'canonical':raw_old,'registry':encode(pu),'release':encode({'version':old['runtime_version'],'runtime_revision':old['target_sha'],'runtime_snapshot_sha256':a10.PRIOR_SNAPSHOT,'scope':'d1-authoritative'})}
+    old_d1={**d1_row,'revision':old['target_sha'],'snapshot_sha256':a10.PRIOR_SNAPSHOT,'canonical_json':raw_old.decode(),'document_count':492}
+    old_projection={h:{k:(b,old['runtime_version']) for k,b in old_public.items()} for h in HOSTS}
+    base=capture_a11_review_context(contract,ledger_raw=ledger_raw,receipt_raw=old_receipt_raw,manifest_raw=old_manifest_raw,
+        provider_active=old['runtime_version'],provider_latest=old['runtime_version'],provider_module_sha256=old['runtime_module_sha256'],d1_row=old_d1,public=old_projection)
+    # Compile exact sealed A11 changes onto the complete current 498 rows,
+    # preserving six appends, root metadata, and the already-corrected A10.
+    target492=a10.target_registry(reviewed,mod.load(base['target_canonical']));mapped=mod.by_id(target492)
+    current_c=mod.load(live['canonical']);target={**current_c,'documents':[mapped.get(r['id'],r) for r in current_c['documents']]}
+    old_approved=mod.load(base['target_manifest']);approved={r['canonical']['id']:r for r in old_approved['documents']}
+    appended=mod.load(append_manifest_raw);original=mod.load(old_manifest_raw)
+    req({**appended,'documents':[r for r in appended['documents'] if r['canonical']['id'] not in A11_504_IDS]}==original
+        and len(appended['documents'])==105,"A11 six exact mirror appends differ from original manifest")
+    merged={**appended,'documents':[approved.get(r['canonical']['id'],r) for r in appended['documents']]}
+    req(sha(encode(merged)+b'\n')==A11_504_UNMARKED_TARGET_MANIFEST,"A11 #504 exact 19-only mirror delta changed")
+    marked=encode({**merged,a10_transport.MARKER:marker})+b'\n';target_raw=encode(target)
+    req(sha(marked)==A11_504_MARKED_TARGET_MANIFEST and sha(target_raw)==A11_504_TARGET_CANONICAL
+        and sha(target_raw+b'\0'+d1_row['slalom_json'].encode())==A11_504_TARGET_SNAPSHOT,"A11 #504 sealed target differs")
+    return {**base,'prior_receipt_sha256':sha(successor_receipt_raw),'prior_receipt_run':successor_run,'prior_revision':d1_row['revision'],
+        'prior_snapshot_sha256':A11_504_A10_SNAPSHOT,'prior_worker_version':provider_active,'prior_module_sha256':provider_module_sha256,
+        'prior_builder_sha':successor['runtime_builder_sha'],'prior_manifest_sha256':A11_504_A10_MANIFEST,'target_manifest_sha256':sha(marked),
+        'target_manifest':marked,'prior_canonical':live['canonical'],'prior_public':live,'target_snapshot_sha256':A11_504_TARGET_SNAPSHOT,
+        'target_canonical':target_raw,'target_public_canonical':target,'target_public_canonical_sha256':A11_504_TARGET_CANONICAL,'document_count':498,
+        'a10_marker_sha256':sha(encode(marker)),'a10_original_builder_sha':old['authorization_sha'],'original_worker_receipt_sha256':sha(old_receipt_raw),
+        'a10_504_prior_receipt_sha256':A11_504_RECEIPT_SHA}
+
+
+def verify_a11_target_manifest_context(context):
+    """Pin new marker-bearing target to original 19-entry delta plus only
+    exact authenticated persistent marker. Legacy target remains hard-pinned."""
+    raw=context['target_manifest'];req(sha(raw)==context['target_manifest_sha256'],"A11 target manifest bytes differ")
+    if 'a10_marker_sha256' not in context:
+        req(sha(raw)==A11_EXPECTED_MANIFEST_SHA,"A11 unmarked target digest differs");return
+    state=json.loads(raw)
+    marker=state.pop('a10_transport_reconciliation_v1',None)
+    req(isinstance(marker,dict) and sha(encode(marker))==context['a10_marker_sha256']==A11_EXACT_A10_MARKER_SHA
+        and sha(encode(state)+b'\n')==(A11_504_UNMARKED_TARGET_MANIFEST if context.get('a10_504_prior_receipt_sha256')==A11_504_RECEIPT_SHA else A11_EXPECTED_MANIFEST_SHA)
+        and context.get('original_worker_receipt_sha256') is not None,
+        "A11 retained A10 marker/19-entry target changed")
+
+def seal_a11_review_proof(context,*,protected_source_sha,run_id,run_attempt):
+    """Digest-only result; not a production receipt. Keep all raw D1 private."""
+    req(context['status']=="a11_combined_review_projection_not_authorized"
+        and type(run_id) is int and run_id>0 and type(run_attempt) is int and run_attempt>0
+        and isinstance(protected_source_sha,str) and len(protected_source_sha)==40
+        and all(x in '0123456789abcdef' for x in protected_source_sha),"A11 invalid protected review identity")
+    verify_a11_target_manifest_context(context)
+    req(sha(context['prior_canonical']+b'\0'+context['prior_raw_slalom'])==context['prior_snapshot_sha256']
+        and sha(context['target_canonical']+b'\0'+context['prior_raw_slalom'])==context['target_snapshot_sha256']
+        and sha(encode(context['target_public_canonical']))==context.get('target_public_canonical_sha256',A11_EXPECTED_PUBLIC_CANONICAL_SHA),"A11 raw context drift during sealing")
+    fields=("ledger_sha256","prior_receipt_sha256","prior_receipt_run","prior_worker_version","prior_module_sha256",
+            "prior_revision","prior_snapshot_sha256","target_snapshot_sha256","prior_manifest_sha256","target_manifest_sha256",
+            "prior_builder_sha","base_code_commit","document_count","metadata_changed","retained_changed","slalom_rows","slalom_filings","slalom_pending")
+    return {"status":"a11_combined_protected_read_only_review",**{k:context[k] for k in fields},
+            "protected_source_sha":protected_source_sha,"run_id":run_id,"run_attempt":run_attempt,
+            "prior_public_sha256":{k:sha(v) for k,v in context['prior_public'].items()},
+            "target_public_canonical_sha256":context.get("target_public_canonical_sha256",A11_EXPECTED_PUBLIC_CANONICAL_SHA),
+            "target_public_slalom_sha256":A11_EXPECTED_PUBLIC_SLALOM_SHA,
+            **({"target_runtime_module_sha256":context["target_runtime_module_sha256"]} if "target_runtime_module_sha256" in context else {}),
+            "r2_writes":0,"d1_writes":0,"worker_uploads":0,"production_authority":False}
+
+
+def a11_approved_activation_scope(contract, capsule_raw,authorization_raw, *, context,proof_raw,prior_overlay,target_overlay,target_overlay_descriptor):
+    """Admission seam for future exact A11 protected lane. Existing
+    verify_capsule deliberately denies A11 today. Never replace that check
+    with local approval, user-exported JSON, test fixture, or a code change
+    that self-authorizes. Future workflow must fetch proof from exact trusted
+    producer artifact and compare provider digest before using this helper.
+    """
+    cap=contract.verify_a11_capsule(capsule_raw,authorization_raw)
+    req(cap.keys()=={"schema_version","source_sha","prior_release_sha","prior_worker_version","documents",A11_SCOPE}
+        and cap['documents']==[] and cap['prior_release_sha']==context['prior_revision']
+        and cap['prior_worker_version']==context['prior_worker_version'],"A11 cannot enter append/date/recipient/web-only lane")
+    proof=json.loads(proof_raw,object_pairs_hook=contract.unique)
+    req(proof==seal_a11_review_proof(context,protected_source_sha=proof['protected_source_sha'],
+                                     run_id=proof['run_id'],run_attempt=proof['run_attempt']),
+        "A11 protected read-only proof differs from re-captured predecessor")
+    descriptor=target_overlay_descriptor
+    req(set(descriptor)=={'design_source_sha','payload_source_sha','audit_run','artifact_sha256','files'}
+        and descriptor['design_source_sha']==descriptor['payload_source_sha']
+        and len(descriptor['files'])==19
+        and all(descriptor['files'][p]['sha256']==digest for p,digest in A11_EXPECTED_WEB_DIGESTS.items()),
+        "A11 target editorial descriptor differs from reviewed exact assets")
+    web={'source_sha':descriptor['design_source_sha'],'audit_run':descriptor['audit_run'],
+         'artifact_sha256':descriptor['artifact_sha256'],'paths':sorted(descriptor['files'])}
+    req(cap[A11_SCOPE]=={"review_ledger_sha256":context['ledger_sha256'],"protected_review_sha256":sha(proof_raw),
+        "protected_review_run":proof['run_id'],"prior_receipt_run":context['prior_receipt_run'],
+        "prior_receipt_sha256":context['prior_receipt_sha256'],"prior_snapshot_sha256":context['prior_snapshot_sha256'],
+        "target_snapshot_sha256":context['target_snapshot_sha256'],"prior_manifest_sha256":context['prior_manifest_sha256'],
+        "target_manifest_sha256":context['target_manifest_sha256'],"prior_module_sha256":context['prior_module_sha256'],
+        "prior_builder_sha":context['prior_builder_sha'],"target_builder_sha":cap['source_sha'],
+        "base_code_commit":context['base_code_commit'],"prior_overlay_sha256":sha(prior_overlay),
+        "target_overlay_sha256":sha(target_overlay),"target_public_slalom_sha256":A11_EXPECTED_PUBLIC_SLALOM_SHA,
+        "web_assets":web,"target_overlay_descriptor_sha256":sha(encode(descriptor)),
+        "target_runtime_module_sha256":context["target_runtime_module_sha256"]},
+        "A11 authorization scope does not bind exact protected proof and build identities")
+    req(proof['protected_source_sha']==cap['source_sha'] and context['prior_builder_sha']!=cap['source_sha'] and isinstance(prior_overlay,bytes) and isinstance(target_overlay,bytes)
+        and prior_overlay and target_overlay and prior_overlay!=target_overlay,"A11 target code/editorial generation did not change")
+    return cap
+
+
+def a11_stage_parts(contract, capsule_raw,authorization_raw, *, context,proof_raw,prior_overlay,target_overlay,target_overlay_descriptor):
+    """Reuse existing D1 stage/CAS. No SQL or API transport here."""
+    cap=a11_approved_activation_scope(contract,capsule_raw,authorization_raw,context=context,proof_raw=proof_raw,
+                                      prior_overlay=prior_overlay,target_overlay=target_overlay,target_overlay_descriptor=target_overlay_descriptor)
+    parts={"canonical":context['target_canonical'],"slalom":context['prior_raw_slalom']}
+    req(sha(parts['canonical']+b'\0'+parts['slalom'])==cap[A11_SCOPE]['target_snapshot_sha256'],
+        "A11 stage bytes differ from authorized target")
+    return cap,parts
+
+
+def make_a11_prepared_state(contract,cap,capsule_raw,context,proof_raw,*,authorization,revision,
+                            config_raw,target_version,target_module,run_id,run_attempt):
+    """The existing trusted attempt format plus bounded A11 recovery identity.
+    Caller must persist both bytes once to the existing protected artifact API.
+    No raw D1, PDF or provider config bytes belong in the durable state.
+    """
+    req(type(run_id) is int and run_id>0 and type(run_attempt) is int and run_attempt>0
+        and contract.matches(contract.SHA,target_module) and target_module!=context['prior_module_sha256'],
+        "invalid A11 durable attempt identity")
+    attempt=contract.make_attempt(cap,revision,authorization,capsule_raw,context['target_manifest'],config_raw,target_version)
+    attempt_raw=contract.attempt_bytes(attempt);scope=cap[A11_SCOPE]
+    state={"status":"a11_inactive_prepared","mode":A11_SCOPE,"run_id":run_id,"run_attempt":run_attempt,
+           "attempt_sha256":sha(attempt_raw),"protected_review_sha256":sha(proof_raw),"source_ledger_sha256":context['ledger_sha256'],
+           "prior_receipt_run":context['prior_receipt_run'],"prior_receipt_sha256":context['prior_receipt_sha256'],
+           "prior_snapshot_sha256":context['prior_snapshot_sha256'],"target_snapshot_sha256":context['target_snapshot_sha256'],
+           "prior_manifest_sha256":context['prior_manifest_sha256'],"target_manifest_sha256":context['target_manifest_sha256'],
+           "prior_runtime_module_sha256":context['prior_module_sha256'],"target_runtime_module_sha256":target_module,
+           "prior_builder_sha":scope['prior_builder_sha'],"target_builder_sha":scope['target_builder_sha'],"base_code_commit":scope['base_code_commit'],
+           "prior_overlay_sha256":scope['prior_overlay_sha256'],"target_overlay_sha256":scope['target_overlay_sha256'],
+           "target_overlay_descriptor_sha256":scope['target_overlay_descriptor_sha256'],"target_overlay_source_sha":scope['web_assets']['source_sha'],
+           "target_overlay_audit_run":scope['web_assets']['audit_run'],"target_overlay_artifact_sha256":scope['web_assets']['artifact_sha256']}
+    return attempt_raw,encode(state)+b'\n'
+
+
+def verify_a11_durable_state(contract,cap,capsule_raw,context,proof_raw,*,authorization,revision,
+                      config_raw,target_version,target_module,run_id,run_attempt,read_durable):
+    """Reuse existing exact trusted attempt verifier. The future serialized
+    dispatcher must read both files via the authenticated artifact functions,
+    never local cached state (also after process restart)."""
+    expected_attempt,expected_state=make_a11_prepared_state(contract,cap,capsule_raw,context,proof_raw,
+        authorization=authorization,revision=revision,config_raw=config_raw,target_version=target_version,
+        target_module=target_module,run_id=run_id,run_attempt=run_attempt)
+    observed_attempt,observed_state=read_durable()
+    contract.verify_durable_attempt(observed_attempt,contract.parse(expected_attempt))
+    req(observed_state==expected_state and json.loads(observed_state,object_pairs_hook=contract.unique)==json.loads(expected_state),
+        "A11 immutable prepared state differs from protected artifact")
+    return json.loads(observed_state)
+
+
+def verify_a11_public_readback(context,observed,*,target_version,target_revision,rollback=False):
+    """Require both exact hosts and complete metadata/Slalom projection;
+    preserve API registry bytes and institutional dictionary. Rollback must
+    restore old transport bytes, not just version or document count.
+    """
+    same_hosts(observed);a,b=observed[HOSTS[0]],observed[HOSTS[1]]
+    req(set(a)==set(b)==set(A11_PUBLIC_PATHS) and a==b,"A11 final host observations differ")
+    expect_version=context['prior_worker_version'] if rollback else target_version
+    expect_revision=context['prior_revision'] if rollback else target_revision
+    expect_snapshot=context['prior_snapshot_sha256'] if rollback else context['target_snapshot_sha256']
+    req(all(isinstance(body,bytes) and version==expect_version for body,version in a.values()),"A11 final mixed Worker headers")
+    live=json.loads(a['release'][0]);req(live.get('version')==expect_version and live.get('runtime_revision')==expect_revision
+        and live.get('runtime_snapshot_sha256')==expect_snapshot and live.get('scope')=='d1-authoritative',"A11 final release identity differs")
+    if rollback:
+        req(all(a[k][0]==context['prior_public'][k] for k in A11_PUBLIC_PATHS),"A11 rollback did not restore exact predecessor")
+        return {"status":"a11_exact_rollback_readback","changed_documents":0,"r2_writes":0}
+    req(a['registry'][0]==context['prior_public']['registry'] and a['institutions'][0]==context['prior_public']['institutions']
+        and sha(a['canonical'][0])==context.get('target_public_canonical_sha256',A11_EXPECTED_PUBLIC_CANONICAL_SHA) and json.loads(a['canonical'][0])==context['target_public_canonical']
+        and sha(a['slalom'][0])==A11_EXPECTED_PUBLIC_SLALOM_SHA,"A11 final public projection differs from exact candidate")
+    slalom=json.loads(a['slalom'][0]);req(len(slalom['rows'])==364 and slalom['filings']==221
+        and slalom['projection_pending_count']==13,"A11 final Slalom scope differs")
+    return {"status":"a11_exact_live_readback_verified","changed_metadata_records":64,"retained_mirror_changes":19,
+            "changed_documents":0,"r2_writes":0,"slalom_rows":364,"slalom_filings":221,"slalom_pending":13}

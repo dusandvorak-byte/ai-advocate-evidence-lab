@@ -130,6 +130,7 @@ def verify_relation_review_capsule(raw, ledger_raw, receipt_raw):
 
 PUBLIC_COPY_SHA_RECONCILIATION = "public_copy_sha_reconciliation_v1"
 PUBLIC_COPY_SHA_READY20 = "public_copy_sha_reconciliation_20_v1"
+PUBLIC_COPY_SHA_RECONCILIATION_WORKER = "public_copy_sha_reconciliation_worker_20_v1"
 
 def public_copy_sha_reconciliation_module():
     import importlib.util
@@ -167,6 +168,47 @@ def verify_public_copy_sha_review_capsule(raw, trusted_authorization, *, reviewe
     ledger,picks=module.exact_review(reviewed_ledger_raw)
     module.validate_protected_receipt(protected_receipt_raw,review["protected_provenance_receipt_sha256"],
         authenticated_authorization_commit,protected_evidence_raw,context,picks)
+    return cap
+
+
+A11_COMBINED_METADATA = "a11_combined_metadata_v1"
+
+def verify_a11_capsule(raw, trusted_authorization):
+    """Exclusive protected A11 lane; generic verify_capsule still refuses.
+    This checks contract identity only. Existing protected producer retrieval
+    and a fresh exact D1+public capture MUST verify every nested digest before
+    an inactive upload or write. No caller-supplied records or paths.
+    """
+    cap,auth=parse(raw),parse(trusted_authorization)
+    exact_keys(cap,{"schema_version","source_sha","prior_release_sha","prior_worker_version","documents",A11_COMBINED_METADATA})
+    exact_keys(auth,{"schema_version","authorization_scope","authorized","authorized_target_sha","capsule_sha256"})
+    require(type(cap["schema_version"]) is int and cap["schema_version"]==1 and cap["documents"]==[]
+         and matches(COMMIT,cap["source_sha"]) and matches(COMMIT,cap["prior_release_sha"]) and matches(VERSION,cap["prior_worker_version"])
+         and type(auth["schema_version"]) is int and auth["schema_version"]==1 and auth["authorization_scope"]==SCOPE
+         and auth["authorized"] is True and auth["authorized_target_sha"]==cap["source_sha"] and auth["capsule_sha256"]==digest(raw),
+         "A11 exact owner authorization missing")
+    scope=cap[A11_COMBINED_METADATA]
+    hashes={"review_ledger_sha256","protected_review_sha256","prior_receipt_sha256","prior_snapshot_sha256",
+            "target_snapshot_sha256","prior_manifest_sha256","target_manifest_sha256","prior_module_sha256",
+            "prior_overlay_sha256","target_overlay_sha256","target_public_slalom_sha256","target_overlay_descriptor_sha256","target_runtime_module_sha256"}
+    commits={"prior_builder_sha","target_builder_sha","base_code_commit"}
+    numbers={"protected_review_run","prior_receipt_run"}
+    exact_keys(scope,hashes|commits|numbers|{"web_assets"})
+    require(all(matches(SHA,scope[k]) for k in hashes) and all(matches(COMMIT,scope[k]) for k in commits)
+        and all(type(scope[k]) is int and scope[k]>0 for k in numbers)
+        and scope["target_builder_sha"]==cap["source_sha"]
+        and scope["prior_builder_sha"]!=scope["target_builder_sha"]
+        and scope["prior_snapshot_sha256"]!=scope["target_snapshot_sha256"]
+        and scope["prior_manifest_sha256"]!=scope["target_manifest_sha256"]
+        and scope["prior_overlay_sha256"]!=scope["target_overlay_sha256"]
+        and scope["review_ledger_sha256"]==relation_correction_module().A11_COMBINED_SHA,
+        "A11 scope identity differs")
+    web=scope["web_assets"]
+    exact_keys(web,{"source_sha","audit_run","artifact_sha256","paths"})
+    require(matches(COMMIT,web["source_sha"]) and type(web["audit_run"]) is int and web["audit_run"]>0
+        and matches(SHA,web["artifact_sha256"]) and isinstance(web["paths"],list) and len(web["paths"])==19
+        and web["paths"]==sorted(V9_COVER_INVENTORY|{REVIEWED_CATALOG_PATH,REVIEWED_A35_PATH,REVIEWED_HOME_LAYOUT_PATH}),
+        "A11 exact audited editorial inventory differs")
     return cap
 
 def verify_capsule(raw, trusted_authorization, *, date_ledger_raw=None):
@@ -455,8 +497,9 @@ def recipient_corrected_registry(capsule, prior, known_institutions):
 
 
 def metadata_changes(capsule):
+    require(A11_COMBINED_METADATA not in capsule,"A11 exact metadata cannot enter generic correction lane")
     require("relation_corrections" not in capsule,"relation metadata review has no production authority")
-    require(not {PUBLIC_COPY_SHA_RECONCILIATION,PUBLIC_COPY_SHA_READY20}.intersection(capsule),"A10 metadata review has no production authority")
+    require(not {PUBLIC_COPY_SHA_RECONCILIATION,PUBLIC_COPY_SHA_READY20,PUBLIC_COPY_SHA_RECONCILIATION_WORKER}.intersection(capsule),"A10 metadata review has no production authority in generic correction lane")
     if "date_corrections" in capsule:
         require("recipient_corrections" not in capsule and capsule.get("documents")==[] and "web_assets" not in capsule,
                 "mixed date correction transaction")
@@ -464,14 +507,16 @@ def metadata_changes(capsule):
     return capsule["recipient_corrections"]
 
 def metadata_corrected_registry(capsule, prior, known_institutions):
+    require(A11_COMBINED_METADATA not in capsule,"A11 exact metadata cannot enter generic correction lane")
     require("relation_corrections" not in capsule,"relation metadata review has no production authority")
-    require(not {PUBLIC_COPY_SHA_RECONCILIATION,PUBLIC_COPY_SHA_READY20}.intersection(capsule),"A10 metadata review has no production authority")
+    require(not {PUBLIC_COPY_SHA_RECONCILIATION,PUBLIC_COPY_SHA_READY20,PUBLIC_COPY_SHA_RECONCILIATION_WORKER}.intersection(capsule),"A10 metadata review has no production authority in generic correction lane")
     if "date_corrections" in capsule:return date_correction_module().corrected_registry(capsule,prior)
     return recipient_corrected_registry(capsule,prior,known_institutions)
 
 def verify_metadata_correction(capsule, prior, target, known_institutions):
+    require(A11_COMBINED_METADATA not in capsule,"A11 exact metadata cannot enter generic correction lane")
     require("relation_corrections" not in capsule,"relation metadata review has no production authority")
-    require(not {PUBLIC_COPY_SHA_RECONCILIATION,PUBLIC_COPY_SHA_READY20}.intersection(capsule),"A10 metadata review has no production authority")
+    require(not {PUBLIC_COPY_SHA_RECONCILIATION,PUBLIC_COPY_SHA_READY20,PUBLIC_COPY_SHA_RECONCILIATION_WORKER}.intersection(capsule),"A10 metadata review has no production authority in generic correction lane")
     if "date_corrections" in capsule:
         date_correction_module().verify_exact_delta(capsule,prior,target)
         return "date_metadata_only"
@@ -479,7 +524,7 @@ def verify_metadata_correction(capsule, prior, target, known_institutions):
 
 def verify_append(capsule, prior, target):
     """No historical PDF download: compare exact rows and authorized delta."""
-    require(not {"recipient_corrections","date_corrections","relation_corrections",PUBLIC_COPY_SHA_RECONCILIATION,PUBLIC_COPY_SHA_READY20}.intersection(capsule), "metadata correction cannot enter the append lane")
+    require(not {"recipient_corrections","date_corrections","relation_corrections",PUBLIC_COPY_SHA_RECONCILIATION,PUBLIC_COPY_SHA_READY20,PUBLIC_COPY_SHA_RECONCILIATION_WORKER,A11_COMBINED_METADATA}.intersection(capsule), "metadata correction cannot enter the append lane")
     require("archive_restoration_v1" not in capsule,"archive restoration cannot enter the append lane")
     old, new = by_id(prior), by_id(target)
     expected = {d["id"]: d for d in capsule["documents"]}

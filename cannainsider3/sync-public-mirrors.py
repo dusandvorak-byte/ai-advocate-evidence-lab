@@ -485,6 +485,18 @@ def receipt_for(run_id,*,evidence=False):
         module.verify_persisted_receipt(types.SimpleNamespace(raw=raw,api=api,run_checked=run_checked,direct_revision=direct_revision,
                 AUTH_PATH=AUTH_PATH,CAPSULE_PATH=CAPSULE_PATH),run_id,r,
             trusted_artifact(run_id,"cannainsider-public-mirror-manifest","legacy-public-mirror.json",8*1024*1024))
+    if r.get("mode")=="a10_metadata_worker_v1":
+        require(run["path"]==DIRECT_PUBLISH and run.get("event")=="workflow_dispatch",
+                "A10 Worker receipt is not the protected manual Publisher")
+        spec=importlib.util.spec_from_file_location("a10_successor_worker",HERE/"a10-worker-protected-transaction.py")
+        module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+        module.verify_persisted_receipt(run_id,r,
+            trusted_artifact(run_id,"cannainsider-public-mirror-manifest","legacy-public-mirror.json",8*1024*1024))
+    if r.get("mode")=="a11_combined_metadata_v1":
+        require(run["path"]==DIRECT_PUBLISH and run.get("event")=="workflow_dispatch","A11 receipt not protected manual Publisher")
+        spec=importlib.util.spec_from_file_location("a11_protected",HERE/"a11-protected-transaction.py")
+        module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+        module.verify_persisted_receipt(run_id,r,trusted_artifact(run_id,"cannainsider-public-mirror-manifest","legacy-public-mirror.json",8*1024*1024))
     if "archive_restoration_v1" in r:
         require(run["path"]==DIRECT_PUBLISH and run.get("event")=="workflow_dispatch","restoration receipt is not the protected manual publisher")
         cap=capsule_contract.verify_capsule(raw(CAPSULE_PATH,r["authorization_sha"]),raw(AUTH_PATH,r["authorization_sha"]))
@@ -1371,9 +1383,12 @@ def write_exact_public_revision(auth,prior,base,entries,new_blobs,guard,verify=N
                 and os.environ.get("GITHUB_REPOSITORY")==REPO
                 and os.environ.get("GITHUB_JOB")=="create-public-revision"
                 and os.environ.get("GITHUB_SHA")==auth and os.environ.get("AUTH_SHA")==auth
-                and os.environ.get("PUBLISH_OPERATION")=="a10_metadata_only"
-                and os.environ.get("RECIPIENT_DRY_RUN")=="true" and os.environ.get("RECIPIENT_APPLY")!="true",
-                "same-tree revision is restricted to the protected exact A10 dry-run")
+                and ((os.environ.get("PUBLISH_OPERATION")=="a10_metadata_only"
+                      and os.environ.get("RECIPIENT_DRY_RUN")=="true" and os.environ.get("RECIPIENT_APPLY")!="true")
+                     or (os.environ.get("PUBLISH_OPERATION")=="a10_metadata_worker_apply"
+                      and os.environ.get("RECIPIENT_APPLY")=="true" and os.environ.get("RECIPIENT_DRY_RUN")!="true"
+                      and not any(os.environ.get(k) for k in ("CLOUDFLARE_API_TOKEN","CLOUDFLARE_D1_API_TOKEN","CLOUDFLARE_ACCOUNT_ID")))),
+                "same-tree revision is restricted to protected exact A10 typed Git-only phase")
     guard()
     existing=direct_revision(auth)
     if existing:
