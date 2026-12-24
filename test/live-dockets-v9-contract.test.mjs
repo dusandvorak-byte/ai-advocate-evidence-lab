@@ -37,3 +37,47 @@ test('reject obsolete or link-only control even with all present labels',()=>{
     assert.throws(()=>validateV9HomeDockets(source+'\n// '+token),/V9-HOME-DOCKETS/);
   }
 });
+
+import {mkdtemp, mkdir, writeFile, readFile, copyFile, rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {spawnSync} from 'node:child_process';
+const baseFinalizer = new URL('../scripts/finalize-public-labels-base.mjs',import.meta.url);
+const finalizer = new URL('../scripts/finalize-public-labels.mjs',import.meta.url);
+const helper = new URL('../scripts/validate-v9-home-dockets.mjs',import.meta.url);
+const title = 'Godot online – rozhodnutí státních a veřejných institucí od 1. května 2026. Přijde Státu lásky čas?';
+test('both ordered finalizers call audited V9 gate, preserving historical article title check',async()=>{
+  for (const script of [baseFinalizer,finalizer]) {
+    const text=await readFile(script,'utf8');
+    assert.match(text,/import \{ validateV9HomeDockets \} from '\.\/validate-v9-home-dockets\.mjs'/);
+    assert.equal(text.match(/validateV9HomeDockets\(liveDockets\)/g)?.length,1);
+    assert.doesNotMatch(text,/liveDockets\.includes\(label\)/);
+  }
+  assert.match(await readFile(baseFinalizer,'utf8'),/if \(!article.includes\(correctTitle\)\)/);
+  assert.match(await readFile(finalizer,'utf8'),/if \(!home.includes\('<script src="live-dockets.js" defer><\/script>'\)\)/);
+});
+for (const [label,script,article,expect] of [
+  ['actual V9 generator, verified article and derivative label',source,`<h1>${title}</h1><table id="chronologie-seznam"></table><a href="x-verejna-kopie.pdf">originál PDF</a>`,true],
+  ['missing Godot target',source.replace('target:L},{key:"slalom"','target:N},{key:"slalom"'),`<h1>${title}</h1><table id="chronologie-seznam"></table>`,false],
+  ['obsolete control',source+'\n// Předžalobní řízení on-line od 1. května 2026',`<h1>${title}</h1><table id="chronologie-seznam"></table>`,false],
+  ['incorrect historical article title',source,'<h1>Incorrect</h1><table id="chronologie-seznam"></table>',false],
+  ['missing chronology',source,`<h1>${title}</h1>`,false],
+]) test('ordered base finalizer: '+label,async t=>{
+  const dir=await mkdtemp(join(tmpdir(),'v9-finalizer-'));t.after(()=>rm(dir,{recursive:true,force:true}));
+  for(const name of ['scripts','web/zpravy','web/listiny'])await mkdir(join(dir,name),{recursive:true});
+  await copyFile(baseFinalizer,join(dir,'scripts/finalize-public-labels-base.mjs'));
+  await copyFile(helper,join(dir,'scripts/validate-v9-home-dockets.mjs'));
+  await copyFile(new URL('../web/index.html',import.meta.url),join(dir,'web/index.html'));
+  await writeFile(join(dir,'web/live-dockets.js'),script);
+  await writeFile(join(dir,'web/document-chronology.js'),'// isolated fixture');
+  await writeFile(join(dir,'web/zpravy/04082026-010.html'),article);
+  await writeFile(join(dir,'web/listiny/fixture.html'),'<a href="x-verejna-kopie.pdf">Otevřít originální listinu v PDF</a>');
+  const run=spawnSync(process.execPath,['scripts/finalize-public-labels-base.mjs'],{cwd:dir,encoding:'utf8'});
+  assert.equal(run.status,expect?0:1,run.stderr);
+  if(expect){
+    assert.equal(await readFile(join(dir,'web/live-dockets.js'),'utf8'),source,'V9 generator must remain byte-identical');
+    assert.equal(await readFile(join(dir,'web/index.html'),'utf8'),await readFile(new URL('../web/index.html',import.meta.url),'utf8'),'real home source unchanged');
+    assert.match(await readFile(join(dir,'web/zpravy/04082026-010.html'),'utf8'),/>ověřená veřejná kopie PDF<\/a>/);
+    assert.match(await readFile(join(dir,'web/listiny/fixture.html'),'utf8'),/>Otevřít ověřenou veřejnou kopii PDF<\/a>/);
+  }
+});
