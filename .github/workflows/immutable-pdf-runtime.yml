@@ -57,6 +57,8 @@ jobs:
     outputs:
       image_id: ${{ steps.build.outputs.image_id }}
       archive_sha: ${{ steps.build.outputs.archive_sha }}
+      dependency_artifact_id: ${{ steps.base_artifact.outputs.artifact-id }}
+      dependency_artifact_digest: ${{ steps.base_artifact.outputs.artifact-digest }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -65,17 +67,21 @@ jobs:
         id: build
         run: |
           set -euo pipefail
-          docker build --no-cache --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" -f ops/pdf-runtime/Dockerfile.candidate -t evidence-runtime:local ops/pdf-runtime
           mkdir "$RUNNER_TEMP/runtime-export"
+          python3 ops/release-pipeline/verified_runtime_reuse.py --dependency-fingerprint --target "$GITHUB_SHA" --output "$RUNNER_TEMP/runtime-export/dependency-inputs.json"
+          docker build --no-cache --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" -f ops/pdf-runtime/Dockerfile.candidate -t evidence-runtime:local ops/pdf-runtime
           docker save evidence-runtime:local | gzip -1 > "$RUNNER_TEMP/runtime-export/runtime.tar.gz"
           image_id=$(docker image inspect evidence-runtime:local --format '{{.Id}}')
           archive_sha=$(sha256sum "$RUNNER_TEMP/runtime-export/runtime.tar.gz" | cut -d' ' -f1)
+          printf '%s\n' "$image_id" > "$RUNNER_TEMP/runtime-export/image-id.txt"
+          printf '%s  runtime.tar.gz\n' "$archive_sha" > "$RUNNER_TEMP/runtime-export/runtime.tar.gz.sha256"
           echo "image_id=$image_id" >> "$GITHUB_OUTPUT"
           echo "archive_sha=$archive_sha" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
+        id: base_artifact
         with:
           name: dependency-only-pdf-runtime
-          path: ${{ runner.temp }}/runtime-export/runtime.tar.gz
+          path: ${{ runner.temp }}/runtime-export/
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
@@ -96,6 +102,13 @@ jobs:
           path: ${{ runner.temp }}/runtime-export
       - name: Test fail-closed Publisher binding without private inputs
         run: python3 test/test_publisher_runtime_binding.py
+      - name: Verify current offline wrapper modes and syntax
+        run: |
+          set -euo pipefail
+          bash -n ops/pdf-runtime/run-offline-fragment.sh
+          bash -n ops/pdf-runtime/run-offline-transform.sh
+          test "$(git ls-tree HEAD -- ops/pdf-runtime/run-offline-fragment.sh | cut -d' ' -f1)" = 100755
+          test -x ops/pdf-runtime/run-offline-fragment.sh
       - name: Load identical image without installing packages
         env:
           EXPECTED_ARCHIVE: ${{ needs.build.outputs.archive_sha }}
@@ -114,7 +127,7 @@ jobs:
           docker "${args[@]}" bash -ec 'mkdir /tmp/synthetic-repo; cp -a /repo/scripts /repo/test /repo/project-memory /tmp/synthetic-repo/; mkdir -p /tmp/synthetic-repo/web/data; cp /repo/web/data/documents-2026.json /tmp/synthetic-repo/web/data/; cd /tmp/synthetic-repo; python test/publication_redaction.test.py'
           echo 'Identical runtime verified on a second runner; no publication authorization.'
       - name: Rehearse full Inspector in a bounded container (synthetic only)
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         env:
           EXPECTED_ARCHIVE: ${{ needs.build.outputs.archive_sha }}
           EXPECTED_IMAGE: ${{ needs.build.outputs.image_id }}
@@ -124,7 +137,7 @@ jobs:
             --image-id "$EXPECTED_IMAGE" --archive-sha256 "$EXPECTED_ARCHIVE" \
             --output "$RUNNER_TEMP/inspector-synthetic-ci.json"
       - name: Retain synthetic-only rehearsal evidence
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         uses: actions/upload-artifact@v4
         with:
           name: inspector-synthetic-ci
@@ -227,6 +240,36 @@ jobs:
           path: ${{ runner.temp }}/inspector-candidate-export/
           if-no-files-found: error
           compression-level: 0
+          retention-days: 7
+
+      # Stage 1: retain producer evidence only. No job consumes it or changes
+      # the existing full build or package-publication gate.
+      - name: Bind exact dependency-only producer after fresh tests
+        id: producer
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+        env:
+          EXPECTED_ARCHIVE: ${{ needs.build.outputs.archive_sha }}
+          EXPECTED_IMAGE: ${{ needs.build.outputs.image_id }}
+          DEPENDENCY_ARTIFACT_ID: ${{ needs.build.outputs.dependency_artifact_id }}
+          DEPENDENCY_ARTIFACT_DIGEST: ${{ needs.build.outputs.dependency_artifact_digest }}
+        run: |
+          set -euo pipefail
+          image_platform=$(docker image inspect "$EXPECTED_IMAGE" --format '{{.Os}}/{{.Architecture}}')
+          test "$(docker image inspect "$EXPECTED_IMAGE" --format '{{.Id}}')" = "$EXPECTED_IMAGE"
+          python3 ops/release-pipeline/verified_runtime_reuse.py \
+            --target "$GITHUB_SHA" --attest-verified-base \
+            --dependency-export "$RUNNER_TEMP/runtime-export" \
+            --image-id "$EXPECTED_IMAGE" --archive-sha256 "$EXPECTED_ARCHIVE" \
+            --image-platform "$image_platform" \
+            --artifact-id "$DEPENDENCY_ARTIFACT_ID" --artifact-digest "$DEPENDENCY_ARTIFACT_DIGEST" \
+            --output "$RUNNER_TEMP/dependency-producer.json"
+      - name: Retain verified dependency-only producer evidence
+        if: steps.producer.outputs.producer_attestation == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: verified-dependency-runtime-producer
+          path: ${{ runner.temp }}/dependency-producer.json
+          if-no-files-found: error
           retention-days: 7
 
   publish_image:

@@ -20,6 +20,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import stat
 import sys
 import tempfile
 import urllib.request
@@ -114,6 +115,104 @@ import publisher_capsule as capsule_contract
 def branch(name):return api("git/ref/heads/"+name)["object"]["sha"]
 def raw(path,commit):return api("contents/"+path+"?ref="+commit,raw=True)
 def json_raw(path,commit):return json.loads(raw(path,commit))
+
+# Optional runner-local extension of the existing verified immutable blob cache.
+# The ordinary production push job is the only eligible lane; no cross-job,
+# cross-attempt, recovery, metadata, or general plan/receipt reuse.
+def same_run_blob_directory(rel):
+    env=os.environ
+    if not (env.get("GITHUB_ACTIONS")=="true" and env.get("GITHUB_REPOSITORY")==REPO
+            and env.get("GITHUB_JOB")=="production" and env.get("GITHUB_EVENT_NAME")=="push"
+            and env.get("GITHUB_REF")=="refs/heads/main"
+            and env.get("GITHUB_WORKFLOW_REF")==REPO+"/.github/workflows/cannainsider-publish.yml@refs/heads/main"
+            and env.get("RELEASE_STATUS")=="prepared" and not env.get("PUBLISH_OPERATION")
+            and not env.get("ORPHAN_RUN") and not env.get("ORPHAN_ATTEMPT")
+            and env.get("RECIPIENT_APPLY","false")=="false"):
+        return None
+    if rel not in ("data/documents-2026.json","web/data/documents-2026.json",
+                   SOURCE_PREFIX+"data/documents-2026.json",".source-commit","web/.source-commit"):
+        public_rel=rel.removeprefix(SOURCE_PREFIX).removeprefix("web/")
+        if not PATH.fullmatch(public_rel):return None
+    auth,target=env.get("AUTH_SHA",""),env.get("PUBLIC_SHA","")
+    prior_manifest=env.get("PRIOR_MANIFEST_SHA","")
+    run,attempt,receipt=(env.get(k,"") for k in ("GITHUB_RUN_ID","GITHUB_RUN_ATTEMPT","PRIOR_RECEIPT_RUN"))
+    if not (COMMIT.fullmatch(auth) and auth==env.get("GITHUB_SHA") and COMMIT.fullmatch(target)
+            and COMMIT.fullmatch(prior_manifest) and all(re.fullmatch(r"[1-9][0-9]*",v) for v in (run,attempt,receipt))
+            and env.get("RUNNER_TEMP")):
+        return None
+    runner=Path(env["RUNNER_TEMP"])
+    if not runner.is_absolute() or not runner.is_dir():return None
+    capsule=runner/"capsule.json"
+    if not capsule.is_file() or capsule.stat().st_size>_BLOB_CACHE_LIMIT:return None
+    body=capsule.read_bytes()
+    # This identity scopes the cache, never authorizes or replaces the actual
+    # capsule verifier. That verifier, source tree and fresh guards remain.
+    cap=capsule_contract.parse(body)
+    if not cap.get("documents") or not COMMIT.fullmatch(cap.get("source_sha","")):
+        return None
+    if any(k in cap for k in ("recipient_corrections","date_corrections","archive_restoration_v1",
+                              "public_copy_sha_reconciliation_v1","web_assets")):
+        return None
+    scope=digest(json.dumps([REPO,run,attempt,auth,target,prior_manifest,receipt,
+                             cap["source_sha"],digest(body)],separators=(",",":")).encode())
+    directory=runner/("cannainsider-immutable-blob-v1-"+scope)
+    directory.mkdir(mode=0o700,exist_ok=True)
+    st=directory.lstat()
+    require(stat.S_ISDIR(st.st_mode) and st.st_uid==os.getuid() and stat.S_IMODE(st.st_mode)==0o700,
+            "unsafe same-run immutable cache directory")
+    return directory
+
+def same_run_blob(directory,key,payload=None):
+    """Bounded local cache; verify every disk hit against fresh Git descriptor."""
+    if directory is None:return None
+    import fcntl
+    oid,size=key
+    require(COMMIT.fullmatch(oid) and type(size) is int and 0<=size<=_BLOB_CACHE_LIMIT,
+            "invalid same-run immutable cache key")
+    name=oid+"-"+str(size)
+    path=directory/name
+    fd=os.open(directory/".lock",os.O_RDWR|os.O_CREAT|os.O_NOFOLLOW,0o600)
+    with os.fdopen(fd,"rb+") as lock:
+        st=os.fstat(lock.fileno())
+        require(stat.S_ISREG(st.st_mode) and st.st_uid==os.getuid() and stat.S_IMODE(st.st_mode)==0o600,
+                "unsafe same-run immutable cache lock")
+        fcntl.flock(lock.fileno(),fcntl.LOCK_EX)
+        def checked(blob):
+            require(len(blob)==size and hashlib.sha1(b"blob "+str(size).encode()+b"\x00"+blob).hexdigest()==oid,
+                    "same-run immutable cache bytes differ")
+            return blob
+        try:
+            fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW|os.O_NONBLOCK)
+        except FileNotFoundError:
+            fd=None
+        if fd is not None:
+            with os.fdopen(fd,"rb") as cached:
+                st=os.fstat(cached.fileno())
+                require(stat.S_ISREG(st.st_mode) and st.st_uid==os.getuid()
+                        and stat.S_IMODE(st.st_mode)==0o600 and st.st_size==size,
+                        "same-run immutable cache descriptor differs")
+                value=checked(cached.read(size+1))
+            if payload is not None:require(value==checked(payload),"same-run immutable concurrent bytes differ")
+            return value
+        if payload is None:return None
+        checked(payload)
+        files=[p for p in directory.iterdir() if p.name!=".lock"]
+        entries=[]
+        for file in files:
+            st=file.lstat()
+            require(re.fullmatch(r"[0-9a-f]{40}-[0-9]+",file.name)
+                    and stat.S_ISREG(st.st_mode) and st.st_uid==os.getuid()
+                    and stat.S_IMODE(st.st_mode)==0o600 and st.st_size<=_BLOB_CACHE_LIMIT,
+                    "unexpected same-run immutable cache entry")
+            entries.append(st)
+        # Admission only, no eviction or deletion. Runner owns cleanup;
+        # bounded misses use the unchanged authenticated remote path.
+        if len(entries)>=512 or sum(st.st_size for st in entries)+size>_BLOB_CACHE_LIMIT:return payload
+        with tempfile.NamedTemporaryFile(dir=directory,prefix=".pending-",delete=False) as fresh:
+            tmp=Path(fresh.name);fresh.write(payload);fresh.flush();os.fsync(fresh.fileno())
+        os.replace(tmp,path)
+        return payload
+
 @timed("github.verified_blob")
 def git_blob(rel,tree):
     # gh.exe raw binary stdout can be transformed by the Windows terminal
@@ -126,10 +225,16 @@ def git_blob(rel,tree):
     if key in _BLOB_CACHE:
         _BLOB_CACHE.move_to_end(key)
         return _BLOB_CACHE[key]
+    directory=same_run_blob_directory(rel)
+    cached=same_run_blob(directory,key)
+    if cached is not None:
+        _remember_blob(key,cached)
+        return cached
     obj=api("git/blobs/"+e["sha"])
     require(obj["sha"]==e["sha"] and obj["size"]==e["size"] and obj["encoding"]=="base64","Git blob descriptor mismatch")
     b=base64.b64decode("".join(obj["content"].split()),validate=True)
     require(len(b)==e["size"] and hashlib.sha1(b"blob "+str(len(b)).encode()+b"\x00"+b).hexdigest()==e["sha"],"Git blob differs")
+    same_run_blob(directory,key,b)
     _remember_blob(key,b)
     return b
 

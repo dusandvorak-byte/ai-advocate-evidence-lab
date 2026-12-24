@@ -129,6 +129,9 @@ jobs:
           (cd ops/release-pipeline && python3 test_public_copy_sha_review_integration.py && python3 test_publisher_public_copy_sha_reconciliation.py)
       - name: Test existing activation and capsule adapter
         run: python3 cannainsider3/test_activate_public_mirror.py -v
+      - name: Test runner-local immutable blob reuse (synthetic only)
+        if: github.event_name == 'pull_request'
+        run: python3 cannainsider3/test_same_run_immutable_blob_cache.py
       - name: Test exact historical public copy correction
         run: |
           python3 cannainsider3/test_public_copy_contract.py -v
