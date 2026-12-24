@@ -170,14 +170,25 @@ def reviewed_charta_paths(base,head,changes):
     return frozenset()
 
 
-def projection_assets(modified):
+def projection_assets(modified, *, verified_snow_paths=frozenset()):
+    # Both seasonally modified source homepages already belong to TEMPLATES.
+    # A full, exact retained web transaction was authenticated by the lineage
+    # verifier before this point. It is not a partial Charter publication.
+    snow_templates=frozenset(("web/index.html","web/en.html"))
+    if verified_snow_paths:
+        require(verified_snow_paths==frozenset(SNOW_PATHS)
+                and verified_snow_paths<=set(modified)
+                and all(rel[4:] in TEMPLATES for rel in snow_templates),
+                "invalid verified seasonal template scope")
+    else:
+        snow_templates=frozenset()
     assets=set()
     paths={rel for _,rel in PROJECTION_RELEASE_DELTA}
     found=paths & set(modified)
     require(not found or found==paths,"incomplete reviewed projection delta")
     assets.update(rel[4:] for rel in found if rel.startswith("web/"))
     variants=tuple({rel for _,rel in delta} for delta in CHARTA_DELTAS)
-    found=set(modified)&set.union(*variants)
+    found=(set(modified)-snow_templates)&set.union(*variants)
     require(not found or found in variants,"incomplete reviewed Charter delta")
     assets.update(rel[4:] for rel in found)
     return tuple(sorted(assets))
@@ -1058,7 +1069,10 @@ def find_baseline(root,current):
                 rel="scripts/reconcile-public-pdfs.mjs"
                 reconciliation_migration=is_repair_reconciliation_migration(
                     git("show",base+":"+rel),git("show",current["source_commit"]+":"+rel))
-            plan=route_delta(delta,verified_publisher_paths=verified_publisher_handoff(base,current["source_commit"],delta)|reviewed_capsule_paths(base,current["source_commit"],delta)|reviewed_publisher_technical_paths(base,current["source_commit"],delta)|reviewed_charta_paths(base,current["source_commit"],delta)|reviewed_a10_same_worker_paths(base,current["source_commit"],delta),reviewed_web_only_infra=exact_reviewed_delta(base,current["source_commit"],delta,WEB_ONLY_INFRA_DELTA),experimental_cleanup=cleanup,
+            verified_handoff=verified_publisher_handoff(base,current["source_commit"],delta)
+            verified_snow_paths=(frozenset(SNOW_PATHS) if base==SNOW_BASE and
+                                 frozenset(SNOW_PATHS)<=verified_handoff else frozenset())
+            plan=route_delta(delta,verified_publisher_paths=verified_handoff|reviewed_capsule_paths(base,current["source_commit"],delta)|reviewed_publisher_technical_paths(base,current["source_commit"],delta)|reviewed_charta_paths(base,current["source_commit"],delta)|reviewed_a10_same_worker_paths(base,current["source_commit"],delta),reviewed_web_only_infra=exact_reviewed_delta(base,current["source_commit"],delta,WEB_ONLY_INFRA_DELTA),experimental_cleanup=cleanup,
                 reviewed_presentation=is_reviewed_presentation(base,current["source_commit"],delta),
                 reviewed_current_nav_repair=exact_reviewed_delta(base,current["source_commit"],delta,CURRENT_NAV_REPAIR_DELTA),
                 reviewed_attachment_dates=exact_reviewed_delta(base,current["source_commit"],delta,ATTACHMENT_DATE_DELTA),
@@ -1083,7 +1097,7 @@ def find_baseline(root,current):
                               "source_sha":source,"reason":str(exc)}),flush=True)
             continue
         helper.fetch(root,"prior",rid,source,artifacts,allowed_events=("push","workflow_dispatch"))
-        return root/"prior",source,base,plan
+        return root/"prior",source,base,plan,verified_snow_paths
     raise ValueError("no compatible verified ancestor tree; explicit recovery required")
 
 def verify_baseline(prior,source):
@@ -1303,7 +1317,7 @@ def main():
     temp=Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)
     require(not temp.is_relative_to(ROOT),"unsafe runner directory")
     with tempfile.TemporaryDirectory(prefix="routine-publication-",dir=temp) as work:
-        prior,source,base,plan=find_baseline(Path(work),current)
+        prior,source,base,plan,verified_snow_paths=find_baseline(Path(work),current)
         tree,before,hard,historic=verify_baseline(prior,source)
         lane,delta=plan
         rows=[]
@@ -1314,7 +1328,7 @@ def main():
             rows,payloads,manifest=read_additions(base,delta,before)
             require(not set(payloads)&set(historic),"historical PDF overwrite forbidden")
             registry=merge_registry(before,rows,manifest)
-        asset_paths=projection_assets(delta[2])
+        asset_paths=projection_assets(delta[2],verified_snow_paths=verified_snow_paths)
         templates={rel:(ROOT/"web"/rel).read_bytes() for rel in (*TEMPLATES,*asset_paths)}
         for rel in asset_paths:
             require((ROOT/"web"/rel).is_file() and not (ROOT/"web"/rel).is_symlink(),

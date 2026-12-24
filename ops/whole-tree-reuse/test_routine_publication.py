@@ -530,7 +530,21 @@ class RoutineTests(unittest.TestCase):
         with patch.object(r,"git",side_effect=fixture()):
             verified=r.verified_publisher_handoff(base,head,delta)
             self.assertEqual(verified,{p for _,p in delta})
-            self.assertEqual(r.route_delta(delta,verified_publisher_paths=verified)[1][:2],(set(),set()))
+            route=r.route_delta(delta,verified_publisher_paths=verified)
+            self.assertEqual(route[1][:2],(set(),set()))
+            scope=frozenset(r.SNOW_PATHS)
+            self.assertEqual(r.projection_assets(route[1][2],verified_snow_paths=scope),())
+            # Both homes are still saved from exact checkout and restored as
+            # templates; no new projection asset means no Charter exemption.
+            self.assertTrue({"index.html","en.html"}<=set(r.TEMPLATES))
+            with self.assertRaises(ValueError):r.projection_assets(route[1][2])
+            for bad in (frozenset({"web/en.html"}),scope|{"web/unrelated.html"}):
+                with self.assertRaises(ValueError):
+                    r.projection_assets(route[1][2],verified_snow_paths=bad)
+            with self.assertRaises(ValueError):
+                r.projection_assets(route[1][2]-{"web/index.html"},verified_snow_paths=scope)
+            with self.assertRaises(ValueError):
+                r.projection_assets(route[1][2]|{"web/zpravy/15122026-014.html"},verified_snow_paths=scope)
             for path in ("web/unrelated.html","web/documents/existing.pdf"):
                 with self.assertRaises(ValueError):
                     r.route_delta(delta+[("M",path)],verified_publisher_paths=verified)
@@ -652,7 +666,8 @@ class RoutineTests(unittest.TestCase):
         helper=SimpleNamespace(api=api,fetch=lambda *a,**kw: calls.append("fetch"))
         with patch.object(r,"import_at",return_value=helper),patch.object(r.subprocess,"run",return_value=SimpleNamespace(returncode=0)), \
              patch.object(r,"comparison_base",return_value=source),patch.object(r,"changes_between",return_value=[]):
-            prior,actual,base,plan=r.find_baseline(Path("synthetic"),current)
+            prior,actual,base,plan,snow=r.find_baseline(Path("synthetic"),current)
+        self.assertEqual(snow,frozenset())
         self.assertEqual((actual,base),(source,source))
         self.assertEqual(plan,("new",(set(),set(),set())))
         self.assertTrue(any(x.endswith("page=2") for x in calls))
