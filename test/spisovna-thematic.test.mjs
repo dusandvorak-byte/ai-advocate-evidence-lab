@@ -3,7 +3,7 @@ import {project,verifiedPublicationDate,classifyRecord,classificationSummary} fr
 
 import {createHash} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
-const reviewedFiles=Object.freeze({"explorer/app.mjs":["abf91ac30a569a95fe9c97352c4e6772af0503a5a0cfdbcd97d68bbbf0d186b2","b078fb7f2f3e7d3d6f563d031c05515d35921ed96e9f747b825cd1ef838407d2"],"explorer/thematic.mjs":["58a1d803cf21970fc11c93eb5eb4048d33cb57ef3443ac275f23cdf3958105b2","6d97dcccf121b0ae818aa7fe4fe693c8d568e82bfa9c22b36b8cef21bd7a8913"],"explorer/registry.mjs":["a31ab81055f78100546ef5605ca8fa574155ab853e5121c08438e99751f7a9ac","9983a1b6cadb7755441743e7d98d6c91a534c131f82b639c4b09dab870b6295d"],"live-dockets.js":["800044e26963c57e5860b4b5b70969b5620ec632d5aac30142a87d89cf48048d","7cadcb88d297c626af90c75b4e0930bb5347bb05f25dce5030a774638a71fd4f"]});
+const reviewedFiles=Object.freeze({"explorer/app.mjs":["abf91ac30a569a95fe9c97352c4e6772af0503a5a0cfdbcd97d68bbbf0d186b2","b078fb7f2f3e7d3d6f563d031c05515d35921ed96e9f747b825cd1ef838407d2"],"explorer/thematic.mjs":["4d29d7d413ff7409bdfef490209506335c28494771b7025554e5b7a70745fc00","fa6efb860466107a592da0a2c1cd1780c9bf3c36e19082e8026bf3812fd613e9"],"explorer/registry.mjs":["e6116636e99142ce28b8d824842e885fbb7ab0fbce9493afd28bf4f4903de4ae","fb72bbc4c4b3e3fd1e2614ee12bd6e3f20abcb779de3e1106c98f154587bd5fc"],"live-dockets.js":["800044e26963c57e5860b4b5b70969b5620ec632d5aac30142a87d89cf48048d","7cadcb88d297c626af90c75b4e0930bb5347bb05f25dce5030a774638a71fd4f"]});
 const digest=b=>createHash('sha256').update(b).digest('hex');
 const expectedOptions=['--loader=js','--charset=utf8','--target=esnext','--legal-comments=inline','--minify'];
 const lexicalSources=new Map();

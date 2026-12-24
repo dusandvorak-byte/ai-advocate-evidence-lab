@@ -117,3 +117,19 @@ test('existing runtime still admits independent appeals and never turns attachme
  const f=fixture(),d=f.canonical.documents.find(x=>x.id==='doc-out-c');d.document_type='appeal';assert.equal(run(f).slalom.rows.length,4);
  d.document_type='user_submission_attachment';assert.throws(()=>run(f),/reviewed filing/);
 });
+test('same canonical semantic evidence reaches Explorer drawer/graph without promoting raw response to a remedy',async()=>{
+ const {project}=await import('../web/explorer/registry.mjs');
+ const {relationEvidenceLabel,evidenceRelations,graphProjection}=await import('../web/explorer/document-evidence.mjs');
+ const f=fixture(),a=run(f);
+ const unified=structuredClone(f.unified);
+ for(const u of unified.documents){const d=f.canonical.documents.find(x=>x.id===u.id);Object.assign(u,{institution_id:d.institution_id,document_type:d.document_type,side:d.submission_side,title_cs:d.user_title,title_en:d.title_en})}
+ const docs=project(unified,a.canonical,f.institutions);
+ const source=docs.find(d=>d.id==='doc-out-c'),target=docs.find(d=>d.id==='doc-state-b');
+ assert.match(relationEvidenceLabel(source,'reakce_na',target,'cs'),/^Procesní vyjádření/);
+ assert.match(relationEvidenceLabel(source,'reakce_na',target,'en'),/^Procedural reply/);
+ assert.match(evidenceRelations(source,docs).outgoing.find(r=>r.target.id===target.id).kind,/Procesní vyjádření/);
+ assert.match(graphProjection(source,docs).items.find(x=>x.doc.id===target.id).edges[0].label,/Procesní vyjádření/);
+ const held=docs.find(d=>d.id==='doc-out-d');assert(!held.registerLinks.some(x=>x.target===target.id));
+ const invalid=structuredClone(target);invalid.godotRelationEvidence[0].witness.pdf_sha256='0'.repeat(64);
+ assert.match(relationEvidenceLabel(source,'reakce_na',invalid,'cs'),/význam nedoložen/);
+});
