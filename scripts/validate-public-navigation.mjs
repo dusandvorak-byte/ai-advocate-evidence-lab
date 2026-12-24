@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
-import { recordIssueDate } from './render-latest-records.mjs';
+import { recordIssueDate, recordDisplayDate } from './render-latest-records.mjs';
+import { hasAttachmentContext } from './attachment-record-date.mjs';
 
 const ANCHORED_FILINGS = [
   'doc-cz-ekk-2026-11-03-nsz-dukazni-doplneni',
@@ -14,7 +15,7 @@ export function validateCanonicalLatest(text,documents,name='homepage'){
   const errors=[];
   const fail=msg=>errors.push(name+' '+msg);
   const rows=documents.filter(d=>d.release_excluded!==true)
-    .map(d=>({d,date:recordIssueDate(d)}))
+    .map(d=>({d,date:recordDisplayDate(d),issue:recordIssueDate(d)}))
     .sort((a,b)=>(b.date??'').localeCompare(a.date??'')||a.d.id.localeCompare(b.d.id));
   const section=text.indexOf('<section id="latest-records"');
   const end=text.indexOf('<p class="latest-chronology-link">',section);
@@ -28,13 +29,25 @@ export function validateCanonicalLatest(text,documents,name='homepage'){
   const groups=t=>[...t.matchAll(/<section[^>]*data-timeline-date="([^"]+)"[^>]*>/g)].map(m=>m[1]);
   if(JSON.stringify(groups(panel))!==JSON.stringify(dates)||JSON.stringify(groups(visible))!==JSON.stringify(dates.slice(0,3)))fail('date groups mismatch');
   if((dates.length>3||rows.some(r=>!r.date))&&!panel.includes('<details class="latest-record-older"><summary>'))fail('missing collapsed native disclosure');
+  const expectedGroups=new Map();
+  for(const row of rows){
+    const key=row.date??'';
+    if(!expectedGroups.has(key))expectedGroups.set(key,[]);
+    expectedGroups.get(key).push(row.d.id);
+  }
+  const actualGroups=[...panel.matchAll(/<section class="state-attachments dated-release recent-release" (?:data-timeline-date="([^"]+)"|data-undated="true")>[\s\S]*?<\/section>/g)]
+    .map(m=>[m[1]??'', [...m[0].matchAll(/<article class="latest-record-card" data-document-id="([^"]+)"/g)].map(c=>c[1])]);
+  if(JSON.stringify(actualGroups)!==JSON.stringify([...expectedGroups]))fail('date group membership mismatch');
   const byId=new Map(rows.map(r=>[r.d.id,r]));
   const norm=p=>typeof p==='string'?p.replace(/^\//,''):'';
   for(const [,id,attrs,body] of cards){
     const row=byId.get(id);
     if(!row){fail('unknown card '+id);continue;}
     const issue=attrs.match(/data-issue-date="([^"]+)"/)?.[1]??null;
-    if(issue!==row.date)fail('issue date mismatch: '+id);
+    if(issue!==row.issue)fail('issue date mismatch: '+id);
+    const covering=attrs.match(/data-covering-date="([^"]+)"/)?.[1]??null;
+    const expectedCovering=hasAttachmentContext(row.d)?row.d.timeline_date:null;
+    if(covering!==expectedCovering)fail('covering date mismatch: '+id);
     const doc=row.d,pdf=norm(doc.public?.pdf),detail=norm(doc.public?.html);
     const hrefs=[...body.matchAll(/href="([^"]+)"/g)].map(m=>m[1]);
     const expected=pdf||detail;
