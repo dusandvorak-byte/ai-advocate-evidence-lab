@@ -159,6 +159,36 @@ class RoutineTests(unittest.TestCase):
         with patch.object(r,"git",side_effect=wrong_other):
             self.assertFalse(r.reviewed_a10_readonly_paths("base","head",full))
 
+    def test_a10_policy_prepare_exact_successor_does_not_authorize_publication(self):
+        # d21140a9 exact successful normal baseline, then narrow preparation
+        # transport/diagnostics correction. No new proof-source exception.
+        delta=list(r.A10_POLICY_PREPARE_DELTA)
+        self.assertEqual(len(delta),3)
+        def fake_git(*args):
+            commit,rel=args[1],args[-1]
+            before,after=next(v for k,v in r.A10_POLICY_PREPARE_DELTA.items() if k[1]==rel)
+            return ("100644 blob "+(before if commit=="base" else after)+"\t"+rel+"\n").encode()
+        with patch.object(r,"git",side_effect=fake_git):
+            exact=r.reviewed_a10_policy_prepare_paths("base","head",delta)
+            self.assertEqual(exact,{rel for _,rel in delta})
+            full=delta+[("M","scripts/routine_publication.py")]
+            self.assertEqual(r.route_delta(full,reviewed_a10_policy_prepare_paths=exact)[1][:2],(set(),set()))
+            self.assertFalse(r.reviewed_a10_policy_prepare_paths("base","head",delta[:-1]))
+            for invalid in [("M",self.p),("M","project-memory/private-redaction-policy-contract.json"),("A",".release/cannainsider-capsule-authorization.json")]:
+                with self.subTest(invalid=invalid),self.assertRaises(ValueError):
+                    r.route_delta(full+[invalid],reviewed_a10_policy_prepare_paths=exact)
+        for _,target in delta:
+            for replacement in ("100755","120000","0000000000000000000000000000000000000000"):
+                def altered(*args):
+                    value=fake_git(*args)
+                    if args[1]=="head" and args[-1]==target:
+                        if len(replacement)==6: return value.replace(b"100644",replacement.encode(),1)
+                        return b"100644 blob "+replacement.encode()+b"\t"+target.encode()+b"\n"
+                    return value
+                with self.subTest(target=target,replacement=replacement),patch.object(r,"git",side_effect=altered):
+                    self.assertFalse(r.reviewed_a10_policy_prepare_paths("base","head",delta))
+        with self.assertRaises(ValueError):r.route_delta(delta)
+
     def test_publisher_technical_boundary(self):
         delta=list(r.PUBLISHER_TECHNICAL_DELTA)
         def fake_git(*args):
