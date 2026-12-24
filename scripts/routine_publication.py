@@ -620,6 +620,40 @@ def verified_snow_handoff(base,head,commit,parent,cap,raw_capsule,seen):
                         "retained web comparison endpoint differs")
 
 
+def exact_a10_worker_source(source,parent,delta):
+    """Authenticate ONLY the isolated A10 successor-Worker inventory against
+    the existing protected review artifact and exact old #483 receipt. This
+    admits no PDF, registry, code, deployment or provider mutation."""
+    require(len(delta)==1 and delta[0][0] in ("A","M") and delta[0][1]==PUBLISHER_SOURCE+"a10-worker-ready20.json",
+            "A10 Worker inventory is not isolated")
+    transport=import_at("a10_transport_review",ROOT/"cannainsider3/a10-transport-contract.py")
+    a10=transport.a10_module()
+    sync=import_at("a10_protected_artifact_reader",ROOT/"cannainsider3/sync-public-mirrors.py")
+    path=transport.INVENTORY_PATH
+    require(re.fullmatch(rb"100644 blob [a-f0-9]{40}\t"+re.escape(path.encode())+rb"\n",git("ls-tree",source,"--",path)),
+            "A10 Worker inventory not a regular Git blob")
+    inventory_raw=git("show",source+":"+path);inventory=transport.load(inventory_raw)
+    require(set(inventory)=={"schema_version",transport.KIND} and type(inventory["schema_version"]) is int and inventory["schema_version"]==1,
+            "A10 Worker source schema differs")
+    scope=inventory[transport.KIND]
+    require(scope.get("runtime_builder_sha")==parent and type(scope.get("protected_review_run")) is int and scope["protected_review_run"]>0,
+            "A10 Worker source is not exact reviewed builder child")
+    run_id=scope["protected_review_run"];run=sync.run_checked(run_id,".github/workflows/cannainsider-publish.yml")
+    require(run.get("head_sha")==parent and run.get("event")=="workflow_dispatch","A10 Worker protected review producer differs")
+    n=run["run_attempt"];jobs=sync.api(f"actions/runs/{run_id}/attempts/{n}/jobs?per_page=100")
+    selected=[j for j in jobs["jobs"] if j["name"]=="a11-protected-review"]
+    require(jobs["total_count"]==len(jobs["jobs"])<=100 and len(selected)==1 and selected[0]["conclusion"]=="success"
+            and any(st["name"]=="Exact A10 Worker protected read-only review and bundle build" and st["conclusion"]=="success" for st in selected[0]["steps"]),
+            "A10 Worker protected exact review job differs")
+    proof=sync.trusted_artifact(run_id,f"a10-worker-proof-{run_id}-{n}","proof.json")
+    candidate=sync.trusted_artifact(run_id,f"a10-worker-inventory-{run_id}-{n}","inventory-candidate.json")
+    require(candidate==inventory_raw and hashlib.sha256(proof).hexdigest()==scope["protected_review_sha256"],"A10 Worker inventory differs from exact protected review")
+    prior,manifest=a10.protected_prior(sync)
+    ledger=git("show",source+":"+a10.LEDGER_PATH)
+    require(ledger==git("show",parent+":"+a10.LEDGER_PATH)
+            and scope==transport.reviewed_scope(ledger,manifest,parent,proof),"A10 Worker source evidence differs")
+    return transport,ledger,inventory_raw,manifest,parent,proof
+
 def verified_publisher_handoff(base,head,changes):
     """Return only paths proven by the existing Publisher capsule contract.
 
@@ -642,6 +676,18 @@ def verified_publisher_handoff(base,head,changes):
             raw_capsule=git("show",commit+":"+PUBLISHER_CAPSULE)
             raw_auth=git("show",commit+":"+PUBLISHER_AUTH)
             typed=capsule_contract.parse(raw_capsule)
+            if "public_copy_sha_reconciliation_worker_20_v1" in typed:
+                require(parent==typed.get("source_sha"),"A10 Worker authorization is not immediate source child")
+                source_parents=git("rev-list","--parents","-n","1",parent).decode().split()
+                require(len(source_parents)==2,"A10 Worker source is not single-parent")
+                builder=source_parents[1]
+                transport,ledger,inventory,manifest,builder,proof=exact_a10_worker_source(parent,builder,changes_between(builder,parent))
+                for path in (PUBLISHER_CAPSULE,PUBLISHER_AUTH):
+                    require(re.fullmatch(rb"100644 blob [a-f0-9]{40}\t"+re.escape(path.encode())+rb"\n",
+                        git("ls-tree",commit,"--",path)),"A10 Worker authorization path not regular Git blob")
+                transport.verify_capsule(raw_capsule,raw_auth,ledger,inventory,manifest,builder,proof)
+                covered.update(paths)
+                continue
             if "public_copy_sha_reconciliation_20_v1" in typed:
                 # Exact typed D1-only metadata handoff is neither ordinary PDF
                 # append nor a legacy publication authorization. Authenticate
@@ -682,6 +728,11 @@ def verified_publisher_handoff(base,head,changes):
         else:
             require(paths and all(rel.startswith(PUBLISHER_SOURCE) for rel in paths),"Publisher transaction changes unrelated paths")
             require(all(status in ("A","M","D") for status,_ in delta),"invalid Publisher source status")
+            a10_worker_path=PUBLISHER_SOURCE+"a10-worker-ready20.json"
+            if any(path==a10_worker_path for _,path in delta):
+                exact_a10_worker_source(commit,parent,delta)
+                covered.update(paths)
+                continue
             a10_path=PUBLISHER_SOURCE+"a10-ready20.json"
             if any(path==a10_path and status in ("A","M") for status,path in delta):
                 a10=import_at("publisher_a10_exact",ROOT/"cannainsider3/a10-same-worker-transaction.py")

@@ -221,3 +221,166 @@ def verify_exact_delta(cap,prior,target_registry,public_prior,ledger_raw,receipt
     req(corrected_registry(cap,prior,public_prior,ledger_raw,receipt_raw)==target_registry,
         'unexpected relation-only registry delta')
     return 'relation_metadata_review_only'
+
+# Review-only A11 combined source profile: 64 rows, 108 endpoint hashes, three
+# references, 14 distinct new relation pairs, and recipient evidence. It is not
+# a generic patch operation; all raw ledger bytes are independently pinned.
+# Important: the existing serialized Publisher still denies this source scope.
+# A protected proof must bind authoritative D1 and exact receipt, and an exact
+# owner authorization / runtime activation successor must be separately reviewed.
+A11_COMBINED_SHA='580e7e76a930973d056fe101e5ace13ffc87bac9baf90e34516fee47908f6e05'
+A11_COMBINED_RECEIPT_SHA='6d70268c01e57ac472f60b438daf4d3e015f31d8be021a9c117768efa906ba8d'
+A11_COMBINED_REVIEW_RUN=51562596523
+A11_COMBINED_BASE_PINS={
+ 'release':'ec27c971c6a060b6e1f0468b89bb8aced1285fb9aa06da6621636c94eb34cb1d',
+ 'canonical':'165221d9d1c800289814cbabb6a5c1ee2d0eb1e9abfff59bccc0f66d6d9eb93e',
+ 'registry':'d1a5f94af9979089362ac1f66fabe79d8f34e4c8f89c3c12671abb73b5e4c833',
+ 'slalom':'498bd8de6ad54b651f4ba6461952b548870b086251e370cefc402f922932e1a8',
+ 'institutions':'041b6bf4e68ee8126c7aa8dd765dd1aebcd62a5d2e72c7d5ef36ee18d5828d65',
+}
+A11_FIELDS={'reference','relations','godot_relation_evidence_v1','recipients'}
+A11_STATE_SEMANTICS={'DIRECT_DECISION','DIRECT_RESPONSE','DIRECT_RESPONSE_MULTI','PARTIAL_RESPONSE','PROCEDURAL_STEP','PARTIAL_ROUTING','ROUTING','PROCEDURAL_ACK','RECAPITULATION'}
+A11_OWN_SEMANTICS={'PROCEDURAL_REPLY','PROCEDURAL_SUPPLEMENT','REMEDY_SUPPLEMENT','SUPERVISORY_REQUEST','FORMAL_REMEDY','JUDICIAL_CHALLENGE','PROCEDURAL_COMPLAINT','OBJECTION_TO_HANDLING','EVIDENCE_CONTEXT'}
+
+def a11_public_anchor(ledger_raw,receipt_raw,raw):
+    """Only the independently observed pre-A10 #483 public predecessor.
+    After ANY release, rebind to actual protected successor receipt before
+    considering a write; a matching selected row alone cannot authorize it.
+    """
+    req(digest(ledger_raw)==A11_COMBINED_SHA and digest(receipt_raw)==A11_COMBINED_RECEIPT_SHA,
+        'A11 sealed reviewed ledger or prior receipt differs')
+    req(set(raw)==set(A11_COMBINED_BASE_PINS) and all(digest(raw[k])==v for k,v in A11_COMBINED_BASE_PINS.items()),
+        'A11 stale or mismatched public predecessor; exact rebind required')
+    ledger,receipt=load(ledger_raw),load(receipt_raw);state=load(raw['release']);pins=ledger['predecessor']
+    req(ledger['schema']=='cannainsider_a11_combined_exact_source_review_v1' and ledger['authority']=='NONE_REVIEW_ONLY'
+        and pins['release_run']==A11_COMBINED_REVIEW_RUN and pins['receipt_sha256']==A11_COMBINED_RECEIPT_SHA
+        and all(pins[k+'_sha256']==v for k,v in A11_COMBINED_BASE_PINS.items())
+        and state['scope']=='d1-authoritative' and state['version']==pins['runtime_version']==receipt['runtime_version']
+        and state['runtime_revision']==pins['runtime_revision']==receipt['target_sha']
+        and state['runtime_snapshot_sha256']==pins['runtime_snapshot_sha256']
+        and receipt['status']=='live_readback_verified' and receipt['changed_documents']==receipt['downloaded_pdfs']==0
+        and [h['host'] for h in receipt['hosts']]==list(HOSTS)
+        and all(h['registry_count']==ledger['document_count']==492 for h in receipt['hosts']),
+        'A11 exact receipt/public predecessor scope differs')
+    canonical,unified,slalom,inst=(load(raw[k]) for k in ('canonical','registry','slalom','institutions'))
+    c,u=by_id(canonical),by_id(unified)
+    req(len(c)==len(u)==492 and set(c)==set(u) and unified['counts']['total']==492
+        and len(slalom['rows'])==349 and slalom['filings']==212 and slalom['projection_pending_count']==22,
+        'A11 unexpected public register/Slalom identity')
+    req(len(ledger['rows'])==64 and len(ledger['endpoints'])==108 and len(ledger['new_relations'])==14
+        and len(ledger['references'])==3 and len(ledger['holds']['exact_reference'])==2,
+        'A11 unexpected patch scope')
+    return ledger,canonical,{i['id'] for i in inst['institutions']}
+
+def a11_exact_review_projection(prior,ledger_raw,receipt_raw,public_raw):
+    """Pure local/protected dry-run candidate; returns no authority, no write.
+    `prior` is the authoritative registry snapshot, or public canonical for
+    local tests. Compare exact selected values and all reviewed endpoint
+    identities with the public anchor, preserve every raw-only field.
+    """
+    ledger,canonical,known=a11_public_anchor(ledger_raw,receipt_raw,public_raw)
+    old,pub=by_id(prior),by_id(canonical)
+    req(len(old)==len(pub)==492 and list(old)==list(pub),'A11 raw/public registry order or IDs differ')
+    endpoints={}
+    for e in ledger['endpoints']:
+        k=e['id'];req(k in old and k not in endpoints and match(PATH,'/'+e['pdf'])
+            and match(SHA,e['sha256']) and all(type(p) is int and p>0 for p in e['pages']),
+            'A11 unbound or repeated endpoint')
+        for r in (old[k],pub[k]):exact_pdf(r,{'pdf':'/'+e['pdf'],'sha256':e['sha256']})
+        for f in ('issue_date','submission_side','document_type','institution_id'):
+            req(old[k].get(f)==pub[k].get(f),'A11 raw/public endpoint context differs')
+        endpoints[k]=e
+    result=copy.deepcopy(prior);new=by_id(result);changes=set()
+    for row in ledger['rows']:
+        k=row['id'];req(k in endpoints and k not in changes and row['pdf']==endpoints[k]['pdf']
+            and row['sha256']==endpoints[k]['sha256'],'A11 row identity differs');changes.add(k)
+        seen=set()
+        for x in row['changes']:
+            f=x['field'];req(f in A11_FIELDS and f not in seen and type(x['before_present']) is bool,
+                'A11 unexpected or repeated field');seen.add(f)
+            for d in (old[k],pub[k]):
+                req((f in d)==x['before_present'] and d.get(f)==x['before'],
+                    'A11 exact predecessor field differs or already applied')
+            after=copy.deepcopy(x['after']);req(after!=x['before'],'A11 non-change')
+            if f=='reference':
+                req(old[k]['submission_side']==IN and old[k]['institution_id'] in known and not x['before_present']
+                    and isinstance(after,str) and 0<len(after)<=250,'A11 incorrect incoming reference')
+            elif f=='recipients':
+                req(old[k]['submission_side']==OUT and not x['before_present'] and isinstance(after,list) and after,
+                    'A11 incorrect recipient scope')
+                seen_actors=set()
+                for r in after:
+                    actor=r['institution_id'];e=r['recipient_evidence_v1']
+                    req(actor in known and actor not in seen_actors and r['role'] in ('primary','copy','through','simultaneous')
+                        and e['basis']=='source_page_review' and e['pdf_sha256']==row['sha256']
+                        and e['page'] in endpoints[k]['pages']
+                        and not any(q in r or q in e for q in ('dispatch','delivery','sent','delivered')),
+                        'A11 unbound recipient or transport inference');seen_actors.add(actor)
+            elif f=='relations':
+                before=x['before'] or []
+                req(isinstance(after,list) and len(after)>len(before) and after[:len(before)]==before,
+                    'A11 must preserve all existing relations in order')
+                for rel in after[len(before):]:req(set(rel)=={'type','target_id'} and rel['type'] in ('reakce_na','souvisi')
+                    and rel['target_id'] in endpoints and rel['target_id']!=k,'A11 invalid new relation')
+            else:
+                req(old[k]['submission_side']==IN and not x['before_present'] and isinstance(after,list) and after,
+                    'A11 incorrect semantic annotation scope')
+                seen_pairs=set()
+                for a in after:
+                    related=a['related_id'];field=a['field'];w,o=a['witness'],a['other'];pair=(field,related)
+                    req(related in endpoints and old[related]['submission_side']==OUT and pair not in seen_pairs
+                        and a['basis']=='source_page_review' and a['semantic'] in (A11_STATE_SEMANTICS if field=='reaction' else A11_OWN_SEMANTICS if field=='remedy' else {})
+                        and {w['document_id'],o['document_id']}=={k,related} and w['document_id']!=o['document_id']
+                        and w['pdf_sha256']==endpoints[w['document_id']]['sha256'] and o['pdf_sha256']==endpoints[o['document_id']]['sha256']
+                        and w['page'] in endpoints[w['document_id']]['pages']
+                        and (a['semantic']!='JUDICIAL_CHALLENGE' or w['document_id']==related),
+                        'A11 invalid semantic proof, direction, or witness');seen_pairs.add(pair)
+            new[k][f]=after
+    pairsets=set()
+    for p in ledger['new_relations']:
+        s,t=p['source']['id'],p['target']['id'];k=frozenset((s,t));req(s in endpoints and t in endpoints and s!=t and k not in pairsets,
+            'A11 duplicate or inverse new relation');pairsets.add(k)
+        for e in (p['source'],p['target']):
+            pin=endpoints[e['id']];req(e['pdf']==pin['pdf'] and e['sha256']==pin['sha256'] and e['page'] in pin['pages'],
+                'A11 missing paired source and target evidence')
+        for a,b in ((s,t),(t,s)):
+            req(old[a].get('relations',[])==pub[a].get('relations',[]) and not any(target(r)==b for r in old[a].get('relations',[])),
+                'A11 existing or inverse relation appears in raw predecessor')
+        req([r for r in new[s].get('relations',[]) if target(r)==t]==[{'type':p['type'],'target_id':t}]
+            and not any(target(r)==s for r in new[t].get('relations',[])),
+            'A11 exact single new relation delta differs')
+    # Check all changed fields exactly and preserve every other raw and root field.
+    req(len(changes)==64 and len(pairsets)==14 and list(new)==list(old),'A11 delta inventory differs')
+    return result
+
+def verify_a11_exact_review_delta(prior,candidate,ledger_raw,receipt_raw,public_raw):
+    req(a11_exact_review_projection(prior,ledger_raw,receipt_raw,public_raw)==candidate,
+        'A11 unexpected unrelated or source-proof delta')
+    return 'a11_combined_exact_source_review_only'
+
+A11_COMBINED_PRIOR_MANIFEST_SHA='bbc934e756f04aac7f78abf34c63d8d7ad3fb39d89fc0de5a9b8b1a808688ed9'
+
+def a11_retained_manifest_review(prior,corrected,manifest_raw,ledger_raw,receipt_raw,public_raw):
+    """Derive exact retained mirror candidate for a future NEW Worker.
+    19 of 64 rows exist in the Worker retained manifest; same-Worker staging
+    would silently desynchronize future retire/append checks. Preserve all PDF
+    paths, sizes, object keys, prior manifest members, provenance and root keys.
+    """
+    req(digest(manifest_raw)==A11_COMBINED_PRIOR_MANIFEST_SHA,'stale A11 retained manifest')
+    ledger,_,_=a11_public_anchor(ledger_raw,receipt_raw,public_raw)
+    verify_a11_exact_review_delta(prior,corrected,ledger_raw,receipt_raw,public_raw)
+    prev,new=by_id(prior),by_id(corrected);approved={r['id'] for r in ledger['rows']}
+    manifest=load(manifest_raw);output=copy.deepcopy(manifest);ids=set();changed=set()
+    strip_origin=lambda r:{k:v for k,v in r.items() if k!='publication_origin'}
+    req(len(manifest['documents'])==99,'unexpected A11 retained manifest membership')
+    for old_entry,entry in zip(manifest['documents'],output['documents']):
+        k=entry['canonical']['id'];req(k in prev and k not in ids and strip_origin(prev[k])==old_entry['canonical'],
+            'retained A11 manifest differs from authoritative prior: '+k);ids.add(k)
+        if k in approved:
+            entry['canonical']=strip_origin(new[k]);changed.add(k)
+        else:req(entry==old_entry,'unexpected unrelated manifest change')
+        req({f:v for f,v in entry.items() if f!='canonical'}=={f:v for f,v in old_entry.items() if f!='canonical'}
+            and entry['canonical']['public']==old_entry['canonical']['public'],
+            'A11 manifest object or PDF identity changed')
+    req(len(changed)==19 and changed==ids&approved,'A11 exact 19 retained mirror delta differs')
+    return output

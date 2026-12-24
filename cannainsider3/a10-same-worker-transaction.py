@@ -776,6 +776,11 @@ def final_phase(sync,env):
 
 def main():
     p=argparse.ArgumentParser();p.add_argument('--phase',required=True,choices=('verify','git','dryrun','apply','final'));phase=p.parse_args().phase
+    # Exact same-Worker apply was independently proven unable to serve the
+    # corrected projection (old transport SHA guard). Preserve historical
+    # verification/read-only and rollback primitives, never dispatch this
+    # failed route again. The new typed Worker successor needs new approval.
+    require(phase!='apply','legacy same-Worker A10 apply permanently held; use exact new reviewed Worker capsule')
     sync=load_module('a10_sync',HERE/'sync-public-mirrors.py');env=os.environ
     if phase in ('verify','git'):result=protected_git_phase(sync,env,phase)
     elif phase=='final':result=final_phase(sync,env)

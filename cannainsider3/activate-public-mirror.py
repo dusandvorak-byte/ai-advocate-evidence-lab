@@ -1648,7 +1648,13 @@ def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_
             install_cover_chronology(work,code_commit,editorial_module)
             install_context_chronology(work,editorial_module,ch_revised=ch01_ch02_revised_manifest(candidate_bytes))
             restoration_manifest=json.loads(candidate_bytes,object_pairs_hook=sync.capsule_contract.unique)
-            restoration_files=set()
+            # Exact A10 marker, if present, follows the existing retained
+            # manifest across future builds. No marker means the historical
+            # predecessor bundle and generated file inventory remain exact.
+            a10_transport_spec=importlib.util.spec_from_file_location("a10_transport_contract",HERE/"a10-transport-contract.py")
+            a10_transport_contract=importlib.util.module_from_spec(a10_transport_spec)
+            a10_transport_spec.loader.exec_module(a10_transport_contract)
+            restoration_files=a10_transport_contract.install_worker(work,restoration_manifest)
             if restoration_contract.validate_manifest(restoration_manifest):
                 adapter=work/"cannainsider3/archive-restoration.mjs"
                 require(not adapter.exists(),"restoration adapter already exists in pinned runtime")
@@ -1988,7 +1994,7 @@ def predecessor_editorial_digest(prior,run_id,head,rebuild):
     return sha(rebuilt)
 
 
-def read_editorial_overlay(web,artifact,prior_version,prior_release,prior_run,git_reader=git_file,*,prior_overlay=None,catalog_read=None,a35_read=None):
+def read_editorial_overlay(web,artifact,prior_version,prior_release,prior_run,git_reader=git_file,*,prior_overlay=None,catalog_read=None,a35_read=None,a11_recovery_version=None):
     raw=sync.api("actions/artifacts/"+str(artifact["id"])+"/zip",raw=True)
     require(0<len(raw)<=8*1024*1024 and sha(raw)==web["artifact_sha256"],"protected editorial ZIP digest differs")
     with zipfile.ZipFile(io.BytesIO(raw)) as z:
@@ -2021,17 +2027,25 @@ def read_editorial_overlay(web,artifact,prior_version,prior_release,prior_run,gi
         require(set(previous)==set(editorial_payload.A35_CATALOG_PATHS) and set(manifest)==set(editorial_payload.HOME_LAYOUT_PATHS)
             and {p for p in previous if previous[p]["sha256"]!=manifest[p]["sha256"]}|{editorial_payload.HOME_LAYOUT_PATH}==allowed,
             "shared home stylesheet enrollment differs from exact 18-to-19 scope")
+    # A11 recovery may observe the authenticated old OR exact inactive
+    # successor now serving. Only unchanged retained catalog/A35 invariants
+    # can use that peer; artifact proof remains bound to actual prior version.
+    if a11_recovery_version is not None:
+        require(UUID.fullmatch(a11_recovery_version) and set(previous)==set(manifest)==set(editorial_payload.HOME_LAYOUT_PATHS)
+            and all(previous[p]["sha256"]==manifest[p]["sha256"] and previous[p]["size"]==manifest[p]["size"] for p in (catalog,a35)),
+            "A11 recovery peer may verify only unchanged retained extensions")
+    observed_version=a11_recovery_version or prior_version
     if catalog in manifest:
         read=catalog_read or read_recipient_public
         expected=editorial_payload.CATALOG_SHA256 if catalog in previous else editorial_payload.CATALOG_PRIOR_SHA256
         for host in sync.HOSTS:
             raw,version=read(host,"/"+catalog)
-            require(version==prior_version and sha(raw)==expected,"prior live institution catalog differs")
+            require(version==observed_version and sha(raw)==expected,"prior live institution catalog differs")
     if a35 in manifest:
         read=a35_read or read_public
         expected=editorial_payload.A35_SHA256 if a35 in previous else editorial_payload.A35_PRIOR_SHA256
         for host in sync.HOSTS:
-            raw,headers=read(host,"/"+a35,prior_version)
+            raw,headers=read(host,"/"+a35,observed_version)
             require(sha(raw)==expected and "javascript" in headers.get("Content-Type","").lower(),
                     "prior live translation script differs")
     descriptor={"design_source_sha":source,"payload_source_sha":source,"audit_run":web["audit_run"],
@@ -2332,16 +2346,24 @@ def materialize_web_asset_delta(target_release,entries,dest):
         out=dest/rel;out.parent.mkdir(parents=True,exist_ok=True);out.write_bytes(data)
     return {p:sha((dest/p).read_bytes()) for p in sorted(entries)}
 
-def audited_web_anchor(capsule,authorization_ref=None,raw_capsule=None):
-    """Authenticate the exact trusted Evidence Lab audit artifact, never gh-pages."""
-    web=capsule.get("web_assets")
-    if not web:return None,{}
+def trusted_web_audit_artifact(web):
+    """Shared read-only evidence identity for established web and exact A11 lanes.
+    Caller still MUST verify its matching protected authorization and scope.
+    """
     run=sync.run_checked(web["audit_run"],sync.AUDIT)
     require(run.get("head_sha")==web["source_sha"],"trusted web audit source differs")
     result=sync.api("actions/runs/"+str(web["audit_run"])+"/artifacts?per_page=100")
     name="trusted-public-tree-"+web["source_sha"]
     rows=[x for x in result.get("artifacts",[]) if x.get("name")==name and not x.get("expired")]
     require(len(rows)==1 and rows[0].get("digest")=="sha256:"+web["artifact_sha256"],"trusted web artifact identity differs")
+    return rows[0]
+
+
+def audited_web_anchor(capsule,authorization_ref=None,raw_capsule=None):
+    """Authenticate the exact trusted Evidence Lab audit artifact, never gh-pages."""
+    web=capsule.get("web_assets")
+    if not web:return None,{}
+    artifact=trusted_web_audit_artifact(web)
     if authorization_ref is not None:
         # The single direct Publisher exact protected-main authorization
         # binds the full capsule, including audit source, run, ZIP digest and
@@ -2353,7 +2375,7 @@ def audited_web_anchor(capsule,authorization_ref=None,raw_capsule=None):
         auth=sync.json_raw(".release/evidence-lab-publication-authorization.json",sync.branch("main"))
         require(auth.get("authorized") is True and auth.get("authorization_scope")=="publish-evidence-lab-gh-pages"
                 and auth.get("authorized_target_sha")==web["source_sha"],"web assets lack exact Evidence Lab authorization")
-    return web,rows[0]
+    return web,artifact
 
 EDITORIAL_ASSET_PATHS=frozenset({
     'en.html',
@@ -3339,9 +3361,62 @@ def verify_recipient_staged_rows(ctx,cap,corrected,snapshot,stage,prior_record,t
     return prior,target
 
 
+def recipient_worker_first_switch(*,prior_worker,target_worker,prior,target,active,latest,pointer,
+                                  query,deploy,guard,readback,rollback_readback,worker_first_readback,recovering=False):
+    """A10 only: the exact successor Worker can serve both immutable pointers.
+    Never expose the old Worker to the target pointer. Recovery of an ambiguous
+    pre-CAS/rollback interruption restores the predecessor without new upload.
+    """
+    def state():
+        return recipient_classify_recovery(active(),latest(),pointer(),prior_worker,target_worker,prior,target)
+    def owned(expected):
+        guard();require(state()==expected,"A10 Worker-first ownership drift")
+    def restore():
+        guard();current=state()
+        require(current in ("prepared_inactive","pointer_switched_worker_inactive","worker_switched_pointer_prior","switched_pending_readback"),
+                "A10 foreign Worker-first rollback state")
+        if pointer()==target:
+            # Even a legacy unsafe combination is repaired by restoring D1
+            # before any Worker deployment. CAS is still exact and guarded.
+            recipient_compare_and_switch(query,guard,pointer,prior,target,rollback=True)
+        guard();current=state()
+        if current=="worker_switched_pointer_prior":
+            # The prior pointer is already restored; a failed successor proof
+            # must not prevent the known-safe old Worker from being restored.
+            owned("worker_switched_pointer_prior");deploy(prior_worker)
+        owned("prepared_inactive");require(rollback_readback() is True,"A10 predecessor readback not verified");owned("prepared_inactive")
+    guard();current=state()
+    if recovering and current in ("prior_live","prepared_inactive"):
+        require(rollback_readback() is True,"A10 predecessor readback not verified");owned(current);return None
+    if recovering and current in ("pointer_switched_worker_inactive","worker_switched_pointer_prior"):
+        restore();return None
+    require(current in ("prepared_inactive","switched_pending_readback"),"A10 foreign Worker-first state")
+    try:
+        if current=="prepared_inactive":
+            owned("prepared_inactive");deploy(target_worker)
+            owned("worker_switched_pointer_prior")
+            # Both hosts must return exact predecessor data from successor
+            # Worker, not merely a successful provider configuration update.
+            require(worker_first_readback() is True,"A10 intermediate readback not verified");owned("worker_switched_pointer_prior")
+            recipient_compare_and_switch(query,lambda:owned("worker_switched_pointer_prior"),pointer,prior,target)
+        owned("switched_pending_readback")
+        result=readback();require(result is True,"A10 target readback not verified");owned("switched_pending_readback")
+        return result
+    except Exception:
+        guard()
+        if state() in ("prepared_inactive","pointer_switched_worker_inactive","worker_switched_pointer_prior","switched_pending_readback"):
+            restore()
+            if recovering:return None
+        raise
+
+
 def commit_recipient_prepared(*, prior_worker,target_worker,prior,target,active,latest,pointer,
-                               query,deploy,guard,readback,rollback_readback):
+                               query,deploy,guard,readback,rollback_readback,worker_first_readback=None):
     """Run only for the existing serialized protected transaction after durable proof."""
+    if worker_first_readback is not None:
+        return recipient_worker_first_switch(prior_worker=prior_worker,target_worker=target_worker,prior=prior,target=target,
+            active=active,latest=latest,pointer=pointer,query=query,deploy=deploy,guard=guard,readback=readback,
+            rollback_readback=rollback_readback,worker_first_readback=worker_first_readback)
     def state():
         return recipient_classify_recovery(active(),latest(),pointer(),prior_worker,target_worker,prior,target)
     guard()
@@ -3656,8 +3731,12 @@ def recipient_stage_summary(ctx,cap,snapshot):
 
 
 def recover_recipient_prepared(*, prior_worker,target_worker,prior,target,active,latest,pointer,
-                                query,deploy,guard,readback,rollback_readback):
+                                query,deploy,guard,readback,rollback_readback,worker_first_readback=None):
     """Recover only this exact attempt. Never upload or retry an inactive, possibly rolled-back attempt."""
+    if worker_first_readback is not None:
+        return recipient_worker_first_switch(prior_worker=prior_worker,target_worker=target_worker,prior=prior,target=target,
+            active=active,latest=latest,pointer=pointer,query=query,deploy=deploy,guard=guard,readback=readback,
+            rollback_readback=rollback_readback,worker_first_readback=worker_first_readback,recovering=True)
     def state():
         return recipient_classify_recovery(active(),latest(),pointer(),prior_worker,target_worker,prior,target)
     guard()
@@ -5072,6 +5151,216 @@ def main():
         print(json.dumps({**report,**saved,"status":"worker_live_readback_verified","final_receipt_required":True}))
     finally:
         os.close(fd);lock.unlink()
+
+# A11 exact combined metadata review/activation seam. This is intentionally
+# not dispatched from CLI or new workflow until a post-A10 rebind, protected
+# proof, exact source/code review, and explicit capsule admission are in main.
+# Existing verify_capsule denies this unknown scope; do not broaden old lanes.
+
+def capture_a11_review_proof_inputs(*,ledger_raw,receipt_raw,manifest_raw,guard,active,latest,details,query,
+                                     protected_source_sha,run_id,run_attempt,public=read_public):
+    """Use the existing serialized Publisher read-only provider inputs only.
+    Returns a digest-only proof; neither this function nor its projection
+    writes Git, D1, PDF, R2, Worker versions, or production authorization.
+    """
+    tx=recipient_local_module('recipient-metadata-transaction');contract=sync.capsule_contract
+    mod=contract.relation_correction_module();guard()
+    require(sha(ledger_raw)==mod.A11_COMBINED_SHA and sha(receipt_raw)==mod.A11_COMBINED_RECEIPT_SHA
+            and sha(manifest_raw)==mod.A11_COMBINED_PRIOR_MANIFEST_SHA,"A11 exact sealed source/receipt/manifest differs")
+    receipt=mod.load(receipt_raw);version=active()
+    require(UUID.fullmatch(version) and latest()==version==receipt['runtime_version'],"A11 protected Worker predecessor differs")
+    module=verify_provider_worker_module(details(version),version,receipt['runtime_module_sha256'])
+    rows=query(RECIPIENT_D1_READ);require(isinstance(rows,list) and len(rows)==1,"A11 one exact active D1 snapshot required")
+    observed={}
+    for h in sync.HOSTS:
+        observed[h]={}
+        for k,path in tx.A11_PUBLIC_PATHS.items():
+            body,headers=public(h,path,version)
+            observed[h][k]=(body,headers.get('X-CannaInsider-Version'))
+    context=tx.capture_a11_review_context(contract,ledger_raw=ledger_raw,receipt_raw=receipt_raw,manifest_raw=manifest_raw,
+        provider_active=version,provider_latest=version,provider_module_sha256=module,d1_row=rows[0],public=observed)
+    guard();require(active()==latest()==version and query(RECIPIENT_D1_READ)==rows,"A11 predecessor changed during protected review")
+    for h in sync.HOSTS:
+        body,headers=public(h,tx.A11_PUBLIC_PATHS['release'],version)
+        require((body,headers.get('X-CannaInsider-Version'))==observed[h]['release'],"A11 public release moved during capture")
+    return tx.seal_a11_review_proof(context,protected_source_sha=protected_source_sha,run_id=run_id,run_attempt=run_attempt)
+
+
+def a11_verified_target_overlay(web,prior_receipt,prior_run,*,git_reader=git_file,catalog_read=None,a35_read=None,a11_recovery_version=None):
+    """Reuse unchanged exact retained-audit artifact and source Git readers.
+    No general mixed web lane. The reviewed final nine assets are pinned; all
+    ten remaining assets, including original heart, cover, catalog, and A35,
+    are preserved. The audit source may differ from the runtime builder source.
+    """
+    tx=recipient_local_module('recipient-metadata-transaction')
+    require(set(web)=={'source_sha','audit_run','artifact_sha256','paths'} and len(web['paths'])==19
+            and set(web['paths'])==set(editorial_payload.HOME_LAYOUT_PATHS),"A11 exact retained target inventory differs")
+    artifact=trusted_web_audit_artifact(web)
+    descriptor,overlay=read_editorial_overlay(web,artifact,prior_receipt['runtime_version'],prior_receipt['target_sha'],prior_run,
+        git_reader,prior_overlay=prior_receipt['editorial_overlay'],catalog_read=catalog_read,a35_read=a35_read,a11_recovery_version=a11_recovery_version)
+    previous=prior_receipt['editorial_overlay']['files'];next_files=descriptor['files']
+    require(set(previous)==set(next_files)==set(editorial_payload.HOME_LAYOUT_PATHS),"A11 retained inventory changed")
+    changed={p for p in previous if previous[p]!=next_files[p]}
+    # One combined audit is preferred. If exact compaction already reached
+    # production, only the seven remaining Explorer assets can differ.
+    expected=set(tx.A11_EXPECTED_WEB_DIGESTS)
+    remaining=expected-{'index.html','en.html'}
+    require(changed==expected or (changed==remaining and all(previous[p]['sha256']==tx.A11_EXPECTED_WEB_DIGESTS[p] for p in ('index.html','en.html'))),
+        "A11 exact nine (or already compacted seven) editorial delta differs")
+    require(all(next_files[p]['sha256']==digest for p,digest in tx.A11_EXPECTED_WEB_DIGESTS.items()),
+        "A11 target editorial bytes differ from reviewed UX candidate")
+    return descriptor,overlay
+
+
+def prepare_exact_reviewed_metadata_version(*,anchor,base_code_commit,prior_builder_sha,target_builder_sha,
+        prior_manifest,target_manifest,prior_manifest_sha256,target_manifest_sha256,prior_module_sha256,target_module_sha256,
+        prior_overlay,target_overlay,repo,wrangler,cfg,bindings,active,latest,details,metadata,configuration,upload,guard):
+    """Common inactive build/upload primitive after a typed caller has
+    authenticated its exact owner capsule, protected proof and prior receipt.
+    No data/capsule admission here; A10 SHA-only and A11 relation/role
+    semantics remain independent, and neither may use the generic append lane.
+    """
+    require(base_code_commit==sync.SLALOM_CODE and sync.COMMIT.fullmatch(prior_builder_sha or "")
+            and sync.COMMIT.fullmatch(target_builder_sha or "") and prior_builder_sha!=target_builder_sha
+            and sha(prior_manifest)==prior_manifest_sha256 and sha(target_manifest)==target_manifest_sha256
+            and prior_manifest_sha256!=target_manifest_sha256
+            and sync.SHA.fullmatch(prior_module_sha256 or "") and sync.SHA.fullmatch(target_module_sha256 or "")
+            and prior_module_sha256!=target_module_sha256 and isinstance(prior_overlay,bytes) and prior_overlay
+            and isinstance(target_overlay,bytes) and target_overlay,
+            "typed metadata inactive build identities differ")
+    guard();require(active()==latest()==anchor,"typed metadata prior is not sole active/latest")
+    old_details=details(anchor)
+    old_bundle=build_original_worker(repo,wrangler,cfg,prior_manifest,base_code_commit,prior_builder_sha,editorial_module=prior_overlay)
+    verify_provider_worker_module(old_details,anchor,prior_module_sha256,expected_bundle=old_bundle)
+    guard();require(active()==latest()==anchor,"typed metadata prior moved during original rebuild")
+    target_bundle=build_original_worker(repo,wrangler,cfg,target_manifest,base_code_commit,target_builder_sha,editorial_module=target_overlay)
+    require(target_bundle!=old_bundle and sha(target_bundle)==target_module_sha256,
+            "typed metadata exact approved target module differs")
+    guard();require(active()==latest()==anchor,"typed metadata prior moved during target build")
+    new=upload_strict_version(anchor,active,latest,metadata,upload,cfg,bindings,target_bundle,
+                              version_tag(target_manifest),guard,configuration=configuration)
+    actual=details(new);verify_provider_worker_module(actual,new,target_module_sha256,expected_bundle=target_bundle)
+    for key in ("assets","compatibility_date","compatibility_flags"):
+        require(actual.get(key)==old_details.get(key),"typed metadata provider version metadata differs: "+key)
+    guard();require(active()==anchor and latest()==new,"typed metadata inactive version ownership differs")
+    return new,target_module_sha256
+
+
+def prepare_a11_reviewed_inactive(*,capsule_raw,authorization_raw,proof_raw,context,prior_receipt,
+                           prior_manifest,target_overlay,target_overlay_descriptor,repo,wrangler,cfg,bindings,
+                           active,latest,details,metadata,configuration,upload,guard,git_reader=git_file):
+    """Future admitted exact A11 path uses existing strict Versions upload.
+    Import the prior builder from its AUTHENTICATED original source checkout,
+    never the currently modified HERE overlays. Build exact authorized new
+    source separately. Both builds use the established immutable boot/Slalom
+    baseline. No generic arbitrary `code_commit` or standalone deployment.
+    """
+    tx=recipient_local_module('recipient-metadata-transaction');contract=sync.capsule_contract
+    # This first check intentionally fails now (unknown scope); future exact
+    # typed admission and trusted protected proof must exist before any build.
+    cap=contract.verify_a11_capsule(capsule_raw,authorization_raw)
+    require(tx.A11_SCOPE in cap and cap['documents']==[],"A11 future exact capsule not admitted")
+    anchor=context['prior_worker_version'];guard()
+    require(active()==latest()==anchor and context['prior_manifest_sha256']==sha(prior_manifest)==prior_receipt['manifest_sha256']
+            and prior_receipt['runtime_version']==anchor and prior_receipt['target_sha']==context['prior_revision']
+            and (prior_receipt.get('mode')=='a10_metadata_worker_v1' and prior_receipt.get('runtime_builder_sha')==context['prior_builder_sha']
+                 and prior_receipt.get('prior_builder_sha')==context.get('a10_original_builder_sha')
+                 and context.get('original_worker_receipt_sha256')==contract.relation_correction_module().A11_COMBINED_RECEIPT_SHA
+                 or prior_receipt.get('mode')!='a10_metadata_worker_v1' and
+                    (prior_receipt['authorization_sha']==context['prior_builder_sha'] or prior_receipt.get('mode')=='a10_metadata_only'
+                     and context.get('original_worker_receipt_sha256')==contract.relation_correction_module().A11_COMBINED_RECEIPT_SHA))
+            and prior_receipt['code_commit']==context['base_code_commit']==sync.SLALOM_CODE
+            and prior_receipt['runtime_module_sha256']==context['prior_module_sha256'],"A11 protected predecessor runtime/build identity differs")
+    old_overlay=editorial_payload.retain_overlay_from_verified_receipt(prior_receipt,anchor,context['prior_module_sha256'],
+                                                                      active(),latest(),git_reader)
+    # Re-obtain target descriptor/module from the existing trusted audit
+    # transport, never accept an arbitrary caller-provided module.
+    verified_descriptor,verified_overlay=a11_verified_target_overlay(cap[tx.A11_SCOPE]['web_assets'],prior_receipt,context['prior_receipt_run'],git_reader=git_reader)
+    require(verified_descriptor==target_overlay_descriptor and verified_overlay==target_overlay,
+            "A11 target editorial artifact differs from authorized bytes")
+    cap=tx.a11_approved_activation_scope(contract,capsule_raw,authorization_raw,context=context,
+             proof_raw=proof_raw,prior_overlay=old_overlay,target_overlay=target_overlay,target_overlay_descriptor=target_overlay_descriptor)
+    scope=cap[tx.A11_SCOPE]
+    return prepare_exact_reviewed_metadata_version(anchor=anchor,base_code_commit=scope['base_code_commit'],
+        prior_builder_sha=scope['prior_builder_sha'],target_builder_sha=scope['target_builder_sha'],
+        prior_manifest=prior_manifest,target_manifest=context['target_manifest'],
+        prior_manifest_sha256=scope['prior_manifest_sha256'],target_manifest_sha256=scope['target_manifest_sha256'],
+        prior_module_sha256=scope['prior_module_sha256'],target_module_sha256=scope['target_runtime_module_sha256'],
+        prior_overlay=old_overlay,target_overlay=target_overlay,repo=repo,wrangler=wrangler,cfg=cfg,bindings=bindings,
+        active=active,latest=latest,details=details,metadata=metadata,configuration=configuration,upload=upload,guard=guard)
+
+
+def stage_a11_reviewed_snapshot(*,capsule_raw,authorization_raw,proof_raw,context,prior_overlay,target_overlay,target_overlay_descriptor,
+                                  authorization,revision,guard):
+    """Return existing immutable stage SQL only, never execute a query.
+    The future protected caller must verify the exact Git successor and owns
+    serialization; this function cannot be reached through today's parser.
+    """
+    tx=recipient_local_module('recipient-metadata-transaction');contract=sync.capsule_contract
+    cap,parts=tx.a11_stage_parts(contract,capsule_raw,authorization_raw,context=context,proof_raw=proof_raw,
+                                prior_overlay=prior_overlay,target_overlay=target_overlay,target_overlay_descriptor=target_overlay_descriptor)
+    require(sync.COMMIT.fullmatch(revision or '') and sync.COMMIT.fullmatch(authorization or '')
+            and revision!=context['prior_revision'],"invalid protected A11 target/authorization identity")
+    guard();d1=recipient_local_module('d1-runtime-state')
+    sql,snapshot=d1.recipient_stage_sql(parts,revision,authorization,context['target_manifest_sha256'],
+               context['prior_revision'],context['prior_snapshot_sha256'],context['document_count'])
+    require(snapshot==context['target_snapshot_sha256'],"A11 exact stage snapshot differs")
+    guard();return sql,snapshot
+
+
+def commit_a11_reviewed_prepared(*,capsule_raw,authorization_raw,proof_raw,context,prior_overlay,target_overlay,target_overlay_descriptor,
+        target_version,verified_target_module,prior_record,target_record,prior_identity,target_revision,authorization,
+        config_raw,run_id,run_attempt,read_durable,active,latest,pointer,query,deploy,details,guard,readback,recovering=False,resume_prepared=False):
+    """Reuse existing sole inactive Worker + serialized D1 CAS and rollback.
+    No independent retry upload, no alternate D1 writer or activation path.
+    Both old and target provider module identities + exact staged rows are
+    rechecked before entering the established commit function.
+    """
+    tx=recipient_local_module('recipient-metadata-transaction');contract=sync.capsule_contract
+    cap=tx.a11_approved_activation_scope(contract,capsule_raw,authorization_raw,context=context,proof_raw=proof_raw,
+                                         prior_overlay=prior_overlay,target_overlay=target_overlay,target_overlay_descriptor=target_overlay_descriptor)
+    scope=cap[tx.A11_SCOPE];guard()
+    # Durable remote attempt and state must be byte-exact BEFORE any pointer
+    # or deployment operation; future dispatcher supplies existing trusted
+    # artifact reader rather than accepting a local file or state flag.
+    tx.verify_a11_durable_state(contract,cap,capsule_raw,context,proof_raw,authorization=authorization,
+        revision=target_revision,config_raw=config_raw,target_version=target_version,target_module=verified_target_module,
+        run_id=run_id,run_attempt=run_attempt,read_durable=read_durable)
+    guard()
+    require(UUID.fullmatch(target_version or '') and target_version!=context['prior_worker_version']
+            and sync.SHA.fullmatch(verified_target_module or '') and verified_target_module!=scope['prior_module_sha256'],
+            "A11 target provider identity differs")
+    verify_provider_worker_module(details(context['prior_worker_version']),context['prior_worker_version'],scope['prior_module_sha256'])
+    verify_provider_worker_module(details(target_version),target_version,verified_target_module)
+    require(set(prior_identity)=={'authorization_sha','manifest_sha256'} and prior_identity['manifest_sha256']==context['prior_manifest_sha256']
+            and sync.COMMIT.fullmatch(prior_identity['authorization_sha'] or '') and sync.COMMIT.fullmatch(authorization or '')
+            and sync.COMMIT.fullmatch(target_revision or ''),"A11 exact predecessor and target D1 identity differs")
+    p={'revision':context['prior_revision'],'authorization_sha':prior_identity['authorization_sha'],
+       'manifest_sha256':prior_identity['manifest_sha256'],'snapshot_sha256':context['prior_snapshot_sha256'],
+       'document_count':context['document_count']}
+    t={'revision':target_revision,'authorization_sha':authorization,'manifest_sha256':context['target_manifest_sha256'],
+       'snapshot_sha256':context['target_snapshot_sha256'],'document_count':context['document_count']}
+    p=recipient_verified_pointer(prior_record,p,context['prior_canonical'].decode(),context['prior_raw_slalom'].decode())
+    t=recipient_verified_pointer(target_record,t,context['target_canonical'].decode(),context['prior_raw_slalom'].decode())
+    def checked(rollback=False):
+        version=context['prior_worker_version'] if rollback else target_version
+        observed=readback(version)
+        return tx.verify_a11_public_readback(context,observed,target_version=target_version,target_revision=target_revision,rollback=rollback)
+    guard()
+    state=recipient_classify_recovery(active(),latest(),pointer(),context['prior_worker_version'],target_version,p,t)
+    require(not resume_prepared or recovering,"A11 resume requires authenticated original attempt")
+    if recovering and (state!="prepared_inactive" or not resume_prepared):
+        # Existing recovery function finishes already owned CAS, completes an
+        # interrupted rollback, or verifies a prior/prepared state. Never
+        # uploads, repeats CAS for an already switched pointer, or guesses.
+        return recover_recipient_prepared(prior_worker=context['prior_worker_version'],target_worker=target_version,prior=p,target=t,
+            active=active,latest=latest,pointer=pointer,query=query,deploy=deploy,guard=guard,
+            readback=lambda:checked(False),rollback_readback=lambda:checked(True))
+    return commit_recipient_prepared(prior_worker=context['prior_worker_version'],target_worker=target_version,prior=p,target=t,
+        active=active,latest=latest,pointer=pointer,query=query,deploy=deploy,guard=guard,
+        readback=lambda:checked(False),rollback_readback=lambda:checked(True))
+
+
 if __name__=="__main__":
     if "--capture-production-config" in sys.argv:capture_config_cli()
     else:main()

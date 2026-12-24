@@ -22,7 +22,74 @@ V2_DYNAMIC=frozenset(HOMES+("news/index.html","zpravy/index.html"))|CHARTA
 V2_SCHEMA="retained-editorial-review-v2"
 COVER_SCHEMA="retained-editorial-v9-cover-v1"
 HOME_LAYOUT_SCHEMA="retained-editorial-home-layout-v1"
-V2_SCHEMAS=(V2_SCHEMA,COVER_SCHEMA,HOME_LAYOUT_SCHEMA)
+# Exact one-time companion-authored profile for the independently reviewed
+# A11/UX successor. It is the same retained v2 projection and protected
+# esbuild test, NOT a broader asset/path authorization. The old v2 routes are
+# untouched. Only these nine source+payload identities and seven exact
+# readable generator companions may change, all other paths forbidden.
+A11_SCHEMA="retained-editorial-a11-companion-v1"
+V2_SCHEMAS=(V2_SCHEMA,COVER_SCHEMA,HOME_LAYOUT_SCHEMA,A11_SCHEMA)
+A11_ASSET_PINS={'en.html': {'next_payload_sha256': '918dcaf261e8d0d369efc8d9407ff8368a0a6466be9f3f415652d7d1f957475e',
+             'next_source_sha256': 'f45a52d17b2b2c25279e90655e6254f3fe2ac36f5ef60bb06f8e40b540cd5410',
+             'prior_payload_sha256': '6aa5b64a47fcb03654feffaaa28b8bd295f4646af5e169a191022dd8e3c06122',
+             'prior_source_sha256': '8b97063bc44b93a7fa88f9b039931bd7db393a7eeb04cf88016aeb4e1a191ddc',
+             'splices_sha256': 'feea813e4fbec9029b781fd0158ac2ac74d0ba39392852361d55512e9d614d4c'},
+ 'explorer/app.mjs': {'next_payload_sha256': 'c4a7ed24f78466dab8dc643cd4ab48b77b41fa651122cde25e3d453937db2e95',
+                      'next_source_sha256': 'c4a7ed24f78466dab8dc643cd4ab48b77b41fa651122cde25e3d453937db2e95',
+                      'prior_payload_sha256': 'b078fb7f2f3e7d3d6f563d031c05515d35921ed96e9f747b825cd1ef838407d2',
+                      'prior_source_sha256': 'b078fb7f2f3e7d3d6f563d031c05515d35921ed96e9f747b825cd1ef838407d2',
+                      'splices_sha256': '4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945'},
+ 'explorer/case-cards.mjs': {'next_payload_sha256': '74b162df12fbd668d3deda4720eb10855f51b9e98e151e5a340c9fa5654a8f3f',
+                             'next_source_sha256': '74b162df12fbd668d3deda4720eb10855f51b9e98e151e5a340c9fa5654a8f3f',
+                             'prior_payload_sha256': 'f42c1c2f946b54ee6129bf30229c32981a7b91a915070e7bbad1fbbb89ee7ca8',
+                             'prior_source_sha256': 'f42c1c2f946b54ee6129bf30229c32981a7b91a915070e7bbad1fbbb89ee7ca8',
+                             'splices_sha256': '4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945'},
+ 'explorer/curated-labels.mjs': {'next_payload_sha256': '5066ef340110a00e5de8c37f1040c3c8f837c44d2e154d6e38421e41c3fe815b',
+                                 'next_source_sha256': '5066ef340110a00e5de8c37f1040c3c8f837c44d2e154d6e38421e41c3fe815b',
+                                 'prior_payload_sha256': '7ee8e8b2bbdd90f989704e8730b9782e86070cbcf63468dc35eb9ca9748c46b9',
+                                 'prior_source_sha256': '7ee8e8b2bbdd90f989704e8730b9782e86070cbcf63468dc35eb9ca9748c46b9',
+                                 'splices_sha256': '4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945'},
+ 'explorer/document-evidence.mjs': {'next_payload_sha256': '1fa4c0657846caa178f0692b06717d41c53312a7c8e96bc70e9729c97d64f494',
+                                    'next_source_sha256': '1fa4c0657846caa178f0692b06717d41c53312a7c8e96bc70e9729c97d64f494',
+                                    'prior_payload_sha256': '4cc42d6ccb921ea91f50761167bb7c1f93fed560b1a5d544d9929903384fdc73',
+                                    'prior_source_sha256': '4cc42d6ccb921ea91f50761167bb7c1f93fed560b1a5d544d9929903384fdc73',
+                                    'splices_sha256': '4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945'},
+ 'explorer/registry.mjs': {'next_payload_sha256': '385d27d24b6e445f7df4c52aad1a7ed1ccd1021158ebc8109e128f041a75fc05',
+                           'next_source_sha256': '385d27d24b6e445f7df4c52aad1a7ed1ccd1021158ebc8109e128f041a75fc05',
+                           'prior_payload_sha256': '9983a1b6cadb7755441743e7d98d6c91a534c131f82b639c4b09dab870b6295d',
+                           'prior_source_sha256': '9983a1b6cadb7755441743e7d98d6c91a534c131f82b639c4b09dab870b6295d',
+                           'splices_sha256': '4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945'},
+ 'explorer/spisovna.css': {'next_payload_sha256': '0789fd6872bc08c6365c98bc28d6f68f334e36ae166a6ac7ca0f1e7cd2830029',
+                           'next_source_sha256': '0789fd6872bc08c6365c98bc28d6f68f334e36ae166a6ac7ca0f1e7cd2830029',
+                           'prior_payload_sha256': 'b16918f2569305a732a2188e2f4eeab631aa198400e5a155a126c9c9016d7390',
+                           'prior_source_sha256': 'b16918f2569305a732a2188e2f4eeab631aa198400e5a155a126c9c9016d7390',
+                           'splices_sha256': '4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945'},
+ 'explorer/thematic.mjs': {'next_payload_sha256': '41a6c1e5797c46db1ec58f55b749756f625993915aa03a54bcf125ab4506fc03',
+                           'next_source_sha256': '41a6c1e5797c46db1ec58f55b749756f625993915aa03a54bcf125ab4506fc03',
+                           'prior_payload_sha256': '6d97dcccf121b0ae818aa7fe4fe693c8d568e82bfa9c22b36b8cef21bd7a8913',
+                           'prior_source_sha256': '6d97dcccf121b0ae818aa7fe4fe693c8d568e82bfa9c22b36b8cef21bd7a8913',
+                           'splices_sha256': '4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945'},
+ 'index.html': {'next_payload_sha256': '0b20b04d13679a7d2484c7ef4e218f203927cd097d0816f4a456e56cdc85b7c3',
+                'next_source_sha256': '9c4882be89bc9ed84c38f7947f6df28b5d4924ced4852561a6b58fede8a8626c',
+                'prior_payload_sha256': '4e4698ca2303d84d1b7cd48d334de65014f8f347d01fc2ff28e585a44e2c53d6',
+                'prior_source_sha256': '380bbe12c2015ee671d72f84df0b2c294428749761026d6ac06e5ef066bdbd99',
+                'splices_sha256': 'feea813e4fbec9029b781fd0158ac2ac74d0ba39392852361d55512e9d614d4c'}}
+A11_AUTHORED_PINS={'ops/release-pipeline/r8.1-authored/app.classification-v1.mjs': {'after_sha256': '97f2185961f89da815b771ae12e26231ec62b0daafe80a2d75d0869234f7d03c',
+                                                                  'before_sha256': 'abf91ac30a569a95fe9c97352c4e6772af0503a5a0cfdbcd97d68bbbf0d186b2'},
+ 'ops/release-pipeline/r8.1-authored/case-cards.mjs': {'after_sha256': 'f42c1c2f946b54ee6129bf30229c32981a7b91a915070e7bbad1fbbb89ee7ca8',
+                                                       'before_sha256': None},
+ 'ops/release-pipeline/r8.1-authored/curated-labels.mjs': {'after_sha256': '7ee8e8b2bbdd90f989704e8730b9782e86070cbcf63468dc35eb9ca9748c46b9',
+                                                           'before_sha256': None},
+ 'ops/release-pipeline/r8.1-authored/document-evidence.mjs': {'after_sha256': '1b4bc4caeea74e1299bb3ddf8d411254d51523064fd77d15d63db2369ce8eb97',
+                                                              'before_sha256': None},
+ 'ops/release-pipeline/r8.1-authored/registry.classification-v1.mjs': {'after_sha256': 'ced2c6774a086bdf6e7e7f51d0b259c282be6d6c99c22d46ed0877d42c25755c',
+                                                                       'before_sha256': 'a31ab81055f78100546ef5605ca8fa574155ab853e5121c08438e99751f7a9ac'},
+ 'ops/release-pipeline/r8.1-authored/spisovna.css': {'after_sha256': 'b16918f2569305a732a2188e2f4eeab631aa198400e5a155a126c9c9016d7390',
+                                                     'before_sha256': None},
+ 'ops/release-pipeline/r8.1-authored/thematic.r81-04.mjs': {'after_sha256': '19c64ea0d739adabacdaff2f2edee88ec8ae020ab144a6b1b25f6cda5bab18ff',
+                                                            'before_sha256': '58a1d803cf21970fc11c93eb5eb4048d33cb57ef3443ac275f23cdf3958105b2'}}
+A11_TEST_PINS={'after_sha256': 'a46f90333e11b5cd09c6dad350d7fb062dd836e31edf821ca23c57aa2ba36669',
+ 'before_sha256': 'f3317db364ca634729799e4cb4e73455ca03982c410cd236173c7e50c8209ef5'}
 HOME_LAYOUT_PATH="home-layout.css"
 HOME_LAYOUT_CHANGES=frozenset((*HOMES,HOME_LAYOUT_PATH,"explorer/app.mjs","explorer/case-cards.mjs","explorer/index.html","explorer/registry.mjs","explorer/spisovna.css","explorer/thematic.mjs","live-dockets.js"))
 HOME_LAYOUT_SHA="5741450478cc1bc2961f1584e2d663a59df4b9725986abcc13c010fb8160ba74"
@@ -200,7 +267,9 @@ def digest(b):return hashlib.sha256(b).hexdigest()
 def exact(value,fields):return isinstance(value,dict) and set(value)==fields
 def matches(pattern,x):return isinstance(x,str) and pattern.fullmatch(x) is not None
 def check_intent(intent):
-    require(exact(intent,FIELDS) and intent["schema"] in ("explorer-housekeeping-v1",*V2_SCHEMAS)
+    a11=isinstance(intent,dict) and intent.get("schema")==A11_SCHEMA
+    fields=FIELDS|{"authored_changes"} if a11 else FIELDS
+    require(exact(intent,fields) and intent["schema"] in ("explorer-housekeeping-v1",*V2_SCHEMAS)
             and matches(COMMIT,intent["base_sha"]) and matches(COMMIT,intent["prior_release_sha"])
             and matches(UUID,intent["prior_worker_version"]) and matches(SHA,intent["prior_receipt_sha256"])
             and type(intent["prior_receipt_run"]) is int and intent["prior_receipt_run"]>0,
@@ -238,6 +307,15 @@ def check_intent(intent):
                         and 0<len(edit["old"].encode())<=16384 and len(edit["new"].encode())<=16384
                         and edit["old"]!=edit["new"] and "\x00" not in edit["old"]+edit["new"],
                         "invalid successor splice "+p)
+    if a11:
+        require(set(changes)==set(A11_ASSET_PINS) and intent["authored_changes"]==A11_AUTHORED_PINS
+                and test_change==A11_TEST_PINS,"A11 exact companion asset/authored/test inventory differs")
+        for path,row in changes.items():
+            canonical=json.dumps(row["splices"],ensure_ascii=False,sort_keys=True,separators=(",",":")).encode("utf-8")
+            reviewed={k:v for k,v in row.items() if k!="splices"}
+            reviewed["splices_sha256"]=digest(canonical)
+            require(reviewed==A11_ASSET_PINS[path]
+                    and len(row["splices"])==(1 if path in HOMES else 0),"A11 exact reviewed asset bytes/splices differ "+path)
     return intent
 
 def v2_projection(p,record,before_source,before_payload,after_source,*,move_home_layout=False):
@@ -320,7 +398,7 @@ def verify_source_delta(repo,before,after):
         require(len(raw)<=4096,"invalid bounded catalog intent")
         return verify_catalog_source(repo,before,after,candidate)
     intent=check_intent(candidate)
-    require(len(raw)<=({V2_SCHEMA:MAX_V2_INTENT,COVER_SCHEMA:MAX_COVER_INTENT,HOME_LAYOUT_SCHEMA:MAX_V2_INTENT}.get(intent["schema"],8192)),
+    require(len(raw)<=({V2_SCHEMA:MAX_V2_INTENT,COVER_SCHEMA:MAX_COVER_INTENT,HOME_LAYOUT_SCHEMA:MAX_V2_INTENT,A11_SCHEMA:MAX_V2_INTENT}.get(intent["schema"],8192)),
             "invalid schema-specific successor intent size")
     require(intent["base_sha"]==before,"successor base not exact")
     verify_first_parent(repo,before,after)
@@ -342,6 +420,18 @@ def verify_source_delta(repo,before,after):
             for path,verify in {**extensions,COVER_PATH:exact_cover}.items():
                 require(verify(read_blob(repo,before,prefix+path))==verify(read_blob(repo,after,prefix+path)),
                         "successor changed a retained extension")
+    if intent["schema"]==A11_SCHEMA:
+        # These exact generator files are needed by the already mandatory
+        # protected esbuild 0.28.2 compact/source equivalence test. No other
+        # authored modules, runtime code or workflows enter this source range.
+        for path,pins in A11_AUTHORED_PINS.items():
+            old=read_blob(repo,before,path,optional=True)
+            require((old is None and pins["before_sha256"] is None) or
+                    (old is not None and digest(old)==pins["before_sha256"]),
+                    "A11 companion predecessor differs "+path)
+            require(digest(read_blob(repo,after,path))==pins["after_sha256"],
+                    "A11 companion authored bytes differ "+path)
+            expected.add(path)
     tc=intent["explorer_test_change"]
     if tc is not None:
         expected.add(EXPLORER_TEST)
