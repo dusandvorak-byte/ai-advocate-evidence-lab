@@ -1,48 +1,64 @@
 {
   "schema": "retained-editorial-review-v2",
-  "base_sha": "a45678f9345826d6709ac76f9e67f209bc79d63b",
-  "prior_receipt_run": 51548490642,
-  "prior_receipt_sha256": "ce4f43a73d69a426330a37fa43dfc3e6de133a57215013efce8503f6d5ba5232",
-  "prior_worker_version": "edf9a7b1-adb4-466a-8fc6-fa02d1f4dced",
+  "base_sha": "7027dac4e509cf7d12691dab62a6f9a4d7d2244d",
+  "prior_receipt_run": 51554242303,
+  "prior_receipt_sha256": "81e43258cf33f17610db7e03ecade9437aeed4506fb51ecfc4697e5093a076e7",
+  "prior_worker_version": "7ba92abd-0c3f-451b-9f93-05b1b2d0d788",
   "prior_release_sha": "320e987d10d99930419662ffd9d5a4aa559968c8",
   "changes": {
     "index.html": {
-      "prior_source_sha256": "f1baa08c62982821266b500dd4503e98bd840ac0bc7cd4a5237c9b0a36e55407",
-      "next_source_sha256": "64f86cc1004872455f2fedde9f889aedfeffed5b3541e04eff820282ac99efba",
-      "prior_payload_sha256": "dbb4f7b56bf06384699e18e93deeb96420b7ebef267395be91c48862786ef0f9",
-      "next_payload_sha256": "d1be060cae102465a1b85f28d9b7434e6d0a89864be335fb67a01b2d8873eec5",
+      "prior_source_sha256": "64f86cc1004872455f2fedde9f889aedfeffed5b3541e04eff820282ac99efba",
+      "next_source_sha256": "cd9d004d5e59addc83f69fe06505825127aa536d0f4f5fbd09dd2e926f509b88",
+      "prior_payload_sha256": "d1be060cae102465a1b85f28d9b7434e6d0a89864be335fb67a01b2d8873eec5",
+      "next_payload_sha256": "58abde5959660b8ad6b51ba342ac7fa80aeed74e633aff1eb8078c75e003176b",
       "splices": [
         {
-          "old": "</head>",
-          "new": "<style id=\"ci-season-snow-style\">\n#ci-season-snow{position:fixed;inset:0;overflow:hidden;pointer-events:none;user-select:none;z-index:20;contain:strict}\n#ci-season-snow i{position:absolute;top:-12px;left:var(--ci-snow-x);width:var(--ci-snow-size);height:var(--ci-snow-size);border-radius:50%;background:#fff;box-shadow:0 0 2px rgba(63,80,74,.38);opacity:var(--ci-snow-opacity);animation:ci-season-fall var(--ci-snow-time) linear var(--ci-snow-delay) infinite;pointer-events:none}\n@keyframes ci-season-fall{from{transform:translate3d(0,0,0)}to{transform:translate3d(var(--ci-snow-drift),calc(100vh + 24px),0)}}\n@media (prefers-reduced-motion:reduce),print{#ci-season-snow{display:none!important}}\n</style>\n</head>"
+          "old": "#ci-season-snow i{position:absolute;top:-12px;left:var(--ci-snow-x);width:var(--ci-snow-size);height:var(--ci-snow-size);border-radius:50%;background:#fff;box-shadow:0 0 2px rgba(63,80,74,.38);opacity:var(--ci-snow-opacity);animation:ci-season-fall var(--ci-snow-time) linear var(--ci-snow-delay) infinite;pointer-events:none}",
+          "new": "#ci-season-snow i{position:absolute;top:-22px;left:var(--ci-snow-x);width:var(--ci-snow-size);height:var(--ci-snow-size);font:normal var(--ci-snow-size)/1 Arial,sans-serif;color:#fff;text-align:center;text-shadow:0 0 2px #38554a,0 1px 2px rgba(37,66,55,.8);opacity:var(--ci-snow-opacity);animation:ci-season-fall var(--ci-snow-time) linear var(--ci-snow-delay) infinite;pointer-events:none}"
         },
         {
-          "old": "  function paint(){",
-          "new": "  /* Temporary holiday decoration; shares the existing motion preference. */\n  const snowStart=Date.UTC(2026,11,23,23),snowEnd=Date.UTC(2027,0,6,23);\n  const snowSmall=matchMedia('(max-width: 700px)');\n  let snowLayer=null,snowTimer=null;\n  function paintSnow(active){\n    const now=Date.now();\n    const show=active&&!document.hidden&&now>=snowStart&&now<snowEnd;\n    const count=snowSmall.matches?10:18;\n    if(snowLayer&&(!show||snowLayer.childElementCount!==count)){snowLayer.remove();snowLayer=null}\n    if(!show||snowLayer)return;\n    const layer=document.createElement('div');layer.id='ci-season-snow';layer.setAttribute('aria-hidden','true');\n    for(let i=0;i<count;i++){\n      const flake=document.createElement('i'),size=2+(i%4);\n      const time=10+(i*7%11);\n      flake.style.setProperty('--ci-snow-x',((i+.5)*100/count)+'%');\n      flake.style.setProperty('--ci-snow-size',size+'px');\n      flake.style.setProperty('--ci-snow-opacity',String(.30+(i%4)*.09));\n      flake.style.setProperty('--ci-snow-time',time+'s');\n      flake.style.setProperty('--ci-snow-delay',(-(i*3.7%time))+'s');\n      flake.style.setProperty('--ci-snow-drift',((i%5)-2)*14+'px');\n      layer.append(flake);\n    }\n    document.body.append(layer);snowLayer=layer;\n  }\n  function refreshSnow(){\n    paintSnow(enabled&&!pref.matches);\n  }\n  const snowNow=Date.now();\n  if(snowNow>=snowStart&&snowNow<snowEnd){\n    snowSmall.addEventListener?.('change',refreshSnow);\n    document.addEventListener('visibilitychange',refreshSnow);\n    snowTimer=setTimeout(()=>{refreshSnow();snowSmall.removeEventListener?.('change',refreshSnow);document.removeEventListener('visibilitychange',refreshSnow);snowTimer=null},snowEnd-snowNow);\n  }\n  function paint(){"
+          "old": "calc(100vh + 24px)",
+          "new": "calc(100vh + 44px)"
         },
         {
-          "old": "    applyHomepageMotion(active);",
-          "new": "    applyHomepageMotion(active);\n    paintSnow(active);"
+          "old": "const count=snowSmall.matches?10:18;",
+          "new": "const count=snowSmall.matches?16:28;"
+        },
+        {
+          "old": "const flake=document.createElement('i'),size=2+(i%4);",
+          "new": "const flake=document.createElement('i'),size=9+(i%5)*2;\n      flake.textContent=i%3===0?'❅':'•';"
+        },
+        {
+          "old": "String(.30+(i%4)*.09)",
+          "new": "String(.64+(i%4)*.1)"
         }
       ]
     },
     "en.html": {
-      "prior_source_sha256": "4b3ab859ce2318266311985b2cf86c3154b520b67c71927e0dffb55d43531e71",
-      "next_source_sha256": "f872d9de33388b9e2ae36765b57c6f96f97fe947cc7313e209a490a233cd96b9",
-      "prior_payload_sha256": "a210f46c4dbaf611f4d343fa1dfba74c3169871a612b3b2c27a8cd47b48bbfef",
-      "next_payload_sha256": "ef08488909ad12529bfb6b7c3b720f523f102c5b6c0a1a01dd42f19aa25b54fc",
+      "prior_source_sha256": "f872d9de33388b9e2ae36765b57c6f96f97fe947cc7313e209a490a233cd96b9",
+      "next_source_sha256": "cf62d71dfd11554afaffe391a886c3881f6360a027f0259dc33945a2ecc83d8b",
+      "prior_payload_sha256": "ef08488909ad12529bfb6b7c3b720f523f102c5b6c0a1a01dd42f19aa25b54fc",
+      "next_payload_sha256": "c39c40da9c9a0e32c33d07e2faaeb4fcd972760ca4c104ec66e4972a2fb000bc",
       "splices": [
         {
-          "old": "</head>",
-          "new": "<style id=\"ci-season-snow-style\">\n#ci-season-snow{position:fixed;inset:0;overflow:hidden;pointer-events:none;user-select:none;z-index:20;contain:strict}\n#ci-season-snow i{position:absolute;top:-12px;left:var(--ci-snow-x);width:var(--ci-snow-size);height:var(--ci-snow-size);border-radius:50%;background:#fff;box-shadow:0 0 2px rgba(63,80,74,.38);opacity:var(--ci-snow-opacity);animation:ci-season-fall var(--ci-snow-time) linear var(--ci-snow-delay) infinite;pointer-events:none}\n@keyframes ci-season-fall{from{transform:translate3d(0,0,0)}to{transform:translate3d(var(--ci-snow-drift),calc(100vh + 24px),0)}}\n@media (prefers-reduced-motion:reduce),print{#ci-season-snow{display:none!important}}\n</style>\n</head>"
+          "old": "#ci-season-snow i{position:absolute;top:-12px;left:var(--ci-snow-x);width:var(--ci-snow-size);height:var(--ci-snow-size);border-radius:50%;background:#fff;box-shadow:0 0 2px rgba(63,80,74,.38);opacity:var(--ci-snow-opacity);animation:ci-season-fall var(--ci-snow-time) linear var(--ci-snow-delay) infinite;pointer-events:none}",
+          "new": "#ci-season-snow i{position:absolute;top:-22px;left:var(--ci-snow-x);width:var(--ci-snow-size);height:var(--ci-snow-size);font:normal var(--ci-snow-size)/1 Arial,sans-serif;color:#fff;text-align:center;text-shadow:0 0 2px #38554a,0 1px 2px rgba(37,66,55,.8);opacity:var(--ci-snow-opacity);animation:ci-season-fall var(--ci-snow-time) linear var(--ci-snow-delay) infinite;pointer-events:none}"
         },
         {
-          "old": "  function paint(){",
-          "new": "  /* Temporary holiday decoration; shares the existing motion preference. */\n  const snowStart=Date.UTC(2026,11,23,23),snowEnd=Date.UTC(2027,0,6,23);\n  const snowSmall=matchMedia('(max-width: 700px)');\n  let snowLayer=null,snowTimer=null;\n  function paintSnow(active){\n    const now=Date.now();\n    const show=active&&!document.hidden&&now>=snowStart&&now<snowEnd;\n    const count=snowSmall.matches?10:18;\n    if(snowLayer&&(!show||snowLayer.childElementCount!==count)){snowLayer.remove();snowLayer=null}\n    if(!show||snowLayer)return;\n    const layer=document.createElement('div');layer.id='ci-season-snow';layer.setAttribute('aria-hidden','true');\n    for(let i=0;i<count;i++){\n      const flake=document.createElement('i'),size=2+(i%4);\n      const time=10+(i*7%11);\n      flake.style.setProperty('--ci-snow-x',((i+.5)*100/count)+'%');\n      flake.style.setProperty('--ci-snow-size',size+'px');\n      flake.style.setProperty('--ci-snow-opacity',String(.30+(i%4)*.09));\n      flake.style.setProperty('--ci-snow-time',time+'s');\n      flake.style.setProperty('--ci-snow-delay',(-(i*3.7%time))+'s');\n      flake.style.setProperty('--ci-snow-drift',((i%5)-2)*14+'px');\n      layer.append(flake);\n    }\n    document.body.append(layer);snowLayer=layer;\n  }\n  function refreshSnow(){\n    paintSnow(enabled&&!pref.matches);\n  }\n  const snowNow=Date.now();\n  if(snowNow>=snowStart&&snowNow<snowEnd){\n    snowSmall.addEventListener?.('change',refreshSnow);\n    document.addEventListener('visibilitychange',refreshSnow);\n    snowTimer=setTimeout(()=>{refreshSnow();snowSmall.removeEventListener?.('change',refreshSnow);document.removeEventListener('visibilitychange',refreshSnow);snowTimer=null},snowEnd-snowNow);\n  }\n  function paint(){"
+          "old": "calc(100vh + 24px)",
+          "new": "calc(100vh + 44px)"
         },
         {
-          "old": "    applyHomepageMotion(active);",
-          "new": "    applyHomepageMotion(active);\n    paintSnow(active);"
+          "old": "const count=snowSmall.matches?10:18;",
+          "new": "const count=snowSmall.matches?16:28;"
+        },
+        {
+          "old": "const flake=document.createElement('i'),size=2+(i%4);",
+          "new": "const flake=document.createElement('i'),size=9+(i%5)*2;\n      flake.textContent=i%3===0?'❅':'•';"
+        },
+        {
+          "old": "String(.30+(i%4)*.09)",
+          "new": "String(.64+(i%4)*.1)"
         }
       ]
     }
