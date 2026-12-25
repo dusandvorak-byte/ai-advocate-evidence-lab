@@ -1,14 +1,14 @@
 {
   "documents": [
     {
-      "id": "doc-cz-dec25-a-05-13533565f914",
-      "pdf": "documents/2026-12-25/navrh-mimosoudniho-narovnani-77-milionu-2026.pdf",
-      "sha256": "f164e483c9ece9b8f685e4a13f8acca6afe3a8b1b4541f72b9e5948f5d610692",
-      "size": 12333626
+      "id": "doc-cz-dec25-b-07-8fcc5006083f",
+      "pdf": "documents/2026-12-25/os-prostejov-st-13-2026-vyrizeni-stiznosti.pdf",
+      "sha256": "de1991ea08f0e710a8898048304b10fa74e23009a1da9a53e123d304fa6ec51a",
+      "size": 61676
     }
   ],
-  "prior_release_sha": "4382841ef70c9900877dbd07cdcf609e954fc551",
-  "prior_worker_version": "86a7b876-f768-4404-9990-3083744bd7bc",
+  "prior_release_sha": "89f8749b25f538de9b339b92588788ec110467c4",
+  "prior_worker_version": "0108c0dc-2e0c-47bf-9f7a-f50813469aa4",
   "schema_version": 1,
-  "source_sha": "cd8162238199cbef50ed82b8a7958c84fc3dabd4"
+  "source_sha": "70fc2713cfabe36be9010e53f49cad6fa27ebb6b"
 }
