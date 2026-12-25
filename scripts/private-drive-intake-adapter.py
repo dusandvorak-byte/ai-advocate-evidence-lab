@@ -246,6 +246,74 @@ def validate_approved_record(row,doc,expected):
             or not all(isinstance(row.get(k),str) and row[k].strip() for k in ("user_title","title_en"))):
         raise ValueError("public record and approved PDF differ")
 
+def review_semantic_intake(pdf, row, expected_pages, *, extraction, reviewed,
+                           trusted_extraction_sha256, trusted_review_sha256, existing=()):
+    """New isolated review candidate, no transport, authorization or write.
+
+    Use this stage between exact private preflight/context and authenticated
+    exact-copy owner approval in the existing Publisher. It consumes verified
+    private extraction/review artifacts and the actual PDF bytes; the trusted
+    digest pins must come from the existing authenticated authority (not
+    the manifest, candidate JSON, or this helper). Existing legacy callers are
+    unchanged until the active 0.1.20 plugin and contract are jointly adopted.
+    A valid output is a private review checkpoint only; it is NOT READY.
+    """
+    if not isinstance(pdf, bytes) or not pdf.startswith(b"%PDF-") or len(pdf)>MAX_PDF:
+        raise ValueError("invalid private candidate")
+    public=row.get("public") if isinstance(row,dict) else None
+    h=digest(pdf)
+    if not isinstance(public,dict) or public.get("sha256")!=h or public.get("source_public_size_bytes")!=len(pdf) or public.get("source_public_page_count")!=expected_pages:
+        raise ValueError("exact PDF and reviewed record differ")
+    spec=importlib.util.spec_from_file_location("private_semantic_review",ROOT/"ops/release-pipeline/private_semantic_review.py")
+    reviewer=importlib.util.module_from_spec(spec);spec.loader.exec_module(reviewer)
+    return reviewer.review_semantics(row,h,expected_pages,extraction,reviewed,
+       trusted_extraction_sha=trusted_extraction_sha256, trusted_review_sha=trusted_review_sha256,existing=existing)
+
+
+def review_exact_semantic_v11(claim_raw, canonical_raw, vocabulary_raw, extractions, *, review_locator, authenticated_review_lookup):
+    """Explicit private read-only review seam, never a publisher.
+
+    No producer is supplied by this patch. The existing authenticated private
+    transport must resolve the exact review artifact and attest repository,
+    run/job/attempt/commit/hash provenance out of band. The locator and
+    candidate JSON are NOT proof. Its callback is trusted application code,
+    never an input or a user-supplied script. No default, no network here.
+    """
+    fields={"schema","run_id","run_attempt","source_commit","artifact_id","artifact_zip_sha256","receipt_sha256"}
+    if (not callable(authenticated_review_lookup) or not isinstance(review_locator,dict)
+            or set(review_locator)!=fields or review_locator["schema"]!="spisovna-v11-review-locator/v1"
+            or not all(type(review_locator[k]) is int and review_locator[k]>0 for k in ("run_id","run_attempt","artifact_id"))
+            or not isinstance(review_locator["source_commit"],str) or not re.fullmatch(r"[0-9a-f]{40}",review_locator["source_commit"])
+            or not all(isinstance(review_locator[k],str) and SHA.fullmatch(review_locator[k]) for k in ("artifact_zip_sha256","receipt_sha256"))):
+        raise ValueError("authenticated V11 review transport unavailable or locator invalid")
+    # The injected producer MUST independently authenticate these exact fields;
+    # callers cannot substitute a self-hashed candidate receipt. Mismatch fails.
+    resolved=authenticated_review_lookup(dict(review_locator))
+    if (not isinstance(resolved,dict) or set(resolved)!={"locator","binding"}
+            or resolved["locator"]!=review_locator or not isinstance(resolved["binding"],dict)
+            or resolved["binding"].get("receipt_sha256")!=review_locator["receipt_sha256"]):
+        raise ValueError("authenticated V11 review transport receipt mismatch")
+    def module(name, filename):
+        spec=importlib.util.spec_from_file_location(name,ROOT/"ops/release-pipeline"/filename)
+        obj=importlib.util.module_from_spec(spec);spec.loader.exec_module(obj);return obj
+    v1=module("private_semantic_review","private_semantic_review.py")
+    vocabulary=module("private_semantic_vocab_v11","private_semantic_vocab_v11.py")
+    return vocabulary.review_exact(claim_raw,canonical_raw,vocabulary_raw,extractions,
+        v1=v1,local_review=False,trusted=resolved["binding"])
+
+
+def review_shadow_semantic_v12(bundle_raw, *, stage, review_locator, authenticated_source_lookup, authenticated_review_lookup, pinned_structural_lookup):
+    """Explicit private shadow-only V1.2 review seam. Existing protected
+    reviewer transport must independently authenticate all lookup outputs.
+    No default producer, fixture path, approval, writer or P2 admission.
+    This helper is not called by legacy publication runtime.
+    """
+    spec=importlib.util.spec_from_file_location("private_semantic_shadow_v12",ROOT/"ops/release-pipeline/private_semantic_shadow_v12.py")
+    mod=importlib.util.module_from_spec(spec);spec.loader.exec_module(mod)
+    return mod.shadow(bundle_raw,stage=stage,locator=review_locator,source_lookup=authenticated_source_lookup,
+        review_lookup=authenticated_review_lookup,structural_lookup=pinned_structural_lookup,fixture_only=False)
+
+
 def github_handoff_transport():
     # Reuse the public-only contract and existing authenticated GitHub CLI.
     # This never receives or exports the Drive access token.
