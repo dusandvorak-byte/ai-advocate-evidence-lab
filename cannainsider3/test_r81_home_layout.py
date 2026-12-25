@@ -147,7 +147,26 @@ import {editorialManifest as m,editorialFiles as f} from './editorial-projection
 const a=await make(m,f);assert.equal(a('/home-layout.css').bytes.length,30206);
 assert.equal(a('/home-layout.css').media,'text/css; charset=utf-8');
 assert.equal(a('/auto-translate.js').bytes.length,2812);
-assert.equal(a('/data/institutions.json').bytes.length,13899);
+const expectedCatalog=m['data/institutions.json'];
+assert.equal(a('/data/institutions.json').bytes.length,expectedCatalog.size);
+assert.equal(a('/data/institutions.json').media,'application/json; charset=utf-8');
+assert.deepEqual(a('/data/institutions.json').bytes,new TextEncoder().encode(f['data/institutions.json']));
+await assert.rejects(make(m,{...f,'data/institutions.json':f['data/institutions.json']+' '}));
+await assert.rejects(make({...m,'data/institutions.json':{...expectedCatalog,size:expectedCatalog.size+1}},f));
+await assert.rejects(make({...m,'data/institutions.json':{...expectedCatalog,sha256:'f'.repeat(64)}},f));
 assert.equal(a('/forged.css'),undefined);
 await assert.rejects(make(m,{...f,'home-layout.css':f['home-layout.css']+' '}));"""
             subprocess.run(["node","--input-type=module","-e",code],cwd=root,check=True)
+        # Exercise both exact catalog versions through real parent adapters.
+        original=json.loads(self.new[p.CATALOG_PATH]);
+        if original["institutions"][-1]["id"]=="CZ-DIA":
+            original["institutions"].pop();original["updated_on"]="2026-10-06"
+        old_catalog=(json.dumps(original,ensure_ascii=False,indent=2)+"\n").encode()
+        self.assertEqual(p.digest(old_catalog),p.CATALOG_SHA256)
+        original["institutions"].append({"id":"CZ-DIA","country":"CZ","type":"public_institution","name":"Digitální a informační agentura","short_name":"DIA","name_en":"Digital and Information Agency"});original["updated_on"]="2026-12-25"
+        new_catalog=(json.dumps(original,ensure_ascii=False,indent=2)+"\n").encode()
+        self.assertEqual(p.digest(new_catalog),p.CATALOG_DIA_SHA256)
+        for variant in (old_catalog,new_catalog):
+            with tempfile.TemporaryDirectory() as td:
+                root=Path(td);a.install_editorial_entry(root,self.bundle({**self.new,p.CATALOG_PATH:variant}))
+                subprocess.run(["node","--input-type=module","-e",code],cwd=root,check=True)
