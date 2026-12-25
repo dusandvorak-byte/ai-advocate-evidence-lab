@@ -222,7 +222,7 @@ jobs:
                       with tempfile.TemporaryDirectory(prefix="trusted-parent-editorial-") as directory:
                           router=Path(directory)/"editorial-retained-successor.py"
                           router.write_bytes(trusted)
-                          for leaf in ("editorial-final-search-contract.py","editorial-r498-ui-contract.py"):
+                          for leaf in ("editorial-final-search-contract.py","editorial-r498-ui-contract.py","editorial-r498-p2-ui-contract.py"):
                               path="cannainsider3/"+leaf
                               entry=subprocess.check_output(["git","ls-tree","-z",before,"--",path],
                                                             stderr=subprocess.DEVNULL,timeout=10)
@@ -353,7 +353,7 @@ jobs:
       - name: Verify R8.1 exact retained and scroll guards
         if: ${{ hashFiles('cannainsider3/test_r81_home_layout.py') != '' }}
         run: |
-          (cd cannainsider3 && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -q test_retained_editorial test_retained_editorial_successor test_retained_editorial_cover test_r81_home_layout test_editorial_r498_ui_contract)
+          (cd cannainsider3 && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -q test_retained_editorial test_retained_editorial_successor test_retained_editorial_cover test_r81_home_layout test_editorial_r498_ui_contract test_editorial_r498_p2_ui_contract)
           node --test cannainsider3/global-scroll.test.mjs
 
   retained-editorial:
@@ -375,7 +375,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$PRIOR_RECEIPT" =~ ^[1-9][0-9]*$ ]]
-          (cd cannainsider3 && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -q test_retained_editorial test_retained_editorial_successor test_retained_editorial_cover test_editorial_r498_ui_contract)
+          (cd cannainsider3 && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -q test_retained_editorial test_retained_editorial_successor test_retained_editorial_cover test_editorial_r498_ui_contract test_editorial_r498_p2_ui_contract)
           if [[ -f cannainsider3/test_r81_home_layout.py ]]; then (cd cannainsider3 && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -q test_r81_home_layout); node --test cannainsider3/global-scroll.test.mjs; fi
           if [[ -d ops/release-pipeline/r8.1-authored ]]; then
             npm install --prefix "$RUNNER_TEMP/r81-esbuild" --no-audit --no-fund --save-exact --ignore-scripts esbuild@0.28.2

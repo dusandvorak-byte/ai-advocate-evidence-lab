@@ -1920,6 +1920,101 @@ def reviewed_r498_p2_420_paths(base,head,full_delta,run_id,artifacts):
     return code|ledger
 
 
+# Next P2 protected UI + combined/apply admission, only after the actual
+# successful ordinary audit of the preceding exact main. Unsealed constants
+# are deliberately fail-closed; all paths are the reviewed immutable blobs.
+R498_P2_COMBINED_BASE = "9a1cefa9d1512b49a21559b1f0527b9467380e9f"
+R498_P2_COMBINED_BASE_RUN = 51785211356
+R498_P2_COMBINED_BASE_ARTIFACTS = {'tree': (17848906144, '6e8ee62a6d67d81309f864273b900de8eaa2cc85a143aadcd66b76cbaacaa476'), 'report': (17848368738, '699e8afc683718b407652a82353851ce3686fd0a0bd6a6414904decc522a9ed1')}
+R498_P2_COMBINED_CODE_DELTA = {
+    ('A', 'cannainsider3/editorial-r498-p2-ui-contract.py'): (None, 'f047d2b2f7182a90d6f5e57b9797e451d1c1b34a'),
+    ('A', 'cannainsider3/r498-protected-p2-apply.py'): (None, '34e0dc4d225847cbc51b6d5ac1b3bc93f200cb43'),
+    ('A', 'cannainsider3/r498-protected-p2-combined.py'): (None, 'fcf0e9af53c2d0f33dbe09494cce37d8a51ba3b9'),
+    ('A', 'cannainsider3/test_editorial_r498_p2_ui_contract.py'): (None, '5374d8ef1d5e21faef67c7777c52a2396f17cb19'),
+    ('A', 'ops/release-pipeline/publisher_r498_p2_combined.py'): (None, 'f389f8343ccc869ea43a27f7d0cb89bb80c4e7b0'),
+    ('A', 'ops/release-pipeline/test_publisher_r498_p2_combined.py'): (None, '12f33073ced8b473b469b98f18e9e690a2ae64ed'),
+    ('M', '.github/workflows/cannainsider-publish.yml'): ('29c0933744bbf624c9d50cb62e28e17f9cef687e', 'd4b44599be2d8aacaa8af8cc33bf5439fcf91a3b'),
+    ('M', '.github/workflows/trusted-pdf-shard-diagnostic.yml'): ('b4b9cb1913b8d7a46c48f6c8513d1ca645cc837b', 'cf7c59de6f344bbc2b0dbdadb630b9aeb9464d04'),
+    ('M', 'cannainsider3/editorial-retained-successor.py'): ('b2fe47c4dd5a9e9a39184d13a6c36b08ab1f8921', '590b4b68fc0a4342fb2f82f0ce6cbf12de216e26'),
+    ('M', 'cannainsider3/prepare-retained-editorial-audit.py'): ('e2764e385964f612afcfac2834ca282a813ace48', 'bac015cfc874c9059f7984f61cf0049df281f15c'),
+    ('M', 'cannainsider3/sync-public-mirrors.py'): ('477f009e6e79cf4d302bf33c91ca4f077aa28a9f', '0c041a7985a4e57cf6f3919cf250a3f66e1cbe4d'),
+}
+R498_P2_COMBINED_SCOPE = frozenset(rel for _,rel in R498_P2_COMBINED_CODE_DELTA)
+R498_P2_COMBINED_ROUTINE = "scripts/routine_publication.py"
+R498_P2_COMBINED_TEST = "ops/whole-tree-reuse/test_routine_publication.py"
+R498_P2_COMBINED_OLD_ROUTINE = "7c38e8268dd39e1ffff90fc6fac0d712e6f75852"
+R498_P2_COMBINED_OLD_TEST = "7595e67342d4c14b9bbc8f227f3ea5e24f3266b9"
+R498_P2_COMBINED_NEW_TEST = "1ba0838f24030e3fafce8fe85c3fea921f58fe00"
+R498_P2_COMBINED_ROUTINE_NORMALIZED_SHA256 = "80a648430a0416fa6597de745a6c6f6f6bfbf0eeb600cf246ded9c43950ba75b"
+
+
+def verify_p2_trusted_workflow_splice(before,after):
+    """Only a parent-blob loader leaf + two new existing test invocations.
+
+    This is not a trusted-audit routing waiver. The ordinary audit job must
+    be byte-identical; the new leaf is optional on immutable parent trees.
+    """
+    old=b'for leaf in ("editorial-final-search-contract.py","editorial-r498-ui-contract.py"):'
+    new=b'for leaf in ("editorial-final-search-contract.py","editorial-r498-ui-contract.py","editorial-r498-p2-ui-contract.py"):'
+    old_test=b' test_editorial_r498_ui_contract)\n'
+    new_test=b' test_editorial_r498_ui_contract test_editorial_r498_p2_ui_contract)\n'
+    require(before.count(old)==1 and before.count(old_test)==2 and after.count(new)==1 and after.count(new_test)==2
+            and before.count(b"\n  audit:\n")==after.count(b"\n  audit:\n")==1
+            and before.split(b"\n  audit:\n",1)[1]==after.split(b"\n  audit:\n",1)[1]
+            and after==before.replace(old,new,1).replace(old_test,new_test),
+            "P2 trusted workflow is not exact read-only loader/test extension")
+    return True
+
+
+def reviewed_r498_p2_combined_code_paths(base,head,full_delta,run_id,artifacts):
+    if base!=R498_P2_COMBINED_BASE or not any(rel in R498_P2_COMBINED_SCOPE for _,rel in full_delta):
+        return frozenset()
+    require(run_id==R498_P2_COMBINED_BASE_RUN and bool(R498_P2_COMBINED_BASE_ARTIFACTS)
+            and artifacts==R498_P2_COMBINED_BASE_ARTIFACTS and SHA.fullmatch(head),
+            "P2 combined exact ordinary audit baseline differs")
+    audit_paths={("M",R498_P2_COMBINED_ROUTINE),("M",R498_P2_COMBINED_TEST)}
+    expected=set(R498_P2_COMBINED_CODE_DELTA)|audit_paths
+    require(len(full_delta)==len(expected) and set(full_delta)==expected
+            and exact_reviewed_delta(base,head,full_delta,R498_P2_COMBINED_CODE_DELTA),
+            "P2 combined exact code paths/blobs differ")
+    parents=git("rev-list","--parents","-n","1",head).decode().split()
+    if parents==[head,base]:
+        reviewed=head
+    else:
+        require(len(parents)==3 and parents[:2]==[head,base] and SHA.fullmatch(parents[2]),
+                "P2 combined reviewed code merge parent differs")
+        reviewed=parents[2]
+        require(git("rev-list","--parents","-n","1",reviewed).decode().split()==[reviewed,base] and
+                not changes_between(reviewed,head),"P2 combined merge differs from immutable reviewed branch")
+    delta=changes_between(base,reviewed)
+    require(len(delta)==len(expected) and set(delta)==expected
+            and exact_reviewed_delta(base,reviewed,delta,R498_P2_COMBINED_CODE_DELTA),
+            "P2 combined reviewed branch scope or blobs differ")
+    # The exact review manifest contains only these finite code paths. The
+    # trusted workflow is independently reconstructed instead of relaxing any
+    # ordinary lane gate. No source ledger, authorization, PDF or web asset.
+    require(len(R498_P2_COMBINED_SCOPE)==11 and all(rel not in (PUBLISHER_AUTH,PUBLISHER_CAPSULE)
+            and not rel.startswith(("web/","project-memory/",".release/","public/","release-site/"))
+            and not PurePosixPath(rel).suffix.lower()==".pdf" for rel in R498_P2_COMBINED_SCOPE),
+            "P2 combined is not reviewed code-only path scope")
+    for path,blob in ((R498_P2_COMBINED_ROUTINE,R498_P2_COMBINED_OLD_ROUTINE),(R498_P2_COMBINED_TEST,R498_P2_COMBINED_OLD_TEST)):
+        require(git("ls-tree",base,"--",path)==f"100644 blob {blob}\t{path}\n".encode(),
+                "P2 combined base audit code differs")
+    trusted_before=git("show",base+":"+TRUSTED_WORKFLOW)
+    for rev in {reviewed,head}:
+        require(git("ls-tree",rev,"--",R498_P2_COMBINED_TEST)==f"100644 blob {R498_P2_COMBINED_NEW_TEST}\t{R498_P2_COMBINED_TEST}\n".encode()
+                and re.fullmatch(rb"100644 blob [a-f0-9]{40}\t"+re.escape(R498_P2_COMBINED_ROUTINE.encode())+rb"\n",
+                        git("ls-tree",rev,"--",R498_P2_COMBINED_ROUTINE)),
+                "P2 combined routine/test mode or test blob differs")
+        raw=git("show",rev+":"+R498_P2_COMBINED_ROUTINE)
+        normalized,count=re.subn(rb'(?m)^R498_P2_COMBINED_ROUTINE_NORMALIZED_SHA256 = "[a-f0-9]{64}"$',
+                        b'R498_P2_COMBINED_ROUTINE_NORMALIZED_SHA256 = "'+b'0'*64+b'"',raw)
+        require(count==1 and sha(normalized)==R498_P2_COMBINED_ROUTINE_NORMALIZED_SHA256,
+                "P2 combined audit code identity differs")
+        verify_p2_trusted_workflow_splice(trusted_before,git("show",rev+":"+TRUSTED_WORKFLOW))
+    return R498_P2_COMBINED_SCOPE
+
+
 def verified_publisher_handoff(base,head,changes):
     """Return only paths proven by the existing Publisher capsule contract.
 
@@ -2617,12 +2712,13 @@ def find_baseline(root,current):
             else:
                 verified_handoff=verified_publisher_handoff(base,current["source_commit"],delta)
             r498_combined_paths=reviewed_r498_combined_code_paths(base,current["source_commit"],full_delta,rid,artifacts)
+            p2_combined_paths=reviewed_r498_p2_combined_code_paths(base,current["source_commit"],full_delta,rid,artifacts)
             a10_a11_joint_paths=reviewed_a10_a11_joint_paths(base,current["source_commit"],full_delta,verified_handoff)
             verified_snow_paths=(frozenset(SNOW_PATHS) if base==SNOW_BASE and
                                  frozenset(SNOW_PATHS)<=verified_handoff else frozenset())
             verified_a11_paths=(A11_LINEAGE_PATHS if base==A11_LINEAGE_BASE and
                                 A11_LINEAGE_PATHS<=verified_handoff else frozenset())
-            plan=route_delta(delta,verified_publisher_paths=verified_handoff|r498_combined_paths|a10_a11_joint_paths|reviewed_capsule_paths(base,current["source_commit"],delta)|reviewed_publisher_technical_paths(base,current["source_commit"],delta)|reviewed_charta_paths(base,current["source_commit"],delta)|reviewed_a10_same_worker_paths(base,current["source_commit"],delta)|reviewed_a10_generated_fixture_paths(base,current["source_commit"],full_delta)|reviewed_p1_stage2_paths(base,current["source_commit"],full_delta,verified_handoff),reviewed_web_only_infra=exact_reviewed_delta(base,current["source_commit"],delta,WEB_ONLY_INFRA_DELTA),experimental_cleanup=cleanup,
+            plan=route_delta(delta,verified_publisher_paths=verified_handoff|r498_combined_paths|p2_combined_paths|a10_a11_joint_paths|reviewed_capsule_paths(base,current["source_commit"],delta)|reviewed_publisher_technical_paths(base,current["source_commit"],delta)|reviewed_charta_paths(base,current["source_commit"],delta)|reviewed_a10_same_worker_paths(base,current["source_commit"],delta)|reviewed_a10_generated_fixture_paths(base,current["source_commit"],full_delta)|reviewed_p1_stage2_paths(base,current["source_commit"],full_delta,verified_handoff),reviewed_web_only_infra=exact_reviewed_delta(base,current["source_commit"],delta,WEB_ONLY_INFRA_DELTA),experimental_cleanup=cleanup,
                 reviewed_presentation=is_reviewed_presentation(base,current["source_commit"],delta),
                 reviewed_current_nav_repair=exact_reviewed_delta(base,current["source_commit"],delta,CURRENT_NAV_REPAIR_DELTA),
                 reviewed_attachment_dates=exact_reviewed_delta(base,current["source_commit"],delta,ATTACHMENT_DATE_DELTA),
