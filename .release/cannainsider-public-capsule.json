@@ -1,34 +1,20 @@
 {
-  "documents": [],
+  "documents": [
+    {
+      "id": "doc-cz-dec25-a-09-cff213cf22d4",
+      "pdf": "documents/2026-12-25/stiznost-bozi-hod-2026.pdf",
+      "sha256": "cff213cf22d41c523affe131e709f196f09c01ffb17c81c9f32642c9f00adb56",
+      "size": 206034
+    },
+    {
+      "id": "doc-cz-dec25-a-09-p1-f80be0b481ef",
+      "pdf": "documents/2026-12-25/charta-77-50-let-cesta-ke-svobode-nekonci-priloha.pdf",
+      "sha256": "f80be0b481efa31011554d8354331510ba7325b60851273f3b664d3dd28aefea",
+      "size": 252583
+    }
+  ],
   "prior_release_sha": "abb8b85cce992f04d970609c47ab2640c67a7b2b",
-  "prior_worker_version": "863ed5c7-e45f-4e59-86de-f045ab13b2b2",
+  "prior_worker_version": "107eeab6-aa8c-4e15-a641-1e09269f55c0",
   "schema_version": 1,
-  "source_sha": "f173d4c3bfcf287689764a830e3f7ff57cad1950",
-  "web_assets": {
-    "artifact_sha256": "13e86b3882ff82d4a86d8d166d6e414fb219259375db2ec7460819c698c84d89",
-    "audit_run": 51841764015,
-    "paths": [
-      "assets/editorial/charta-77-redakcni-ilustrace.webp",
-      "auto-translate.js",
-      "data/institutions.json",
-      "en.html",
-      "explorer/app.mjs",
-      "explorer/case-cards.mjs",
-      "explorer/curated-labels.mjs",
-      "explorer/document-evidence.mjs",
-      "explorer/index.html",
-      "explorer/registry.mjs",
-      "explorer/spisovna.css",
-      "explorer/thematic.mjs",
-      "home-layout.css",
-      "index.html",
-      "live-dockets.js",
-      "news/15122026-014.html",
-      "news/index.html",
-      "site-search.js",
-      "zpravy/15122026-014.html",
-      "zpravy/index.html"
-    ],
-    "source_sha": "f173d4c3bfcf287689764a830e3f7ff57cad1950"
-  }
+  "source_sha": "3f3d8c4638d1c3960ed7335de9f43d8bef09b8e6"
 }
