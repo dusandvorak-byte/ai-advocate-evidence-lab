@@ -16,6 +16,72 @@ class RoutineTests(unittest.TestCase):
         self.s="project-memory/documents-2026-supplement-2026-12-15.json"
         self.p="web/documents/2026-12-15/approved-copy.pdf"
         self.delta=[("A",self.s),("A",self.p),("M",r.MANIFEST),("M",r.TRANSLATIONS)]
+    def test_r498_combined_code_only_exact_reviewed_successor(self):
+        base=r.R498_COMBINED_AUDIT_BASE
+        branch,head="e"*40,"f"*40
+        audit_paths=[("M",r.R498_COMBINED_ROUTINE),("M",r.R498_COMBINED_TEST)]
+        changes=list(r.R498_COMBINED_CODE_DELTA)+audit_paths
+        blobs={p:v for (_,p),v in r.R498_COMBINED_CODE_DELTA.items()}
+        blobs[r.R498_COMBINED_ROUTINE]=(r.R498_COMBINED_BASE_ROUTINE_BLOB,"1"*40)
+        blobs[r.R498_COMBINED_TEST]=(r.R498_COMBINED_BASE_TEST_BLOB,r.R498_COMBINED_TEST_BLOB)
+        normalized=b'R498_COMBINED_ROUTINE_NORMALIZED_SHA256 = "'+b'0'*64+b'"\n'
+        norm_digest=hashlib.sha256(normalized).hexdigest()
+        candidate=normalized.replace(b'0'*64,norm_digest.encode())
+        arts={"tree":(1,"a"*64),"report":(2,"b"*64)}
+        parents={branch:[base],head:[base,branch]}
+        diffs={(base,branch):changes,(branch,head):[],(base,head):changes}
+        def verify(rows=changes,prior=base,bad_blob=None,bad_mode=None,bad_parent=None,bad_delta=None,
+                   payload=candidate,rid=r.R498_COMBINED_AUDIT_RUN,artifacts=arts,pins=arts):
+            def git(*args):
+                if args[:4]==("rev-list","--parents","-n","1"):
+                    ref=args[-1];ps=list(parents[ref]);ps[0]="0"*40 if ref==bad_parent else ps[0]
+                    return (" ".join([ref,*ps])+"\n").encode()
+                if args[0]=="diff":
+                    pair=args[-2:];delta=list(diffs[pair])
+                    if pair==bad_delta:delta.append(("A","web/unreviewed.pdf"))
+                    return b"\0".join(v.encode() for row in delta for v in row)+b"\0" if delta else b""
+                if args[0]=="ls-tree":
+                    ref,rel=args[1],args[-1];blob=blobs[rel][0 if ref==base else 1]
+                    if bad_blob==(ref,rel):blob="9"*40
+                    mode="120000" if bad_mode==(ref,rel) else "100644"
+                    return f"{mode} blob {blob}\t{rel}\n".encode() if blob else b""
+                if args[0]=="show":
+                    self.assertIn(args[-1],(branch+":"+r.R498_COMBINED_ROUTINE,head+":"+r.R498_COMBINED_ROUTINE))
+                    return payload
+                raise AssertionError(args)
+            with patch.object(r,"git",side_effect=git),patch.object(r,"R498_COMBINED_BASE_ARTIFACTS",pins), \
+                    patch.object(r,"R498_COMBINED_ROUTINE_NORMALIZED_SHA256",norm_digest):
+                return r.reviewed_r498_combined_code_paths(prior,head,rows,rid,artifacts)
+        verified=verify()
+        self.assertEqual(verified,frozenset(p for _,p in r.R498_COMBINED_CODE_DELTA))
+        self.assertEqual(len(verified),11)
+        route,(sources,pdfs,modified)=r.route_delta(changes,verified_publisher_paths=verified)
+        self.assertEqual(route,"new");self.assertFalse(sources or pdfs)
+        self.assertEqual(modified,{p for _,p in changes})
+        plan=r.route_delta(changes,verified_publisher_paths=verified)
+        self.assertEqual(plan,("new",(set(),set(),{p for _,p in changes})))
+        self.assertEqual(r.projection_assets(plan[1][2]),())
+        self.assertEqual(verify(prior="d"*40),frozenset())
+        self.assertEqual(verify(rows=audit_paths),frozenset())
+        # No artifact pair, no source/policy/authorization/PDF or unrelated
+        # path, partial delta, missing original, mode change, or extra merge.
+        for kwargs in ({"rid":1},{"artifacts":{}},{"pins":{}},{"payload":candidate+b"x"},{"payload":candidate+candidate},
+                       {"rows":changes+[( "A",r.PUBLISHER_SOURCE+"unreviewed.json")]},
+                       {"rows":changes+[("M",r.PUBLISHER_AUTH)]},{"rows":changes+[("A","web/unreviewed.pdf")]},
+                       {"rows":changes+[("M","scripts/publication_redaction.py")]},
+                       {"bad_parent":branch},{"bad_parent":head},{"bad_delta":(base,branch)},{"bad_delta":(branch,head)}):
+            with self.subTest(kwargs=kwargs),self.assertRaises(ValueError):verify(**kwargs)
+        for status,path in changes:
+            with self.assertRaises(ValueError):verify(rows=[v for v in changes if v!=(status,path)])
+            for ref in (base,branch,head):
+                if blobs[path][0 if ref==base else 1] is not None:
+                    with self.assertRaises(ValueError):verify(bad_mode=(ref,path))
+                if not (path==r.R498_COMBINED_ROUTINE and ref!=base):
+                    with self.assertRaises(ValueError):verify(bad_blob=(ref,path))
+        parents[head]=[base]
+        self.assertEqual(verify(),verified)
+        with self.assertRaises(ValueError):verify(bad_delta=(base,head))
+
     def test_exact_544_ordinary_lineage_no_generic_authorization_waiver(self):
         base,source,auth,code,merged,ledgers=(r.FINAL_SEARCH_544_BASE,r.FINAL_SEARCH_544_SOURCE,
             r.FINAL_SEARCH_544_AUTH,r.FINAL_SEARCH_544_CODE,r.FINAL_SEARCH_544_MERGE,r.FINAL_SEARCH_544_LEDGERS)

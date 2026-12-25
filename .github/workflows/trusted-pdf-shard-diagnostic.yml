@@ -222,18 +222,19 @@ jobs:
                       with tempfile.TemporaryDirectory(prefix="trusted-parent-editorial-") as directory:
                           router=Path(directory)/"editorial-retained-successor.py"
                           router.write_bytes(trusted)
-                          path="cannainsider3/editorial-final-search-contract.py"
-                          entry=subprocess.check_output(["git","ls-tree","-z",before,"--",path],
-                                                        stderr=subprocess.DEVNULL,timeout=10)
-                          if entry:
-                              if not re.fullmatch(rb"100644 blob [a-f0-9]{40}\t"+re.escape(path.encode())+rb"\0",entry):
-                                  raise ValueError("unapproved parent editorial contract mode")
-                              body=subprocess.check_output(["git","show",before+":"+path],
-                                                           stderr=subprocess.DEVNULL,timeout=10)
-                              oid=hashlib.sha1(b"blob "+str(len(body)).encode()+b"\0"+body).hexdigest().encode()
-                              if entry!=b"100644 blob "+oid+b"\t"+path.encode()+b"\0":
-                                  raise ValueError("parent editorial contract identity differs")
-                              router.with_name("editorial-final-search-contract.py").write_bytes(body)
+                          for leaf in ("editorial-final-search-contract.py","editorial-r498-ui-contract.py"):
+                              path="cannainsider3/"+leaf
+                              entry=subprocess.check_output(["git","ls-tree","-z",before,"--",path],
+                                                            stderr=subprocess.DEVNULL,timeout=10)
+                              if entry:
+                                  if not re.fullmatch(rb"100644 blob [a-f0-9]{40}\t"+re.escape(path.encode())+rb"\0",entry):
+                                      raise ValueError("unapproved parent editorial contract mode")
+                                  body=subprocess.check_output(["git","show",before+":"+path],
+                                                               stderr=subprocess.DEVNULL,timeout=10)
+                                  oid=hashlib.sha1(b"blob "+str(len(body)).encode()+b"\0"+body).hexdigest().encode()
+                                  if entry!=b"100644 blob "+oid+b"\t"+path.encode()+b"\0":
+                                      raise ValueError("parent editorial contract identity differs")
+                                  router.with_name(leaf).write_bytes(body)
                           namespace={"__file__":str(router)}
                           exec(compile(trusted,"protected-before-editorial-successor","exec"),namespace)
                           successor_push=namespace["approved_push"](Path("."),before,after)
@@ -352,7 +353,7 @@ jobs:
       - name: Verify R8.1 exact retained and scroll guards
         if: ${{ hashFiles('cannainsider3/test_r81_home_layout.py') != '' }}
         run: |
-          (cd cannainsider3 && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -q test_retained_editorial test_retained_editorial_successor test_retained_editorial_cover test_r81_home_layout)
+          (cd cannainsider3 && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -q test_retained_editorial test_retained_editorial_successor test_retained_editorial_cover test_r81_home_layout test_editorial_r498_ui_contract)
           node --test cannainsider3/global-scroll.test.mjs
 
   retained-editorial:
@@ -374,7 +375,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$PRIOR_RECEIPT" =~ ^[1-9][0-9]*$ ]]
-          (cd cannainsider3 && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -q test_retained_editorial test_retained_editorial_successor test_retained_editorial_cover)
+          (cd cannainsider3 && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -q test_retained_editorial test_retained_editorial_successor test_retained_editorial_cover test_editorial_r498_ui_contract)
           if [[ -f cannainsider3/test_r81_home_layout.py ]]; then (cd cannainsider3 && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -q test_r81_home_layout); node --test cannainsider3/global-scroll.test.mjs; fi
           if [[ -d ops/release-pipeline/r8.1-authored ]]; then
             npm install --prefix "$RUNNER_TEMP/r81-esbuild" --no-audit --no-fund --save-exact --ignore-scripts esbuild@0.28.2

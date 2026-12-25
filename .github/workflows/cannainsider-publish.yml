@@ -6,7 +6,7 @@ on:
       operation:
         description: Authorized publication or one-time read-only configuration capture
         type: choice
-        options: [publish, capture_config, recover, resume, orphan, orphan_proof, orphan_optimized, reconcile_active, recipient_metadata_only, archive_restore, relation_review_readonly, public_copy_sha_review_readonly, a10_metadata_only, a11_metadata_review, a11_metadata_apply, a10_metadata_worker_review, a10_metadata_worker_apply, html_metadata_review, html_metadata_apply]
+        options: [publish, capture_config, recover, resume, orphan, orphan_proof, orphan_optimized, reconcile_active, recipient_metadata_only, archive_restore, relation_review_readonly, public_copy_sha_review_readonly, a10_metadata_only, a11_metadata_review, a11_metadata_apply, a10_metadata_worker_review, a10_metadata_worker_apply, html_metadata_review, html_metadata_apply, r498_combined_review, r498_metadata_apply]
         default: publish
         required: true
       authorization_sha:
@@ -91,6 +91,7 @@ on:
       - 'test/test_private_drive_handoff.py'
       - 'ops/release-pipeline/publisher_capsule.py'
       - 'ops/release-pipeline/publisher_html_metadata.py'
+      - 'ops/release-pipeline/publisher_r498_apply.py'
       - 'ops/release-pipeline/publisher_date_correction.py'
       - 'ops/release-pipeline/publisher_relation_correction.py'
       - 'ops/release-pipeline/test_publisher_relation_correction.py'
@@ -162,6 +163,9 @@ jobs:
       - name: Test exact R498 relation and purpose review without provider credentials
         working-directory: ops/release-pipeline
         run: python3 -m unittest -v test_publisher_r498_review
+      - name: Test R498 combined protected read-only dispatch (synthetic only)
+        working-directory: ops/release-pipeline
+        run: python3 -m unittest -v test_publisher_r498_dispatch
       - name: Test existing activation and capsule adapter
         run: python3 cannainsider3/test_activate_public_mirror.py -v
       - name: Test runner-local immutable blob reuse (synthetic only)
@@ -214,10 +218,10 @@ jobs:
           PY
 
   relation-review:
-    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.operation == 'relation_review_readonly'
+    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.operation == 'relation_review_readonly' || inputs.operation == 'r498_combined_review')
     needs: verify-contract
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 12
     environment: cannainsider-production
     permissions:
       contents: read
@@ -230,6 +234,9 @@ jobs:
       PRIOR_RECEIPT_SHA: ${{ inputs.relation_receipt_sha256 }}
       RELATION_REVIEW_SHA: ${{ inputs.relation_review_sha256 }}
       RELATION_CAPSULE_SHA: ${{ inputs.relation_capsule_sha256 }}
+      UI_SOURCE_SHA: ${{ inputs.a11_overlay_source_sha }}
+      UI_AUDIT_RUN: ${{ inputs.a11_overlay_audit_run }}
+      UI_ARTIFACT_SHA: ${{ inputs.a11_overlay_artifact_sha256 }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -239,6 +246,7 @@ jobs:
         shell: bash
         env:
           OTHER_INPUTS: ${{ inputs.recovery_run }}${{ inputs.recovery_attempt }}${{ inputs.orphan_proof_run }}${{ inputs.recipient_proof_run }}${{ inputs.recipient_proof_attempt }}${{ inputs.recipient_proof_artifact }}${{ inputs.recipient_proof_zip_sha256 }}${{ inputs.recipient_proof_inner_sha256 }}${{ inputs.preflight_resume_run }}
+          R498_COMBINED_OTHER: ${{ inputs.a10_review_sha256 }}${{ inputs.a10_receipt_sha256 }}${{ inputs.a11_receipt_sha256 }}
           R498_OTHER_INPUTS: ${{ inputs.a10_review_sha256 }}${{ inputs.a10_receipt_sha256 }}${{ inputs.a11_receipt_sha256 }}${{ inputs.a11_overlay_source_sha }}${{ inputs.a11_overlay_audit_run }}${{ inputs.a11_overlay_artifact_sha256 }}
           RECIPIENT_DRY: ${{ inputs.recipient_dry_run }}
           RECIPIENT_APPLY: ${{ inputs.recipient_apply }}
@@ -247,12 +255,19 @@ jobs:
         run: |
           set -euo pipefail
           test "$AUTH_SHA" = "$GITHUB_SHA"
+          if [[ "$PUBLISH_OPERATION" == r498_combined_review ]]; then
+            test "$PRIOR_RECEIPT_RUN" = 51769016622
+            test "$UI_SOURCE_SHA" = "$GITHUB_SHA"
+            [[ "$UI_AUDIT_RUN" =~ ^[1-9][0-9]*$ ]]
+            [[ "$UI_ARTIFACT_SHA" =~ ^[0-9a-f]{64}$ ]]
+            test -z "$R498_COMBINED_OTHER"
+          fi
           if [[ "$PRIOR_RECEIPT_RUN" == 51769016622 ]]; then
             test "$PRIOR_RECEIPT_SHA" = 3ef24cf2f5a9e64c8e34f5f8e2a3d09b4ae0ce8d8569494091d1a28a78435751
             test "$RELATION_REVIEW_SHA" = 2d8fc2f25102defa0eb2fbf175bd07217d0d6321f9f9c79d852398b60a23a3ea
             test "$(sha256sum .release/cannainsider-source/r498-core58-review.json | awk '{print $1}')" = "$RELATION_REVIEW_SHA"
             test "$(sha256sum .release/cannainsider-source/r498-purpose123-review.json | awk '{print $1}')" = 862c5c7af7d4f3ecae04015d0b9d01f59233b6cf6db8fd57e414f9313c7c1298
-            test -z "$R498_OTHER_INPUTS"
+            if [[ "$PUBLISH_OPERATION" != r498_combined_review ]]; then test -z "$R498_OTHER_INPUTS"; fi
           else
             test "$PRIOR_RECEIPT_RUN" = 51234190200
             test "$PRIOR_RECEIPT_SHA" = 991b2e717274308b2fcf2bd36c80d039b11548e629d972c7576f40357103b6eb
@@ -275,6 +290,10 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
+          if [[ "$PUBLISH_OPERATION" == r498_combined_review ]]; then
+            python3 cannainsider3/r498-protected-combined.py
+            exit 0
+          fi
           if [[ "$PRIOR_RECEIPT_RUN" == 51769016622 ]]; then
             python3 cannainsider3/r498-protected-review.py
             exit 0
@@ -291,10 +310,20 @@ jobs:
               wrangler=temp/"wrangler/node_modules/wrangler/bin/wrangler.js",output=temp/"relation-readonly-proof.json")
           PYCODE
       - name: Retain sealed read-only relation proof (no raw D1 snapshot)
+        if: inputs.operation == 'relation_review_readonly'
         uses: actions/upload-artifact@v4
         with:
           name: cannainsider-relation-readonly-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/relation-readonly-proof.json
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Retain sealed R498 combined proof (no raw D1 snapshot)
+        if: inputs.operation == 'r498_combined_review'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cannainsider-r498-combined-readonly-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/r498-combined-readonly-proof.json
           if-no-files-found: error
           retention-days: 90
 
@@ -616,7 +645,7 @@ jobs:
           retention-days: 90
 
   a11-protected-apply:
-    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && ((inputs.operation == 'a11_metadata_apply' && needs.verify-release.outputs.status == 'a11_metadata_apply') || (inputs.operation == 'a10_metadata_worker_apply' && needs.verify-release.outputs.status == 'a10_metadata_worker_v1')) && vars.CANNAINSIDER_CLOUD_PUBLISH_ENABLED == 'true' && needs.create-public-revision.outputs.public_revision != ''
+    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && ((inputs.operation == 'a11_metadata_apply' && needs.verify-release.outputs.status == 'a11_metadata_apply') || (inputs.operation == 'a10_metadata_worker_apply' && needs.verify-release.outputs.status == 'a10_metadata_worker_v1') || (inputs.operation == 'r498_metadata_apply' && needs.verify-release.outputs.status == 'r498_metadata_apply' && inputs.recipient_apply && !inputs.recipient_dry_run && github.run_attempt == 1)) && vars.CANNAINSIDER_CLOUD_PUBLISH_ENABLED == 'true' && needs.create-public-revision.outputs.public_revision != ''
     needs: [verify-release, create-public-revision]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -653,6 +682,47 @@ jobs:
           set -euo pipefail
           [[ "$WRANGLER_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           npm install --prefix "$RUNNER_TEMP/wrangler" --no-audit --no-fund "wrangler@$WRANGLER_VERSION"
+      - name: Seal exact R498 inactive upload intent (read only)
+        if: inputs.operation == 'r498_metadata_apply' && github.run_attempt == 1
+        env:
+          CLOUDFLARE_D1_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CANNAINSIDER_WORKER_ID: ${{ vars.CANNAINSIDER_WORKER_ID || '24a684438a51443b9b6dac70f4d473f1' }}
+          CANNAINSIDER_ZONE_ID: ${{ vars.CANNAINSIDER_ZONE_ID || '3e7705027de76b25b7e94bab3127cf75' }}
+        run: python3 cannainsider3/r498-protected-apply.py --phase intent
+      - uses: actions/upload-artifact@v4
+        if: inputs.operation == 'r498_metadata_apply' && github.run_attempt == 1
+        with:
+          name: r498-upload-intent-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/r498-upload-intent.json
+          if-no-files-found: error
+          retention-days: 90
+      - name: Prepare exact R498 inactive Worker
+        if: inputs.operation == 'r498_metadata_apply' && github.run_attempt == 1
+        env:
+          CLOUDFLARE_D1_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CANNAINSIDER_WORKER_ID: ${{ vars.CANNAINSIDER_WORKER_ID || '24a684438a51443b9b6dac70f4d473f1' }}
+          CANNAINSIDER_ZONE_ID: ${{ vars.CANNAINSIDER_ZONE_ID || '3e7705027de76b25b7e94bab3127cf75' }}
+        run: python3 cannainsider3/r498-protected-apply.py --phase prepare
+      - uses: actions/upload-artifact@v4
+        if: inputs.operation == 'r498_metadata_apply' && github.run_attempt == 1
+        with:
+          name: r498-prepared-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/r498-prepared.json
+          if-no-files-found: error
+          retention-days: 90
+      - name: Stage and activate exact R498 Worker-first D1 CAS with rollback
+        if: inputs.operation == 'r498_metadata_apply' && github.run_attempt == 1
+        env:
+          CLOUDFLARE_D1_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CANNAINSIDER_WORKER_ID: ${{ vars.CANNAINSIDER_WORKER_ID || '24a684438a51443b9b6dac70f4d473f1' }}
+          CANNAINSIDER_ZONE_ID: ${{ vars.CANNAINSIDER_ZONE_ID || '3e7705027de76b25b7e94bab3127cf75' }}
+        run: python3 cannainsider3/r498-protected-apply.py --phase commit
       - name: Seal exact A11 inactive upload intent (read only)
         if: inputs.operation == 'a11_metadata_apply' && inputs.recovery_run == '' && inputs.recovery_attempt == '' && github.run_attempt == 1
         env:
@@ -722,12 +792,14 @@ jobs:
           CANNAINSIDER_ZONE_ID: ${{ vars.CANNAINSIDER_ZONE_ID || '3e7705027de76b25b7e94bab3127cf75' }}
         run: python3 cannainsider3/a10-worker-protected-transaction.py --phase recover-prepare
       - uses: actions/upload-artifact@v4
+        if: inputs.operation != 'r498_metadata_apply'
         with:
           name: cannainsider-activation-attempt-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/a11-attempt/activation-attempt.json
           if-no-files-found: error
           retention-days: 90
       - uses: actions/upload-artifact@v4
+        if: inputs.operation != 'r498_metadata_apply'
         with:
           name: cannainsider-activation-context-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/a11-attempt/activation-context.json
@@ -797,7 +869,7 @@ jobs:
           retention-days: 90
 
   verify-release:
-    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && (inputs.operation == 'publish' || inputs.operation == 'archive_restore' || inputs.operation == 'recipient_metadata_only' || inputs.operation == 'a10_metadata_only' || inputs.operation == 'html_metadata_apply' || inputs.operation == 'a11_metadata_apply' || inputs.operation == 'a10_metadata_worker_apply' || inputs.operation == 'orphan' || inputs.operation == 'orphan_optimized')) || github.event_name == 'push')
+    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && (inputs.operation == 'publish' || inputs.operation == 'archive_restore' || inputs.operation == 'recipient_metadata_only' || inputs.operation == 'a10_metadata_only' || inputs.operation == 'html_metadata_apply' || inputs.operation == 'a11_metadata_apply' || inputs.operation == 'a10_metadata_worker_apply' || inputs.operation == 'r498_metadata_apply' || inputs.operation == 'orphan' || inputs.operation == 'orphan_optimized')) || github.event_name == 'push')
     needs: verify-contract
     runs-on: ubuntu-24.04
     timeout-minutes: 8
@@ -860,6 +932,19 @@ jobs:
             fi
           fi
           gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/.release/cannainsider-public-capsule.json?ref=$AUTH_SHA" > "$RUNNER_TEMP/capsule.json"
+          if jq -e '.scope == "r498_p1_worker_first_v1"' "$RUNNER_TEMP/capsule.json" >/dev/null; then
+            if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch || "$PUBLISH_OPERATION" != r498_metadata_apply ]]; then
+              echo "status=r498_manual_only" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            test "$AUTH_SHA" = "$GITHUB_SHA"
+            python3 cannainsider3/r498-protected-apply.py --phase git-plan > "$RUNNER_TEMP/r498-plan.json"
+            test "$(jq -er .status "$RUNNER_TEMP/r498-plan.json")" = r498_metadata_apply
+            echo "status=r498_metadata_apply" >> "$GITHUB_OUTPUT"
+            echo "prior_receipt_run=$(jq -er .prior_receipt_run "$RUNNER_TEMP/r498-plan.json")" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          test "$PUBLISH_OPERATION" != r498_metadata_apply
           if jq -e 'has("public_html_metadata_19_v1")' "$RUNNER_TEMP/capsule.json" >/dev/null; then
             if [[ "$GITHUB_EVENT_NAME" != workflow_dispatch || "$PUBLISH_OPERATION" != html_metadata_apply ]]; then
               echo "status=html19_manual_only" >> "$GITHUB_OUTPUT"
@@ -1062,6 +1147,7 @@ jobs:
        (github.event_name == 'workflow_dispatch' && inputs.operation == 'recipient_metadata_only' && inputs.recipient_apply && !inputs.recipient_dry_run && needs.verify-release.outputs.status == 'recipient_metadata_only' && needs.verify-release.outputs.proven_revision != '' && needs.verify-release.outputs.proven_context_sha256 != '') ||
        (github.event_name == 'workflow_dispatch' && inputs.operation == 'a10_metadata_worker_apply' && inputs.recipient_apply && !inputs.recipient_dry_run && needs.verify-release.outputs.status == 'a10_metadata_worker_v1') ||
        (github.event_name == 'workflow_dispatch' && inputs.operation == 'a11_metadata_apply' && inputs.recipient_apply && !inputs.recipient_dry_run && needs.verify-release.outputs.status == 'a11_metadata_apply') ||
+       (github.event_name == 'workflow_dispatch' && inputs.operation == 'r498_metadata_apply' && inputs.recipient_apply && !inputs.recipient_dry_run && github.run_attempt == 1 && needs.verify-release.outputs.status == 'r498_metadata_apply') ||
        (github.event_name == 'workflow_dispatch' && inputs.operation == 'html_metadata_apply' && inputs.recipient_apply && !inputs.recipient_dry_run && needs.verify-release.outputs.status == 'html_metadata_apply') ||
        (github.event_name == 'workflow_dispatch' && inputs.operation == 'a10_metadata_only' && needs.verify-release.outputs.status == 'a10_metadata_only' && ((inputs.recipient_dry_run && !inputs.recipient_apply) || (inputs.recipient_apply && !inputs.recipient_dry_run && needs.verify-release.outputs.proven_revision != '' && needs.verify-release.outputs.proven_context_sha256 != ''))))
     # Dry-run alone can create the immutable Git revision. Apply reuses the proof-bound revision.
@@ -1138,6 +1224,9 @@ jobs:
           s.verify_direct_revision(auth,target,receipt["target_sha"],base,entries,recovery_head=head)
           print(json.dumps({"status":"revision_ready","target_sha":target}))
           PYCODE
+          elif [[ "$PUBLISH_OPERATION" == r498_metadata_apply ]]; then
+            python3 cannainsider3/r498-protected-apply.py --phase git > "$RUNNER_TEMP/revision.json"
+            test "$(jq -er .release_mode "$RUNNER_TEMP/revision.json")" = r498_metadata_apply
           elif [[ "$PUBLISH_OPERATION" == a10_metadata_worker_apply ]]; then
             python3 cannainsider3/a10-worker-protected-transaction.py --phase git > "$RUNNER_TEMP/revision.json"
             test "$(jq -er .release_mode "$RUNNER_TEMP/revision.json")" = a10_metadata_worker_v1
@@ -1613,8 +1702,8 @@ jobs:
     if: >-
       always() && !cancelled() && github.ref == 'refs/heads/main' && !inputs.recipient_dry_run &&
       needs.create-public-revision.result == 'success' &&
-      (((inputs.operation == 'a11_metadata_apply' || inputs.operation == 'a10_metadata_worker_apply') && needs.a11-protected-apply.result == 'success') ||
-       (inputs.operation != 'a11_metadata_apply' && inputs.operation != 'a10_metadata_worker_apply' && inputs.operation != 'relation_review_readonly' && inputs.operation != 'public_copy_sha_review_readonly' && needs.production.result == 'success'))
+      (((inputs.operation == 'a11_metadata_apply' || inputs.operation == 'a10_metadata_worker_apply' || inputs.operation == 'r498_metadata_apply') && needs.a11-protected-apply.result == 'success') ||
+       (inputs.operation != 'a11_metadata_apply' && inputs.operation != 'a10_metadata_worker_apply' && inputs.operation != 'r498_metadata_apply' && inputs.operation != 'relation_review_readonly' && inputs.operation != 'r498_combined_review' && inputs.operation != 'public_copy_sha_review_readonly' && needs.production.result == 'success'))
     needs: [create-public-revision, production, a11-protected-apply]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -1641,6 +1730,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if [[ "$PUBLISH_OPERATION" == r498_metadata_apply ]]; then
+            python3 cannainsider3/r498-protected-apply.py --phase final
+            exit 0
+          fi
           if [[ "$PUBLISH_OPERATION" == a10_metadata_worker_apply ]]; then
             python3 cannainsider3/a10-worker-protected-transaction.py --phase final
             exit 0

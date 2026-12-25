@@ -503,6 +503,11 @@ def receipt_for(run_id,*,evidence=False):
         spec=importlib.util.spec_from_file_location("a11_protected",HERE/"a11-protected-transaction.py")
         module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
         module.verify_persisted_receipt(run_id,r,trusted_artifact(run_id,"cannainsider-public-mirror-manifest","legacy-public-mirror.json",8*1024*1024))
+    if r.get("mode")=="r498_p1_worker_first_v1":
+        require(run["path"]==DIRECT_PUBLISH and run.get("event")=="workflow_dispatch","R498 receipt not protected manual Publisher")
+        spec=importlib.util.spec_from_file_location("r498_protected_receipt",HERE/"r498-protected-apply.py")
+        module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+        module.verify_persisted_receipt(run_id,r,trusted_artifact(run_id,"cannainsider-public-mirror-manifest","legacy-public-mirror.json",8*1024*1024))
     if "archive_restoration_v1" in r:
         require(run["path"]==DIRECT_PUBLISH and run.get("event")=="workflow_dispatch","restoration receipt is not the protected manual publisher")
         cap=capsule_contract.verify_capsule(raw(CAPSULE_PATH,r["authorization_sha"]),raw(AUTH_PATH,r["authorization_sha"]))
