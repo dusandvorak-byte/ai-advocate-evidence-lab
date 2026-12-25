@@ -26,6 +26,10 @@ class RoutineTests(unittest.TestCase):
         normalized=b'FINAL_SEARCH_544_ROUTINE_NORMALIZED_SHA256 = "'+b'0'*64+b'"\n'
         norm_digest=hashlib.sha256(normalized).hexdigest()
         candidate=normalized.replace(b'0'*64,norm_digest.encode())
+        normalized2=b'FINAL_SEARCH_544_FIX2_ROUTINE_NORMALIZED_SHA256 = "'+b'0'*64+b'"\n'
+        norm_digest2=hashlib.sha256(normalized2).hexdigest()
+        candidate2=normalized2.replace(b'0'*64,norm_digest2.encode())
+        fix1_branch,fix1_merge=r.FINAL_SEARCH_544_FIX1_BRANCH,r.FINAL_SEARCH_544_FIX1_MERGE
         phases=[(base,source,r.FINAL_SEARCH_544_SOURCE_DELTA),
                 (source,auth,r.FINAL_SEARCH_544_AUTH_DELTA),
                 (auth,code,r.FINAL_SEARCH_544_CODE_DELTA),
@@ -44,7 +48,7 @@ class RoutineTests(unittest.TestCase):
         endpoint[amended]=endpoint[ledgers]|{r.FINAL_SEARCH_544_ROUTINE:"1"*40,r.FINAL_SEARCH_544_TEST:r.FINAL_SEARCH_544_NEW_TEST_BLOB}
         endpoint[head]=endpoint[amended].copy()
         def verify(rows=changes,bad_blob=None,bad_mode=None,bad_parent=None,bad_delta=None,
-                   payload=candidate,prior=base,rid=r.FINAL_SEARCH_544_BASE_RUN,artifacts=r.FINAL_SEARCH_544_BASE_ARTIFACTS):
+                   payload=candidate,prior=base,rid=r.FINAL_SEARCH_544_BASE_RUN,artifacts=r.FINAL_SEARCH_544_BASE_ARTIFACTS,previous_payload=candidate):
             def git(*args):
                 if args[:4]==("rev-list","--parents","-n","1"):
                     ref=args[-1];ps=list(parents[ref]);ps[0]="0"*40 if ref==bad_parent else ps[0]
@@ -60,9 +64,12 @@ class RoutineTests(unittest.TestCase):
                     return f"{mode} blob {blob}\t{rel}\n".encode() if blob else b""
                 if args[0]=="show":
                     if args[-1] in (amended+":"+r.FINAL_SEARCH_544_ROUTINE,head+":"+r.FINAL_SEARCH_544_ROUTINE):return payload
+                    if args[-1] in (fix1_branch+":"+r.FINAL_SEARCH_544_ROUTINE,fix1_merge+":"+r.FINAL_SEARCH_544_ROUTINE):return previous_payload
                     if args[-1] in (auth+":"+r.PUBLISHER_AUTH,auth+":"+r.PUBLISHER_CAPSULE):return b"exact synthetic authorization bytes"
                 raise AssertionError(args)
-            with patch.object(r,"git",side_effect=git),patch.object(r,"FINAL_SEARCH_544_ROUTINE_NORMALIZED_SHA256",norm_digest),                     patch.object(r,"import_at",return_value=object()),patch.object(r,"verify_final_search_544_artifacts") as proof:
+            with patch.object(r,"git",side_effect=git),patch.object(r,"FINAL_SEARCH_544_ROUTINE_NORMALIZED_SHA256",norm_digest), \
+                    patch.object(r,"FINAL_SEARCH_544_FIX2_ROUTINE_NORMALIZED_SHA256",norm_digest2), \
+                    patch.object(r,"import_at",return_value=object()),patch.object(r,"verify_final_search_544_artifacts") as proof:
                 result=r.reviewed_final_search_544_paths(prior,head,rows,rid,artifacts)
                 proof.assert_called_once()
                 return result
@@ -92,6 +99,75 @@ class RoutineTests(unittest.TestCase):
             for _,path in pins:
                 with self.assertRaises(ValueError):verify(bad_blob=(after,path))
                 with self.assertRaises(ValueError):verify(bad_mode=(after,path))
+
+        # Fix #414 can only be an exact two-file successor of immutable
+        # #603. Both the original branch and merge retain exact code blobs
+        # and the original self-normalized routine digest.
+        parents.update({fix1_branch:[ledgers],fix1_merge:[ledgers,fix1_branch],
+                        amended:[fix1_merge],head:[fix1_merge,amended]})
+        diffs.update({(ledgers,fix1_branch):patch_paths,(ledgers,fix1_merge):patch_paths,
+                      (fix1_branch,fix1_merge):[],(fix1_merge,amended):patch_paths})
+        endpoint[fix1_branch]=endpoint[ledgers]|{r.FINAL_SEARCH_544_ROUTINE:r.FINAL_SEARCH_544_FIX1_ROUTINE_BLOB,
+            r.FINAL_SEARCH_544_TEST:r.FINAL_SEARCH_544_NEW_TEST_BLOB}
+        endpoint[fix1_merge]=endpoint[fix1_branch].copy()
+        endpoint[amended]=endpoint[fix1_merge]|{r.FINAL_SEARCH_544_ROUTINE:"2"*40,r.FINAL_SEARCH_544_TEST:r.FINAL_SEARCH_544_FIX2_TEST_BLOB}
+        endpoint[head]=endpoint[amended].copy()
+        self.assertEqual(verify(payload=candidate2),r.FINAL_SEARCH_544_SCOPE)
+        for kwargs in ({"previous_payload":candidate+b"x"},{"payload":candidate},{"payload":candidate2+b"x"},
+                       {"bad_parent":fix1_branch},{"bad_parent":fix1_merge},{"bad_parent":amended},
+                       {"bad_delta":(ledgers,fix1_branch)},{"bad_delta":(ledgers,fix1_merge)},
+                       {"bad_delta":(fix1_branch,fix1_merge)},{"bad_delta":(fix1_merge,amended)},
+                       {"bad_delta":(amended,head)}):
+            with self.subTest(kwargs=kwargs),self.assertRaises(ValueError):
+                verify(**({"payload":candidate2}|kwargs))
+        for rev in (fix1_branch,fix1_merge):
+            for _,path in patch_paths:
+                with self.assertRaises(ValueError):verify(payload=candidate2,bad_blob=(rev,path))
+                with self.assertRaises(ValueError):verify(payload=candidate2,bad_mode=(rev,path))
+        for rev in (amended,head):
+            with self.assertRaises(ValueError):verify(payload=candidate2,bad_blob=(rev,r.FINAL_SEARCH_544_TEST))
+            with self.assertRaises(ValueError):verify(payload=candidate2,bad_mode=(rev,r.FINAL_SEARCH_544_ROUTINE))
+        parents[head]=[fix1_merge]
+        diffs[(fix1_merge,head)]=patch_paths
+        self.assertEqual(verify(payload=candidate2),r.FINAL_SEARCH_544_SCOPE)
+        with self.assertRaises(ValueError):verify(payload=candidate2,bad_delta=(fix1_merge,head))
+
+    def test_544_only_exact_built_explorer_translation_version_may_differ(self):
+        rel="explorer/index.html"
+        source=b'<html><head></head><body>'+r.FINAL_SEARCH_544_EXPLORER_TRANSLATION_BEFORE+b'</body></html>'
+        expected=source.replace(r.FINAL_SEARCH_544_EXPLORER_TRANSLATION_BEFORE,
+                                r.FINAL_SEARCH_544_EXPLORER_TRANSLATION_AFTER,1)
+        scope=r.FINAL_SEARCH_544_WEB_PATHS
+        assets=r.FINAL_SEARCH_544_ASSETS
+        templates={path:source if path==rel else path.encode() for path in assets}
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            for path,raw in templates.items():
+                target=root/path;target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(raw)
+            with patch.multiple(r,FINAL_SEARCH_544_EXPLORER_SOURCE_SHA=r.sha(source),
+                                FINAL_SEARCH_544_EXPLORER_BUILT_SHA=r.sha(expected)):
+                verify=lambda **kw:r.verify_projection_assets(root,templates,assets,verified_final_search_paths=scope,**kw)
+                verify(built=False)
+                with self.assertRaises(ValueError):verify(built=True)
+                (root/rel).write_bytes(expected)
+                verify(built=True)
+                with self.assertRaises(ValueError):verify(built=False)
+                with self.assertRaises(ValueError):r.verify_projection_assets(root,templates,assets,built=True)
+                with self.assertRaises(ValueError):r.verify_projection_assets(root,templates,assets,built=True,
+                        verified_final_search_paths={"web/explorer/index.html"})
+                with self.assertRaises(ValueError):r.verify_projection_assets(root,templates,assets-{rel},built=True,
+                        verified_final_search_paths=scope)
+                for bad in (expected+b"x",expected+expected,source+b" ",source.replace(b"defer",b"async"),
+                            expected.replace(b"<body>",b"<body hidden>")):
+                    (root/rel).write_bytes(bad)
+                    with self.assertRaises(ValueError):verify(built=True)
+                (root/rel).write_bytes(expected)
+                for path in assets-{rel}:
+                    (root/path).write_bytes(templates[path]+b"x")
+                    with self.assertRaises(ValueError):verify(built=True)
+                    (root/path).write_bytes(templates[path])
+                templates[rel]+=b"x"
+                with self.assertRaises(ValueError):verify(built=True)
 
     def test_544_exact_producer_receipts_are_required_not_green_route_only(self):
         from types import SimpleNamespace

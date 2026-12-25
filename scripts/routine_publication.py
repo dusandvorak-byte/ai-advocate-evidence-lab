@@ -310,7 +310,7 @@ def projection_assets(modified, *, verified_snow_paths=frozenset(), verified_a11
     return tuple(sorted(assets))
 
 
-def verify_projection_assets(root,templates,asset_paths,*,built=False):
+def verify_projection_assets(root,templates,asset_paths,*,built=False,verified_final_search_paths=frozenset()):
     """Exact restore first; verify the generated projection contract after build.
 
     Immutable JS/CSS remains byte-exact. Both authored HTML inputs remain
@@ -322,9 +322,27 @@ def verify_projection_assets(root,templates,asset_paths,*,built=False):
         p=root/rel
         require(p.is_file() and not p.is_symlink(),"nonregular reviewed projection asset")
         return p.read_bytes()
+    if verified_final_search_paths:
+        require(verified_final_search_paths==FINAL_SEARCH_544_WEB_PATHS
+                and set(asset_paths)==FINAL_SEARCH_544_ASSETS,
+                "#544 exact final-search projection scope differs")
     for rel in asset_paths:
         current=read(rel)
-        if not built or rel not in CHARTA_GENERATED|set(CHARTA_ARTICLES):
+        if built and verified_final_search_paths and rel=="explorer/index.html":
+            # Ordinary finalizer build-language-access.mjs (exact historical
+            # blob 10da9b1a62a0dcf0d5edbb3c6f62a948916af872) changes just the
+            # single reviewed translation script version. Require both exact
+            # before/after hashes and the exact replacement, not HTML cleanup.
+            source=templates[rel]
+            require(sha(source)==FINAL_SEARCH_544_EXPLORER_SOURCE_SHA
+                    and source.count(FINAL_SEARCH_544_EXPLORER_TRANSLATION_BEFORE)==1
+                    and FINAL_SEARCH_544_EXPLORER_TRANSLATION_AFTER not in source,
+                    "#544 exact Explorer template differs")
+            expected=source.replace(FINAL_SEARCH_544_EXPLORER_TRANSLATION_BEFORE,
+                                    FINAL_SEARCH_544_EXPLORER_TRANSLATION_AFTER,1)
+            require(sha(expected)==FINAL_SEARCH_544_EXPLORER_BUILT_SHA and current==expected,
+                    "#544 Explorer exact translation version transform differs")
+        elif not built or rel not in CHARTA_GENERATED|set(CHARTA_ARTICLES):
             require(current==templates[rel],"reviewed projection asset changed during restoration or build")
     if not built or not (set(asset_paths)&(CHARTA_GENERATED|set(CHARTA_ARTICLES))):
         return
@@ -1277,6 +1295,18 @@ FINAL_SEARCH_544_OLD_ROUTINE_BLOB = "b663b9ba2d74fc0e109bb95a72860c6e9639e616"
 FINAL_SEARCH_544_OLD_TEST_BLOB = "01e0c407fc7125b7fae10012206f9b0932cdcc47"
 FINAL_SEARCH_544_NEW_TEST_BLOB = "07d3c6f71575abf6f7f148ae91815ea3a40937f1"
 FINAL_SEARCH_544_ROUTINE_NORMALIZED_SHA256 = "346b177a6c96c32cd967a276f88972ba29b0557ac3a405d91af0bc71129a3205"
+# Preserve the immutable #603 history; #414 accepted this exact lineage but
+# the ordinary build's deterministic translation version change was omitted.
+FINAL_SEARCH_544_FIX1_BRANCH = "0657156e8608b3b62d797d5d0d106f6dc243cb81"
+FINAL_SEARCH_544_FIX1_MERGE = "181244e6475621b76e9248cccf7d0725ba1e4829"
+FINAL_SEARCH_544_FIX1_ROUTINE_BLOB = "516f70fa1f6b9c33b7382ced693bbb0ef7344336"
+FINAL_SEARCH_544_FIX2_TEST_BLOB = "38ade770868ae524960854a0b73267189cc2b2a9"
+FINAL_SEARCH_544_FIX2_ROUTINE_NORMALIZED_SHA256 = "46dc66bbb7006e55e27368f6ce366197d44c5544c87a00187a758f72e643361f"
+FINAL_SEARCH_544_EXPLORER_SOURCE_SHA = "2fa3c0b4d8c18b1d4329a7e34f5156c67241490a6dacb0c920dd4e8cabbe7c63"
+FINAL_SEARCH_544_EXPLORER_BUILT_SHA = "6d17e98c525bc386a8f64fe28872c6a824fd3e0bccefc9804716292172ae51b0"
+FINAL_SEARCH_544_EXPLORER_TRANSLATION_BEFORE = b'<script src="/ai-advocate-evidence-lab/auto-translate.js?v=20260817-1" defer></script>'
+FINAL_SEARCH_544_EXPLORER_TRANSLATION_AFTER = b'<script src="/ai-advocate-evidence-lab/auto-translate.js?v=20260817-1-fix-20260825-2255" defer></script>'
+
 FINAL_SEARCH_544_SOURCE_DELTA = {
     ("M", ".release/cannainsider-web-source/en.html"): ("ae1b2e5a52a92a57543815cbe8b2325b790ad33b", "50fee3bc4140d1bd43d76ffe8c9b920b48c37add"),
     ("M", ".release/cannainsider-web-source/explorer/app.mjs"): ("1910c108944a0c64d8eb35ac74df856709f4dbbc", "20cec54a29fc0e014c0b1c85783ebf8b59fa6878"),
@@ -1453,15 +1483,46 @@ def reviewed_final_search_544_paths(base,head,full_delta,run_id,artifacts):
     require(not changes_between(FINAL_SEARCH_544_CODE,FINAL_SEARCH_544_MERGE),"#602 exact merge changed reviewed branch")
 
     parents=git("rev-list","--parents","-n","1",head).decode().split()
-    if parents==[head,FINAL_SEARCH_544_LEDGERS]:
+    patch_base=FINAL_SEARCH_544_LEDGERS
+    test_blob=FINAL_SEARCH_544_NEW_TEST_BLOB
+    routine_pin_name=b"FINAL_SEARCH_544_ROUTINE_NORMALIZED_SHA256"
+    routine_pin=FINAL_SEARCH_544_ROUTINE_NORMALIZED_SHA256
+    if parents[1:2]==[FINAL_SEARCH_544_FIX1_MERGE]:
+        # Only the immediate child (or its unchanged ordinary merge) of
+        # the known #603 merge may fix the deterministic projection check.
+        require(git("rev-list","--parents","-n","1",FINAL_SEARCH_544_FIX1_BRANCH).decode().split()
+                ==[FINAL_SEARCH_544_FIX1_BRANCH,FINAL_SEARCH_544_LEDGERS]
+                and git("rev-list","--parents","-n","1",FINAL_SEARCH_544_FIX1_MERGE).decode().split()
+                ==[FINAL_SEARCH_544_FIX1_MERGE,FINAL_SEARCH_544_LEDGERS,FINAL_SEARCH_544_FIX1_BRANCH]
+                and not changes_between(FINAL_SEARCH_544_FIX1_BRANCH,FINAL_SEARCH_544_FIX1_MERGE),
+                "#603 immutable audit repair parent or merge differs")
+        prior_pins={
+            ("M",FINAL_SEARCH_544_ROUTINE):(FINAL_SEARCH_544_OLD_ROUTINE_BLOB,FINAL_SEARCH_544_FIX1_ROUTINE_BLOB),
+            ("M",FINAL_SEARCH_544_TEST):(FINAL_SEARCH_544_OLD_TEST_BLOB,FINAL_SEARCH_544_NEW_TEST_BLOB),
+        }
+        for rev in (FINAL_SEARCH_544_FIX1_BRANCH,FINAL_SEARCH_544_FIX1_MERGE):
+            prior_delta=changes_between(FINAL_SEARCH_544_LEDGERS,rev)
+            require(len(prior_delta)==2 and set(prior_delta)==patch_paths
+                    and exact_reviewed_delta(FINAL_SEARCH_544_LEDGERS,rev,prior_delta,prior_pins),
+                    "#603 immutable audit repair code blobs differ")
+            raw=git("show",rev+":"+FINAL_SEARCH_544_ROUTINE)
+            normalized,count=re.subn(rb'(?m)^FINAL_SEARCH_544_ROUTINE_NORMALIZED_SHA256 = "[a-f0-9]{64}"$',
+                            b'FINAL_SEARCH_544_ROUTINE_NORMALIZED_SHA256 = "'+b'0'*64+b'"',raw)
+            require(count==1 and sha(normalized)==FINAL_SEARCH_544_ROUTINE_NORMALIZED_SHA256,
+                    "#603 immutable audit repair normalized identity differs")
+        patch_base=FINAL_SEARCH_544_FIX1_MERGE
+        test_blob=FINAL_SEARCH_544_FIX2_TEST_BLOB
+        routine_pin_name=b"FINAL_SEARCH_544_FIX2_ROUTINE_NORMALIZED_SHA256"
+        routine_pin=FINAL_SEARCH_544_FIX2_ROUTINE_NORMALIZED_SHA256
+    if parents==[head,patch_base]:
         amendment=head
     else:
-        require(len(parents)==3 and parents[:2]==[head,FINAL_SEARCH_544_LEDGERS] and SHA.fullmatch(parents[2]),
+        require(len(parents)==3 and parents[:2]==[head,patch_base] and SHA.fullmatch(parents[2]),
                 "#544 audit repair merge differs")
         amendment=parents[2]
-        require(git("rev-list","--parents","-n","1",amendment).decode().split()==[amendment,FINAL_SEARCH_544_LEDGERS]
+        require(git("rev-list","--parents","-n","1",amendment).decode().split()==[amendment,patch_base]
                 and not changes_between(amendment,head),"#544 audit repair merge differs from reviewed branch")
-    patch_delta=changes_between(FINAL_SEARCH_544_LEDGERS,amendment)
+    patch_delta=changes_between(patch_base,amendment)
     require(len(patch_delta)==2 and set(patch_delta)==patch_paths,
             "#544 audit repair is not exactly two code files")
     for rev in (base,FINAL_SEARCH_544_LEDGERS):
@@ -1471,14 +1532,14 @@ def reviewed_final_search_544_paths(base,head,full_delta,run_id,artifacts):
                     "#544 old audit code blob differs")
     for rev in {amendment,head}:
         require(git("ls-tree",rev,"--",FINAL_SEARCH_544_TEST)==
-                f"100644 blob {FINAL_SEARCH_544_NEW_TEST_BLOB}\t{FINAL_SEARCH_544_TEST}\n".encode()
+                f"100644 blob {test_blob}\t{FINAL_SEARCH_544_TEST}\n".encode()
                 and re.fullmatch(rb"100644 blob [a-f0-9]{40}\t"+re.escape(FINAL_SEARCH_544_ROUTINE.encode())+rb"\n",
                                 git("ls-tree",rev,"--",FINAL_SEARCH_544_ROUTINE)),
                 "#544 repaired audit test or routine mode differs")
         raw=git("show",rev+":"+FINAL_SEARCH_544_ROUTINE)
-        normalized,count=re.subn(rb'(?m)^FINAL_SEARCH_544_ROUTINE_NORMALIZED_SHA256 = "[a-f0-9]{64}"$',
-                        b'FINAL_SEARCH_544_ROUTINE_NORMALIZED_SHA256 = "'+b'0'*64+b'"',raw)
-        require(count==1 and sha(normalized)==FINAL_SEARCH_544_ROUTINE_NORMALIZED_SHA256,
+        normalized,count=re.subn(rb'(?m)^'+re.escape(routine_pin_name)+rb' = "[a-f0-9]{64}"$',
+                        routine_pin_name+b' = "'+b'0'*64+b'"',raw)
+        require(count==1 and sha(normalized)==routine_pin,
                 "#544 repaired audit routine identity differs")
     sync=import_at("exact_544_historical_receipt_reader",ROOT/"cannainsider3/sync-public-mirrors.py")
     contract=import_at("exact_544_capsule_contract",ROOT/"ops/release-pipeline/publisher_capsule.py")
@@ -2487,7 +2548,7 @@ def main():
             current_docs=by_id(now)
             require(all(candidate_identity(current_docs[r["id"]])==candidate_identity(r) for r in rows),"new exact record changed")
             require(pdf_inventory(ROOT/"web")==expected,"surface update changed PDF bytes or inventory")
-            verify_projection_assets(ROOT/"web",templates,asset_paths,built=built)
+            verify_projection_assets(ROOT/"web",templates,asset_paths,built=built,verified_final_search_paths=verified_final_search_paths)
         verify_current()
         shutil.copyfile(ROOT/RECONCILIATION,ROOT/"web/data/pdf-reconciliation-report.json")
         for script in ("apply-justice-slalom-2026-10-12-case-links.mjs","prepare-md-english-build.mjs"):
