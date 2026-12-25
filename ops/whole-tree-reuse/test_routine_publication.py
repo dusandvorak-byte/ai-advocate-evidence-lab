@@ -16,6 +16,158 @@ class RoutineTests(unittest.TestCase):
         self.s="project-memory/documents-2026-supplement-2026-12-15.json"
         self.p="web/documents/2026-12-15/approved-copy.pdf"
         self.delta=[("A",self.s),("A",self.p),("M",r.MANIFEST),("M",r.TRANSLATIONS)]
+    def test_exact_544_ordinary_lineage_no_generic_authorization_waiver(self):
+        base,source,auth,code,merged,ledgers=(r.FINAL_SEARCH_544_BASE,r.FINAL_SEARCH_544_SOURCE,
+            r.FINAL_SEARCH_544_AUTH,r.FINAL_SEARCH_544_CODE,r.FINAL_SEARCH_544_MERGE,r.FINAL_SEARCH_544_LEDGERS)
+        amended,head="e"*40,"f"*40
+        patch_paths=[("M",r.FINAL_SEARCH_544_ROUTINE),("M",r.FINAL_SEARCH_544_TEST)]
+        changes=list(r.FINAL_SEARCH_544_FULL_DELTA)+patch_paths
+        self.assertEqual(len(changes),34)
+        normalized=b'FINAL_SEARCH_544_ROUTINE_NORMALIZED_SHA256 = "'+b'0'*64+b'"\n'
+        norm_digest=hashlib.sha256(normalized).hexdigest()
+        candidate=normalized.replace(b'0'*64,norm_digest.encode())
+        phases=[(base,source,r.FINAL_SEARCH_544_SOURCE_DELTA),
+                (source,auth,r.FINAL_SEARCH_544_AUTH_DELTA),
+                (auth,code,r.FINAL_SEARCH_544_CODE_DELTA),
+                (auth,merged,r.FINAL_SEARCH_544_CODE_DELTA),
+                (merged,ledgers,r.FINAL_SEARCH_544_LEDGERS_DELTA)]
+        parents={source:[base],auth:[source],code:[auth],merged:[auth,code],ledgers:[merged],
+                 amended:[ledgers],head:[ledgers,amended]}
+        diffs={(before,after):list(pins) for before,after,pins in phases}
+        diffs.update({(code,merged):[],(amended,head):[],(ledgers,amended):patch_paths})
+        endpoint={base:{p:v[0] for (_,p),v in r.FINAL_SEARCH_544_FULL_DELTA.items()}}
+        for before,after,pins in phases:
+            endpoint[after]=endpoint[before]|{p:v[1] for (_,p),v in pins.items()}
+        for commit in (base,source,auth,code,merged,ledgers):
+            endpoint[commit][r.FINAL_SEARCH_544_ROUTINE]=r.FINAL_SEARCH_544_OLD_ROUTINE_BLOB
+            endpoint[commit][r.FINAL_SEARCH_544_TEST]=r.FINAL_SEARCH_544_OLD_TEST_BLOB
+        endpoint[amended]=endpoint[ledgers]|{r.FINAL_SEARCH_544_ROUTINE:"1"*40,r.FINAL_SEARCH_544_TEST:r.FINAL_SEARCH_544_NEW_TEST_BLOB}
+        endpoint[head]=endpoint[amended].copy()
+        def verify(rows=changes,bad_blob=None,bad_mode=None,bad_parent=None,bad_delta=None,
+                   payload=candidate,prior=base,rid=r.FINAL_SEARCH_544_BASE_RUN,artifacts=r.FINAL_SEARCH_544_BASE_ARTIFACTS):
+            def git(*args):
+                if args[:4]==("rev-list","--parents","-n","1"):
+                    ref=args[-1];ps=list(parents[ref]);ps[0]="0"*40 if ref==bad_parent else ps[0]
+                    return (" ".join([ref,*ps])+"\n").encode()
+                if args[0]=="diff":
+                    pair=args[-2:];delta=list(diffs[pair])
+                    if pair==bad_delta:delta.append(("M","web/unreviewed.pdf"))
+                    return b"\0".join(v.encode() for row in delta for v in row)+b"\0" if delta else b""
+                if args[0]=="ls-tree":
+                    ref,rel=args[1],args[-1];blob=endpoint[ref].get(rel)
+                    if bad_blob==(ref,rel):blob="9"*40
+                    mode="120000" if bad_mode==(ref,rel) else "100644"
+                    return f"{mode} blob {blob}\t{rel}\n".encode() if blob else b""
+                if args[0]=="show":
+                    if args[-1] in (amended+":"+r.FINAL_SEARCH_544_ROUTINE,head+":"+r.FINAL_SEARCH_544_ROUTINE):return payload
+                    if args[-1] in (auth+":"+r.PUBLISHER_AUTH,auth+":"+r.PUBLISHER_CAPSULE):return b"exact synthetic authorization bytes"
+                raise AssertionError(args)
+            with patch.object(r,"git",side_effect=git),patch.object(r,"FINAL_SEARCH_544_ROUTINE_NORMALIZED_SHA256",norm_digest),                     patch.object(r,"import_at",return_value=object()),patch.object(r,"verify_final_search_544_artifacts") as proof:
+                result=r.reviewed_final_search_544_paths(prior,head,rows,rid,artifacts)
+                proof.assert_called_once()
+                return result
+        verified=verify()
+        self.assertEqual(verified,r.FINAL_SEARCH_544_SCOPE)
+        plan=r.route_delta(changes,verified_publisher_paths=verified)
+        self.assertEqual(plan[1][:2],(set(),set()))
+        self.assertEqual(set(r.projection_assets(plan[1][2],verified_final_search_paths=r.FINAL_SEARCH_544_WEB_PATHS)),
+                         {"explorer/app.mjs","explorer/index.html","explorer/registry.mjs","explorer/thematic.mjs","site-search.js"})
+        with self.assertRaises(ValueError):r.projection_assets(plan[1][2])
+        with self.assertRaises(ValueError):r.projection_assets(plan[1][2],verified_final_search_paths={"web/index.html"})
+        with self.assertRaises(ValueError):r.projection_assets(plan[1][2]-{"web/index.html"},verified_final_search_paths=r.FINAL_SEARCH_544_WEB_PATHS)
+        for kwargs in ({"prior":"d"*40},{"rid":1},{"artifacts":{}},{"payload":candidate+b"x"},
+                       {"payload":candidate+candidate},{"rows":changes+[("A","web/unreviewed.pdf")]}):
+            with self.subTest(kwargs=kwargs),self.assertRaises(ValueError):verify(**kwargs)
+        for phase in diffs:
+            with self.assertRaises(ValueError):verify(bad_delta=phase)
+        for ref in parents:
+            with self.assertRaises(ValueError):verify(bad_parent=ref)
+        for status,path in changes:
+            with self.subTest(path=path):
+                with self.assertRaises(ValueError):verify(rows=[v for v in changes if v!=(status,path)])
+                with self.assertRaises(ValueError):verify(bad_mode=(head,path))
+                if path!=r.FINAL_SEARCH_544_ROUTINE:
+                    with self.assertRaises(ValueError):verify(bad_blob=(head,path))
+        for before,after,pins in phases:
+            for _,path in pins:
+                with self.assertRaises(ValueError):verify(bad_blob=(after,path))
+                with self.assertRaises(ValueError):verify(bad_mode=(after,path))
+
+    def test_544_exact_producer_receipts_are_required_not_green_route_only(self):
+        from types import SimpleNamespace
+        import io,zipfile
+        payload=b"synthetic reviewed web payload"
+        proof=dict(source_sha=r.FINAL_SEARCH_544_SOURCE,payload_sha256=r.sha(payload),
+                   prior_receipt_run=r.FINAL_SEARCH_544_PRIOR_RECEIPT_RUN,
+                   prior_receipt_sha256=r.FINAL_SEARCH_544_PRIOR_RECEIPT_SHA,prior_receipt_mode="html_metadata_apply",
+                   prior_release_sha=r.FINAL_SEARCH_544_REVISION,prior_snapshot_sha256=r.FINAL_SEARCH_544_SNAPSHOT,
+                   prior_worker_version=r.FINAL_SEARCH_544_PRIOR_WORKER)
+        proof_raw=json.dumps(proof).encode()
+        with io.BytesIO() as data:
+            with zipfile.ZipFile(data,"w") as z:
+                z.writestr("editorial-payload.zip",payload)
+                z.writestr("editorial-proof.json",proof_raw)
+            archive=data.getvalue()
+        paths=[str(i) for i in range(20)]
+        capsule={"source_sha":r.FINAL_SEARCH_544_SOURCE,"documents":[],"prior_release_sha":r.FINAL_SEARCH_544_REVISION,
+                 "prior_worker_version":r.FINAL_SEARCH_544_PRIOR_WORKER,
+                 "web_assets":{"source_sha":r.FINAL_SEARCH_544_SOURCE,"audit_run":r.FINAL_SEARCH_544_AUDIT_RUN,
+                               "artifact_sha256":r.sha(archive),"paths":paths}}
+        cap_raw=json.dumps(capsule).encode()
+        publish=".github/workflows/cannainsider-publish.yml"
+        hosts=["https://cannainsider.eu","https://www.cannainsider.eu"]
+        receipt=dict(status="live_readback_verified",authorization_sha=r.FINAL_SEARCH_544_AUTH,
+                     source_sha=r.FINAL_SEARCH_544_SOURCE,capsule_sha256=r.sha(cap_raw),
+                     baseline_sha=r.FINAL_SEARCH_544_REVISION,target_sha=r.FINAL_SEARCH_544_REVISION,
+                     runtime_version=r.FINAL_SEARCH_544_WORKER,runtime_module_sha256=r.FINAL_SEARCH_544_MODULE_SHA,
+                     manifest_sha256=r.FINAL_SEARCH_544_MANIFEST_SHA,changed_documents=0,downloaded_pdfs=0,
+                     hosts=[{"host":h,"registry_count":498,"verified_documents":0} for h in hosts],
+                     editorial_overlay=dict(design_source_sha=r.FINAL_SEARCH_544_SOURCE,payload_source_sha=r.FINAL_SEARCH_544_SOURCE,
+                                            audit_run=r.FINAL_SEARCH_544_AUDIT_RUN,artifact_sha256=r.sha(archive),
+                                            files={k:{} for k in paths}))
+        raw_receipt=json.dumps(receipt).encode()
+        aids=(r.FINAL_SEARCH_544_AUDIT_ARTIFACT,r.FINAL_SEARCH_544_RECEIPT_ARTIFACT)
+        audit_rows=[dict(name="route",conclusion="success"),dict(name="retained-editorial",conclusion="success",
+                   steps=[{"name":"Verify the exact retained projection against both anchored snapshots","conclusion":"success"}])]
+        pub_rows=[dict(name=n,conclusion="success",steps=[{"name":"Confirm exact receipt still matches both production hosts","conclusion":"success"}])
+                  for n in ("verify-contract","verify-release","create-public-revision","production","final-readback")]
+        def check(bad_run=False,skip=None,expired=False,bad_id=False,bad_digest=False,bad_payload=False,bad_receipt=False,bad_identity=False):
+            def run_checked(rid,workflow):
+                audit=rid==r.FINAL_SEARCH_544_AUDIT_RUN
+                return dict(id=rid,head_sha=(r.FINAL_SEARCH_544_SOURCE if audit else r.FINAL_SEARCH_544_AUTH),
+                            event="push" if (bad_run or not audit) else "workflow_dispatch",run_attempt=1)
+            def api(path,raw=False):
+                if raw:
+                    return archive+b"x" if bad_payload else archive
+                audit=str(r.FINAL_SEARCH_544_AUDIT_RUN) in path
+                if "/jobs?" in path:
+                    listed=[dict(x) for x in (audit_rows if audit else pub_rows)]
+                    for row in listed:
+                        if row["name"]==skip:row["conclusion"]="skipped"
+                    return dict(total_count=len(listed),jobs=listed)
+                item=dict(id=(1 if bad_id else aids[0] if audit else aids[1]),
+                          name=("trusted-public-tree-"+r.FINAL_SEARCH_544_SOURCE if audit else "cannainsider-production-receipt"),
+                          expired=expired,digest=("sha256:"+("0"*64 if bad_digest else r.sha(archive) if audit else r.FINAL_SEARCH_544_RECEIPT_ZIP)),
+                          size_in_bytes=len(archive))
+                return dict(total_count=1,artifacts=[item])
+            sync=SimpleNamespace(run_checked=run_checked,api=api,HOSTS=tuple(hosts),
+                 receipt_for=lambda *a,**kw: SimpleNamespace(run_id=r.FINAL_SEARCH_544_RUN,
+                    identity=(publish,r.FINAL_SEARCH_544_AUTH,1,"workflow_dispatch" if bad_identity else "push"),
+                    raw=raw_receipt+b"x" if bad_receipt else raw_receipt))
+            contract=SimpleNamespace(verify_capsule=lambda *a:capsule,parse=json.loads)
+            with patch.multiple(r,FINAL_SEARCH_544_CAPSULE_SHA=r.sha(cap_raw),FINAL_SEARCH_544_AUDIT_ZIP=r.sha(archive),
+                FINAL_SEARCH_544_AUDIT_BYTES=len(archive),FINAL_SEARCH_544_PAYLOAD_BYTES=len(payload),FINAL_SEARCH_544_PROOF_BYTES=len(proof_raw),
+                FINAL_SEARCH_544_PROOF_SHA=r.sha(proof_raw),FINAL_SEARCH_544_PAYLOAD_SHA=r.sha(payload),
+                FINAL_SEARCH_544_RECEIPT_SHA=r.sha(raw_receipt)):
+                r.verify_final_search_544_artifacts(sync,cap_raw,b"exact auth",contract)
+        check()
+        for kwargs in ({"bad_run":True},{"skip":"retained-editorial"},{"skip":"production"},{"skip":"final-readback"},
+                       {"expired":True},{"bad_id":True},{"bad_digest":True},{"bad_payload":True},{"bad_identity":True}):
+            with self.subTest(kwargs=kwargs),self.assertRaises(ValueError):check(**kwargs)
+        # Invalid JSON is also fail closed; auth parser does not accept a
+        # corrupted production receipt as a substitute for its exact digest.
+        with self.assertRaises(ValueError):check(bad_receipt=True)
+
     def test_exact_html19_540_verified_successor_only(self):
         base,reset,source,auth=(r.HTML19_540_AUDIT_BASE,r.HTML19_540_RESET,
                                r.HTML19_540_SOURCE,r.HTML19_540_AUTH)
@@ -1428,7 +1580,8 @@ class RoutineTests(unittest.TestCase):
         helper=SimpleNamespace(api=api,fetch=lambda *a,**kw: calls.append("fetch"))
         with patch.object(r,"import_at",return_value=helper),patch.object(r.subprocess,"run",return_value=SimpleNamespace(returncode=0)), \
              patch.object(r,"comparison_base",return_value=source),patch.object(r,"changes_between",return_value=[]):
-            prior,actual,base,plan,snow,a11=r.find_baseline(Path("synthetic"),current)
+            prior,actual,base,plan,snow,a11,final_search=r.find_baseline(Path("synthetic"),current)
+        self.assertEqual(final_search,frozenset())
         self.assertEqual(a11,frozenset())
         self.assertEqual(snow,frozenset())
         self.assertEqual((actual,base),(source,source))
