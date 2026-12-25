@@ -94,8 +94,6 @@ export function godotEvidenceProjection(all){
  const valid=v=>v&&typeof v.document_id==='string'&&ID.test(v.document_id)&&/^[a-f0-9]{64}$/.test(v.pdf_sha256||'');
  return [...groups.values()].filter(x=>x?.basis==='source_page_review'&&typeof x.semantic==='string'&&/^[A-Z_]{1,60}$/.test(x.semantic)&&valid(x.witness)&&valid(x.other)&&Number.isInteger(x.witness.page)&&x.witness.page>0).map(x=>({basis:x.basis,field:x.field,related_id:x.related_id,semantic:x.semantic,witness:{document_id:x.witness.document_id,pdf_sha256:x.witness.pdf_sha256,page:x.witness.page},other:{document_id:x.other.document_id,pdf_sha256:x.other.pdf_sha256}}));
 }
-// Keep source citation evidence separate; the consumer checks exact endpoint identity and duplicate raw rows.
-export function citationEvidenceProjection(all){return Array.isArray(all)&&all.length<=200?all:[]}
 export function project(api,canonical,institutionSource=null){
   const a=index(api),b=index(canonical);
   requireValue(a.size===b.size,'Source versions disagree');
@@ -179,7 +177,6 @@ export function project(api,canonical,institutionSource=null){
       // second relation registry and never creates an edge. The consumer must
       // independently match both endpoints to their exact current PDF SHA.
       godotRelationEvidence:godotEvidenceProjection(m.godot_relation_evidence_v1),
-      documentRelationEvidence:citationEvidenceProjection(m.document_relation_evidence_v1),
       publicPageCount:Number.isInteger(m.public?.source_public_page_count)&&m.public.source_public_page_count>0?m.public.source_public_page_count:null,
       releaseExcluded:m.release_excluded===true,
       publicSha:url&&typeof r.sha256==='string'&&/^[a-f0-9]{64}$/.test(r.sha256)&&m.public?.sha256===r.sha256?r.sha256:null,
