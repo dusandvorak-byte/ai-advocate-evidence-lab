@@ -173,6 +173,41 @@ CODE596_DELTA = {
 }
 
 
+# Exact HTML19 source-only review and diagnostic repair after #406.
+# No PDF, production authorization, metadata write, or scanner waiver.
+HTML19_BASE = "4edcbaf050e63b6f0764c7f5c842e0d80ed57bce"
+HTML19_FIRST = "1f41853129f843eed62fcef33f23fdfc63effec7"
+HTML19_FIX = "5afcbafb9fcb95f4b85e30c3e49d2c45bf793978"
+HTML19_MERGE = "967fdb6e461d5f9ae75c469b9da017de6a8e1e75"
+HTML19_REVERT = "4734438a78405ae641921d17408d39b27a85e183"
+HTML19_SOURCE = "fe6cd10176ebbfcc5db7e2e74ff02d41ec8543ca"
+HTML19_ROUTINE_BASE_BLOB = "a046816099f65d95e4c673f37532d3f1044ba04c"
+HTML19_TEST_PINS = ("e623bfe3ded778cdd9c2ebe212c3bc1a94d987d2", "f0ad74e18e04b0b354d3b6bee5babf2b04f20b4a")
+HTML19_ROUTINE_NORMALIZED_SHA256 = "3b169827334d0fdb42b8194462e37e5dcdced402c0ad681212110185b874db8d"
+HTML19_DELTA = {
+    ('A', '.release/cannainsider-source/html19-public-observations.json'): (None, 'b313e376b19450bebc1c4fbdd7b0988515fb6c2c'),
+    ('A', '.release/cannainsider-source/html19-review-ledger.json'): (None, '245895aec69dba462889ecc7e761d194e56aa89a'),
+    ('M', 'cannainsider3/html-link-metadata-transaction.py'): ('28190332324ecfbd85d0d1cdd0d1a59d4deaa306', '1678b39b0318caf44660354c4d255e32853882d9'),
+    ('M', 'cannainsider3/test_html_link_metadata_transaction.py'): ('6416ea4e79be8994784f3e197d9cf8de183351a6', '3f32a9bedb7b4f76f600f6648a9ec183a2e8e7c9'),
+}
+HTML19_JSON = {k:v for k,v in HTML19_DELTA.items() if k[0]=="A"}
+HTML19_CODE = {k:v for k,v in HTML19_DELTA.items() if k[0]=="M"}
+# Exact diagnostic v2 code amendment after failed #531, no data change.
+HTML19_DIAGNOSTIC_CODE = {
+    ("M","cannainsider3/html-link-metadata-transaction.py"): ("1678b39b0318caf44660354c4d255e32853882d9","f568cf6e9a6ec948c01fa92f479940bf0b3f81c6"),
+    ("M","cannainsider3/test_html_link_metadata_transaction.py"): ("3f32a9bedb7b4f76f600f6648a9ec183a2e8e7c9","55d4d2f27b939eafa4ba4649c607907733ed3b06"),
+}
+HTML19_COMBINED_DELTA = HTML19_JSON | {key:(old,HTML19_DIAGNOSTIC_CODE[key][1]) for key,(old,_) in HTML19_CODE.items()}
+HTML19_REMOVE = {("D",k[1]):(new,old) for k,(old,new) in HTML19_JSON.items()}
+HTML19_TRANSITIONS = (
+    (HTML19_BASE,HTML19_FIRST,[HTML19_BASE],HTML19_JSON),
+    (HTML19_FIRST,HTML19_FIX,[HTML19_FIRST],HTML19_CODE),
+    (HTML19_FIX,HTML19_MERGE,[HTML19_FIRST,HTML19_FIX],{}),
+    (HTML19_MERGE,HTML19_REVERT,[HTML19_MERGE],HTML19_REMOVE),
+    (HTML19_REVERT,HTML19_SOURCE,[HTML19_REVERT],HTML19_JSON),
+)
+
+
 # Exact author-preserving bilingual navigation update, merged PR #458.
 # Both old and new Git blob identities are bound to the verified audit base.
 CHARTA_NAV_DELTA = {
@@ -639,6 +674,60 @@ def reviewed_596_code_paths(base,head,full_delta):
     except (OSError,ValueError,TypeError,UnicodeError,subprocess.SubprocessError):
         return frozenset()
     return frozenset(rel for _,rel in CODE596_DELTA)
+
+
+def reviewed_html19_paths(base,head,full_delta):
+    routine="scripts/routine_publication.py"
+    test="ops/whole-tree-reuse/test_routine_publication.py"
+    amendment_paths={("M",routine),("M",test)}|set(HTML19_DIAGNOSTIC_CODE)
+    expected=set(HTML19_COMBINED_DELTA)|amendment_paths
+    if base!=HTML19_BASE or not SHA.fullmatch(head) or len(full_delta)!=6 or set(full_delta)!=expected:
+        return frozenset()
+    try:
+        # Validate the approved source-only material, exact repair, unchanged
+        # merge, source removal and immediate byte-identical source restoration.
+        for before,after,parents,pins in HTML19_TRANSITIONS:
+            if git("rev-list","--parents","-n","1",after).decode().split()!=[after,*parents]:
+                return frozenset()
+            delta=changes_between(before,after)
+            if len(delta)!=len(pins) or set(delta)!=set(pins):
+                return frozenset()
+            if pins and not exact_reviewed_delta(before,after,delta,pins):
+                return frozenset()
+        if not exact_reviewed_delta(base,head,full_delta,HTML19_COMBINED_DELTA):
+            return frozenset()
+        # One exact four-file code-only amendment, then optional normal merge.
+        parents=git("rev-list","--parents","-n","1",head).decode().split()
+        if parents==[head,HTML19_SOURCE]:
+            amendment=head
+        elif len(parents)==3 and parents[:2]==[head,HTML19_SOURCE] and SHA.fullmatch(parents[2]):
+            amendment=parents[2]
+            if git("rev-list","--parents","-n","1",amendment).decode().split()!=[amendment,HTML19_SOURCE] or changes_between(amendment,head):
+                return frozenset()
+        else:
+            return frozenset()
+        delta=changes_between(HTML19_SOURCE,amendment)
+        if len(delta)!=4 or set(delta)!=amendment_paths or not exact_reviewed_delta(HTML19_SOURCE,amendment,delta,HTML19_DIAGNOSTIC_CODE):
+            return frozenset()
+        test_pins={("M",test):HTML19_TEST_PINS}
+        if not exact_reviewed_delta(base,head,full_delta,test_pins) or not exact_reviewed_delta(HTML19_SOURCE,amendment,delta,test_pins):
+            return frozenset()
+        for rev in (base,HTML19_SOURCE):
+            if git("ls-tree",rev,"--",routine)!=f"100644 blob {HTML19_ROUTINE_BASE_BLOB}\t{routine}\n".encode():
+                return frozenset()
+        for rev in {amendment,head}:
+            if not re.fullmatch(rb"100644 blob [a-f0-9]{40}\t"+re.escape(routine.encode())+rb"\n",git("ls-tree",rev,"--",routine)):
+                return frozenset()
+            raw=git("show",rev+":"+routine)
+            raw,count=re.subn(rb'(?m)^HTML19_ROUTINE_NORMALIZED_SHA256 = "[a-f0-9]{64}"$',
+                        b'HTML19_ROUTINE_NORMALIZED_SHA256 = "'+b'0'*64+b'"',raw)
+            if count!=1 or hashlib.sha256(raw).hexdigest()!=HTML19_ROUTINE_NORMALIZED_SHA256:
+                return frozenset()
+    except (OSError,ValueError,TypeError,UnicodeError,subprocess.SubprocessError):
+        return frozenset()
+    # Normal Publisher verification still applies to JSON paths; admit the
+    # diagnostic code only via this separate finite lineage.
+    return frozenset(rel for _,rel in HTML19_CODE)
 
 
 PUBLISHER_AUTH = ".release/cannainsider-capsule-authorization.json"
@@ -1454,7 +1543,7 @@ def is_repair_reconciliation_migration(before,after):
     b=b"  return (status.includes('verified_byte_identical_original') &&\n      doc.public.sha256 === doc.public.source_original_sha256 &&\n      /^[a-f0-9]{64}$/.test(doc.public.sha256 || ''))\n    || status.includes('publication_policy_hardened')"
     return before.count(a)==1 and before.replace(a,b,1)==after
 
-def classify_delta(changes, *, verified_publisher_paths=frozenset(), reviewed_web_only_infra=False, experimental_cleanup=False, reviewed_presentation=False, reviewed_current_nav_repair=False, repair_build_migration=False, repair_reconciliation_migration=False, reviewed_cache_preflight=False, reviewed_attachment_dates=False, reviewed_signed_original_audit=False, reviewed_projection_release=False, reviewed_publish_summary=False, reviewed_multi_context_cache=False, reviewed_cumulative_multi_context_cache=False, reviewed_production_readback=False, reviewed_cumulative_production_readback=False, reviewed_private_intake=False, reviewed_bounded_cache_recovery=False, reviewed_cloud_cache_discovery=False, reviewed_owner_manual_cache_seed=False, reviewed_596_code_paths=frozenset(), reviewed_a10_readonly_paths=frozenset(), reviewed_a10_policy_prepare_paths=frozenset(), reviewed_mk69581_paths=frozenset(), reviewed_mk_annex_mv144_paths=frozenset(), reviewed_p1_exact_paths=frozenset()):
+def classify_delta(changes, *, verified_publisher_paths=frozenset(), reviewed_web_only_infra=False, experimental_cleanup=False, reviewed_presentation=False, reviewed_current_nav_repair=False, repair_build_migration=False, repair_reconciliation_migration=False, reviewed_cache_preflight=False, reviewed_attachment_dates=False, reviewed_signed_original_audit=False, reviewed_projection_release=False, reviewed_publish_summary=False, reviewed_multi_context_cache=False, reviewed_cumulative_multi_context_cache=False, reviewed_production_readback=False, reviewed_cumulative_production_readback=False, reviewed_private_intake=False, reviewed_bounded_cache_recovery=False, reviewed_cloud_cache_discovery=False, reviewed_owner_manual_cache_seed=False, reviewed_596_code_paths=frozenset(), reviewed_html19_paths=frozenset(), reviewed_a10_readonly_paths=frozenset(), reviewed_a10_policy_prepare_paths=frozenset(), reviewed_mk69581_paths=frozenset(), reviewed_mk_annex_mv144_paths=frozenset(), reviewed_p1_exact_paths=frozenset()):
     supplements,pdfs,modified=set(),set(),set()
     seen=set()
     for status,rel in changes:
@@ -1515,6 +1604,8 @@ def classify_delta(changes, *, verified_publisher_paths=frozenset(), reviewed_we
         elif (status,rel) in OWNER_MANUAL_CACHE_SEED_DELTA and reviewed_owner_manual_cache_seed:
             modified.add(rel)
         elif rel in reviewed_596_code_paths and (status,rel) in CODE596_DELTA:
+            modified.add(rel)
+        elif rel in reviewed_html19_paths and (status,rel) in HTML19_CODE:
             modified.add(rel)
         elif (status,rel) in AUDIT_ONLY_DELTA:
             modified.add(rel)
@@ -1709,6 +1800,7 @@ def find_baseline(root,current):
                 reviewed_cloud_cache_discovery=exact_reviewed_delta(base,current["source_commit"],delta,CLOUD_CACHE_DISCOVERY_DELTA),
                 reviewed_owner_manual_cache_seed=exact_owner_manual_cache_seed(base,current["source_commit"],delta),
                 reviewed_596_code_paths=reviewed_596_code_paths(base,current["source_commit"],full_delta),
+                reviewed_html19_paths=reviewed_html19_paths(base,current["source_commit"],full_delta),
                 reviewed_a10_readonly_paths=a10_readonly_paths,
                 reviewed_a10_policy_prepare_paths=a10_policy_prepare_paths, reviewed_mk69581_paths=mk69581_paths, reviewed_mk_annex_mv144_paths=mk_annex_mv144_paths, reviewed_p1_exact_paths=p1_exact_paths)
         except ValueError as exc:

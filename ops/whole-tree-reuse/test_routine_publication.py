@@ -140,6 +140,96 @@ class RoutineTests(unittest.TestCase):
         self.assertFalse(check(payload=candidate+b"unreviewed=true"))
         self.assertFalse(check(payload=candidate+candidate))
 
+    def test_exact_html19_source_only_lineage_preserves_guard(self):
+        base=r.HTML19_BASE; current=r.HTML19_SOURCE
+        amended="e"*40; head="f"*40
+        routine="scripts/routine_publication.py"; test="ops/whole-tree-reuse/test_routine_publication.py"
+        extra=[("M",routine),("M",test)]+list(r.HTML19_DIAGNOSTIC_CODE)
+        approved=list(r.HTML19_DELTA); delta=approved+[("M",routine),("M",test)]
+        normalized=b'HTML19_ROUTINE_NORMALIZED_SHA256 = "'+b'0'*64+b'"\n'
+        norm_digest=hashlib.sha256(normalized).hexdigest()
+        candidate=normalized.replace(b'0'*64,norm_digest.encode())
+        def check(changes=delta,bad_blob=None,bad_mode=None,bad_parent=None,bad_diff=None,payload=candidate,source=base,target=head):
+            parents={after:ps for _,after,ps,_ in r.HTML19_TRANSITIONS};parents.update({amended:[current],head:[current,amended]})
+            diffs={(before,after):list(pins) for before,after,_,pins in r.HTML19_TRANSITIONS}
+            diffs.update({(current,amended):extra,(amended,head):[]})
+            values={path:old for (_,path),(old,new) in r.HTML19_DELTA.items()}
+            trees={(base,path):val for path,val in values.items()}
+            for before,after,_,pins in r.HTML19_TRANSITIONS:
+                for (_,path),(old,new) in pins.items():
+                    self.assertEqual(values[path],old);values[path]=new
+                trees.update({(after,path):v for path,v in values.items()})
+            for (_,path),(old,new) in r.HTML19_DIAGNOSTIC_CODE.items():
+                self.assertEqual(values[path],old);values[path]=new
+            for ref in (amended,head):trees.update({(ref,path):v for path,v in values.items()})
+            def git(*args):
+                if args[:3]==("rev-list","--reverse","--topo-order"):
+                    return ("\n".join((r.HTML19_FIRST,r.HTML19_REVERT,r.HTML19_SOURCE))+"\n").encode()
+                if args[:4]==("rev-list","--parents","-n","1"):
+                    ref=args[-1];ps=list(parents[ref]);ps[0]="0"*40 if ref==bad_parent else ps[0]
+                    return (" ".join([ref,*ps])+"\n").encode()
+                if args[0]=="diff":
+                    pair=args[-2:];rows=list(diffs[pair])
+                    if pair==bad_diff:rows.append(("M","web/unreviewed.pdf"))
+                    return b"\0".join(v.encode() for row in rows for v in row)+b"\0" if rows else b""
+                if args[0]=="show":return payload
+                if args[0]=="ls-tree":
+                    ref,rel=args[1],args[-1]
+                    if rel==routine:h=r.HTML19_ROUTINE_BASE_BLOB if ref in (base,current) else "e"*40
+                    elif rel==test:h=r.HTML19_TEST_PINS[0 if ref in (base,current) else 1]
+                    else:h=trees[ref,rel]
+                    if (ref,rel)==bad_blob:h="0"*40
+                    mode="120000" if (ref,rel)==bad_mode else "100644"
+                    return f"{mode} blob {h}\t{rel}\n".encode() if h else b""
+                raise AssertionError(args)
+            with patch.object(r,"git",side_effect=git),patch.object(r,"HTML19_ROUTINE_NORMALIZED_SHA256",norm_digest):
+                result=r.reviewed_html19_paths(source,target,changes)
+                if result:
+                    self.assertEqual(r.verified_publisher_handoff(source,target,changes),json_paths)
+                return result
+        expected=frozenset(p for _,p in approved if not p.startswith(r.PUBLISHER_SOURCE))
+        # Reproduce current failure without new code proof, even when the
+        # two original JSON source paths pass normal Publisher handoff.
+        json_paths=frozenset(p for _,p in approved if p.startswith(r.PUBLISHER_SOURCE))
+        with self.assertRaisesRegex(ValueError,"non-append source change"):
+            r.route_delta(approved,verified_publisher_paths=json_paths)
+        self.assertEqual(check(),expected)
+        self.assertEqual(check(target=amended),expected)
+        self.assertEqual(r.route_delta(delta,verified_publisher_paths=json_paths,reviewed_html19_paths=expected)[1][:2],(set(),set()))
+        with self.assertRaises(ValueError):
+            r.route_delta(delta+[("M","web/unreviewed.pdf")],verified_publisher_paths=json_paths,reviewed_html19_paths=expected)
+        self.assertFalse(check(source="d"*40))
+        self.assertFalse(check(changes=delta+[("M","scripts/unrelated.py")]))
+        self.assertFalse(check(changes=delta+[("M",r.PUBLISHER_AUTH),("M",r.PUBLISHER_CAPSULE)]))
+        self.assertFalse(check(changes=delta+[delta[0]]))
+        for row in delta:
+            self.assertFalse(check(changes=[v for v in delta if v!=row]))
+            self.assertFalse(check(changes=[("D",row[1]) if v==row else v for v in delta]))
+        for before,after,_,pins in r.HTML19_TRANSITIONS:
+            for (_,path),(old,new) in pins.items():
+                for ref,val in ((before,old),(after,new)):
+                    self.assertFalse(check(bad_blob=(ref,path)))
+                    if val:self.assertFalse(check(bad_mode=(ref,path)))
+            self.assertFalse(check(bad_parent=after))
+            self.assertFalse(check(bad_diff=(before,after)))
+        for _,path in r.HTML19_DIAGNOSTIC_CODE:
+            self.assertFalse(check(bad_blob=(amended,path)))
+            self.assertFalse(check(bad_mode=(amended,path)))
+            self.assertFalse(check(bad_blob=(current,path)))
+        for _,path in approved:
+            self.assertFalse(check(bad_blob=(head,path)))
+            self.assertFalse(check(bad_mode=(head,path)))
+        self.assertFalse(check(bad_parent=amended))
+        self.assertFalse(check(bad_parent=head))
+        self.assertFalse(check(bad_diff=(current,amended)))
+        self.assertFalse(check(bad_diff=(amended,head)))
+        for ref,path in ((base,routine),(current,routine),(amended,routine),(head,routine),
+                         (base,test),(current,test),(amended,test),(head,test)):
+            self.assertFalse(check(bad_mode=(ref,path)))
+            if path==test or ref in (base,current):self.assertFalse(check(bad_blob=(ref,path)))
+        self.assertFalse(check(payload=candidate+b"unreviewed=true"))
+        self.assertFalse(check(payload=candidate+candidate))
+
     def test_append_and_no_change(self):
         self.assertEqual(r.classify_delta(self.delta)[:2],({self.s},{self.p}))
         self.assertEqual(r.classify_delta([]),(set(),set(),set()))
