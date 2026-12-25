@@ -1,34 +1,14 @@
 {
-  "documents": [],
+  "documents": [
+    {
+      "id": "doc-cz-dec25-a-06-90f2fa574bb8",
+      "pdf": "documents/2026-12-22/dia-stiznost-na-e-mailove-notifikace-datovych-schranek.pdf",
+      "sha256": "90f2fa574bb8032e0736d8f49ff096545f69105104ae39fdbae481a431ce16f3",
+      "size": 134654
+    }
+  ],
   "prior_release_sha": "d18b2eee808cfb3be9f5cdf7190cd4a7130b0535",
-  "prior_worker_version": "e6988498-2648-478d-b84f-d6caec125076",
+  "prior_worker_version": "4d74307d-87a1-4832-bc80-b032c9977690",
   "schema_version": 1,
-  "source_sha": "5c75420854825514a7d36c0c07c54f182e233ed0",
-  "web_assets": {
-    "source_sha": "5c75420854825514a7d36c0c07c54f182e233ed0",
-    "audit_run": 51827371871,
-    "artifact_sha256": "b9156b9564fa2cf706005597cbb503212d66628dbf002a2e2786bf35158acd3f",
-    "paths": [
-      "assets/editorial/charta-77-redakcni-ilustrace.webp",
-      "auto-translate.js",
-      "data/institutions.json",
-      "en.html",
-      "explorer/app.mjs",
-      "explorer/case-cards.mjs",
-      "explorer/curated-labels.mjs",
-      "explorer/document-evidence.mjs",
-      "explorer/index.html",
-      "explorer/registry.mjs",
-      "explorer/spisovna.css",
-      "explorer/thematic.mjs",
-      "home-layout.css",
-      "index.html",
-      "live-dockets.js",
-      "news/15122026-014.html",
-      "news/index.html",
-      "site-search.js",
-      "zpravy/15122026-014.html",
-      "zpravy/index.html"
-    ]
-  }
+  "source_sha": "e7579a074e13f4fd4da7b88b8339b145f25e6589"
 }
