@@ -48,3 +48,11 @@ class Out01ContractTest(unittest.TestCase):
         a=copy.deepcopy(arts);a[0]['expired']=True
         with self.assertRaises(ValueError):m.verify_prior_builder(r,run,jobs,a,authenticated_run=run['id'])
         with self.assertRaises(ValueError):m.verify_prior_builder({**r,'runtime_module_sha256':'0'*64},run,jobs,arts,authenticated_run=run['id'])
+
+    def test_hydration_uses_canonical_renderer_import(self):
+        # The imported module is at the root of cannainsider3, not the
+        # historical final-search variant. Exact Git blob pin is unchanged.
+        key='hydration-fixture/cannainsider3/runtime-godot.mjs'
+        self.assertEqual(m.HYDRATION_READER[key],'cannainsider3/runtime-godot.mjs')
+        self.assertEqual(m.HYDRATION_PINS[key]['git_blob'],'2b7d0967da36fcdd0d6ccdcfc627bbf6a4058552')
+        self.assertEqual(m.HYDRATION_PINS[key]['size'],22392)

@@ -431,7 +431,7 @@ HYDRATION_PINS={'hydration-fixture/cannainsider3/runtime-godot.mjs': {'git_blob'
  'hydration-fixture/scripts/render-latest-records.mjs': {'git_blob': '3551f5c2c481d51d52ebf4fe96aa2b75d81e33a2',
                                                          'sha256': '8cfce45d7e997eae6d2a9cee1c6f900f00a72e7eef3709628f5867798a177cf7',
                                                          'size': 11339}}
-HYDRATION_READER={'hydration-fixture/scripts/render-latest-records.mjs': 'scripts/render-latest-records.mjs', 'hydration-fixture/scripts/attachment-record-date.mjs': 'scripts/attachment-record-date.mjs', 'hydration-fixture/cannainsider3/runtime-godot.mjs': 'cannainsider3/final-search-variants/runtime-godot.mjs', 'hydration-fixture/cannainsider3/runtime-registry-contract.mjs': 'cannainsider3/runtime-registry-contract.mjs'}
+HYDRATION_READER={'hydration-fixture/scripts/render-latest-records.mjs': 'scripts/render-latest-records.mjs', 'hydration-fixture/scripts/attachment-record-date.mjs': 'scripts/attachment-record-date.mjs', 'hydration-fixture/cannainsider3/runtime-godot.mjs': 'cannainsider3/runtime-godot.mjs', 'hydration-fixture/cannainsider3/runtime-registry-contract.mjs': 'cannainsider3/runtime-registry-contract.mjs'}
 HYDRATION_JS=r"""
 import {renderLatestRecords} from './scripts/render-latest-records.mjs';
 import {readFileSync as rd} from 'node:fs';
