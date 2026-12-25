@@ -2076,7 +2076,14 @@ def read_editorial_overlay(web,artifact,prior_version,prior_release,prior_run,gi
     observed_version=a11_recovery_version or prior_version
     if catalog in manifest:
         read=catalog_read or read_recipient_public
-        expected=editorial_payload.CATALOG_SHA256 if catalog in previous else editorial_payload.CATALOG_PRIOR_SHA256
+        expected=previous[catalog]["sha256"] if catalog in previous else editorial_payload.CATALOG_PRIOR_SHA256
+        if catalog in previous:
+            require(expected in (editorial_payload.CATALOG_SHA256,editorial_payload.CATALOG_DIA_SHA256),
+                    "unreviewed retained catalog predecessor")
+            if manifest[catalog]["sha256"]!=expected:
+                contract=editorial_successor_live_validator()
+                intent=json.loads(git_reader(contract.INTENT,source),object_pairs_hook=sync.capsule_contract.unique)
+                editorial_payload.verify_dia_catalog_transition(previous,manifest,intent=intent,prior_run=prior_run)
         for host in sync.HOSTS:
             raw,version=read(host,"/"+catalog)
             require(version==observed_version and sha(raw)==expected,"prior live institution catalog differs")

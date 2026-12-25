@@ -122,19 +122,22 @@ COVER_PATH="assets/editorial/charta-77-redakcni-ilustrace.webp"
 COVER_SHA="5a58ce8ed5ef306bce8dd45fa54d40b69f2f06e42d2eb7cfd89e8c266d7c39fa"
 COVER_SIZE=527204
 CATALOG_SCHEMA="retained-institution-catalog-v1"
+CATALOG_DIA_SCHEMA="retained-institution-dia-catalog-v2"
+CATALOG_DIA_PRIOR_RUN=51818423090
 A35_SCHEMA="retained-translation-a35-v1"
 A35_PATH="auto-translate.js"
 A35_SHA="9ea7b29900b204275e1082964e953f29ad5d619c7cad51e46474b9e2c569ebbd"
-EXACT_EXTENSION_PATHS={CATALOG_SCHEMA:"data/institutions.json",A35_SCHEMA:A35_PATH}
+EXACT_EXTENSION_PATHS={CATALOG_SCHEMA:"data/institutions.json",CATALOG_DIA_SCHEMA:"data/institutions.json",A35_SCHEMA:A35_PATH}
 
 def exact_a35(raw):
     require(type(raw) is bytes and digest(raw)==A35_SHA,"exact approved A35 script differs")
     return raw
 CATALOG_PATH="data/institutions.json"
 CATALOG_SHA="041b6bf4e68ee8126c7aa8dd765dd1aebcd62a5d2e72c7d5ef36ee18d5828d65"
+CATALOG_DIA_SHA="1011f9817fc043ffbe30baa565d9ab19c27ae4d4efc8dcaff0d190df084bce55"
 
 def exact_catalog(raw):
-    require(type(raw) is bytes and 0<len(raw)<=16384 and digest(raw)==CATALOG_SHA,
+    require(type(raw) is bytes and 0<len(raw)<=16384 and digest(raw) in (CATALOG_SHA,CATALOG_DIA_SHA),
             "exact reviewed institution catalog differs")
     return raw
 
@@ -392,10 +395,19 @@ def verify_catalog_source(repo,before,after,intent):
     changed=git(repo,"diff","--name-only","--no-renames","-z",before,after).split(b"\0")[:-1]
     require(len(changed)==len(expected) and set(changed)=={p.encode() for p in expected},
             "catalog-only source changes unapproved paths")
-    require(read_blob(repo,before,PIN+path,optional=True) is None,
-            "extension enrollment must not replace an existing pin")
-    for alias in ("web/"+path,PIN+path):
-        verify(read_blob(repo,after,alias))
+    replacement=intent["schema"]==CATALOG_DIA_SCHEMA
+    if replacement:
+        require(intent["prior_receipt_run"]==CATALOG_DIA_PRIOR_RUN,"DIA catalog requires exact #566 predecessor receipt")
+        for alias in ("web/"+path,PIN+path):
+            require(digest(read_blob(repo,before,alias))==CATALOG_SHA,"DIA catalog predecessor bytes differ")
+            require(digest(verify(read_blob(repo,after,alias)))==CATALOG_DIA_SHA,"DIA exact successor bytes differ")
+    else:
+        require(read_blob(repo,before,PIN+path,optional=True) is None,
+                "extension enrollment must not replace an existing pin")
+        for alias in ("web/"+path,PIN+path):
+            raw=verify(read_blob(repo,after,alias))
+            if path==CATALOG_PATH:
+                require(digest(raw)==CATALOG_SHA,"historical enrollment must retain original catalog")
     for prefix in ("web/",PIN):
         exact_cover(read_blob(repo,before,prefix+COVER_PATH))
     return intent

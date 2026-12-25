@@ -25,6 +25,7 @@ CATALOG_PATH="data/institutions.json"
 CATALOG_PATHS=tuple(sorted((*COVER_PATHS,CATALOG_PATH)))
 CATALOG_PRIOR_SHA256="92bf853fa4a2f93b71f5e956752c5cf258b3aa4ffdbb2f973cc7b54d1198adb4"
 CATALOG_SHA256="041b6bf4e68ee8126c7aa8dd765dd1aebcd62a5d2e72c7d5ef36ee18d5828d65"
+CATALOG_DIA_SHA256="1011f9817fc043ffbe30baa565d9ab19c27ae4d4efc8dcaff0d190df084bce55"
 CATALOG_LIMIT=16*1024
 A35_PATH="auto-translate.js"
 A35_PRIOR_SHA256="486b0100c46d4127b4cc5ded2a007e7fb53b295d888c3f31f3023e1d26da3ea3"
@@ -63,13 +64,26 @@ def inventory(paths):
         if len(paths)==len(allowed) and set(paths)==set(allowed):return allowed
     raise ValueError("unapproved retained editorial inventory")
 
+def verify_dia_catalog_transition(previous,manifest,*,intent,prior_run):
+    """One exact catalog replacement, without changing any other retained asset."""
+    if not (isinstance(intent,dict) and set(intent)=={"schema","base_sha","prior_receipt_run"}
+            and intent["schema"]=="retained-institution-dia-catalog-v2"
+            and type(prior_run) is int and prior_run==intent["prior_receipt_run"]==51818423090
+            and set(previous)==set(manifest)==set(SITE_SEARCH_PATHS)
+            and previous[CATALOG_PATH]["sha256"]==CATALOG_SHA256
+            and manifest[CATALOG_PATH]["sha256"]==CATALOG_DIA_SHA256
+            and previous[CATALOG_PATH]["size"]==13899 and manifest[CATALOG_PATH]["size"]==14123
+            and all(previous[p]["sha256"]==manifest[p]["sha256"] and previous[p]["size"]==manifest[p]["size"]
+                    for p in previous if p!=CATALOG_PATH)):
+        raise ValueError("DIA catalog replacement must be the exact isolated 76-to-77 successor")
+
 def text_or_cover(path,raw):
     if path==COVER_PATH:
         if (len(raw)!=COVER_SIZE or digest(raw)!=COVER_SHA256 or raw[:4]!=b"RIFF"
                 or raw[8:12]!=b"WEBP" or int.from_bytes(raw[4:8],"little")!=len(raw)-8):
             raise ValueError("exact reviewed Charter cover bytes differ")
         return base64.b64encode(raw).decode("ascii")
-    if path==CATALOG_PATH and (not 0<len(raw)<=CATALOG_LIMIT or digest(raw)!=CATALOG_SHA256):
+    if path==CATALOG_PATH and (not 0<len(raw)<=CATALOG_LIMIT or digest(raw) not in (CATALOG_SHA256,CATALOG_DIA_SHA256)):
         raise ValueError("exact reviewed institution catalog bytes differ")
     if path==A35_PATH and digest(raw)!=A35_SHA256:
         raise ValueError("exact reviewed A35 language menu bytes differ")

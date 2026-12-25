@@ -303,3 +303,70 @@ class ReusableV2Tests(unittest.TestCase):
             self.assertTrue(s.approved_push(root,base,amend()))
 
 if __name__=="__main__":unittest.main()
+
+# Exact 76->77 catalogue correction for the approved DIA filing; no PDF or
+# other retained asset may enter this route. The historical enrollment remains.
+class DiaCatalogTests(unittest.TestCase):
+    def test_exact_dia_catalog_source_and_tamper(self):
+        from unittest.mock import patch
+        source=HERE.parent/'web/data/institutions.json'
+        raw=source.read_bytes();data=json.loads(raw)
+        if data['institutions'][-1]['id']=='CZ-DIA':
+            data['institutions'].pop();data['updated_on']='2026-10-06'
+        old=(json.dumps(data,ensure_ascii=False,indent=2)+'\n').encode()
+        self.assertEqual(s.digest(old),s.CATALOG_SHA)
+        data['institutions'].append({'id':'CZ-DIA','country':'CZ','type':'public_institution','name':'Digitální a informační agentura','short_name':'DIA','name_en':'Digital and Information Agency'});data['updated_on']='2026-12-25'
+        new=(json.dumps(data,ensure_ascii=False,indent=2)+'\n').encode()
+        self.assertEqual(s.digest(new),s.CATALOG_DIA_SHA)
+        self.assertEqual(s.exact_catalog(old),old);self.assertEqual(s.exact_catalog(new),new)
+        for invalid in (old+b' ',new+b' ',new.replace(b'CZ-DIA',b'CZ-XYZ')):
+            with self.assertRaises(ValueError):s.exact_catalog(invalid)
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            git=lambda *args:subprocess.check_output(['git','-C',str(root),*args],stderr=subprocess.DEVNULL)
+            git('init');git('config','user.name','Synthetic');git('config','user.email','synthetic@example.test')
+            def write(path,body):
+                f=root/path;f.parent.mkdir(parents=True,exist_ok=True);f.write_bytes(body)
+            def commit():
+                git('add','-A');git('commit','-m','fixture');return git('rev-parse','HEAD').decode().strip()
+            for prefix in ('web/',s.PIN):
+                write(prefix+s.CATALOG_PATH,old);write(prefix+s.COVER_PATH,b'cover fixture')
+            base=commit(); intent={'schema':s.CATALOG_DIA_SCHEMA,'base_sha':base,'prior_receipt_run':s.CATALOG_DIA_PRIOR_RUN}
+            write(s.INTENT,json.dumps(intent).encode());write('web/'+s.CATALOG_PATH,new);write(s.PIN+s.CATALOG_PATH,new);after=commit()
+            with patch.object(s,'exact_cover',lambda raw:raw):
+                self.assertEqual(s.verify_source_delta(root,base,after),intent)
+                with self.assertRaises(ValueError):s.verify_catalog_source(root,base,after,{**intent,'prior_receipt_run':s.CATALOG_DIA_PRIOR_RUN+1})
+                with self.assertRaises(ValueError):s.verify_catalog_source(root,base,after,{**intent,'schema':s.CATALOG_SCHEMA})
+                git('reset','--hard',base);write(s.INTENT,json.dumps(intent).encode());write('web/'+s.CATALOG_PATH,new);write(s.PIN+s.CATALOG_PATH,new+b' ');bad=commit()
+                with self.assertRaises(ValueError):s.verify_source_delta(root,base,bad)
+                git('reset','--hard',base);write(s.INTENT,json.dumps(intent).encode());write('web/'+s.CATALOG_PATH,new);write(s.PIN+s.CATALOG_PATH,new);write('web/documents/forbidden.pdf',b'forbidden');bad=commit()
+                with self.assertRaises(ValueError):s.verify_source_delta(root,base,bad)
+    def test_exact_transition_does_not_change_any_other_path(self):
+        import copy
+        previous={path:{'sha256':p.digest(path.encode()),'size':len(path)} for path in p.SITE_SEARCH_PATHS}
+        previous[p.CATALOG_PATH]={'sha256':p.CATALOG_SHA256,'size':13899}
+        manifest=copy.deepcopy(previous);manifest[p.CATALOG_PATH]={'sha256':p.CATALOG_DIA_SHA256,'size':14123}
+        intent={'schema':s.CATALOG_DIA_SCHEMA,'base_sha':'a'*40,'prior_receipt_run':s.CATALOG_DIA_PRIOR_RUN}
+        p.verify_dia_catalog_transition(previous,manifest,intent=intent,prior_run=s.CATALOG_DIA_PRIOR_RUN)
+        for wrong_intent,wrong_run in (({**intent,'schema':s.CATALOG_SCHEMA},s.CATALOG_DIA_PRIOR_RUN),(intent,s.CATALOG_DIA_PRIOR_RUN+1),({**intent,'extra':'no'},s.CATALOG_DIA_PRIOR_RUN)):
+            with self.assertRaises(ValueError):p.verify_dia_catalog_transition(previous,manifest,intent=wrong_intent,prior_run=wrong_run)
+        for change in ({'index.html':{'sha256':'f'*64,'size':1}},{p.CATALOG_PATH:{'sha256':'f'*64,'size':14123}},{p.CATALOG_PATH:{'sha256':p.CATALOG_DIA_SHA256,'size':14122}}):
+            with self.assertRaises(ValueError):p.verify_dia_catalog_transition(previous,{**manifest,**change},intent=intent,prior_run=s.CATALOG_DIA_PRIOR_RUN)
+    def test_prepare_exact_catalog_preserves_all_19_other_assets(self):
+        import ast,copy
+        raw=(HERE.parent/'web/data/institutions.json').read_bytes(); data=json.loads(raw)
+        if data['institutions'][-1]['id']=='CZ-DIA':
+            data['institutions'].pop();data['updated_on']='2026-10-06'
+        old=(json.dumps(data,ensure_ascii=False,indent=2)+'\n').encode()
+        data['institutions'].append({'id':'CZ-DIA','country':'CZ','type':'public_institution','name':'Digitální a informační agentura','short_name':'DIA','name_en':'Digital and Information Agency'});data['updated_on']='2026-12-25'
+        new=(json.dumps(data,ensure_ascii=False,indent=2)+'\n').encode()
+        # Execute the actual pure preparation function, without importing
+        # Cloudflare/provider operations or granting any credentials.
+        tree=ast.parse((HERE/'prepare-retained-editorial-audit.py').read_text());func=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='make_catalog_successor');ns={'payload':p};exec(compile(ast.Module(body=[func],type_ignores=[]),'prepare-retained-editorial-audit.py','exec'),ns);make=ns['make_catalog_successor']
+        before={k:k.encode() for k in p.SITE_SEARCH_PATHS};before[p.CATALOG_PATH]=old;after={**before,p.CATALOG_PATH:new}
+        hashes={k:{'sha256':p.digest(v),'size':len(v),'git_blob':'0'*40} for k,v in before.items()};receipt={'editorial_overlay':{'files':hashes,'payload_source_sha':'a'*40}}
+        def run(*,prior=before,pin=after,source=after,proof=receipt,live=old):
+            return make(proof,lambda k:prior[k],lambda:live,lambda k:source[k],lambda k:pin[k],lambda path,commit,blob:before[path.removeprefix(p.GIT_PREFIX)],extension=p.CATALOG_PATH,replacement=True)
+        self.assertEqual(run(),after)
+        for options in ({'live':new},{'pin':{**after,'index.html':b'altered'}},{'prior':{**before,'index.html':b'altered'}},{'source':{**after,p.CATALOG_PATH:new+b' '}},{'pin':{**after,p.CATALOG_PATH:old}},{'proof':{'editorial_overlay':{'files':{k:v for k,v in hashes.items() if k!='index.html'},'payload_source_sha':'a'*40}}}):
+            with self.assertRaises((ValueError,KeyError)):run(**options)
