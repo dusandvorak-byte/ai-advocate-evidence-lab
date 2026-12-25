@@ -30,6 +30,14 @@ PARENT='doc-cz-2026-12-15-ks-brno-29a93-spolecne-doplneni'
 IDS=[PARENT]+[PARENT+'-part-0'+str(i) for i in range(2,7)]
 RANGES=['1–21','22–48','49–63','64–78','79–93','94–107']
 LIMIT=2_000_000
+# Keep the existing deny-all external hostname resolver; permit only the
+# already used local HTTP fixture origin and localhost.
+LOOPBACK='127.0.0.1'
+RESOLVER='MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1'
+HEALTH_PATH='/__out01-health.html'
+HEALTH=b'<!doctype html><meta charset="utf-8"><title>OUT01 loopback</title><p id="out01-health">ready</p>'
+RPC_LIMIT=65536
+
 class Hold(Exception):pass
 def require(v,why):
  if not v:raise AssertionError(why)
@@ -114,18 +122,44 @@ class Handler(http.server.BaseHTTPRequestHandler):
  def log_message(self,*a):pass
 @contextlib.contextmanager
 def serve(files):
- srv=http.server.ThreadingHTTPServer(('127.0.0.1',0),Handler);srv.files=files
+ require(HEALTH_PATH not in files,'Health route collision')
+ srv=http.server.ThreadingHTTPServer((LOOPBACK,0),Handler);srv.files={**files,HEALTH_PATH:HEALTH}
  t=threading.Thread(target=srv.serve_forever,daemon=True);t.start()
- try:yield f'http://127.0.0.1:{srv.server_port}'
+ try:yield f'http://{LOOPBACK}:{srv.server_port}'
  finally:srv.shutdown();srv.server_close();t.join(timeout=3)
 def free_port():
  with socket.socket() as s:s.bind(('127.0.0.1',0));return s.getsockname()[1]
+def rpc_error(status,value):
+ # ChromeDriver is local; report only bounded W3C error and network code.
+ # Never print raw driver body, stacktrace, session ID, content or URL.
+ v=value if isinstance(value,dict) else {}
+ code=v.get('error')
+ code=code if isinstance(code,str) and re.fullmatch(r'[a-z ]{1,40}',code) else 'unknown driver error'
+ message=v.get('message')
+ message=message if isinstance(message,str) else ''
+ net=re.search(r'\bnet::ERR_[A-Z0-9_]{1,60}\b',message)
+ kind=next((x for x in ('timed out receiving message','chrome not reachable','disconnected','tab crashed') if x in message.lower()),None)
+ return Hold('Local ChromeDriver HTTP '+str(status)+' '+code+(' '+net.group(0) if net else ' '+kind if kind else ''))
 def rpc(base,method,path,body=None):
+ u=urllib.parse.urlsplit(base)
+ require(u.scheme=='http' and u.hostname==LOOPBACK and u.port and not u.username and not u.password and not u.path and not u.query and not u.fragment,'Driver RPC outside loopback')
  data=None if body is None else json.dumps(body).encode()
  req=urllib.request.Request(base+path,data=data,method=method,headers={'Content-Type':'application/json'})
- with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req,timeout=15) as res:result=json.load(res)
+ opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
+ try:
+  with opener.open(req,timeout=15) as res:
+   raw=res.read(RPC_LIMIT+1)
+   if len(raw)>RPC_LIMIT:raise Hold('Local ChromeDriver response exceeds limit')
+   result=json.loads(raw)
+ except urllib.error.HTTPError as e:
+  try:
+   raw=e.read(RPC_LIMIT+1)
+   result=json.loads(raw) if len(raw)<=RPC_LIMIT else {}
+  except (ValueError,OSError):result={}
+  finally:e.close()
+  raise rpc_error(e.code,result.get('value') if isinstance(result,dict) else None)
  val=result.get('value')
- if isinstance(val,dict) and val.get('error'):raise AssertionError('ChromeDriver: '+val['error'])
+ if isinstance(val,dict) and val.get('error'):raise rpc_error(200,val)
  return val
 def wait(fn,why):
  until=time.monotonic()+12
@@ -143,7 +177,7 @@ def session(chrome,driver,width,height):
    try:return rpc(base,'GET','/status').get('ready')
    except Exception:return False
   wait(ready,'ChromeDriver not ready')
-  args=['--headless=new','--disable-dev-shm-usage','--disable-background-networking','--no-proxy-server','--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost','--window-size='+str(width)+','+str(height)]
+  args=['--headless=new','--disable-dev-shm-usage','--disable-background-networking','--no-proxy-server','--host-resolver-rules='+RESOLVER,'--window-size='+str(width)+','+str(height)]
   value=rpc(base,'POST','/session',{'capabilities':{'alwaysMatch':{'browserName':'chrome','goog:chromeOptions':{'binary':chrome,'args':args}}}})
   sid=value['sessionId'];endpoint='/session/'+sid
   def call(method,path,body=None):return rpc(base,method,endpoint+path,body)
@@ -167,6 +201,9 @@ def accept(call,origin,lang,width):
  def same_width():return js('return document.documentElement.scrollWidth<=innerWidth && innerWidth===arguments[0]',width)
  def loaded():return js('return document.getElementById("liveStatus")?.innerText.includes("498")')
  def drawer(id):return js('return document.querySelector("#drawer.open")?.dataset.doc===arguments[0]',id)
+ # Prove actual Chrome local transport before testing any Explorer UI.
+ go(HEALTH_PATH)
+ require(js('return location.origin===arguments[0]&&document.title==="OUT01 loopback"&&document.querySelector("#out01-health")?.textContent==="ready"',origin),'Browser loopback health page differs')
  root='/explorer/?lang='+lang
  go(root+'&view=all&q='+urllib.parse.quote('29 A 93/2026'));wait(loaded,'Exact registry did not load')
  sel='#results tr details[data-technical-parts]'
