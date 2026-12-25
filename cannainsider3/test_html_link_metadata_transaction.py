@@ -211,6 +211,32 @@ class Fixture(unittest.TestCase):
         self.assertEqual(cli.check_env(e,'verify'),SOURCE)
         for key in ('CLOUDFLARE_D1_API_TOKEN','CLOUDFLARE_API_TOKEN','CLOUDFLARE_ACCOUNT_ID'):
             with self.assertRaises(ValueError):cli.check_env({**e,key:'synthetic-secret-denied'},'verify')
+    def test_review_diagnostic_allowlist_no_secret_leak(self):
+        import io,contextlib
+        def fail(exc):raise exc
+        out=io.StringIO()
+        sentinel='private-token-value-do-not-log'
+        with contextlib.redirect_stderr(out):
+            self.assertEqual(cli.review_check('public_readback',lambda:'ordinary-value'),'ordinary-value')
+            for e in (ValueError('HTML19 scoped HTML readback differs'),ValueError(sentinel),KeyError(sentinel),OSError(sentinel)):
+                with self.assertRaises(type(e)):cli.review_check('public_readback',fail,e)
+            with self.assertRaises(ValueError):cli.review_check(sentinel,lambda:None)
+        events=[json.loads(line) for line in out.getvalue().splitlines()]
+        self.assertEqual(events[0],{'event':'html19_review_phase','stage':'public_readback','status':'pass'})
+        self.assertEqual(events[1]['reason'],'html_observation_identity')
+        self.assertEqual([x['reason'] for x in events[2:]],['unclassified']*3)
+        self.assertNotIn(sentinel,out.getvalue());self.assertNotIn('ordinary-value',out.getvalue());self.assertNotIn('HTML19 scoped HTML readback differs',out.getvalue())
+    def test_review_failure_has_no_artifact_and_no_retry(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        import io,contextlib
+        verify=Mock();pointer=Mock(return_value=h.fixed_prior_pointer());row=Mock(return_value=self.args['prior_row'])
+        read=Mock(side_effect=ValueError('HTML19 scoped HTML readback differs'))
+        write=Mock();out=io.StringIO()
+        with patch.object(cli,'check_env',return_value=SOURCE),patch.object(cli,'exact_source',return_value=(self.args['ledger_raw'],self.args['review_evidence_raw'])),patch.object(cli,'prior_receipt',return_value=(self.args['receipt_raw'],self.args['manifest_raw'])),patch.object(cli,'provider',return_value=(None,None,None,None,None,Mock(),verify,pointer,row)),patch.object(cli,'public_readback',read),patch.object(cli,'artifact',write),contextlib.redirect_stderr(out):
+            with self.assertRaises(ValueError):cli.review_phase(None,None,None,{})
+        verify.assert_called_once();pointer.assert_called_once();row.assert_called_once();read.assert_called_once();write.assert_not_called()
+        self.assertEqual(json.loads(out.getvalue().splitlines()[-1]),{'event':'html19_review_phase','stage':'public_readback','status':'hold','category':'value','reason':'html_observation_identity'})
     def test_workflow_no_parallel_writer_or_generic_fallthrough(self):
         s=(ROOT/'.github/workflows/cannainsider-publish.yml').read_text()
         self.assertEqual(s.count("group: ${{ github.ref == 'refs/heads/main' && 'evidence-lab-production'"),1)
