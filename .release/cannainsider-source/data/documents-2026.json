@@ -1,60 +1,234 @@
 {
   "documents": [
     {
-      "author_cs": "Okresní soud v Prostějově",
-      "author_en": "District Court in Prostějov",
-      "case_ids": [
-        "case-cz-os-pro-2t104-2010-obnova",
-        "case-cz-os-pro-2t65-2011-obnova"
-      ],
+      "author_cs": "Rada pro rozhlasové a televizní vysílání",
+      "author_en": "Council for Radio and Television Broadcasting",
       "document_type": "state_record",
-      "evidence_note": "Str. 1 výslovně vyřizuje stížnost ze dne 12. 11. 2026 na způsob komunikace při vyřízení St 11/2026. Str. 2 předseda soudu uvádí, že ji nepovažuje za důvodnou, a avizuje založení do obou uvedených spisů; samotné založení není touto listinou nezávisle prokázáno. Přípis St 11/2026 z 10. 11. 2026 je citovaným kontextem, nikoli novým adresátem odpovědi.",
+      "evidence_note": "Str. 1 výslovně reaguje na podání ze 16. 11. 2026 k UOOU-05032/26-6 a přístup podle čl. 15 GDPR. Sdělení o zpracovávaných údajích je stanovisko RRTV, nikoli nezávislé zjištění.",
       "godot_relation_evidence_v1": [
         {
           "basis": "source_page_review",
           "field": "reaction",
           "other": {
-            "document_id": "doc-cz-2026-11-12-os-prostejov-st-11-2026-stiznost",
-            "pdf_sha256": "5489cbff60b5831857cef5e7d9bc29a9bd7ac149a008644ce9a82816bcf405b0"
+            "document_id": "doc-cz-batch-2026-11-25-41-uoou-doplneni-stiznosti-ct-rrtv",
+            "pdf_sha256": "fcf04f5f985bc5f8535b69738f85672f47db3a7beb8788059dbfafe4c5176096"
           },
-          "related_id": "doc-cz-2026-11-12-os-prostejov-st-11-2026-stiznost",
+          "related_id": "doc-cz-batch-2026-11-25-41-uoou-doplneni-stiznosti-ct-rrtv",
           "semantic": "DIRECT_RESPONSE",
           "witness": {
-            "document_id": "doc-cz-dec25-b-07-8fcc5006083f",
+            "document_id": "doc-cz-dec25-b-03-ca616cbcab97",
             "page": 1,
-            "pdf_sha256": "de1991ea08f0e710a8898048304b10fa74e23009a1da9a53e123d304fa6ec51a"
+            "pdf_sha256": "38ef6738bae077e8fce96f0141905d040540aa9cc50f3e40383d4c26ef192ef4"
           }
         }
       ],
-      "id": "doc-cz-dec25-b-07-8fcc5006083f",
-      "institution_id": "CZ-OS-PRO",
-      "issue_date": "2026-12-22",
+      "id": "doc-cz-dec25-b-03-ca616cbcab97",
+      "institution_id": "CZ-RRTV",
+      "issue_date": "2026-12-01",
       "public": {
-        "approval_receipt": "Owner approved exact faithful public copy and conditional publication after authenticated isolated private run 51864481961; exact bound structural receipt compatible. Source original retained.",
-        "pdf": "documents/2026-12-25/os-prostejov-st-13-2026-vyrizeni-stiznosti.pdf",
-        "public_copy_note": "Věrná veřejná kopie první úplné revize PDF; všechny dvě strany, viditelný text a grafika shodné. Pozdější neaktivní technické vrstvy Adobe nejsou reprodukovány. Viditelná podpisová doložka je zachována, kopie není kryptograficky podepsaný originál.",
-        "sha256": "de1991ea08f0e710a8898048304b10fa74e23009a1da9a53e123d304fa6ec51a",
-        "source_original_sha256": "8fcc5006083ff59f85ab7ec27939316b722af6d7ac80fa4f5df2479603ec2ece",
-        "source_public_page_count": 2,
-        "source_public_size_bytes": 61676,
+        "approval_receipt": "Owner approved this exact faithful public copy after authenticated isolated private run 51865432978 and exact bound verification passed; signed original retained privately.",
+        "pdf": "documents/2026-12-25/rrtv-12319-2026-odpoved-gdpr.pdf",
+        "public_copy_note": "Věrná veřejná kopie první úplné revize PDF. Všechny strany, viditelný text a grafika shodné. Pozdější kryptografické podpisy nejsou reprodukovány; archivní podepsaný originál zůstává zachován.",
+        "sha256": "38ef6738bae077e8fce96f0141905d040540aa9cc50f3e40383d4c26ef192ef4",
+        "source_original_sha256": "ca616cbcab97f10debe4b50ea036952102c80421f6cddabdea570684d0265f36",
+        "source_public_page_count": 3,
+        "source_public_size_bytes": 54604,
         "verification_status": "published"
       },
       "received_date": null,
       "recipient_cs": "Mgr. Dušan Dvořák",
       "recipient_en": "Mgr. Dušan Dvořák",
-      "reference": "St 13/2026; St 11/2026; 15 Nt 3104/2026; 15 Nt 3106/2026",
+      "reference": "RRTV/12319/2026-beh; RRTV/2026/26/beh; UOOU-05032/26-6",
       "relations": [
         {
-          "target_id": "doc-cz-2026-11-12-os-prostejov-st-11-2026-stiznost",
+          "target_id": "doc-cz-batch-2026-11-25-41-uoou-doplneni-stiznosti-ct-rrtv",
           "type": "reakce_na"
         }
       ],
       "submission_side": "incoming_from_state_or_public_institution",
-      "submission_side_basis": "Orgán a adresát výslovně uvedeni na straně 1; datum doručení nezávisle nedoloženo.",
-      "timeline_date": "2026-12-22",
-      "timeline_date_basis": "Datum vydání uvedeno na první straně.",
-      "title_en": "District Court in Prostějov – response to complaint about communication by the court vice-president, St 13/2026",
-      "user_title": "Okresní soud v Prostějově – vyřízení stížnosti na komunikaci místopředsedy soudu, St 13/2026"
+      "submission_side_basis": "Orgán a adresát nebo procesní strany výslovně uvedeni na straně 1; nezávislé doručení nedoloženo.",
+      "timeline_date": "2026-12-01",
+      "timeline_date_basis": "Datum listiny uvedené v jejím textu; nikoli datum doručení či zveřejnění.",
+      "title_en": "Council for Radio and Television Broadcasting – response to a request for access to personal data",
+      "user_title": "RRTV – odpověď na žádost o přístup k osobním údajům"
+    },
+    {
+      "author_cs": "Městský soud v Praze",
+      "author_en": "Municipal Court in Prague",
+      "document_type": "state_record",
+      "evidence_note": "Str. 1, výrok: opravuje nesprávnou adresu sídla žalobce v usnesení ze dne 9. 12. 2026, 9 A 84/2026-16. Nesprávná adresa není aktuální sídlo. Vztah k předchozímu usnesení doložen přesnou značkou a stranou 1; rozhodnutí ve věci samé není doloženo.",
+      "id": "doc-cz-dec25-b-06-749255870578",
+      "institution_id": "CZ-MS-PHA",
+      "issue_date": "2026-12-21",
+      "public": {
+        "approval_receipt": "Owner approved this exact faithful public copy after authenticated isolated private run 51865432978 and exact bound verification passed; signed original retained privately.",
+        "pdf": "documents/2026-12-25/ms-praha-9-a-84-2026-21-opravne-usneseni.pdf",
+        "public_copy_note": "Věrná veřejná kopie první úplné revize PDF. Všechny strany, viditelný text a grafika shodné. Pozdější kryptografické podpisy nejsou reprodukovány; archivní podepsaný originál zůstává zachován.",
+        "sha256": "0b80ea0b0f3e8d74c2e6ae70084c0abba322e7190b3ebf6e9e25ac1383c15031",
+        "source_original_sha256": "74925587057803a84151096cd86da757df94fb7119eebeca1c6959224a12a239",
+        "source_public_page_count": 1,
+        "source_public_size_bytes": 148866,
+        "verification_status": "published"
+      },
+      "received_date": null,
+      "recipient_cs": "Přípravný výbor Universal Church of Cannabis",
+      "recipient_en": "Preparatory Committee of Universal Church of Cannabis",
+      "reference": "9 A 84/2026-21; 9 A 84/2026-16",
+      "relations": [
+        {
+          "target_id": "doc-cz-2026-12-09-ms-praha-9-a-84-2026-vyzva",
+          "type": "navazuje_na"
+        }
+      ],
+      "submission_side": "incoming_from_state_or_public_institution",
+      "submission_side_basis": "Orgán a adresát nebo procesní strany výslovně uvedeni na straně 1; nezávislé doručení nedoloženo.",
+      "timeline_date": "2026-12-21",
+      "timeline_date_basis": "Datum listiny uvedené v jejím textu; nikoli datum doručení či zveřejnění.",
+      "title_en": "Municipal Court in Prague – corrective order 9 A 84/2026-21",
+      "user_title": "Městský soud v Praze – opravné usnesení 9 A 84/2026-21"
+    },
+    {
+      "author_cs": "Obvodní soud pro Prahu 4",
+      "author_en": "District Court for Prague 4",
+      "case_ids": [
+        "case-cz-os-praha4-10c69-2026"
+      ],
+      "document_type": "state_record",
+      "evidence_note": "Str. 1: soud žalobu zamítl a přiznal žalované náhradu nákladů. Listina je rozsudek, nikoli doklad o právní moci; pravomocnost a případný opravný prostředek nejsou nezávisle doloženy. Tvrzení žalobce a právní hodnocení soudu odlišena. Původní žaloba z 4. 6. 2026 nebyla jednoznačně spárována.",
+      "id": "doc-cz-dec25-b-08-33a60989d2fa",
+      "institution_id": "CZ-OS-PHA4",
+      "issue_date": "2026-11-24",
+      "public": {
+        "approval_receipt": "Owner approved this exact faithful public copy after authenticated isolated private run 51865432978 and exact bound verification passed; signed original retained privately.",
+        "pdf": "documents/2026-12-25/os-praha4-10-c-69-2026-110-rozsudek.pdf",
+        "public_copy_note": "Věrná veřejná kopie první úplné revize PDF. Všechny strany, viditelný text a grafika shodné. Pozdější kryptografické podpisy nejsou reprodukovány; archivní podepsaný originál zůstává zachován.",
+        "sha256": "9525672e27a16da754135d9b354fa770bf1967b823b9b3ab9b58d68fdeba82c4",
+        "source_original_sha256": "33a60989d2fae221a67e6d7496c9b279b2325d9001b7616b719e013089844ef9",
+        "source_public_page_count": 5,
+        "source_public_size_bytes": 221337,
+        "verification_status": "published"
+      },
+      "received_date": null,
+      "recipient_cs": "Mgr. Dušan Dvořák",
+      "recipient_en": "Mgr. Dušan Dvořák",
+      "reference": "10 C 69/2026-110",
+      "relations": [],
+      "submission_side": "incoming_from_state_or_public_institution",
+      "submission_side_basis": "Orgán a adresát nebo procesní strany výslovně uvedeni na straně 1; nezávislé doručení nedoloženo.",
+      "timeline_date": "2026-11-24",
+      "timeline_date_basis": "Datum listiny uvedené v jejím textu; nikoli datum doručení či zveřejnění.",
+      "title_en": "District Court for Prague 4 – judgment in the personality rights case against Czech Television",
+      "user_title": "Obvodní soud pro Prahu 4 – rozsudek ve věci ochrany osobnosti proti České televizi"
+    },
+    {
+      "author_cs": "Nejvyšší správní soud",
+      "author_en": "Supreme Administrative Court",
+      "case_ids": [
+        "case-cz-ms-praha-18a17-2026"
+      ],
+      "document_type": "state_record",
+      "evidence_note": "Str. 1: NSS sděluje evidenci kasační stížnosti obdržené podle sdělení soudu 1. 11. 2026 proti usnesení 18 A 17/2026-215 a složení senátu. Nejde o rozhodnutí o kasační stížnosti. Původní usnesení je citovaný kontext.",
+      "godot_relation_evidence_v1": [
+        {
+          "basis": "source_page_review",
+          "field": "reaction",
+          "other": {
+            "document_id": "doc-cz-dd-2026-10-30-kasacni-ncoz-pp-18a17",
+            "pdf_sha256": "e6050ee05a6e778316b650e99c922b9bd3bf93c445844624c05f5bab42a4889a"
+          },
+          "related_id": "doc-cz-dd-2026-10-30-kasacni-ncoz-pp-18a17",
+          "semantic": "PROCEDURAL_ACK",
+          "witness": {
+            "document_id": "doc-cz-dec25-b-09-p1-0db7379c29c3",
+            "page": 1,
+            "pdf_sha256": "88a361a59a343523accd8fa21cbfe3a8dadc1e564450a79e5e3b1507e174b2a0"
+          }
+        }
+      ],
+      "id": "doc-cz-dec25-b-09-p1-0db7379c29c3",
+      "institution_id": "CZ-NSS",
+      "issue_date": "2026-12-21",
+      "public": {
+        "approval_receipt": "Owner approved this exact faithful public copy after authenticated isolated private run 51865432978 and exact bound verification passed; signed original retained privately.",
+        "pdf": "documents/2026-12-25/nss-21-as-192-2026-31-informace-o-rizeni.pdf",
+        "public_copy_note": "Věrná veřejná kopie první úplné revize PDF. Všechny strany, viditelný text a grafika shodné. Pozdější kryptografické podpisy nejsou reprodukovány; archivní podepsaný originál zůstává zachován.",
+        "sha256": "88a361a59a343523accd8fa21cbfe3a8dadc1e564450a79e5e3b1507e174b2a0",
+        "source_original_sha256": "0db7379c29c3835a89ebbce183e6440e8c03f8aa1643121d89204d5758cc581c",
+        "source_public_page_count": 2,
+        "source_public_size_bytes": 147386,
+        "verification_status": "published"
+      },
+      "received_date": null,
+      "recipient_cs": "Mgr. Dušan Dvořák",
+      "recipient_en": "Mgr. Dušan Dvořák",
+      "reference": "21 As 192/2026-31; 18 A 17/2026-215",
+      "relations": [
+        {
+          "target_id": "doc-cz-dd-2026-10-30-kasacni-ncoz-pp-18a17",
+          "type": "reakce_na"
+        }
+      ],
+      "submission_side": "incoming_from_state_or_public_institution",
+      "submission_side_basis": "Orgán a adresát nebo procesní strany výslovně uvedeni na straně 1; nezávislé doručení nedoloženo.",
+      "timeline_date": "2026-12-21",
+      "timeline_date_basis": "Datum listiny uvedené v jejím textu; nikoli datum doručení či zveřejnění.",
+      "title_en": "Supreme Administrative Court – information on cassation proceedings 21 As 192/2026-31",
+      "user_title": "Nejvyšší správní soud – informace o řízení o kasační stížnosti 21 As 192/2026-31"
+    },
+    {
+      "author_cs": "Nejvyšší správní soud",
+      "author_en": "Supreme Administrative Court",
+      "case_ids": [
+        "case-cz-ms-praha-18a17-2026"
+      ],
+      "document_type": "state_record",
+      "evidence_note": "Str. 1: NSS přiznal osvobození od soudních poplatků a ustanovil zástupkyni v řízení o kasační stížnosti proti 18 A 17/2026-215. Jde o procesní krok v tomto kasačním řízení, nikoli rozhodnutí o kasační stížnosti. Samostatný přesný návrh na osvobození a ustanovení zástupkyně nebyl jednoznačně spárován.",
+      "godot_relation_evidence_v1": [
+        {
+          "basis": "source_page_review",
+          "field": "reaction",
+          "other": {
+            "document_id": "doc-cz-dd-2026-10-30-kasacni-ncoz-pp-18a17",
+            "pdf_sha256": "e6050ee05a6e778316b650e99c922b9bd3bf93c445844624c05f5bab42a4889a"
+          },
+          "related_id": "doc-cz-dd-2026-10-30-kasacni-ncoz-pp-18a17",
+          "semantic": "PROCEDURAL_STEP",
+          "witness": {
+            "document_id": "doc-cz-dec25-b-09-p2-e8f0f3d43a44",
+            "page": 1,
+            "pdf_sha256": "9aa8746833858daf5b751f2f98071b8d63644c862411fd5e2584f81a2a5ac3b2"
+          }
+        }
+      ],
+      "id": "doc-cz-dec25-b-09-p2-e8f0f3d43a44",
+      "institution_id": "CZ-NSS",
+      "issue_date": "2026-12-18",
+      "public": {
+        "approval_receipt": "Owner approved this exact faithful public copy after authenticated isolated private run 51865432978 and exact bound verification passed; signed original retained privately.",
+        "pdf": "documents/2026-12-25/nss-21-as-192-2026-28-usneseni-o-poplatcich-a-zastupci.pdf",
+        "public_copy_note": "Věrná veřejná kopie první úplné revize PDF. Všechny strany, viditelný text a grafika shodné. Pozdější kryptografické podpisy nejsou reprodukovány; archivní podepsaný originál zůstává zachován.",
+        "sha256": "9aa8746833858daf5b751f2f98071b8d63644c862411fd5e2584f81a2a5ac3b2",
+        "source_original_sha256": "e8f0f3d43a443e5f6eb36ea867424a42c2755f38aadcfd84ba11c6814b8e2c65",
+        "source_public_page_count": 3,
+        "source_public_size_bytes": 164291,
+        "verification_status": "published"
+      },
+      "received_date": null,
+      "recipient_cs": "Mgr. Dušan Dvořák",
+      "recipient_en": "Mgr. Dušan Dvořák",
+      "reference": "21 As 192/2026-28; 18 A 17/2026-215",
+      "relations": [
+        {
+          "target_id": "doc-cz-dd-2026-10-30-kasacni-ncoz-pp-18a17",
+          "type": "reakce_na"
+        }
+      ],
+      "submission_side": "incoming_from_state_or_public_institution",
+      "submission_side_basis": "Orgán a adresát nebo procesní strany výslovně uvedeni na straně 1; nezávislé doručení nedoloženo.",
+      "timeline_date": "2026-12-18",
+      "timeline_date_basis": "Datum listiny uvedené v jejím textu; nikoli datum doručení či zveřejnění.",
+      "title_en": "Supreme Administrative Court – order granting exemption from court fees and appointing counsel 21 As 192/2026-28",
+      "user_title": "Nejvyšší správní soud – usnesení o osvobození od soudních poplatků a ustanovení zástupkyně 21 As 192/2026-28"
     }
   ],
   "schema_version": 1
