@@ -49,6 +49,8 @@ const stateMeaning=new Set(['DIRECT_DECISION','DIRECT_RESPONSE','DIRECT_RESPONSE
 const ownMeaning=new Set(['PROCEDURAL_REPLY','PROCEDURAL_SUPPLEMENT','REMEDY_SUPPLEMENT','SUPERVISORY_REQUEST','FORMAL_REMEDY','JUDICIAL_CHALLENGE','PROCEDURAL_COMPLAINT','OBJECTION_TO_HANDLING','EVIDENCE_CONTEXT']);
 const IN='incoming_from_state_or_public_institution',OUT='outgoing_from_user_or_alliance';
 export function relationEvidenceLabel(source,type,target,lang=globalThis.location?.search&&new URLSearchParams(globalThis.location.search).get('lang')==='en'?'en':'cs'){
+ // A continuation is not automatically a response or legal remedy.
+ if(type==='navazuje_na'&&lang==='en')return 'follows up on';
  const state=source?.submissionSide===IN&&target?.submissionSide===OUT?source:target?.submissionSide===IN&&source?.submissionSide===OUT?target:null;
  const eventDate=state&&(state.verifiedIssueDate&&state.dateContext?.date?state.dateContext.date:state.date);
  if(!state||state.releaseExcluded||!['reakce_na','podani_na_ktere_organ_reaguje'].includes(type)||state.kind==='state_record_attachment'||

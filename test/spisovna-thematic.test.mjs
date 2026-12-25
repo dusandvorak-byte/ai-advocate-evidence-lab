@@ -3,7 +3,7 @@ import {project,verifiedPublicationDate,classifyRecord,classificationSummary} fr
 
 import {createHash} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
-const reviewedFiles=Object.freeze({"explorer/app.mjs":["2185c0c43b4481b057d1815b92b7f34ce321dee04c402078862b458d0dc48ece","fb5f72bfe2e98477d82cda802e28764a771c653c90458cb2a062ced4468700d7"],"explorer/thematic.mjs":["361e80b1fe1c32c9dad3929627baf97debca66ac57704ef4a1178b09294e2954","eb2d05fb1ac19936e906584da2be50f7e6d1cd51f21b9dd66c40326b22bf113b"],"explorer/registry.mjs":["03ac03a8917b109bbd5d5fc7051ecba2b4154a9ba504c7e95b86e73479b4e674","5c375ec73e2535bc645b321db5da06358cb30aa391c47fb2ed466421bc95df22"],"live-dockets.js":["800044e26963c57e5860b4b5b70969b5620ec632d5aac30142a87d89cf48048d","7cadcb88d297c626af90c75b4e0930bb5347bb05f25dce5030a774638a71fd4f"],"explorer/document-evidence.mjs":["1b4bc4caeea74e1299bb3ddf8d411254d51523064fd77d15d63db2369ce8eb97","1fa4c0657846caa178f0692b06717d41c53312a7c8e96bc70e9729c97d64f494"],"explorer/case-cards.mjs":["f42c1c2f946b54ee6129bf30229c32981a7b91a915070e7bbad1fbbb89ee7ca8","74b162df12fbd668d3deda4720eb10855f51b9e98e151e5a340c9fa5654a8f3f"],"explorer/curated-labels.mjs":["7ee8e8b2bbdd90f989704e8730b9782e86070cbcf63468dc35eb9ca9748c46b9","5066ef340110a00e5de8c37f1040c3c8f837c44d2e154d6e38421e41c3fe815b"],"explorer/spisovna.css":["b16918f2569305a732a2188e2f4eeab631aa198400e5a155a126c9c9016d7390","0789fd6872bc08c6365c98bc28d6f68f334e36ae166a6ac7ca0f1e7cd2830029"],"site-search.js":["9f9af08ff5b8ff3bd1ee9344b7f7cd3ade57e0f1b360f6ed708e44a04683fbfc","57175b1f6ebb2452dee84fa06945e706e1451c04f43829ed4088f7707599e4c9"]});
+const reviewedFiles=Object.freeze({"explorer/app.mjs":["cd1e1c67550f8114cc3e2080739597520c8bb4ad50c953a21f552f4d05db771e","5ea8e5b4a9ee4acd5c00e45a57f56e112219d7d4405c3294a2359348e310dd50"],"explorer/thematic.mjs":["361e80b1fe1c32c9dad3929627baf97debca66ac57704ef4a1178b09294e2954","eb2d05fb1ac19936e906584da2be50f7e6d1cd51f21b9dd66c40326b22bf113b"],"explorer/registry.mjs":["cac2b838c1b9771171a878271bd87eea208d3b34f9ea276d6baa889ece4f0c8a","1c9f1f650816d58abdbe2066b2aae7827396525bb6f75d7279303195c6c49e83"],"live-dockets.js":["800044e26963c57e5860b4b5b70969b5620ec632d5aac30142a87d89cf48048d","7cadcb88d297c626af90c75b4e0930bb5347bb05f25dce5030a774638a71fd4f"],"explorer/document-evidence.mjs":["b652ed1ff45d4cf28c7b4b7b45150ca72f58b05591518a5daadc7f2a21a46732","96ca0c37bfb1bc4aafaf38cfec335f8bbeb9d3db180661db71397ced0b5b193d"],"explorer/case-cards.mjs":["f42c1c2f946b54ee6129bf30229c32981a7b91a915070e7bbad1fbbb89ee7ca8","74b162df12fbd668d3deda4720eb10855f51b9e98e151e5a340c9fa5654a8f3f"],"explorer/curated-labels.mjs":["7ee8e8b2bbdd90f989704e8730b9782e86070cbcf63468dc35eb9ca9748c46b9","5066ef340110a00e5de8c37f1040c3c8f837c44d2e154d6e38421e41c3fe815b"],"explorer/spisovna.css":["b16918f2569305a732a2188e2f4eeab631aa198400e5a155a126c9c9016d7390","0789fd6872bc08c6365c98bc28d6f68f334e36ae166a6ac7ca0f1e7cd2830029"],"site-search.js":["9f9af08ff5b8ff3bd1ee9344b7f7cd3ade57e0f1b360f6ed708e44a04683fbfc","57175b1f6ebb2452dee84fa06945e706e1451c04f43829ed4088f7707599e4c9"]});
 const digest=b=>createHash('sha256').update(b).digest('hex');
 const expectedOptions=['--charset=utf8','--target=esnext','--legal-comments=inline','--minify'];
 const lexicalSources=new Map();
@@ -570,4 +570,25 @@ test('MV/GFAA: CS/EN story, axis, branch chapters, evidence inspector, map and f
 test('MV/GFAA: unrelated case never receives the new events or proposals',()=>{
  const docs=mvDocs();docs.push({id:'doc-unrelated',caseIds:['other'],title:'Other',date:'2026-10-02',registerLinks:[]});
  const p=storyProjection('other',docs);assert.equal(p.events.length,0);assert.equal(p.edges.length,0);assert.equal(p.origin,null);assert.equal(p.context.length,1);
+});
+
+// Exact P1 optional source-purpose metadata. No inference from title, no
+// new procedural act or dispatch; invalid source evidence stays fail-closed.
+import {purposeSummary,purposeEvidence,reviewedPurposeEvidence} from '../web/explorer/registry.mjs';
+test('P1 preserves all purpose components and exact source page in CS/EN, without promoting title or delivery',()=>{
+ const d={id:'synthetic-purpose',document_type:'user_submission',user_title:'Stížnost na průtahy',public:{pdf:'documents/test-purpose.pdf',sha256:sha,source_public_page_count:3},purpose_evidence_v1:{basis:'source_page_review',pdf_sha256:sha,components:[
+  {type:'delay',subtype:'complaint_unanswered_preventive_questions',label_cs:'Stížnost na tvrzené nevyřízení preventivních otázek',page:2},
+  {type:'infoRequest',subtype:'information_access_request',label_cs:'Samostatná informační žádost',page:2},
+  {type:'reviewRequest',subtype:'criminal_procedure_supervision_request',label_cs:'Žádost o procesní dohled',page:2},
+  {type:'criminalReport',subtype:'criminal_report_to_gibs',label_cs:'Trestní oznámení GIBS',page:2}
+ ]}};
+ const p=purposeEvidence(d);const cs=purposeSummary(p,'cs'),en=purposeSummary(p,'en');assert.equal(cs.verified.length,4);assert.equal(cs.candidates.length,0);assert.match(cs.verifiedBasis,/Doloženo/);assert.match(en.verifiedBasis,/Verified against/);assert.ok(en.verified.some(v=>/suspected offence/.test(v.label)&&v.sourceLabel==='Trestní oznámení GIBS'&&v.page===2));assert.equal(classifyRecord(d).dates.delivery,null);
+ for(const mutate of [r=>r.purpose_evidence_v1.pdf_sha256='0'.repeat(64),r=>r.purpose_evidence_v1.components.push({...r.purpose_evidence_v1.components[0]}),r=>r.purpose_evidence_v1.components[0].page=4,r=>r.purpose_evidence_v1.components[0].type='conviction',r=>r.purpose_evidence_v1.components[0].witness='unexpected field',r=>r.public.pdf=null]){
+  const broken=structuredClone(d);mutate(broken);assert.deepEqual(reviewedPurposeEvidence(broken),[]);const v=purposeSummary(purposeEvidence(broken),'en');assert.equal(v.verified.length,0);assert.equal(v.candidates.length,0);assert.match(v.verifiedBasis,/not established/);
+ }
+ const old=structuredClone(d);delete old.purpose_evidence_v1;assert.equal(reviewedPurposeEvidence(old),null);assert.equal(purposeSummary(purposeEvidence(old),'cs').verifiedBasis,null);
+});
+test('P1 continuation label is directional and bilingual, not a Godot response or formal remedy',()=>{
+ const a={id:'newer',submissionSide:'outgoing_from_user_or_alliance'},b={id:'older',submissionSide:'outgoing_from_user_or_alliance'};
+ assert.equal(relationEvidenceLabel(a,'navazuje_na',b,'cs'),'navazuje na');assert.equal(relationEvidenceLabel(a,'navazuje_na',b,'en'),'follows up on');
 });
