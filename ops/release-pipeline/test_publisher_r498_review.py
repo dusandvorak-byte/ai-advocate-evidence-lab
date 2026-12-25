@@ -41,6 +41,12 @@ class ReviewTests(unittest.TestCase):
         for k,v in [('sha256','b'*64),('pdf','documents/other.pdf'),('pages',1),('submission_side',r.OUT),('issue_date','2026-08-01')]:
             q={**p,k:v}
             with self.assertRaises(ValueError):r.check_endpoint(d,q)
+    def test_sp03_identity_hold_denies_relation_endpoint_even_with_exact_pdf(self):
+        d=record(0);p={'id':d['id'],'pdf':d['public']['pdf'],'sha256':d['public']['sha256'],'pages':2,'submission_side':d['submission_side'],'document_type':d['document_type'],'issue_date':d['issue_date']}
+        r.check_endpoint(d,p)
+        for value in (None,{}, {'status':'HOLD_SOURCE_IDENTITY_MISMATCH'}):
+            held=copy.deepcopy(d);held['source_identity_review_v1']=value
+            with self.assertRaisesRegex(ValueError,'identity HOLD'):r.check_endpoint(held,p)
     def test_protected_rejects_unpinned_receipt(self):
         with self.assertRaises(ValueError):r.protected_review(receipt_raw=b'{}',manifest_raw=b'{}',prior_row={},public={},core=b'{}',purpose=b'{}')
 if __name__=='__main__':unittest.main()

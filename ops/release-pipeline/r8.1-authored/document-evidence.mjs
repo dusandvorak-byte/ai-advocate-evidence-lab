@@ -49,6 +49,7 @@ const stateMeaning=new Set(['DIRECT_DECISION','DIRECT_RESPONSE','DIRECT_RESPONSE
 const ownMeaning=new Set(['PROCEDURAL_REPLY','PROCEDURAL_SUPPLEMENT','REMEDY_SUPPLEMENT','SUPERVISORY_REQUEST','FORMAL_REMEDY','JUDICIAL_CHALLENGE','PROCEDURAL_COMPLAINT','OBJECTION_TO_HANDLING','EVIDENCE_CONTEXT']);
 const IN='incoming_from_state_or_public_institution',OUT='outgoing_from_user_or_alliance';
 export function relationEvidenceLabel(source,type,target,lang=globalThis.location?.search&&new URLSearchParams(globalThis.location.search).get('lang')==='en'?'en':'cs'){
+ if(source?.identityReview||target?.identityReview)return lang==='en'?'Recorded link; document identity disputed':'Evidovaná vazba; identita listiny sporná';
  // A continuation is not automatically a response or legal remedy.
  if(type==='navazuje_na'&&lang==='en')return 'follows up on';
  const state=source?.submissionSide===IN&&target?.submissionSide===OUT?source:target?.submissionSide===IN&&source?.submissionSide===OUT?target:null;
@@ -68,6 +69,7 @@ export function relationEvidenceLabel(source,type,target,lang=globalThis.locatio
 }
 export function evidenceType(doc,fallback,lang='cs'){
  const en=lang==='en',kind=doc.classification?.subtype,basis=doc.classification?.typingBasis;
+ if(doc.identityReview)return en?'Document identity disputed':'Sporná identita listiny';
  if(basis==='explicit_authorship_basis'&&kind==='author_letter')return en?'Author’s letter · context':'Autorský dopis · kontext';
  if(basis==='reviewed_public_copy_exact_hash'&&kind==='analysis')return en?'Author’s analysis':'Autorská analýza';
  if(basis==='reviewed_public_copy_exact_hash'&&kind==='cassation_complaint')return en?'Cassation complaint (document type)':'Kasační stížnost (druh listiny)';
@@ -75,6 +77,7 @@ export function evidenceType(doc,fallback,lang='cs'){
 }
 export function evidenceDirection(doc,lang='cs'){
  const en=lang==='en',basis=doc.classification?.typingBasis;
+ if(doc.identityReview)return en?'Whole-record direction not established':'Směr celé listiny nedoložen';
  if(doc.classification?.family==='author_content'&&['explicit_authorship_basis','reviewed_public_copy_exact_hash'].includes(basis))return en?'Author content; dispatch not established':'Autorský obsah; odeslání nedoloženo';
  if(en)return ({outgoing_from_user_or_alliance:'Outgoing from the author or alliance',incoming_from_state_or_public_institution:'Incoming from a public authority or institution',incoming_from_private_institution:'Incoming from a private institution'})[doc.submissionSide]||'Direction not recorded';
  return Object.hasOwn(directions,doc.submissionSide)?directions[doc.submissionSide]:'Směr v registru neuveden';
@@ -123,7 +126,7 @@ export function graphProjection(center,docs,context=false){
  const explicit=new Set(byOther.keys());
  for(const item of byOther.values())item.label=item.edges.map(e=>e.direction==='incoming'?'tato listina → '+e.label+' → výchozí listina':'výchozí listina → '+e.label+' → tato listina').join('; ');
  if(context)for(const d of docs){
-  if(d.id===center.id||explicit.has(d.id))continue;
+  if(d.id===center.id||explicit.has(d.id)||center.identityReview||d.identityReview)continue;
   const ids=(center.caseIds??[]).filter(id=>(d.caseIds??[]).includes(id));
   const sharedRef=center.group&&d.group===center.group?center.group:(center.reference&&d.reference===center.reference?center.reference:null);
   if(ids.length||sharedRef)byOther.set(d.id,{doc:d,mode:'reference',edges:[],label:[ids.length?'společné kanonické členství: '+ids.join(', '):'',sharedRef?'společná značka: '+sharedRef:''].filter(Boolean).join('; ')});

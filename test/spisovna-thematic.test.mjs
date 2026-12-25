@@ -3,7 +3,7 @@ import {project,verifiedPublicationDate,classifyRecord,classificationSummary} fr
 
 import {createHash} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
-const reviewedFiles=Object.freeze({"explorer/app.mjs":["cd1e1c67550f8114cc3e2080739597520c8bb4ad50c953a21f552f4d05db771e","5ea8e5b4a9ee4acd5c00e45a57f56e112219d7d4405c3294a2359348e310dd50"],"explorer/thematic.mjs":["361e80b1fe1c32c9dad3929627baf97debca66ac57704ef4a1178b09294e2954","eb2d05fb1ac19936e906584da2be50f7e6d1cd51f21b9dd66c40326b22bf113b"],"explorer/registry.mjs":["cac2b838c1b9771171a878271bd87eea208d3b34f9ea276d6baa889ece4f0c8a","1c9f1f650816d58abdbe2066b2aae7827396525bb6f75d7279303195c6c49e83"],"live-dockets.js":["800044e26963c57e5860b4b5b70969b5620ec632d5aac30142a87d89cf48048d","7cadcb88d297c626af90c75b4e0930bb5347bb05f25dce5030a774638a71fd4f"],"explorer/document-evidence.mjs":["b652ed1ff45d4cf28c7b4b7b45150ca72f58b05591518a5daadc7f2a21a46732","96ca0c37bfb1bc4aafaf38cfec335f8bbeb9d3db180661db71397ced0b5b193d"],"explorer/case-cards.mjs":["f42c1c2f946b54ee6129bf30229c32981a7b91a915070e7bbad1fbbb89ee7ca8","74b162df12fbd668d3deda4720eb10855f51b9e98e151e5a340c9fa5654a8f3f"],"explorer/curated-labels.mjs":["7ee8e8b2bbdd90f989704e8730b9782e86070cbcf63468dc35eb9ca9748c46b9","5066ef340110a00e5de8c37f1040c3c8f837c44d2e154d6e38421e41c3fe815b"],"explorer/spisovna.css":["b16918f2569305a732a2188e2f4eeab631aa198400e5a155a126c9c9016d7390","0789fd6872bc08c6365c98bc28d6f68f334e36ae166a6ac7ca0f1e7cd2830029"],"site-search.js":["9f9af08ff5b8ff3bd1ee9344b7f7cd3ade57e0f1b360f6ed708e44a04683fbfc","57175b1f6ebb2452dee84fa06945e706e1451c04f43829ed4088f7707599e4c9"]});
+const reviewedFiles=Object.freeze({"explorer/app.mjs":["7c9581648c9a5cfdad7f169d2391f2f978981b176fc7f83874a377df0af4c171","44949c16103d39ef6e60ecf8e5a333cd5f1d35c509f121cd425a64ab9ab0c318"],"explorer/thematic.mjs":["de498bc121ccdbcf85b83d59793928adcd9886d47067685065e7214cbae06aad","c2c791a4db0af80b915ec36eb909a4bc711e033511a0c4a036d4d62eaf18d67e"],"explorer/registry.mjs":["d8ca131b572bd20b16b4c982a5e4167d95796cca4fa9c5d8dd97478874c6e94b","53ae34c13e6b32bfc9f43b128a3029a4791eac2a1df6a22722c89fc31b035f16"],"live-dockets.js":["800044e26963c57e5860b4b5b70969b5620ec632d5aac30142a87d89cf48048d","7cadcb88d297c626af90c75b4e0930bb5347bb05f25dce5030a774638a71fd4f"],"explorer/document-evidence.mjs":["077744a475bdc5d3cbc343fbc57fd566e98ae267350ff92e7cfc9535e2ea2ce3","7885e4ceebb8c6fab1da753812abf34b463550486fba4c3afd592bf2edfdb605"],"explorer/case-cards.mjs":["f42c1c2f946b54ee6129bf30229c32981a7b91a915070e7bbad1fbbb89ee7ca8","74b162df12fbd668d3deda4720eb10855f51b9e98e151e5a340c9fa5654a8f3f"],"explorer/curated-labels.mjs":["7ee8e8b2bbdd90f989704e8730b9782e86070cbcf63468dc35eb9ca9748c46b9","5066ef340110a00e5de8c37f1040c3c8f837c44d2e154d6e38421e41c3fe815b"],"explorer/spisovna.css":["b16918f2569305a732a2188e2f4eeab631aa198400e5a155a126c9c9016d7390","0789fd6872bc08c6365c98bc28d6f68f334e36ae166a6ac7ca0f1e7cd2830029"],"site-search.js":["9f9af08ff5b8ff3bd1ee9344b7f7cd3ade57e0f1b360f6ed708e44a04683fbfc","57175b1f6ebb2452dee84fa06945e706e1451c04f43829ed4088f7707599e4c9"]});
 const digest=b=>createHash('sha256').update(b).digest('hex');
 const expectedOptions=['--charset=utf8','--target=esnext','--legal-comments=inline','--minify'];
 const lexicalSources=new Map();
@@ -591,4 +591,25 @@ test('P1 preserves all purpose components and exact source page in CS/EN, withou
 test('P1 continuation label is directional and bilingual, not a Godot response or formal remedy',()=>{
  const a={id:'newer',submissionSide:'outgoing_from_user_or_alliance'},b={id:'older',submissionSide:'outgoing_from_user_or_alliance'};
  assert.equal(relationEvidenceLabel(a,'navazuje_na',b,'cs'),'navazuje na');assert.equal(relationEvidenceLabel(a,'navazuje_na',b,'en'),'follows up on');
+});
+
+// SP03 CI regression uses synthetic malformed fields (no private review
+// artifact required). Exact R500 positive clone is a separate protected replay.
+import {verifyIdentityReview,sourceIdentityReview} from '../web/explorer/registry.mjs';
+import {archiveDocs,renderCanonicalArchive} from '../web/explorer/thematic.mjs';
+test('SP03 field retains raw PDF and archive, denies claimed role and all unproved component facts',async()=>{
+ const canonical=structuredClone(b),unified=structuredClone(a),raw=canonical.documents[0];
+ raw.submission_side='incoming_from_state_or_public_institution';raw.document_type='state_record';
+ unified.documents[0].side=raw.submission_side;unified.documents[0].document_type=raw.document_type;
+ raw.source_identity_review_v1={schema_version:1,target_citation:{target_id:'invented'}};
+ await verifyIdentityReview(canonical);
+ const result=project(unified,canonical),d=result[0];
+ assert.equal(d.url,p);assert.equal(d.publicSha,sha);assert.equal(d.submissionSide,raw.submission_side);
+ assert.equal(d.classification.direction,null);assert.deepEqual(sourceIdentityReview(raw),{status:'hold',components:[]});
+ assert.match(evidenceDirection(d,'en'),/not established/);
+ assert.equal(archiveDocs('godot',result).length,1);assert.equal(archiveDocs('slalom',result).length,0);
+ assert.match(renderCanonicalArchive('godot',result,null,'en'),/Disputed identity/);
+ assert.match(relationEvidenceLabel(d,'reakce_na',{id:'other'},'en'),/identity disputed/);
+ const row={id:'r1',document_id:id,recipient_id:'X',recipient_order:0,role:'primary',date:'2026-01-01',pdf:p,pdf_sha256:sha};
+ assert.equal(slalomRows({schema_version,filings:1,rows:[row]},result,[row]).length,0);
 });
