@@ -56,6 +56,90 @@ class RoutineTests(unittest.TestCase):
         self.assertFalse(check(payload=candidate+b"unreviewed=true"))
         self.assertFalse(check(payload=candidate+candidate))
 
+    def test_exact_596_reviewed_code_lineage_preserves_ordinary_audit(self):
+        base=r.CODE596_BASE; old_base=r.CODE596_PRE_REBIND_BASE
+        original=r.CODE596_ORIGINAL; reviewed=r.CODE596_REVIEWED_HEAD
+        amended="e"*40; head="f"*40
+        self_path="scripts/routine_publication.py"; test_path="ops/whole-tree-reuse/test_routine_publication.py"
+        additions=[("M",self_path),("M",test_path)]
+        approved=list(r.CODE596_DELTA); delta=approved+additions
+        self.assertEqual(len(delta),22)
+        normalized=b'CODE596_ROUTINE_NORMALIZED_SHA256 = "'+b'0'*64+b'"\n'
+        norm_digest=hashlib.sha256(normalized).hexdigest()
+        candidate=normalized.replace(b'0'*64,norm_digest.encode())
+        def check(changes=delta, bad_blob=None, bad_mode=None, bad_parent=None, bad_diff=None,
+                  payload=candidate, source=base, target=head, use_route=False):
+            parents={original:[old_base],reviewed:[original,base],amended:[reviewed],head:[base,amended]}
+            def git(*args):
+                if args[:4]==("rev-list","--parents","-n","1"):
+                    ref=args[-1];ps=list(parents[ref]);ps[0]="0"*40 if ref==bad_parent else ps[0]
+                    return (" ".join([ref,*ps])+"\n").encode()
+                if args[0]=="diff":
+                    pair=args[-2:]
+                    rows=list({(old_base,original):approved,(base,reviewed):approved,
+                               (reviewed,amended):additions,(amended,head):[],(base,head):delta,(base,amended):delta}[pair])
+                    if pair==bad_diff:rows.append(("M","web/unreviewed.pdf"))
+                    return b"\0".join(v.encode() for row in rows for v in row)+b"\0" if rows else b""
+                if args[0]=="show":
+                    self.assertIn(args[-1],(head+":"+self_path,amended+":"+self_path))
+                    return payload
+                if args[0]=="ls-tree":
+                    ref,rel=args[1],args[-1]
+                    if rel==self_path:
+                        h=r.CODE596_ROUTINE_BASE_BLOB if ref in (base,reviewed) else "e"*40
+                    elif rel==test_path:
+                        h=r.CODE596_TEST_PINS[0 if ref in (base,reviewed) else 1]
+                    else:
+                        key=next(k for k in r.CODE596_DELTA if k[1]==rel)
+                        h=r.CODE596_DELTA[key][0 if ref in (old_base,base) else 1]
+                    if (ref,rel)==bad_blob:h="0"*40
+                    mode="120000" if (ref,rel)==bad_mode else "100644"
+                    return f"{mode} blob {h}\t{rel}\n".encode() if h else b""
+                if args[:2]==("rev-parse","HEAD"):return (target+"\n").encode()
+                if args[:2]==("merge-base","--is-ancestor"):return b""
+                raise AssertionError(args)
+            with patch.object(r,"git",side_effect=git),patch.object(r,"CODE596_ROUTINE_NORMALIZED_SHA256",norm_digest):
+                result=r.reviewed_596_code_paths(source,target,changes)
+                if use_route:
+                    self.assertFalse(r.cloud_only_push(base,target))
+                    residue=r.legacy_source_delta(base,target,changes)
+                    self.assertEqual(len(residue),18)
+                    self.assertEqual(r.route_delta(residue,reviewed_596_code_paths=result)[1][:2],(set(),set()))
+                return result
+        expected=frozenset(p for _,p in approved)
+        self.assertEqual(check(use_route=True),expected)
+        self.assertEqual(check(target=amended),expected)
+        residue=[row for row in delta if row[1] not in r.CLOUD_ONLY_CODE]
+        with self.assertRaisesRegex(ValueError,"non-append source change"):
+            r.route_delta(residue)
+        self.assertEqual(r.route_delta(residue,reviewed_596_code_paths=expected)[1][2],{p for _,p in residue})
+        with self.assertRaises(ValueError):
+            r.route_delta(residue+[("M","web/unreviewed.pdf")],reviewed_596_code_paths=expected)
+        self.assertFalse(check(source="d"*40))
+        self.assertFalse(check(changes=delta+[("M","scripts/unrelated.py")]))
+        self.assertFalse(check(changes=delta+[delta[0]]))
+        for row in delta:
+            self.assertFalse(check(changes=[v for v in delta if v!=row]))
+            self.assertFalse(check(changes=[("D",row[1]) if v==row else v for v in delta]))
+        for _,path in approved:
+            for ref in (old_base,original,base,reviewed,head):
+                with self.subTest(path=path,ref=ref):
+                    self.assertFalse(check(bad_blob=(ref,path)))
+                    # Absence is exact for added files at both source bases.
+                    if ref not in (old_base,base) or ("M",path) in approved:
+                        self.assertFalse(check(bad_mode=(ref,path)))
+        for ref,path in ((base,self_path),(reviewed,self_path),(amended,self_path),(head,self_path),
+                         (base,test_path),(reviewed,test_path),(amended,test_path),(head,test_path)):
+            self.assertFalse(check(bad_mode=(ref,path)))
+            if path==test_path or ref in (base,reviewed):
+                self.assertFalse(check(bad_blob=(ref,path)))
+        for ref in (original,reviewed,amended,head):
+            self.assertFalse(check(bad_parent=ref))
+        for pair in ((old_base,original),(base,reviewed),(reviewed,amended),(amended,head)):
+            self.assertFalse(check(bad_diff=pair))
+        self.assertFalse(check(payload=candidate+b"unreviewed=true"))
+        self.assertFalse(check(payload=candidate+candidate))
+
     def test_append_and_no_change(self):
         self.assertEqual(r.classify_delta(self.delta)[:2],({self.s},{self.p}))
         self.assertEqual(r.classify_delta([]),(set(),set(),set()))

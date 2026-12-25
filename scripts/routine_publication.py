@@ -139,6 +139,40 @@ OWNER_MANUAL_CACHE_SEED_DELTA = {
 }
 
 
+# Code-only final search and HTML metadata contract #596: the owner-approved
+# 20 blobs plus this exact two-file audit admission amendment. No PDF, source
+# registry, retained projection or authorization is admitted by this gate.
+CODE596_BASE = "29cce32cd371ed698e0b9afce7fc3b73eb7bb884"
+CODE596_PRE_REBIND_BASE = "2ebb5325d1c1215ef957e7b329b54b2df3570ba6"
+CODE596_ORIGINAL = "ab01d4944ce33725b0c956d42968780509c0440d"
+CODE596_REVIEWED_HEAD = "a32775b7aed0301c208b04fe5ceb434c669e4eea"
+CODE596_ROUTINE_BASE_BLOB = "57c2928b5297dd4f21198140f7cbe1eb68d90e9c"
+CODE596_TEST_PINS = ("285291a679932adf1ad0d97beb638d249cabac02", "e623bfe3ded778cdd9c2ebe212c3bc1a94d987d2")
+CODE596_ROUTINE_NORMALIZED_SHA256 = "f0417d5d940e6b33dba4307f3da3ed3e28a3651ff76d402fcecb2a2785b6fad3"
+CODE596_DELTA = {
+    ('M', '.github/workflows/cannainsider-publish.yml'): ('61968a666ce41e88692ec2d412ddf8032322762b', '81f54b480c2f5ef022a0168b0b5b2e153c40d6a7'),
+    ('M', 'cannainsider3/a10-same-worker-transaction.py'): ('3813ee673a0669e83e633fe7cc3d6346b05f7a8a', '339cf37002301b3e299c96c5775104c7a11b9eb0'),
+    ('M', 'cannainsider3/activate-public-mirror.py'): ('621884bdcb06c0fa2f940811356673b297e53ef5', 'c9abdcab63b21859e1467f6ceca5f81127200ae2'),
+    ('A', 'cannainsider3/editorial-final-search-contract.py'): (None, '43630fb3f243a8ffe645e31eb87100390de8e567'),
+    ('M', 'cannainsider3/editorial-retained-payload.py'): ('5fae970bec7e48bbbbcbe7735e0b68feba7ba39a', 'd80e4e1d4a9ffdf2ffbbdf76849c7450cc0713a2'),
+    ('M', 'cannainsider3/editorial-retained-payload.test.py'): ('a9fd64ec69b5a4ce693646f7d08b7a8529c54e7e', '84d864728c82059ce68d913332394178271583b5'),
+    ('M', 'cannainsider3/editorial-retained-successor.py'): ('14b0d1e62fe731901d9ed22f328bb1e6a9a72508', 'dd26b36b3d7cc221211554cece8b1a18ed9cc239'),
+    ('A', 'cannainsider3/final-search-variants/global-scroll.mjs'): (None, 'a047fdb5c9578d789509d903c92ae4a876c8fcd4'),
+    ('A', 'cannainsider3/final-search-variants/global-scroll.test.source.mjs'): (None, '0c5d252e17de550f4c383919156f82404e46ae35'),
+    ('A', 'cannainsider3/final-search-variants/runtime-godot.mjs'): (None, '58618e955f51b89cfe40fa350a5805f3f815d40a'),
+    ('A', 'cannainsider3/final-search-variants/runtime-thematic.test.source.mjs'): (None, 'b98140129424234f8011b0e10d1b69529d8a80dc'),
+    ('A', 'cannainsider3/html-link-metadata-transaction.py'): (None, '28190332324ecfbd85d0d1cdd0d1a59d4deaa306'),
+    ('M', 'cannainsider3/prepare-retained-editorial-audit.py'): ('42066d319a6a13a1ffb5f8f60ec2dc15ad4c2d25', '529cd4a249a62ed3623f5ebfb8a210c04b28990a'),
+    ('A', 'cannainsider3/site-search-assets.mjs'): (None, 'b8fc628933abd08bd5009188d8270d0da4582b5a'),
+    ('M', 'cannainsider3/sync-public-mirrors.py'): ('8d198eab0bdcf2601c53a2b6175db2ceefa00266', '56b6cf07e546364c1fe2ef311bf303302456b322'),
+    ('M', 'cannainsider3/test_a10_same_worker_transaction.py'): ('ec69848a42097513591761d24c548ba1167866c2', 'ed07364abb7cab8c3fa56ba083b074464bae749b'),
+    ('A', 'cannainsider3/test_final_search_transport.py'): (None, 'c514d9973cd2fd3f3d32962797dd779a99438668'),
+    ('A', 'cannainsider3/test_html_link_metadata_transaction.py'): (None, '6416ea4e79be8994784f3e197d9cf8de183351a6'),
+    ('M', 'ops/release-pipeline/publisher_capsule.py'): ('58fa8f27ead387a54ed6ebd1895a406e14f2f7d5', '58ec22d01e17e53a93aa814c9147361f397f9190'),
+    ('A', 'ops/release-pipeline/publisher_html_metadata.py'): (None, '960f90a262d7d779bf04c7935c8a35ea14323c68'),
+}
+
+
 # Exact author-preserving bilingual navigation update, merged PR #458.
 # Both old and new Git blob identities are bound to the verified audit base.
 CHARTA_NAV_DELTA = {
@@ -548,6 +582,63 @@ def exact_owner_manual_cache_seed(base,head,changes):
     raw,count=re.subn(rb'(?m)^OWNER_MANUAL_SEED_ROUTINE_NORMALIZED_SHA256 = "[a-f0-9]{64}"$',
                      b'OWNER_MANUAL_SEED_ROUTINE_NORMALIZED_SHA256 = "'+b'0'*64+b'"',raw)
     return count==1 and hashlib.sha256(raw).hexdigest()==OWNER_MANUAL_SEED_ROUTINE_NORMALIZED_SHA256
+
+
+def reviewed_596_code_paths(base,head,full_delta):
+    # The protected ordinary audit still runs. This is only exact legacy
+    # lineage classification from the #405 source (once its artifacts exist).
+    routine="scripts/routine_publication.py"
+    test="ops/whole-tree-reuse/test_routine_publication.py"
+    amendment_paths={("M",routine),("M",test)}
+    expected=set(CODE596_DELTA)|amendment_paths
+    if base!=CODE596_BASE or not SHA.fullmatch(head) or len(full_delta)!=22 or set(full_delta)!=expected:
+        return frozenset()
+    try:
+        # The approved branch was rebound to #597 by its exact two-parent
+        # merge. Require both the original and rebased 20-blob endpoints.
+        for before,after,parents in (
+                (CODE596_PRE_REBIND_BASE,CODE596_ORIGINAL,[CODE596_PRE_REBIND_BASE]),
+                (base,CODE596_REVIEWED_HEAD,[CODE596_ORIGINAL,base])):
+            if git("rev-list","--parents","-n","1",after).decode().split()!=[after,*parents]:
+                return frozenset()
+            delta=changes_between(before,after)
+            if len(delta)!=20 or set(delta)!=set(CODE596_DELTA) or not exact_reviewed_delta(before,after,delta,CODE596_DELTA):
+                return frozenset()
+        if not exact_reviewed_delta(base,head,full_delta,CODE596_DELTA):
+            return frozenset()
+        # A separate two-file direct amendment of the exact approved branch,
+        # followed by a normal merge with the unchanged protected baseline.
+        parents=git("rev-list","--parents","-n","1",head).decode().split()
+        if parents==[head,CODE596_REVIEWED_HEAD]:
+            amendment=head
+        elif len(parents)==3 and parents[:2]==[head,base] and SHA.fullmatch(parents[2]):
+            amendment=parents[2]
+            if git("rev-list","--parents","-n","1",amendment).decode().split()!=[amendment,CODE596_REVIEWED_HEAD]:
+                return frozenset()
+            if changes_between(amendment,head):
+                return frozenset()
+        else:
+            return frozenset()
+        delta=changes_between(CODE596_REVIEWED_HEAD,amendment)
+        if len(delta)!=2 or set(delta)!=amendment_paths:
+            return frozenset()
+        test_pins={("M",test):CODE596_TEST_PINS}
+        if not exact_reviewed_delta(base,head,full_delta,test_pins) or not exact_reviewed_delta(CODE596_REVIEWED_HEAD,amendment,delta,test_pins):
+            return frozenset()
+        for rev in (base,CODE596_REVIEWED_HEAD):
+            if git("ls-tree",rev,"--",routine)!=f"100644 blob {CODE596_ROUTINE_BASE_BLOB}\t{routine}\n".encode():
+                return frozenset()
+        for rev in {amendment,head}:
+            if not re.fullmatch(rb"100644 blob [a-f0-9]{40}\t"+re.escape(routine.encode())+rb"\n",git("ls-tree",rev,"--",routine)):
+                return frozenset()
+            raw=git("show",rev+":"+routine)
+            raw,count=re.subn(rb'(?m)^CODE596_ROUTINE_NORMALIZED_SHA256 = "[a-f0-9]{64}"$',
+                        b'CODE596_ROUTINE_NORMALIZED_SHA256 = "'+b'0'*64+b'"',raw)
+            if count!=1 or hashlib.sha256(raw).hexdigest()!=CODE596_ROUTINE_NORMALIZED_SHA256:
+                return frozenset()
+    except (OSError,ValueError,TypeError,UnicodeError,subprocess.SubprocessError):
+        return frozenset()
+    return frozenset(rel for _,rel in CODE596_DELTA)
 
 
 PUBLISHER_AUTH = ".release/cannainsider-capsule-authorization.json"
@@ -1363,7 +1454,7 @@ def is_repair_reconciliation_migration(before,after):
     b=b"  return (status.includes('verified_byte_identical_original') &&\n      doc.public.sha256 === doc.public.source_original_sha256 &&\n      /^[a-f0-9]{64}$/.test(doc.public.sha256 || ''))\n    || status.includes('publication_policy_hardened')"
     return before.count(a)==1 and before.replace(a,b,1)==after
 
-def classify_delta(changes, *, verified_publisher_paths=frozenset(), reviewed_web_only_infra=False, experimental_cleanup=False, reviewed_presentation=False, reviewed_current_nav_repair=False, repair_build_migration=False, repair_reconciliation_migration=False, reviewed_cache_preflight=False, reviewed_attachment_dates=False, reviewed_signed_original_audit=False, reviewed_projection_release=False, reviewed_publish_summary=False, reviewed_multi_context_cache=False, reviewed_cumulative_multi_context_cache=False, reviewed_production_readback=False, reviewed_cumulative_production_readback=False, reviewed_private_intake=False, reviewed_bounded_cache_recovery=False, reviewed_cloud_cache_discovery=False, reviewed_owner_manual_cache_seed=False, reviewed_a10_readonly_paths=frozenset(), reviewed_a10_policy_prepare_paths=frozenset(), reviewed_mk69581_paths=frozenset(), reviewed_mk_annex_mv144_paths=frozenset(), reviewed_p1_exact_paths=frozenset()):
+def classify_delta(changes, *, verified_publisher_paths=frozenset(), reviewed_web_only_infra=False, experimental_cleanup=False, reviewed_presentation=False, reviewed_current_nav_repair=False, repair_build_migration=False, repair_reconciliation_migration=False, reviewed_cache_preflight=False, reviewed_attachment_dates=False, reviewed_signed_original_audit=False, reviewed_projection_release=False, reviewed_publish_summary=False, reviewed_multi_context_cache=False, reviewed_cumulative_multi_context_cache=False, reviewed_production_readback=False, reviewed_cumulative_production_readback=False, reviewed_private_intake=False, reviewed_bounded_cache_recovery=False, reviewed_cloud_cache_discovery=False, reviewed_owner_manual_cache_seed=False, reviewed_596_code_paths=frozenset(), reviewed_a10_readonly_paths=frozenset(), reviewed_a10_policy_prepare_paths=frozenset(), reviewed_mk69581_paths=frozenset(), reviewed_mk_annex_mv144_paths=frozenset(), reviewed_p1_exact_paths=frozenset()):
     supplements,pdfs,modified=set(),set(),set()
     seen=set()
     for status,rel in changes:
@@ -1422,6 +1513,8 @@ def classify_delta(changes, *, verified_publisher_paths=frozenset(), reviewed_we
         elif (status,rel) in CLOUD_CACHE_DISCOVERY_DELTA and reviewed_cloud_cache_discovery:
             modified.add(rel)
         elif (status,rel) in OWNER_MANUAL_CACHE_SEED_DELTA and reviewed_owner_manual_cache_seed:
+            modified.add(rel)
+        elif rel in reviewed_596_code_paths and (status,rel) in CODE596_DELTA:
             modified.add(rel)
         elif (status,rel) in AUDIT_ONLY_DELTA:
             modified.add(rel)
@@ -1615,6 +1708,7 @@ def find_baseline(root,current):
                 reviewed_bounded_cache_recovery=exact_reviewed_delta(base,current["source_commit"],delta,BOUNDED_CACHE_RECOVERY_DELTA),
                 reviewed_cloud_cache_discovery=exact_reviewed_delta(base,current["source_commit"],delta,CLOUD_CACHE_DISCOVERY_DELTA),
                 reviewed_owner_manual_cache_seed=exact_owner_manual_cache_seed(base,current["source_commit"],delta),
+                reviewed_596_code_paths=reviewed_596_code_paths(base,current["source_commit"],full_delta),
                 reviewed_a10_readonly_paths=a10_readonly_paths,
                 reviewed_a10_policy_prepare_paths=a10_policy_prepare_paths, reviewed_mk69581_paths=mk69581_paths, reviewed_mk_annex_mv144_paths=mk_annex_mv144_paths, reviewed_p1_exact_paths=p1_exact_paths)
         except ValueError as exc:
