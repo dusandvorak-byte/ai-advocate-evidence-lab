@@ -1,5 +1,1 @@
-{
-  "schema": "retained-institution-dia-catalog-v2",
-  "base_sha": "263c6c768d8cd7e7b9ae0e7ee41af2ea167674e9",
-  "prior_receipt_run": 51818423090
-}
+{"schema":"retained-editorial-r498-ui-v1","base_sha":"12086b6ec83617fffda901115c972b65147ef736","prior_receipt_run":51769016622,"prior_receipt_sha256":"3ef24cf2f5a9e64c8e34f5f8e2a3d09b4ae0ce8d8569494091d1a28a78435751","prior_worker_version":"e6359bcf-dc24-40ce-b877-db2375b28ca0","prior_release_sha":"161bdd9a73cfc43ffcd6f575e403f58a97647ca7","r498_data_review_run":51773551412,"r498_data_review_sha256":"b18364ce8ca338e1ae709ed1d2703dd3fcbfc99e67c34a5f637fe347b3fe0b2a","r498_target_canonical_sha256":"093140dcc7a13f038ea4964eece89ba5434bdf082b1c78813f4b42e5e340b4af","r498_target_manifest_sha256":"e97448173abfb3032120eebfadeb4f63918accf16f0ce43ed520f4570ae8a37e","production_authority":false}
