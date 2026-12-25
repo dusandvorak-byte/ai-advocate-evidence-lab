@@ -1592,6 +1592,85 @@ def reviewed_final_search_544_paths(base,head,full_delta,run_id,artifacts):
     return FINAL_SEARCH_544_SCOPE|frozenset(rel for _,rel in validator_delta)
 
 
+# Next R498 combined code-only compatibility from the exact successful
+# ordinary #416 baseline (not the retained editorial source-only lane).
+# This map is a finite code review, not a Publisher authorization or waiver.
+R498_COMBINED_AUDIT_BASE = "07c9f1b9281267e9c420b8b87b0df3f367d967f6"
+R498_COMBINED_AUDIT_RUN = 51778002154
+R498_COMBINED_BASE_ARTIFACTS = {'tree': (17845980759, 'e5ac9629fada79611820701a2f6b466e5aa15e96d9608a0e4e8f5d51fd2c25bd'), 'report': (17845706797, '0b6ed0e38c86ce0163ffee71ba75751168f6bf9194259a27f546125debd6778f')}
+R498_COMBINED_CODE_DELTA = {
+    ('M', '.github/workflows/trusted-pdf-shard-diagnostic.yml'): ('55effec980248009ea0189865d2ed39ce0ecef03', 'b4b9cb1913b8d7a46c48f6c8513d1ca645cc837b'),
+    ('A', 'cannainsider3/editorial-r498-ui-contract.py'): (None, '67fe550f2108e8501ed52806b5cc078ab20ad56d'),
+    ('M', 'cannainsider3/editorial-retained-successor.py'): ('dd26b36b3d7cc221211554cece8b1a18ed9cc239', 'b2fe47c4dd5a9e9a39184d13a6c36b08ab1f8921'),
+    ('M', 'cannainsider3/prepare-retained-editorial-audit.py'): ('529cd4a249a62ed3623f5ebfb8a210c04b28990a', 'e2764e385964f612afcfac2834ca282a813ace48'),
+    ('A', 'cannainsider3/test_editorial_r498_ui_contract.py'): (None, '79d4bd95e5e41edaf6cc5f39afccaa2ee9245168'),
+    ('M', '.github/workflows/cannainsider-publish.yml'): ('80a64a93a95347461e80c9b9efc2ef432a8accaa', 'bbd5ffa16f01c8419ee972d9eb4b0f0ea87c42b9'),
+    ('A', 'cannainsider3/r498-protected-apply.py'): (None, '44e8ba98a1cb6b67419cb07e83b6f79068e7b759'),
+    ('A', 'cannainsider3/r498-protected-combined.py'): (None, '36700024972b4b49509625d177ffc47743176cd4'),
+    ('M', 'cannainsider3/sync-public-mirrors.py'): ('56b6cf07e546364c1fe2ef311bf303302456b322', '477f009e6e79cf4d302bf33c91ca4f077aa28a9f'),
+    ('A', 'ops/release-pipeline/publisher_r498_apply.py'): (None, 'ef7f531de4d8419601cfdbc1298f284c90e92e3b'),
+    ('A', 'ops/release-pipeline/test_publisher_r498_dispatch.py'): (None, '473372760666638f2acc5df222841a707385ac79'),
+}
+R498_COMBINED_ROUTINE = "scripts/routine_publication.py"
+R498_COMBINED_TEST = "ops/whole-tree-reuse/test_routine_publication.py"
+R498_COMBINED_BASE_ROUTINE_BLOB = "43f02bd6ad26c081d72f0fe86dd909782417e99f"
+R498_COMBINED_BASE_TEST_BLOB = "be18e64779db59d420b1771062495e0b8ac17357"
+R498_COMBINED_TEST_BLOB = "bf8178fde7c315d7fbbfec7c3f2c7eca4781a7a9"
+R498_COMBINED_ROUTINE_NORMALIZED_SHA256 = "21f5ab91ff64a9026c1f350f44656d35e4227e0b1948dee7384c1d1fcdb2af39"
+
+
+def reviewed_r498_combined_code_paths(base,head,full_delta,run_id,artifacts):
+    """Recognize only this immutable code-only child and unchanged normal merge.
+
+    A retained editorial source or typed publication authorization must use its
+    own existing protected path. Unrelated paths/statuses, incomplete proof,
+    wrong ancestry, mode changes, and later code/data edits fail closed.
+    """
+    if base!=R498_COMBINED_AUDIT_BASE:
+        return frozenset()
+    code_paths={rel for _,rel in R498_COMBINED_CODE_DELTA}
+    if not any(rel in code_paths for _,rel in full_delta):
+        return frozenset()
+    require(run_id==R498_COMBINED_AUDIT_RUN and bool(R498_COMBINED_BASE_ARTIFACTS)
+            and artifacts==R498_COMBINED_BASE_ARTIFACTS and SHA.fullmatch(head),
+            "R498 combined exact ordinary audit baseline differs")
+    audit_paths={("M",R498_COMBINED_ROUTINE),("M",R498_COMBINED_TEST)}
+    expected=set(R498_COMBINED_CODE_DELTA)|audit_paths
+    require(len(full_delta)==len(expected) and set(full_delta)==expected
+            and exact_reviewed_delta(base,head,full_delta,R498_COMBINED_CODE_DELTA),
+            "R498 combined reviewed code paths or blobs differ")
+    parents=git("rev-list","--parents","-n","1",head).decode().split()
+    if parents==[head,base]:
+        reviewed=head
+    else:
+        require(len(parents)==3 and parents[:2]==[head,base] and SHA.fullmatch(parents[2]),
+                "R498 combined reviewed code merge parent differs")
+        reviewed=parents[2]
+        require(git("rev-list","--parents","-n","1",reviewed).decode().split()==[reviewed,base]
+                and not changes_between(reviewed,head),
+                "R498 combined merge differs from reviewed code branch")
+    delta=changes_between(base,reviewed)
+    require(len(delta)==len(expected) and set(delta)==expected
+            and exact_reviewed_delta(base,reviewed,delta,R498_COMBINED_CODE_DELTA),
+            "R498 combined reviewed code branch scope or blobs differ")
+    for path,blob in ((R498_COMBINED_ROUTINE,R498_COMBINED_BASE_ROUTINE_BLOB),
+                      (R498_COMBINED_TEST,R498_COMBINED_BASE_TEST_BLOB)):
+        require(git("ls-tree",base,"--",path)==f"100644 blob {blob}\t{path}\n".encode(),
+                "R498 combined base audit code differs")
+    for rev in {reviewed,head}:
+        require(git("ls-tree",rev,"--",R498_COMBINED_TEST)==
+                f"100644 blob {R498_COMBINED_TEST_BLOB}\t{R498_COMBINED_TEST}\n".encode()
+                and re.fullmatch(rb"100644 blob [a-f0-9]{40}\t"+re.escape(R498_COMBINED_ROUTINE.encode())+rb"\n",
+                                git("ls-tree",rev,"--",R498_COMBINED_ROUTINE)),
+                "R498 combined routine/test mode or test blob differs")
+        raw=git("show",rev+":"+R498_COMBINED_ROUTINE)
+        normalized,count=re.subn(rb'(?m)^R498_COMBINED_ROUTINE_NORMALIZED_SHA256 = "[a-f0-9]{64}"$',
+                        b'R498_COMBINED_ROUTINE_NORMALIZED_SHA256 = "'+b'0'*64+b'"',raw)
+        require(count==1 and sha(normalized)==R498_COMBINED_ROUTINE_NORMALIZED_SHA256,
+                "R498 combined routine code identity differs")
+    return frozenset(code_paths)
+
+
 def verified_publisher_handoff(base,head,changes):
     """Return only paths proven by the existing Publisher capsule contract.
 
@@ -2282,12 +2361,13 @@ def find_baseline(root,current):
                 verified_final_search_paths=FINAL_SEARCH_544_WEB_PATHS
             else:
                 verified_handoff=verified_publisher_handoff(base,current["source_commit"],delta)
+            r498_combined_paths=reviewed_r498_combined_code_paths(base,current["source_commit"],full_delta,rid,artifacts)
             a10_a11_joint_paths=reviewed_a10_a11_joint_paths(base,current["source_commit"],full_delta,verified_handoff)
             verified_snow_paths=(frozenset(SNOW_PATHS) if base==SNOW_BASE and
                                  frozenset(SNOW_PATHS)<=verified_handoff else frozenset())
             verified_a11_paths=(A11_LINEAGE_PATHS if base==A11_LINEAGE_BASE and
                                 A11_LINEAGE_PATHS<=verified_handoff else frozenset())
-            plan=route_delta(delta,verified_publisher_paths=verified_handoff|a10_a11_joint_paths|reviewed_capsule_paths(base,current["source_commit"],delta)|reviewed_publisher_technical_paths(base,current["source_commit"],delta)|reviewed_charta_paths(base,current["source_commit"],delta)|reviewed_a10_same_worker_paths(base,current["source_commit"],delta)|reviewed_a10_generated_fixture_paths(base,current["source_commit"],full_delta)|reviewed_p1_stage2_paths(base,current["source_commit"],full_delta,verified_handoff),reviewed_web_only_infra=exact_reviewed_delta(base,current["source_commit"],delta,WEB_ONLY_INFRA_DELTA),experimental_cleanup=cleanup,
+            plan=route_delta(delta,verified_publisher_paths=verified_handoff|r498_combined_paths|a10_a11_joint_paths|reviewed_capsule_paths(base,current["source_commit"],delta)|reviewed_publisher_technical_paths(base,current["source_commit"],delta)|reviewed_charta_paths(base,current["source_commit"],delta)|reviewed_a10_same_worker_paths(base,current["source_commit"],delta)|reviewed_a10_generated_fixture_paths(base,current["source_commit"],full_delta)|reviewed_p1_stage2_paths(base,current["source_commit"],full_delta,verified_handoff),reviewed_web_only_infra=exact_reviewed_delta(base,current["source_commit"],delta,WEB_ONLY_INFRA_DELTA),experimental_cleanup=cleanup,
                 reviewed_presentation=is_reviewed_presentation(base,current["source_commit"],delta),
                 reviewed_current_nav_repair=exact_reviewed_delta(base,current["source_commit"],delta,CURRENT_NAV_REPAIR_DELTA),
                 reviewed_attachment_dates=exact_reviewed_delta(base,current["source_commit"],delta,ATTACHMENT_DATE_DELTA),
