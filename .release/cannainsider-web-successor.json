@@ -1,5 +1,13 @@
 {
-  "schema": "retained-institution-dia-catalog-v2",
-  "base_sha": "64ccd00abfb7442a4d2e046a373d493547e816de",
-  "prior_receipt_run": 51818423090
+  "schema": "retained-editorial-out01-v1",
+  "base_sha": "a71d9f9a2b5c1f177caabe6ae45f8f3c4cac09ba",
+  "prior_receipt_run": 51829810614,
+  "prior_receipt_sha256": "16dfe90e9efb31a3f5b84fd3e00b8ca3538574532993840e5138588e607bbf5e",
+  "prior_worker_version": "863ed5c7-e45f-4e59-86de-f045ab13b2b2",
+  "prior_release_sha": "abb8b85cce992f04d970609c47ab2640c67a7b2b",
+  "prior_snapshot_sha256": "3e7f81953f8f4cf3ab7f6c592c32fc66cfccccaaf9d3dc85bf684d775c8b701c",
+  "prior_manifest_sha256": "5c0761825b28d281821d910b245e1524b06074bbb6161ce5ddd34cadab086d87",
+  "prior_worker_module_sha256": "0403fdca5b1ed0ad7821b63aef4afc82bb2004964c2e29041a31ae0935c52e2d",
+  "source_pin_digest": "d8d06c9a9d5f7e83e53622c3c3acec5d629a8102a0736d1bda113e845f6127a7",
+  "production_authority": false
 }
