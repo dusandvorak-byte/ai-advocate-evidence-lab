@@ -281,6 +281,66 @@ class Fixture(unittest.TestCase):
         self.assertEqual([x['ordinal'] for x in events],list(range(1,39)))
         self.assertTrue(all(x['variant']=='unrecognized_body' and x['actual_sha256']==h.sha(b'private-sentinel-not-loggable-body') for x in events))
         self.assertNotIn('private-sentinel',out.getvalue())
+    def test_html19_exact_pinned_rum_terminal_core_only(self):
+        from types import SimpleNamespace
+        end=b'</body></html>'
+        scroll=b'<link rel="stylesheet" href="/explorer/back-to-top.css" data-ci-scroll-style="r8.1"><script src="/explorer/back-to-top.js" defer data-ci-scroll-runtime="r8.1"></script>'
+        prefix=b'<html><body>sealed content'+scroll
+        core=prefix+end
+        tag=b'<script>'+b'x'*349+b'</script>'
+        digest=h.sha(core);pin=h.sha(tag)
+        self.assertEqual(cli.HTML19_EXACT_RUM_SHA256,'8145d92c4eba0d04a147026653b971b44ce2dbec200264c94a232ce7d651a409')
+        self.assertEqual(len(tag),cli.HTML19_EXACT_RUM_SIZE)
+        api=SimpleNamespace(EXPLORER_EXACT_RUM_SHA256=pin,EXPLORER_EXACT_RUM_SIZE=366)
+        with patch.object(cli,'HTML19_EXACT_RUM_SHA256',pin):
+            self.assertEqual(cli.exact_html_core_identity(api,core,digest),(digest,digest,0))
+            for lf in (b'',b'\n'):
+                decorated=prefix+tag+lf+end
+                self.assertEqual(cli.exact_html_core_identity(api,decorated,digest),(digest,h.sha(decorated),366+len(lf)))
+            malformed=(prefix+tag.replace(b'x',b'y',1)+end,prefix+tag+b'\n\n'+end,prefix+tag+b' '+end,
+                       prefix+tag*2+end,tag+core,core+tag,prefix+tag+end+end,
+                       prefix+b'modification'+tag+end,prefix.replace(scroll,b'')+tag+end,
+                       prefix+tag[:-1]+end,prefix+tag+end[:-1]+b'!',prefix+tag+end[:-1],prefix+tag+end+b'\n')
+            for bad in malformed:
+                with self.subTest(length=len(bad)):
+                    self.assertEqual(cli.exact_html_core_identity(api,bad,digest),(h.sha(bad),h.sha(bad),0))
+            decorated=prefix+tag+end
+            for other in (SimpleNamespace(),SimpleNamespace(EXPLORER_EXACT_RUM_SHA256='f'*64,EXPLORER_EXACT_RUM_SIZE=366),
+                          SimpleNamespace(EXPLORER_EXACT_RUM_SHA256=pin,EXPLORER_EXACT_RUM_SIZE=367)):
+                self.assertEqual(cli.exact_html_core_identity(other,decorated,digest),(h.sha(decorated),h.sha(decorated),0))
+            self.assertEqual(cli.exact_html_core_identity(api,decorated,'a'*64),(h.sha(decorated),h.sha(decorated),0))
+    def test_html19_mixed_region_readback_proof_stable_and_wire_recorded(self):
+        from types import SimpleNamespace
+        import contextlib,io
+        end=b'</body></html>'; tag=b'<script>'+b'x'*349+b'</script>'; pin=h.sha(tag)
+        bodies={'/listiny/doc-fixture-'+str(i)+'.html':b'<html><body>test-'+str(i).encode()+b'<script src="/explorer/back-to-top.js"></script>'+end for i in range(19)}
+        ledger={'rows':[{'after_public_html':p[1:],'html_body_sha256':h.sha(b)}for p,b in bodies.items()]}
+        def api(decorated,invalid=False):
+            def read(host,path,version):
+                headers={'X-CannaInsider-Version':h.PRIOR_WORKER}
+                if path in cli.PATHS.values():return b'{}',{**headers,'Content-Type':'application/json'}
+                body=bodies[path]
+                if decorated and host.endswith('www.cannainsider.eu'):
+                    insert=tag.replace(b'x',b'y',1) if invalid else tag
+                    body=body[:-len(end)]+insert+b'\n'+end
+                return body,{**headers,'Content-Type':'text/html'}
+            return SimpleNamespace(read_public=read,EXPLORER_EXACT_RUM_SHA256=pin,EXPLORER_EXACT_RUM_SIZE=366)
+        out=io.StringIO()
+        with patch.object(h,'read_ledger',return_value=ledger),patch.object(cli,'HTML19_EXACT_RUM_SHA256',pin),contextlib.redirect_stderr(out):
+            pristine=cli.public_readback(api(False),b'fake')
+            mixed=cli.public_readback(api(True),b'fake')
+            self.assertEqual(mixed,pristine)
+            self.assertEqual(h.verify_html_observations(ledger,mixed[1]),h.verify_html_observations(ledger,pristine[1]))
+            with self.assertRaisesRegex(ValueError,'HTML19 scoped HTML readback differs'):
+                cli.public_readback(api(True,True),b'fake')
+        events=[json.loads(line) for line in out.getvalue().splitlines()]
+        accepted=[x for x in events if x['event']=='html19_exact_pinned_rum']
+        rejected=[x for x in events if x['event']=='html19_unpinned_terminal_candidate']
+        self.assertEqual([x['ordinal'] for x in accepted],list(range(20,39)))
+        self.assertEqual([x['ordinal'] for x in rejected],list(range(20,39)))
+        self.assertTrue(all(x['inserted_bytes']==367 and x['rum_sha256']==pin and x['wire_sha256']!=x['core_sha256'] for x in accepted))
+        self.assertTrue(all(set(x)=={'event','ordinal','candidate_sha256','inserted_bytes'} and x['candidate_sha256']==h.sha(tag.replace(b'x',b'y',1)) and x['inserted_bytes']==367 for x in rejected))
+        self.assertNotIn(tag.decode(),out.getvalue())
     def test_workflow_no_parallel_writer_or_generic_fallthrough(self):
         s=(ROOT/'.github/workflows/cannainsider-publish.yml').read_text()
         self.assertEqual(s.count("group: ${{ github.ref == 'refs/heads/main' && 'evidence-lab-production'"),1)

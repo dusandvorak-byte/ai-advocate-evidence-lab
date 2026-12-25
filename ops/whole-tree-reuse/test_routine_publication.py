@@ -230,6 +230,69 @@ class RoutineTests(unittest.TestCase):
         self.assertFalse(check(payload=candidate+b"unreviewed=true"))
         self.assertFalse(check(payload=candidate+candidate))
 
+    def test_exact_html19_rum_code_rebind_preserves_ordinary_audit(self):
+        base=r.RUM19_BASE; reset=r.RUM19_RESET; source=r.RUM19_SOURCE
+        amended="e"*40; head="f"*40
+        routine="scripts/routine_publication.py"; test="ops/whole-tree-reuse/test_routine_publication.py"
+        delta=list(r.RUM19_CODE)+[("M",routine),("M",test)]
+        normalized=b'RUM19_ROUTINE_NORMALIZED_SHA256 = "'+b'0'*64+b'"\n'
+        norm_digest=hashlib.sha256(normalized).hexdigest()
+        candidate=normalized.replace(b'0'*64,norm_digest.encode())
+        def check(changes=delta,bad_blob=None,bad_mode=None,bad_parent=None,bad_diff=None,payload=candidate,prior=base,target=head):
+            parents={reset:[base],source:[reset],amended:[source],head:[source,amended]}
+            diffs={(base,reset):list(r.HTML19_REMOVE),(reset,source):list(r.HTML19_JSON),
+                   (base,source):[],(source,amended):delta,(amended,head):[]}
+            def git(*args):
+                if args[:4]==("rev-list","--parents","-n","1"):
+                    ref=args[-1];ps=list(parents[ref]);ps[0]="0"*40 if ref==bad_parent else ps[0]
+                    return (" ".join([ref,*ps])+"\n").encode()
+                if args[0]=="diff":
+                    pair=args[-2:];rows=list(diffs[pair])
+                    if pair==bad_diff:rows.append(("M","web/unreviewed.pdf"))
+                    return b"\0".join(v.encode() for row in rows for v in row)+b"\0" if rows else b""
+                if args[0]=="show":return payload
+                if args[0]=="ls-tree":
+                    ref,rel=args[1],args[-1]
+                    if rel==routine:h=r.RUM19_ROUTINE_BASE_BLOB if ref in (base,source) else "e"*40
+                    elif rel==test:h=r.RUM19_TEST_PINS[0 if ref in (base,source) else 1]
+                    elif ("A",rel) in r.HTML19_JSON:h=None if ref==reset else r.HTML19_JSON[("A",rel)][1]
+                    else:h=r.RUM19_CODE[("M",rel)][0 if ref in (base,source) else 1]
+                    if (ref,rel)==bad_blob:h="0"*40
+                    mode="120000" if (ref,rel)==bad_mode else "100644"
+                    return f"{mode} blob {h}\t{rel}\n".encode() if h else b""
+                raise AssertionError(args)
+            with patch.object(r,"git",side_effect=git),patch.object(r,"RUM19_ROUTINE_NORMALIZED_SHA256",norm_digest):
+                return r.reviewed_rum19_paths(prior,target,changes)
+        expected=frozenset(p for _,p in r.RUM19_CODE)
+        with self.assertRaisesRegex(ValueError,"non-append source change"):
+            r.route_delta(delta)
+        self.assertEqual(check(),expected)
+        self.assertEqual(check(target=amended),expected)
+        self.assertEqual(r.route_delta(delta,reviewed_rum19_paths=expected)[1][:2],(set(),set()))
+        self.assertFalse(check(prior="d"*40))
+        self.assertFalse(check(changes=delta+[("M",r.PUBLISHER_AUTH)]))
+        self.assertFalse(check(changes=delta+[delta[0]]))
+        for row in delta:
+            self.assertFalse(check(changes=[v for v in delta if v!=row]))
+            self.assertFalse(check(changes=[("D",row[1]) if v==row else v for v in delta]))
+        for _,path in r.RUM19_CODE:
+            for ref in (base,source,amended,head):
+                self.assertFalse(check(bad_blob=(ref,path)))
+                self.assertFalse(check(bad_mode=(ref,path)))
+        for _,path in r.HTML19_JSON:
+            for ref in (base,reset,source):
+                self.assertFalse(check(bad_blob=(ref,path)))
+                if ref!=reset:self.assertFalse(check(bad_mode=(ref,path)))
+        for ref,path in ((base,routine),(source,routine),(amended,routine),(head,routine),
+                         (base,test),(source,test),(amended,test),(head,test)):
+            self.assertFalse(check(bad_mode=(ref,path)))
+            if path==test or ref in (base,source):self.assertFalse(check(bad_blob=(ref,path)))
+        for ref in (reset,source,amended,head):self.assertFalse(check(bad_parent=ref))
+        for pair in ((base,reset),(reset,source),(base,source),(source,amended),(amended,head)):
+            self.assertFalse(check(bad_diff=pair))
+        self.assertFalse(check(payload=candidate+b"unreviewed=true"))
+        self.assertFalse(check(payload=candidate+candidate))
+
     def test_append_and_no_change(self):
         self.assertEqual(r.classify_delta(self.delta)[:2],({self.s},{self.p}))
         self.assertEqual(r.classify_delta([]),(set(),set(),set()))

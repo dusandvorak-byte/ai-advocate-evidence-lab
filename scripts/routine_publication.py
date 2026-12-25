@@ -208,6 +208,21 @@ HTML19_TRANSITIONS = (
 )
 
 
+# Exact #408 ordinary baseline and byte-identical HTML19 source rebind,
+# followed by only the reviewed pinned-provider-representation code amendment.
+# No source metadata, PDF, scanner, or production authorization changes.
+RUM19_BASE = "b8195584e961a0cf44fc890086a21e0bd47623cb"
+RUM19_RESET = "17a1ccbdd9ac8433115dcb46ec600bf3b69f98c9"
+RUM19_SOURCE = "c5757aa40c743d7bba0d33980f91f70c60f978c0"
+RUM19_ROUTINE_BASE_BLOB = "67440ca8d828af3e0575b5773a9a5a219c563bd7"
+RUM19_TEST_PINS = ("f0ad74e18e04b0b354d3b6bee5babf2b04f20b4a", "cacc6ed635d856af23db907214b51d214dbd79dc")
+RUM19_ROUTINE_NORMALIZED_SHA256 = "98c23f0158ce42c4fce2d45a7de48c7e105f710ee46f76925aa850e5468cbe4c"
+RUM19_CODE = {
+    ("M","cannainsider3/html-link-metadata-transaction.py"): ("f568cf6e9a6ec948c01fa92f479940bf0b3f81c6","725df67f9b523070205167d8116cac97b745aca7"),
+    ("M","cannainsider3/test_html_link_metadata_transaction.py"): ("55d4d2f27b939eafa4ba4649c607907733ed3b06","881aff9d18a16ad2161f8432a7bff2cca5497ce5"),
+}
+
+
 # Exact author-preserving bilingual navigation update, merged PR #458.
 # Both old and new Git blob identities are bound to the verified audit base.
 CHARTA_NAV_DELTA = {
@@ -728,6 +743,54 @@ def reviewed_html19_paths(base,head,full_delta):
     # Normal Publisher verification still applies to JSON paths; admit the
     # diagnostic code only via this separate finite lineage.
     return frozenset(rel for _,rel in HTML19_CODE)
+
+
+def reviewed_rum19_paths(base,head,full_delta):
+    routine="scripts/routine_publication.py"
+    test="ops/whole-tree-reuse/test_routine_publication.py"
+    expected=set(RUM19_CODE)|{("M",routine),("M",test)}
+    if base!=RUM19_BASE or not SHA.fullmatch(head) or len(full_delta)!=4 or set(full_delta)!=expected:
+        return frozenset()
+    try:
+        # #408 and the current source are exactly the same tree. Verify the
+        # only intermediate changes: remove the two exact JSONs, then restore.
+        for before,after,pins in ((base,RUM19_RESET,HTML19_REMOVE),(RUM19_RESET,RUM19_SOURCE,HTML19_JSON)):
+            if git("rev-list","--parents","-n","1",after).decode().split()!=[after,before]:
+                return frozenset()
+            delta=changes_between(before,after)
+            if len(delta)!=2 or set(delta)!=set(pins) or not exact_reviewed_delta(before,after,delta,pins):
+                return frozenset()
+        if changes_between(base,RUM19_SOURCE) or not exact_reviewed_delta(base,head,full_delta,RUM19_CODE):
+            return frozenset()
+        parents=git("rev-list","--parents","-n","1",head).decode().split()
+        if parents==[head,RUM19_SOURCE]:
+            amendment=head
+        elif len(parents)==3 and parents[:2]==[head,RUM19_SOURCE] and SHA.fullmatch(parents[2]):
+            amendment=parents[2]
+            if git("rev-list","--parents","-n","1",amendment).decode().split()!=[amendment,RUM19_SOURCE] or changes_between(amendment,head):
+                return frozenset()
+        else:
+            return frozenset()
+        delta=changes_between(RUM19_SOURCE,amendment)
+        if len(delta)!=4 or set(delta)!=expected or not exact_reviewed_delta(RUM19_SOURCE,amendment,delta,RUM19_CODE):
+            return frozenset()
+        test_pins={("M",test):RUM19_TEST_PINS}
+        if not exact_reviewed_delta(base,head,full_delta,test_pins) or not exact_reviewed_delta(RUM19_SOURCE,amendment,delta,test_pins):
+            return frozenset()
+        for rev in (base,RUM19_SOURCE):
+            if git("ls-tree",rev,"--",routine)!=f"100644 blob {RUM19_ROUTINE_BASE_BLOB}\t{routine}\n".encode():
+                return frozenset()
+        for rev in {amendment,head}:
+            if not re.fullmatch(rb"100644 blob [a-f0-9]{40}\t"+re.escape(routine.encode())+rb"\n",git("ls-tree",rev,"--",routine)):
+                return frozenset()
+            raw=git("show",rev+":"+routine)
+            raw,count=re.subn(rb'(?m)^RUM19_ROUTINE_NORMALIZED_SHA256 = "[a-f0-9]{64}"$',
+                        b'RUM19_ROUTINE_NORMALIZED_SHA256 = "'+b'0'*64+b'"',raw)
+            if count!=1 or hashlib.sha256(raw).hexdigest()!=RUM19_ROUTINE_NORMALIZED_SHA256:
+                return frozenset()
+    except (OSError,ValueError,TypeError,UnicodeError,subprocess.SubprocessError):
+        return frozenset()
+    return frozenset(rel for _,rel in RUM19_CODE)
 
 
 PUBLISHER_AUTH = ".release/cannainsider-capsule-authorization.json"
@@ -1543,7 +1606,7 @@ def is_repair_reconciliation_migration(before,after):
     b=b"  return (status.includes('verified_byte_identical_original') &&\n      doc.public.sha256 === doc.public.source_original_sha256 &&\n      /^[a-f0-9]{64}$/.test(doc.public.sha256 || ''))\n    || status.includes('publication_policy_hardened')"
     return before.count(a)==1 and before.replace(a,b,1)==after
 
-def classify_delta(changes, *, verified_publisher_paths=frozenset(), reviewed_web_only_infra=False, experimental_cleanup=False, reviewed_presentation=False, reviewed_current_nav_repair=False, repair_build_migration=False, repair_reconciliation_migration=False, reviewed_cache_preflight=False, reviewed_attachment_dates=False, reviewed_signed_original_audit=False, reviewed_projection_release=False, reviewed_publish_summary=False, reviewed_multi_context_cache=False, reviewed_cumulative_multi_context_cache=False, reviewed_production_readback=False, reviewed_cumulative_production_readback=False, reviewed_private_intake=False, reviewed_bounded_cache_recovery=False, reviewed_cloud_cache_discovery=False, reviewed_owner_manual_cache_seed=False, reviewed_596_code_paths=frozenset(), reviewed_html19_paths=frozenset(), reviewed_a10_readonly_paths=frozenset(), reviewed_a10_policy_prepare_paths=frozenset(), reviewed_mk69581_paths=frozenset(), reviewed_mk_annex_mv144_paths=frozenset(), reviewed_p1_exact_paths=frozenset()):
+def classify_delta(changes, *, verified_publisher_paths=frozenset(), reviewed_web_only_infra=False, experimental_cleanup=False, reviewed_presentation=False, reviewed_current_nav_repair=False, repair_build_migration=False, repair_reconciliation_migration=False, reviewed_cache_preflight=False, reviewed_attachment_dates=False, reviewed_signed_original_audit=False, reviewed_projection_release=False, reviewed_publish_summary=False, reviewed_multi_context_cache=False, reviewed_cumulative_multi_context_cache=False, reviewed_production_readback=False, reviewed_cumulative_production_readback=False, reviewed_private_intake=False, reviewed_bounded_cache_recovery=False, reviewed_cloud_cache_discovery=False, reviewed_owner_manual_cache_seed=False, reviewed_596_code_paths=frozenset(), reviewed_html19_paths=frozenset(), reviewed_rum19_paths=frozenset(), reviewed_a10_readonly_paths=frozenset(), reviewed_a10_policy_prepare_paths=frozenset(), reviewed_mk69581_paths=frozenset(), reviewed_mk_annex_mv144_paths=frozenset(), reviewed_p1_exact_paths=frozenset()):
     supplements,pdfs,modified=set(),set(),set()
     seen=set()
     for status,rel in changes:
@@ -1606,6 +1669,8 @@ def classify_delta(changes, *, verified_publisher_paths=frozenset(), reviewed_we
         elif rel in reviewed_596_code_paths and (status,rel) in CODE596_DELTA:
             modified.add(rel)
         elif rel in reviewed_html19_paths and (status,rel) in HTML19_CODE:
+            modified.add(rel)
+        elif rel in reviewed_rum19_paths and (status,rel) in RUM19_CODE:
             modified.add(rel)
         elif (status,rel) in AUDIT_ONLY_DELTA:
             modified.add(rel)
@@ -1801,6 +1866,7 @@ def find_baseline(root,current):
                 reviewed_owner_manual_cache_seed=exact_owner_manual_cache_seed(base,current["source_commit"],delta),
                 reviewed_596_code_paths=reviewed_596_code_paths(base,current["source_commit"],full_delta),
                 reviewed_html19_paths=reviewed_html19_paths(base,current["source_commit"],full_delta),
+                reviewed_rum19_paths=reviewed_rum19_paths(base,current["source_commit"],full_delta),
                 reviewed_a10_readonly_paths=a10_readonly_paths,
                 reviewed_a10_policy_prepare_paths=a10_policy_prepare_paths, reviewed_mk69581_paths=mk69581_paths, reviewed_mk_annex_mv144_paths=mk_annex_mv144_paths, reviewed_p1_exact_paths=p1_exact_paths)
         except ValueError as exc:
