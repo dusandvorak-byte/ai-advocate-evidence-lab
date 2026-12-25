@@ -1235,10 +1235,13 @@ def verified_publisher_handoff(base,head,changes):
     relevant={rel for _,rel in changes if rel in (PUBLISHER_AUTH,PUBLISHER_CAPSULE) or rel.startswith(PUBLISHER_SOURCE)}
     if not relevant:
         return frozenset()
-    known_html19=reviewed_html19_540_handoff(base,head,changes)
-    if known_html19:
-        require(known_html19==relevant,"HTML19 exact historical handoff scope differs")
-        return known_html19
+    # Dispatch to the exact #409 lineage only for its immutable baseline.
+    # The historic isolated archive-restoration verifier remains independent.
+    if base=="aa2542d1900872f745317ebb98b03f90355300b2":
+        known_html19=reviewed_html19_540_handoff(base,head,changes)
+        if known_html19:
+            require(known_html19==relevant,"HTML19 exact historical handoff scope differs")
+            return known_html19
     capsule_contract=import_at("publisher_capsule_contract",ROOT/"ops/release-pipeline/publisher_capsule.py")
     commits=git("rev-list","--reverse","--topo-order",base+".."+head,"--",PUBLISHER_AUTH,PUBLISHER_CAPSULE,PUBLISHER_SOURCE).decode().splitlines()
     require(commits,"Publisher paths changed without a transaction")
