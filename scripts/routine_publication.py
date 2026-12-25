@@ -125,6 +125,20 @@ CLOUD_CACHE_DISCOVERY_DELTA = {
 }
 
 
+# Exact owner-manual machine-facts seed transport after ordinary #403.
+# No machine-facts identities, final scanner, PDF bytes or release authority
+# changed. Admit this one tested code transition from its exact baseline only.
+OWNER_MANUAL_CACHE_SEED_BASE = "2ebb5325d1c1215ef957e7b329b54b2df3570ba6"
+OWNER_MANUAL_SEED_ROUTINE_BASE_BLOB = "5d9da298b70ac1fb72a3807dbb18c714b361b489"
+OWNER_MANUAL_SEED_ROUTINE_NORMALIZED_SHA256 = "0198efcf3d6f0d59cbcb9f7b8ba48acadbd298fa99e5e19b7ab4fcdbfb05f991"
+OWNER_MANUAL_CACHE_SEED_DELTA = {
+    ("M",'.github/workflows/trusted-pdf-shard-diagnostic.yml'): ('64314f299b5d42813bfcae7e9b020481b595a4e8','718f3d5aa5175864748b87fac92ec759f1c26257'),
+    ("M",'ops/release-pipeline/restore_machine_facts.py'): ('af400a685e727a8809504694f14aeb2a30d81118','75cb991ed9bb06fa1608cabe993000f71d168e78'),
+    ("M",'ops/release-pipeline/test_restore_machine_facts.py'): ('67446b7cc7df01fa4789c0870350e59045ab440e','15c3858c70667cce86766226fc5ebd6a91aa6a75'),
+    ("M",'ops/whole-tree-reuse/test_routine_publication.py'): ('ab128e2af2ccb13c6eacd463a35407d66b019f59','285291a679932adf1ad0d97beb638d249cabac02'),
+}
+
+
 # Exact author-preserving bilingual navigation update, merged PR #458.
 # Both old and new Git blob identities are bound to the verified audit base.
 CHARTA_NAV_DELTA = {
@@ -518,6 +532,22 @@ def exact_reviewed_delta(base,head,changes,expected_delta):
             if git("ls-tree",commit,"--",rel)!=expected:
                 return False
     return True
+
+
+def exact_owner_manual_cache_seed(base,head,changes):
+    path="scripts/routine_publication.py"
+    if base!=OWNER_MANUAL_CACHE_SEED_BASE or ("M",path) not in changes:
+        return False
+    if not exact_reviewed_delta(base,head,changes,OWNER_MANUAL_CACHE_SEED_DELTA):
+        return False
+    if git("ls-tree",base,"--",path)!=f"100644 blob {OWNER_MANUAL_SEED_ROUTINE_BASE_BLOB}\t{path}\n".encode():
+        return False
+    if not re.fullmatch(rb"100644 blob [a-f0-9]{40}\t"+re.escape(path.encode())+rb"\n",git("ls-tree",head,"--",path)):
+        return False
+    raw=git("show",head+":"+path)
+    raw,count=re.subn(rb'(?m)^OWNER_MANUAL_SEED_ROUTINE_NORMALIZED_SHA256 = "[a-f0-9]{64}"$',
+                     b'OWNER_MANUAL_SEED_ROUTINE_NORMALIZED_SHA256 = "'+b'0'*64+b'"',raw)
+    return count==1 and hashlib.sha256(raw).hexdigest()==OWNER_MANUAL_SEED_ROUTINE_NORMALIZED_SHA256
 
 
 PUBLISHER_AUTH = ".release/cannainsider-capsule-authorization.json"
@@ -1333,7 +1363,7 @@ def is_repair_reconciliation_migration(before,after):
     b=b"  return (status.includes('verified_byte_identical_original') &&\n      doc.public.sha256 === doc.public.source_original_sha256 &&\n      /^[a-f0-9]{64}$/.test(doc.public.sha256 || ''))\n    || status.includes('publication_policy_hardened')"
     return before.count(a)==1 and before.replace(a,b,1)==after
 
-def classify_delta(changes, *, verified_publisher_paths=frozenset(), reviewed_web_only_infra=False, experimental_cleanup=False, reviewed_presentation=False, reviewed_current_nav_repair=False, repair_build_migration=False, repair_reconciliation_migration=False, reviewed_cache_preflight=False, reviewed_attachment_dates=False, reviewed_signed_original_audit=False, reviewed_projection_release=False, reviewed_publish_summary=False, reviewed_multi_context_cache=False, reviewed_cumulative_multi_context_cache=False, reviewed_production_readback=False, reviewed_cumulative_production_readback=False, reviewed_private_intake=False, reviewed_bounded_cache_recovery=False, reviewed_cloud_cache_discovery=False, reviewed_a10_readonly_paths=frozenset(), reviewed_a10_policy_prepare_paths=frozenset(), reviewed_mk69581_paths=frozenset(), reviewed_mk_annex_mv144_paths=frozenset(), reviewed_p1_exact_paths=frozenset()):
+def classify_delta(changes, *, verified_publisher_paths=frozenset(), reviewed_web_only_infra=False, experimental_cleanup=False, reviewed_presentation=False, reviewed_current_nav_repair=False, repair_build_migration=False, repair_reconciliation_migration=False, reviewed_cache_preflight=False, reviewed_attachment_dates=False, reviewed_signed_original_audit=False, reviewed_projection_release=False, reviewed_publish_summary=False, reviewed_multi_context_cache=False, reviewed_cumulative_multi_context_cache=False, reviewed_production_readback=False, reviewed_cumulative_production_readback=False, reviewed_private_intake=False, reviewed_bounded_cache_recovery=False, reviewed_cloud_cache_discovery=False, reviewed_owner_manual_cache_seed=False, reviewed_a10_readonly_paths=frozenset(), reviewed_a10_policy_prepare_paths=frozenset(), reviewed_mk69581_paths=frozenset(), reviewed_mk_annex_mv144_paths=frozenset(), reviewed_p1_exact_paths=frozenset()):
     supplements,pdfs,modified=set(),set(),set()
     seen=set()
     for status,rel in changes:
@@ -1390,6 +1420,8 @@ def classify_delta(changes, *, verified_publisher_paths=frozenset(), reviewed_we
         elif (status,rel) in BOUNDED_CACHE_RECOVERY_DELTA and reviewed_bounded_cache_recovery:
             modified.add(rel)
         elif (status,rel) in CLOUD_CACHE_DISCOVERY_DELTA and reviewed_cloud_cache_discovery:
+            modified.add(rel)
+        elif (status,rel) in OWNER_MANUAL_CACHE_SEED_DELTA and reviewed_owner_manual_cache_seed:
             modified.add(rel)
         elif (status,rel) in AUDIT_ONLY_DELTA:
             modified.add(rel)
@@ -1582,6 +1614,7 @@ def find_baseline(root,current):
                 reviewed_private_intake=exact_reviewed_delta(base,current["source_commit"],delta,PRIVATE_INTAKE_DELTA),
                 reviewed_bounded_cache_recovery=exact_reviewed_delta(base,current["source_commit"],delta,BOUNDED_CACHE_RECOVERY_DELTA),
                 reviewed_cloud_cache_discovery=exact_reviewed_delta(base,current["source_commit"],delta,CLOUD_CACHE_DISCOVERY_DELTA),
+                reviewed_owner_manual_cache_seed=exact_owner_manual_cache_seed(base,current["source_commit"],delta),
                 reviewed_a10_readonly_paths=a10_readonly_paths,
                 reviewed_a10_policy_prepare_paths=a10_policy_prepare_paths, reviewed_mk69581_paths=mk69581_paths, reviewed_mk_annex_mv144_paths=mk_annex_mv144_paths, reviewed_p1_exact_paths=p1_exact_paths)
         except ValueError as exc:
