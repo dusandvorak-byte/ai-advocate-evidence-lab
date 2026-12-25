@@ -237,6 +237,50 @@ class Fixture(unittest.TestCase):
             with self.assertRaises(ValueError):cli.review_phase(None,None,None,{})
         verify.assert_called_once();pointer.assert_called_once();row.assert_called_once();read.assert_called_once();write.assert_not_called()
         self.assertEqual(json.loads(out.getvalue().splitlines()[-1]),{'event':'html19_review_phase','stage':'public_readback','status':'hold','category':'value','reason':'html_observation_identity'})
+    def test_public_body_diagnoses_exact_variants_only_no_acceptance_relaxation(self):
+        import contextlib,io
+        out=io.StringIO(); expected,raw,legacy,scroll=cli.HTML19_PUBLIC_REPRESENTATION_PINS[0]
+        with contextlib.redirect_stderr(out):
+            for actual in (raw,legacy,scroll,'a'*64,expected):
+                cli.diagnose_html_body(1,expected,actual,1234)
+            cli.diagnose_html_body(20,expected,raw,1234)
+            for vals in ((0,expected,raw,1234),(39,expected,raw,1234),(1,'private-sentinel',raw,1234),
+                         (1,expected,'private-sentinel',1234),(1,expected,raw,-1),(1,'b'*64,raw,1)):
+                cli.diagnose_html_body(*vals)
+        events=[json.loads(line) for line in out.getvalue().splitlines()]
+        self.assertEqual([x['variant'] for x in events],['raw_archive','legacy_rewrite_only','scroll_only','unrecognized_body','raw_archive'])
+        self.assertEqual([x['ordinal'] for x in events],[1,1,1,1,20])
+        self.assertNotIn('private-sentinel',out.getvalue())
+        self.assertTrue(all(set(x)=={'event','ordinal','field','variant','actual_sha256','actual_bytes','expected_sha256','raw_archive_sha256'} for x in events))
+        # Neither an exactly known alternate representation nor a different
+        # digest can pass the actual verifier. All old observation fields
+        # remain strict, with no permission or data changes.
+        ledger={'rows':[{'after_public_html':'listiny/doc-fixture-'+str(i)+'.html','html_body_sha256':pin[0]} for i,pin in enumerate(cli.HTML19_PUBLIC_REPRESENTATION_PINS)]}
+        obs=[{'host':host,'path':'/'+row['after_public_html'],'sha256':row['html_body_sha256'],'version':h.PRIOR_WORKER,'status':200,'mime':'text/html'} for host in h.HOSTS for row in ledger['rows']]
+        self.assertTrue(h.HEX.fullmatch(h.verify_html_observations(ledger,obs)))
+        for v in (raw,legacy,scroll,'a'*64):
+            bad=copy.deepcopy(obs);bad[0]['sha256']=v
+            with self.assertRaisesRegex(ValueError,'HTML19 scoped HTML readback differs'):
+                h.verify_html_observations(ledger,bad)
+    def test_public_readback_body_diagnostic_emitted_but_fails_closed(self):
+        import contextlib,io
+        from types import SimpleNamespace
+        ledger={'rows':[{'after_public_html':'listiny/doc-fixture-'+str(i)+'.html','html_body_sha256':pin[0]} for i,pin in enumerate(cli.HTML19_PUBLIC_REPRESENTATION_PINS)]}
+        # Synthetic HTTP response containing arbitrary non-matching body;
+        # public_readback must retain the strict fail-closed verifier.
+        out=io.StringIO();calls=[]
+        def read(host,path,version):
+            calls.append((host,path))
+            if path in cli.PATHS.values():return b'{}',{'X-CannaInsider-Version':h.PRIOR_WORKER,'Content-Type':'application/json'}
+            return b'private-sentinel-not-loggable-body',{'X-CannaInsider-Version':h.PRIOR_WORKER,'Content-Type':'text/html'}
+        with patch.object(h,'read_ledger',return_value=ledger),contextlib.redirect_stderr(out):
+            with self.assertRaisesRegex(ValueError,'HTML19 scoped HTML readback differs'):
+                cli.public_readback(SimpleNamespace(read_public=read),b'fake')
+        self.assertEqual(len(calls),48)
+        events=[json.loads(line) for line in out.getvalue().splitlines()]
+        self.assertEqual([x['ordinal'] for x in events],list(range(1,39)))
+        self.assertTrue(all(x['variant']=='unrecognized_body' and x['actual_sha256']==h.sha(b'private-sentinel-not-loggable-body') for x in events))
+        self.assertNotIn('private-sentinel',out.getvalue())
     def test_workflow_no_parallel_writer_or_generic_fallthrough(self):
         s=(ROOT/'.github/workflows/cannainsider-publish.yml').read_text()
         self.assertEqual(s.count("group: ${{ github.ref == 'refs/heads/main' && 'evidence-lab-production'"),1)

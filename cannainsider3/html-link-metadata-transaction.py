@@ -94,8 +94,48 @@ def artifact(path,data):
     fd=os.open(path,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
     with os.fdopen(fd,'wb') as f:f.write(data)
 
+# Independently reconstructed exact #405 frozen HTML representations for the
+# 19 sealed public rows, ordered by LEDGER_SHA. Diagnostics only: not accepted
+# by the existing verifier, not a second representation contract. Raw bytes
+# were read from authenticated archived public tree 17814949344, with no
+# private original or credentials; every composed rendered SHA matched ledger.
+HTML19_PUBLIC_REPRESENTATION_PINS=(
+    ('92698e459ec5b62c282d7f7c0d6fb1b00c168a4979b07b894ab8d88ada399309', '3498a9a0132f8f2beab71f1f5d6ce35d7ee21aaa272c72b3c6da8fa8fab39a38', '98b14d70757610228f6e577ec8d29ce9891c353c5e913f5e994f797b45dce922', '7ad51d0454f671b2141a74211240ba48ac1c1e364fef82ebbb7bf57be57ff403'),
+    ('43051daff0df562f7e0a8b261800177990c6359a9a97a252d434e82dbe7c09d1', 'effaed977fb60961e3c180f052056450cd540e81a3bcd15e77efc836ee785f8c', '5fba3dccec80bbd325e66f898885497a7787513e354a7d79ba592e903f781258', 'e2dabc9601d5f047780eaa3267c58d663d5bd884c3ba1488dd04f7f7de100e1f'),
+    ('8573da547dac61bab8ff2950573740fb8a704f4342322d4718a65aa4d009c146', '285f0ef41e9410f8730aefaf5c9880089afbac2955f81161bc7d6c4669709c72', 'ea5cea8e164e0e21f99894a4b08ebafa8a1cda6e848c2898c9b578dbf30f87f8', '8bfd3808000d81e79b5ac73df68370d8c8822c31041d85cacc7e5957f1c3ca55'),
+    ('e5c8ea7c123f55c978f7521594d47ed192977b2d0bbfcd48399bdc70c996cad9', 'b267c5c585a0a5a76c1e19c72d7427ee2d2405650fe27e07b9da3640e2e2ff9b', 'd35a5b469f616fc0b9a3acb6f8ad56d96d41c9402920cb7a1b609e6be9c190a4', 'da8620654ad6645b1f6852ba9842c503f8e68c3d79ec159a0e7a8ad2465b46bf'),
+    ('5238696c088bb4d7d7cef8f8718c7c1197d8cb42d8e23bec7cfebd635b23f818', '127e487695bc87bc34baf272097f9dc7a386d0b62abdcf431dfddbfeaabc9a4d', 'ff88239d4807111b44ba8633df240f1a0a2fac5d05e2c473eb16956bf733b623', '5c7b596bc506caf288f70a68c2856611376cfc9b4b7a403873e39a6f828829e9'),
+    ('9a923ffc95dc236c08cd0d06d275188186aab2cdebe3212edfcd523a52ab9c95', 'c08bac2bb05ebbc38f770c0e515f4f03833e666082fc8cf86b06e282a187abe8', '9995c9aed1e84745701608da6c1818692f5f65f30b18f56c716805c1fe1d5279', 'd85d23eee471b7c8fb461d46c3d4c765c2d6537b31e0f1c98af9233e4168997c'),
+    ('a18d542c480b7f6ed5a31982db0484b180a54e8113098563d61dbdb3ffe5371c', 'f4051b2237436639122bc20249eb8d0c85d3342bf0c9cd74fef0931885879d3b', '4212ebf5a695d60c9a132fcb0efa5a08a3ca32efd91bf98f33b27a9bd05e6d45', 'ca0b39cb406ea137df49dd4a569617cef7f65c968e59b397a63cc6d19eb9006f'),
+    ('9c5e87c489c111130b29d07e917b431ddcbaa0250a6668a7829c3fe9b539c1a0', 'd6e349ae5267923ba4d97e13d545a3d4db84cea7a53d9787410cc7bb512b7b36', '2f096edc63388bfb033d0d77e684f6c8fb904a88b0964b86a352f5960e0e2ba3', '82693e1bb513017ca29b57bc31e17052b8c3d150aab9b7d3cc74a88f6b386e09'),
+    ('09880cf066875c129863e3af6b261db6d5a7cf82ff35e6d92ce65aeb4c036e5f', 'cd68f60ba32c6bf7f8d5280ca2b7354513b8e512009e646d988bd25ebe6fd160', 'e41fde465e4f2cbe69e6500539e2bf0a2c65912889836aeabb8342ae3b76e460', '8efb715eadf52c70829e9bd4dda8dea8d8f378b970d9e33f61cc1558129d076c'),
+    ('86e2592853bd4f3fbecfda98b21776037f69c84f2ea9dc01d6253f89fe10d9a1', 'c34cb7ae1b3e6036c8f4c254869fe485310fe434719eec065f0b1a5a88739880', 'cbdf326781b51cd38b47c64a7c60c7875af9c2d6ebca983ea23e9a69d5821cf4', '5cc6ed8336aabe6f4c959f34b0e2ea2d2f5050de819f7cd7910039ca4c0a6d6e'),
+    ('7b7cb4c493135608c8acb55dd7d0f13c04635bedf8e36beb2881a87d0edcf62e', '625559e4268f1d1d684fa46ece775a8fcecda1e05e6039e50a3f1ad3b8fd961b', '43620c14bf381fc493b93fdf0294e17e6edabf6a2b12cb2167aa3229a071c21b', 'f18cafebdaa5fd48f5c1037952630fe634a92955c5171a457eb6822ed8692f85'),
+    ('2277070fbd68d9ed83d054f514afdfc222d46ba323d19f126621613da2fa8e52', '5245130c30012fc841a5eb6aaed99d0af8cb3da6104d3564c8209b61a106614c', '4090af8bfc15718723fe919868373196a11524eb0a699004a1398020b76b1d39', '843b9ca385bf11cbd80ecc3e0312e42a37bb88da7cb58853186bbd8b8ef030d1'),
+    ('f8fea339f2a5419222acbe0b0ee48bad80723e430d88f471632bbbf5e865d17a', 'a33b10dbe96655ac285dda1a39092d545af8243d757b352636e4c6b0a3219abc', 'c3fa64cde7488c8b28c04e73d16e3bf8e406bdff2f529d7c06abe4898741a9ea', 'c0c532586ed1f51fc290cc69b86ffd3530e9266257cc828a06618d18c2615e69'),
+    ('69f68a4e570a0a901200f352043caf53da820f4a17aedb15b6b68538f3dea2a7', 'bbfa9b475527132da36aadbf3d89d6030fa30746fb6bfab8022b2d7665d88002', 'd6667359f860212c811bb77b9ba29f357bf6fe32b51107f984295fca4b14f9f0', '5f86b730c6b8b3763e191c17f04952ba9db7ba263fccb29443a4c67023d696e7'),
+    ('9ae8334fc1c3592510c6a2afffeeead7a5f1ce6848e7cb70b8dcfa2439f58c5a', '2407d00c43999124d478a3067c0419cb401738bb32849110d15fa1d85967d6f6', 'f07e7e91db434c0dfde00f1ce50ecf26e0783273a9253641e1cfc4cf4eda5e95', '11e208f6853e4171b4d9cfb9dda91dc2254607f968fd330c7060f1699e73d00a'),
+    ('1e8cf352f3fa0522ca23aff24f357ddb4e392bcff5b72c9809513733c5fdf742', '0468717704aa80d8b2abbe74e4243f775bd21ed3e9cac4cf945b40f5ea06f0b0', 'fa16a7add2c749a83c3911253d10ecc22ca6529b6da93068fd348f166f60794b', 'd462d004245b9bea7a3a48bde45a7603f1eddc40be0529d630492ea967627d99'),
+    ('daca7f3f30859a75d2431a3ad35e3a7bdbb53bb30f0a11133922f74715825294', 'cfab10b3ff9a476186d914e08e826a5ee7cbe476cfcb62ae8b8e6d0caf21f8b9', '5987dcdf21891281ae7315e18a690ceb83238ff8ca03399854c8b7214ba225ff', 'be68a71193d1ad9991daba94dda1e74da599bbe704f188c5ead5e291f5c2cedf'),
+    ('6a6276cf721f18bc2c139aafd1b889780452d80752d5580b79f9a3f87c0137f4', '1d6327a706aa6eb098e0fc3528577157839010e8b98bea89aa5cbcc6b486c641', 'cb22e30b66932071a8e968c62aba3337a0616701bc10abb412eb11bd1359b6a0', 'a573b1aa25f81d08eb14deb420d3980f417a71cc7b2cb4bb3dd81932b2147937'),
+    ('13cae1bac571da84da8920567920c009e5b745cfd5979f7d7d5d3f20a4680839', 'd05fef04189778b3c9a6bdb2055a97d2015d84cdd45c94e7390b19a2b56e5f18', 'dbe5afe4cc665318da79a4ac177397746ed44a4d4753b7580747d05e52b67368', 'ce029e44ba673eac5b5862beb631b075dbb9f22a74161b28054b05735c7fc650'),
+)
+
+def diagnose_html_body(ordinal, expected_sha, actual_sha, size):
+    """Fixed public identity only. Never log path, raw response/header or text."""
+    if type(ordinal) is not int or not 1<=ordinal<=38 or type(size) is not int or not 1<=size<=512*1024:
+        return
+    if not isinstance(expected_sha,str) or not h.HEX.fullmatch(expected_sha) or not isinstance(actual_sha,str) or not h.HEX.fullmatch(actual_sha):
+        return
+    expected,raw,legacy_only,scroll_only=HTML19_PUBLIC_REPRESENTATION_PINS[(ordinal-1)%19]
+    if expected_sha!=expected or actual_sha==expected: return
+    variant={raw:'raw_archive',legacy_only:'legacy_rewrite_only',scroll_only:'scroll_only'}.get(actual_sha,'unrecognized_body')
+    print(json.dumps({'event':'html19_public_body_mismatch','ordinal':ordinal,'field':'sha256','variant':variant,
+      'actual_sha256':actual_sha,'actual_bytes':size,'expected_sha256':expected,'raw_archive_sha256':raw},separators=(',',':')),file=sys.stderr,flush=True)
+
 def public_readback(a,ledger_raw):
     ledger=h.read_ledger(ledger_raw);public={k:{} for k in h.HOSTS};observed=[]
+    ordinals={(host,'/'+x['after_public_html']):(hi*19+i,x['html_body_sha256']) for hi,host in enumerate(h.HOSTS) for i,x in enumerate(ledger['rows'],1)}
     jobs=[(host,k,path) for host in h.HOSTS for k,path in PATHS.items()]+[(host,None,'/'+x['after_public_html']) for host in h.HOSTS for x in ledger['rows']]
     def get(job):
         host,key,path=job
@@ -103,14 +143,17 @@ def public_readback(a,ledger_raw):
         req(headers.get('X-CannaInsider-Version')==h.PRIOR_WORKER,'HTML19 public readback Worker differs')
         if key is not None:
             req(len(body)<=8*1024*1024,'HTML19 public JSON too large');load(body)
-            return host,key,body
+            return host,key,body,len(body)
         mime=headers.get('Content-Type','').split(';')[0].strip().lower()
         req(0<len(body)<=512*1024 and mime=='text/html','HTML19 historical HTML response shape differs')
-        return host,None,{'host':host,'path':path,'sha256':sha(body),'version':h.PRIOR_WORKER,'status':200,'mime':mime}
+        return host,None,{'host':host,'path':path,'sha256':sha(body),'version':h.PRIOR_WORKER,'status':200,'mime':mime},len(body)
     # Independent read-only GETs, bounded by existing Publisher timeout.
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
-        for host,key,value in pool.map(get,jobs):
-            if key is None:observed.append(value)
+        for host,key,value,size in pool.map(get,jobs):
+            if key is None:
+                observed.append(value)
+                ordinal,expected=ordinals[(host,value['path'])]
+                if value['sha256']!=expected:diagnose_html_body(ordinal,expected,value['sha256'],size)
             else:public[host][key]=value
     h.verify_html_observations(ledger,observed)
     return public,observed
