@@ -1302,6 +1302,20 @@ FINAL_SEARCH_544_FIX1_MERGE = "181244e6475621b76e9248cccf7d0725ba1e4829"
 FINAL_SEARCH_544_FIX1_ROUTINE_BLOB = "516f70fa1f6b9c33b7382ced693bbb0ef7344336"
 FINAL_SEARCH_544_FIX2_TEST_BLOB = "38ade770868ae524960854a0b73267189cc2b2a9"
 FINAL_SEARCH_544_FIX2_ROUTINE_NORMALIZED_SHA256 = "46dc66bbb7006e55e27368f6ce366197d44c5544c87a00187a758f72e643361f"
+# The exact #604 repair succeeded through the built projection on #415.
+# The terminal legacy search literal then failed. Admit its exact three-file
+# semantic validator/test repair plus these two audit-code files, once only.
+FINAL_SEARCH_544_FIX2_BRANCH = "5e06c5ee5331c04b2849411febff94be394b730f"
+FINAL_SEARCH_544_FIX2_MERGE = "fc9a32f034d0f05e438b23ea061c1d2817b83034"
+FINAL_SEARCH_544_FIX2_ROUTINE_BLOB = "ed62c0fae7c369d253adaddadeccf3369e2a0249"
+FINAL_SEARCH_544_FIX3_TEST_BLOB = "be18e64779db59d420b1771062495e0b8ac17357"
+FINAL_SEARCH_544_FIX3_ROUTINE_NORMALIZED_SHA256 = "00e58c64a1e53900497fabc786c6df5efbf6fa6dbc08f1133338805cb7385948"
+FINAL_SEARCH_544_FIX3_CODE_DELTA = {
+    ("M","scripts/validate-live-dockets-contract.mjs"):("afe3900aadf59e43c3c2ae04e72d65a98f07b492","5da72a5c0b4a8cd6bded7fe9ed9585b23b1d9c31"),
+    ("A","scripts/validate-site-search-contract.mjs"):(None,"06ea46ea7effc5e06cbea5f92bef337ea48d9a71"),
+    ("A","test/validate-site-search-contract.test.mjs"):(None,"5d9ce59dc6dde163cede98abee625492bfc84ff1"),
+}
+
 FINAL_SEARCH_544_EXPLORER_SOURCE_SHA = "2fa3c0b4d8c18b1d4329a7e34f5156c67241490a6dacb0c920dd4e8cabbe7c63"
 FINAL_SEARCH_544_EXPLORER_BUILT_SHA = "6d17e98c525bc386a8f64fe28872c6a824fd3e0bccefc9804716292172ae51b0"
 FINAL_SEARCH_544_EXPLORER_TRANSLATION_BEFORE = b'<script src="/ai-advocate-evidence-lab/auto-translate.js?v=20260817-1" defer></script>'
@@ -1464,30 +1478,33 @@ def reviewed_final_search_544_paths(base,head,full_delta,run_id,artifacts):
             and artifacts==FINAL_SEARCH_544_BASE_ARTIFACTS and SHA.fullmatch(head),
             "#544 ordinary authenticated baseline differs")
     patch_paths={("M",FINAL_SEARCH_544_ROUTINE),("M",FINAL_SEARCH_544_TEST)}
-    expected=set(FINAL_SEARCH_544_FULL_DELTA)|patch_paths
+    parents=git("rev-list","--parents","-n","1",head).decode().split()
+    fix3=parents[1:2]==[FINAL_SEARCH_544_FIX2_MERGE]
+    validator_delta=FINAL_SEARCH_544_FIX3_CODE_DELTA if fix3 else {}
+    endpoint_pins=FINAL_SEARCH_544_FULL_DELTA|validator_delta
+    expected=set(endpoint_pins)|patch_paths
     require(len(full_delta)==len(expected) and set(full_delta)==expected
-            and exact_reviewed_delta(base,head,full_delta,FINAL_SEARCH_544_FULL_DELTA),
+            and exact_reviewed_delta(base,head,full_delta,endpoint_pins),
             "#544 full comparison scope or blobs differ")
-    for before,after,pins,parents in (
+    for before,after,pins,expected_parents in (
         (base,FINAL_SEARCH_544_SOURCE,FINAL_SEARCH_544_SOURCE_DELTA,[base]),
         (FINAL_SEARCH_544_SOURCE,FINAL_SEARCH_544_AUTH,FINAL_SEARCH_544_AUTH_DELTA,[FINAL_SEARCH_544_SOURCE]),
         (FINAL_SEARCH_544_AUTH,FINAL_SEARCH_544_CODE,FINAL_SEARCH_544_CODE_DELTA,[FINAL_SEARCH_544_AUTH]),
         (FINAL_SEARCH_544_AUTH,FINAL_SEARCH_544_MERGE,FINAL_SEARCH_544_CODE_DELTA,[FINAL_SEARCH_544_AUTH,FINAL_SEARCH_544_CODE]),
         (FINAL_SEARCH_544_MERGE,FINAL_SEARCH_544_LEDGERS,FINAL_SEARCH_544_LEDGERS_DELTA,[FINAL_SEARCH_544_MERGE]),
     ):
-        require(git("rev-list","--parents","-n","1",after).decode().split()==[after,*parents],
+        require(git("rev-list","--parents","-n","1",after).decode().split()==[after,*expected_parents],
                 "#544 exact intermediate parent differs")
         delta=changes_between(before,after)
         require(len(delta)==len(pins) and set(delta)==set(pins)
                 and exact_reviewed_delta(before,after,delta,pins),"#544 exact intermediate scope or blobs differ")
     require(not changes_between(FINAL_SEARCH_544_CODE,FINAL_SEARCH_544_MERGE),"#602 exact merge changed reviewed branch")
 
-    parents=git("rev-list","--parents","-n","1",head).decode().split()
     patch_base=FINAL_SEARCH_544_LEDGERS
     test_blob=FINAL_SEARCH_544_NEW_TEST_BLOB
     routine_pin_name=b"FINAL_SEARCH_544_ROUTINE_NORMALIZED_SHA256"
     routine_pin=FINAL_SEARCH_544_ROUTINE_NORMALIZED_SHA256
-    if parents[1:2]==[FINAL_SEARCH_544_FIX1_MERGE]:
+    if parents[1:2]==[FINAL_SEARCH_544_FIX1_MERGE] or fix3:
         # Only the immediate child (or its unchanged ordinary merge) of
         # the known #603 merge may fix the deterministic projection check.
         require(git("rev-list","--parents","-n","1",FINAL_SEARCH_544_FIX1_BRANCH).decode().split()
@@ -1514,6 +1531,31 @@ def reviewed_final_search_544_paths(base,head,full_delta,run_id,artifacts):
         test_blob=FINAL_SEARCH_544_FIX2_TEST_BLOB
         routine_pin_name=b"FINAL_SEARCH_544_FIX2_ROUTINE_NORMALIZED_SHA256"
         routine_pin=FINAL_SEARCH_544_FIX2_ROUTINE_NORMALIZED_SHA256
+    if fix3:
+        require(git("rev-list","--parents","-n","1",FINAL_SEARCH_544_FIX2_BRANCH).decode().split()
+                ==[FINAL_SEARCH_544_FIX2_BRANCH,FINAL_SEARCH_544_FIX1_MERGE]
+                and git("rev-list","--parents","-n","1",FINAL_SEARCH_544_FIX2_MERGE).decode().split()
+                ==[FINAL_SEARCH_544_FIX2_MERGE,FINAL_SEARCH_544_FIX1_MERGE,FINAL_SEARCH_544_FIX2_BRANCH]
+                and not changes_between(FINAL_SEARCH_544_FIX2_BRANCH,FINAL_SEARCH_544_FIX2_MERGE),
+                "#604 immutable audit repair parent or merge differs")
+        prior_pins={
+            ("M",FINAL_SEARCH_544_ROUTINE):(FINAL_SEARCH_544_FIX1_ROUTINE_BLOB,FINAL_SEARCH_544_FIX2_ROUTINE_BLOB),
+            ("M",FINAL_SEARCH_544_TEST):(FINAL_SEARCH_544_NEW_TEST_BLOB,FINAL_SEARCH_544_FIX2_TEST_BLOB),
+        }
+        for rev in (FINAL_SEARCH_544_FIX2_BRANCH,FINAL_SEARCH_544_FIX2_MERGE):
+            prior_delta=changes_between(FINAL_SEARCH_544_FIX1_MERGE,rev)
+            require(len(prior_delta)==2 and set(prior_delta)==patch_paths
+                    and exact_reviewed_delta(FINAL_SEARCH_544_FIX1_MERGE,rev,prior_delta,prior_pins),
+                    "#604 immutable audit repair code blobs differ")
+            raw=git("show",rev+":"+FINAL_SEARCH_544_ROUTINE)
+            normalized,count=re.subn(rb'(?m)^FINAL_SEARCH_544_FIX2_ROUTINE_NORMALIZED_SHA256 = "[a-f0-9]{64}"$',
+                            b'FINAL_SEARCH_544_FIX2_ROUTINE_NORMALIZED_SHA256 = "'+b'0'*64+b'"',raw)
+            require(count==1 and sha(normalized)==FINAL_SEARCH_544_FIX2_ROUTINE_NORMALIZED_SHA256,
+                    "#604 immutable audit repair normalized identity differs")
+        patch_base=FINAL_SEARCH_544_FIX2_MERGE
+        test_blob=FINAL_SEARCH_544_FIX3_TEST_BLOB
+        routine_pin_name=b"FINAL_SEARCH_544_FIX3_ROUTINE_NORMALIZED_SHA256"
+        routine_pin=FINAL_SEARCH_544_FIX3_ROUTINE_NORMALIZED_SHA256
     if parents==[head,patch_base]:
         amendment=head
     else:
@@ -1523,8 +1565,10 @@ def reviewed_final_search_544_paths(base,head,full_delta,run_id,artifacts):
         require(git("rev-list","--parents","-n","1",amendment).decode().split()==[amendment,patch_base]
                 and not changes_between(amendment,head),"#544 audit repair merge differs from reviewed branch")
     patch_delta=changes_between(patch_base,amendment)
-    require(len(patch_delta)==2 and set(patch_delta)==patch_paths,
-            "#544 audit repair is not exactly two code files")
+    patch_expected=patch_paths|set(validator_delta)
+    require(len(patch_delta)==len(patch_expected) and set(patch_delta)==patch_expected
+            and (not validator_delta or exact_reviewed_delta(patch_base,amendment,patch_delta,validator_delta)),
+            "#544 audit repair exact code scope or validator blobs differ")
     for rev in (base,FINAL_SEARCH_544_LEDGERS):
         for path,blob in ((FINAL_SEARCH_544_ROUTINE,FINAL_SEARCH_544_OLD_ROUTINE_BLOB),
                           (FINAL_SEARCH_544_TEST,FINAL_SEARCH_544_OLD_TEST_BLOB)):
@@ -1545,7 +1589,7 @@ def reviewed_final_search_544_paths(base,head,full_delta,run_id,artifacts):
     contract=import_at("exact_544_capsule_contract",ROOT/"ops/release-pipeline/publisher_capsule.py")
     verify_final_search_544_artifacts(sync,git("show",FINAL_SEARCH_544_AUTH+":"+PUBLISHER_CAPSULE),
                                       git("show",FINAL_SEARCH_544_AUTH+":"+PUBLISHER_AUTH),contract)
-    return FINAL_SEARCH_544_SCOPE
+    return FINAL_SEARCH_544_SCOPE|frozenset(rel for _,rel in validator_delta)
 
 
 def verified_publisher_handoff(base,head,changes):
