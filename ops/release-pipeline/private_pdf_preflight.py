@@ -556,15 +556,209 @@ def _mk_annex_uri_native_bindings(doc):
     return {annot: (action, 'mailto', MK69581_URI_SHA)}
 
 
-def check_navigation(doc, *, allow_reviewed_legacy_uris=False, allow_mk69581_uri=False, allow_mk_annex_uri=False):
+# Exact owner-reviewed A-06 original: three visible click-only email links,
+# including the same organization address on page 2 twice. Never authorize a
+# mailto scheme generally, even for an institutional address. No URI bytes
+# or addresses need to be persisted in source or receipts.
+A06_URI_PROFILE = "exact_a06_hybrid_three_reviewed_mailto_v1"
+A06_SHA = "90f2fa574bb8032e0736d8f49ff096545f69105104ae39fdbae481a431ce16f3"
+A06_SIZE = 134654
+A06_PREFIX_SHA = "ac5edc2451e44617bd4a4fbdebd4dc353e14912a6ddb705af24241336692b153"
+A06_PREFIX_SIZE = 134470
+# xref -> (page index, owning page xref, StructParent, URI SHA-256)
+A06_LINKS = {
+    28: (0, 3, 1, "7cdd7479e6e77baab2266452776a213da244a437a35fb95b4810f97df022d5f5"),
+    31: (1, 29, 3, "65c383444655bc623810fd40055becfd77c32dce253f35e7f285869f1f7d9dbf"),
+    32: (1, 29, 4, "65c383444655bc623810fd40055becfd77c32dce253f35e7f285869f1f7d9dbf"),
+}
+
+
+def _a06_uri_value(uri, spec):
+    from urllib.parse import urlsplit
+    require(isinstance(uri, str) and uri.isascii() and all(33 <= ord(c) < 127 for c in uri)
+            and re.fullmatch(r"mailto:[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", uri) is not None
+            and sha(uri.encode("ascii")) == spec[-1], "A06 reviewed URI exact destination mismatch")
+    parsed = urlsplit(uri)
+    require(parsed.scheme == "mailto" and not parsed.netloc and not parsed.query and not parsed.fragment
+            and parsed.username is None and parsed.password is None, "A06 reviewed URI shape mismatch")
+
+
+def _a06_exact(raw, *, prefix=False):
+    require(isinstance(raw, bytes), "A06 exact candidate type")
+    if prefix:
+        require(len(raw) == A06_PREFIX_SIZE and sha(raw) == A06_PREFIX_SHA,
+                "A06 exact historical prefix mismatch")
+        require(revision_envelope(raw) == ("single_revision", None), "A06 historical revision mismatch")
+    else:
+        require(len(raw) == A06_SIZE and sha(raw) == A06_SHA, "A06 exact candidate mismatch")
+        kind, earlier = revision_envelope(raw)
+        require(kind == "hybrid_xref_candidate" and earlier is not None, "A06 exact hybrid revision mismatch")
+        _a06_exact(earlier, prefix=True)
+
+
+def _a06_raw_uri_bindings(reader, *, prefix=False):
+    import math
+    stream = reader.stream
+    position = stream.tell()
+    try:
+        stream.seek(0)
+        raw = stream.read(A06_SIZE + 1)
+    finally:
+        stream.seek(position)
+    _a06_exact(raw, prefix=prefix)
+    require(len(reader.pages) == 2 and not reader.is_encrypted
+            and _mk_annex_uri_ref_is(reader.trailer.raw_get('/Root'), 1), "A06 raw root/pages")
+    reviewed = {}
+    seen = set()
+    for i, page in enumerate(reader.pages):
+        require(_mk_annex_uri_ref_is(page.indirect_reference, (3, 29)[i]), "A06 exact page identity")
+        for ref in page.get('/Annots', []):
+            spec = A06_LINKS.get(getattr(ref, 'idnum', None))
+            require(spec is not None and _mk_annex_uri_ref_is(ref, ref.idnum)
+                    and ref.idnum not in seen and spec[0] == i and spec[1] == page.indirect_reference.idnum,
+                    "A06 exact link location/count")
+            obj = ref.get_object()
+            require(isinstance(obj, DictionaryObject)
+                    and set(obj.keys()) == {'/A','/BS','/F','/Rect','/StructParent','/Subtype'}
+                    and str(obj['/Subtype']) == '/Link' and int(obj['/StructParent']) == spec[2]
+                    and int(obj['/F']) == 4, "A06 exact annotation identity")
+            border = obj.raw_get('/BS')
+            require(isinstance(border, DictionaryObject) and set(border.keys()) == {'/W'}
+                    and int(border['/W']) == 0, "A06 exact annotation border")
+            rect = obj.raw_get('/Rect')
+            require(isinstance(rect, ArrayObject) and len(rect) == 4
+                    and all(math.isfinite(float(x)) for x in rect)
+                    and float(rect[0]) < float(rect[2]) and float(rect[1]) < float(rect[3]), "A06 visible link rectangle")
+            value = obj.raw_get('/A')
+            require(isinstance(value, DictionaryObject) and set(value.keys()) == {'/S','/Type','/URI'}
+                    and str(value['/Type']) == '/Action' and str(value['/S']) == '/URI'
+                    and id(value) not in reviewed, "A06 exact direct action dictionary")
+            _a06_uri_value(str(value['/URI']), spec)
+            reviewed[id(value)] = id(obj)
+            seen.add(ref.idnum)
+    require(seen == set(A06_LINKS), "A06 complete raw URI link set")
+    return reviewed
+
+
+def _a06_native_uri_bindings(doc, *, prefix=False):
+    _a06_exact(doc.stream, prefix=prefix)
+    require(len(doc) == 2 and not doc.is_repaired and not doc.needs_pass and not doc.is_encrypted
+            and doc.xref_length() == 140 and doc.pdf_catalog() == 1, "A06 native root/object identity")
+    seen = {}
+    for i, page in enumerate(doc):
+        require(page.xref == (3, 29)[i], "A06 native page identity")
+        for link in page.get_links():
+            xref = link.get('xref')
+            spec = A06_LINKS.get(xref)
+            require(spec is not None and xref not in seen and spec[0] == i
+                    and link.get('kind') == fitz.LINK_URI, "A06 native exact link identity")
+            rect = link.get('from')
+            require(rect is not None and not rect.is_empty and not rect.is_infinite and page.rect.contains(rect),
+                    "A06 native link rectangle outside visible page")
+            _a06_uri_value(link.get('uri', ''), spec)
+            seen[xref] = (None, 'mailto', spec[-1])
+    require(set(seen) == set(A06_LINKS), "A06 complete native URI link set")
+    return seen
+
+
+from urllib.parse import urlsplit
+import math
+from pypdf.generic import TextStringObject
+
+# Separately gated ordinary strict single-revision mailto profile. It is not
+# a generic URI scheme allowlist and never applies to signed or hybrid routes.
+ORDINARY_MAILTO_PROFILE = "single_revision_visible_bare_mailto_v1"
+
+def _ordinary_bare_mailto(uri):
+    # Exactly one ASCII mailbox; deliberately excludes quoted names, unicode,
+    # escapes, comments, display names, query/fragment, bcc, body and CR/LF.
+    require(isinstance(uri,str) and uri.isascii() and len(uri)<=261,'bare mailto type/length')
+    match=re.fullmatch(r'mailto:([A-Za-z0-9_+.-]{1,64})@([A-Za-z0-9.-]{1,253})',uri)
+    require(match is not None,'bare mailto shape')
+    local,domain=match.groups(); labels=domain.split('.')
+    require(not local.startswith('.') and not local.endswith('.') and '..' not in local
+            and len(labels)>=2 and re.fullmatch(r'[A-Za-z]{2,63}',labels[-1]) is not None
+            and all(re.fullmatch(r'[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?',x) is not None for x in labels),
+            'bare mailto mailbox syntax')
+    parsed=urlsplit(uri);require(parsed.scheme=='mailto' and not parsed.netloc and not parsed.query and not parsed.fragment
+            and parsed.username is None and parsed.password is None,'bare mailto parsed components')
+    return sha(uri.encode('ascii'))
+
+def _ordinary_ref_identity(ref):
+    require(isinstance(ref,IndirectObject) and ref.generation==0 and ref.idnum>0,'mail link indirect identity')
+    return ref.idnum
+
+def _ordinary_rectangle(raw):
+    require(len(raw)==4,'mail link rectangle shape')
+    rect=[float(x) for x in raw]
+    require(all(math.isfinite(x) and abs(x)<=10000 for x in rect) and rect[0]<rect[2] and rect[1]<rect[3], 'mail link rectangle bounds')
+    return tuple(rect)
+
+def _ordinary_mailto_raw_bindings(reader, *, max_objects):
+    require(not reader.is_encrypted and '/Prev' not in reader.trailer and '/XRefStm' not in reader.trailer,'ordinary strict single revision only')
+    require('/AcroForm' not in reader.trailer['/Root'],'ordinary mailto forms prohibited')
+    rows={}; actions={}; owners={}
+    for i,page in enumerate(reader.pages):
+        page_ref=_ordinary_ref_identity(page.indirect_reference)
+        array=page.get('/Annots', [])
+        array=array.get_object() if hasattr(array,'get_object') else array
+        require(isinstance(array,(list,ArrayObject)),'invalid annotations array')
+        for ref in array:
+            anno=ref.get_object();a=anno.get('/A')
+            if a is None:continue
+            value=a.get_object();uri=str(value.get('/URI','')) if isinstance(value,DictionaryObject) else ''
+            if not uri.lower().startswith('mailto:'):continue
+            require(_ordinary_ref_identity(ref) not in rows,'duplicate mail annotation')
+            xref=ref.idnum
+            require(str(anno.get('/Subtype'))=='/Link' and set(anno.keys())<={'/Type','/Subtype','/Rect','/Border','/BS','/F','/P','/A'}
+                    and ('/Type' not in anno or str(anno['/Type'])=='/Annot')
+                    and int(anno.get('/F',0)) in (0,4),'mail link visible ordinary dictionary')
+            if '/P' in anno: require(_ordinary_ref_identity(anno.raw_get('/P'))==page_ref,'mail link wrong owning page')
+            if '/Border' in anno:
+                border=anno.raw_get('/Border');require(isinstance(border,ArrayObject) and len(border)==3 and all(float(x)==0 for x in border),'mail link border unsupported')
+            if '/BS' in anno:
+                border=anno.raw_get('/BS'); require(isinstance(border,DictionaryObject) and set(border.keys())=={'/W'} and float(border['/W'])==0,'mail link border unsupported')
+            require(isinstance(anno.raw_get('/A'),DictionaryObject) and set(value.keys()) in ({'/S','/URI'},{'/Type','/S','/URI'})
+                    and str(value.get('/S'))=='/URI' and ('/Type' not in value or str(value['/Type'])=='/Action')
+                    and isinstance(value['/URI'],TextStringObject) and id(value) not in actions,'mail link direct action dictionary')
+            rows[xref]=(i,page_ref,_ordinary_rectangle(anno.raw_get('/Rect')),_ordinary_bare_mailto(uri))
+            actions[id(value)]=id(anno); owners[xref]=id(array)
+    # Ownership and all indirect objects are checked by the existing single
+    # raw action traversal below; do not repeat the full object graph here.
+    return rows,actions,owners
+
+def _ordinary_mailto_native_bindings(doc):
+    require(not doc.is_repaired and not doc.is_encrypted and doc.embfile_count()==0,'ordinary native structure')
+    rows={}
+    for i,page in enumerate(doc):
+        require(not list(page.widgets() or []),'ordinary native widgets prohibited')
+        for link in page.get_links():
+            uri=link.get('uri','')
+            if not uri.lower().startswith('mailto:'):continue
+            xref=link.get('xref');rect=link.get('from')
+            require(type(xref) is int and xref>0 and xref not in rows and link.get('kind')==fitz.LINK_URI
+                    and rect is not None and not rect.is_empty and not rect.is_infinite and page.rect.contains(rect),'native visible unique mail link')
+            typ,value=doc.xref_get_key(xref,'Rect')
+            require(typ=='array' and re.fullmatch(r'\[[\s+0-9.-]+\]',value),'native raw rectangle shape')
+            rows[xref]=(i,page.xref,_ordinary_rectangle(value[1:-1].split()),_ordinary_bare_mailto(uri))
+    return rows
+
+
+def _ordinary_mailto_set_digest(rows):
+    return sha(json.dumps(sorted(rows.items()),separators=(",",":")).encode())
+
+def check_navigation(doc, *, allow_reviewed_legacy_uris=False, allow_mk69581_uri=False, allow_mk_annex_uri=False, allow_a06_uri=False, allow_ordinary_mailto=False):
     from urllib.parse import urlsplit
 
     links = 0
     signatures = 0
-    require(sum((bool(allow_reviewed_legacy_uris), bool(allow_mk69581_uri), bool(allow_mk_annex_uri))) <= 1, "profile exceptions cannot be combined")
-    reviewed_links = (_mk_annex_uri_native_bindings(doc) if allow_mk_annex_uri else
+    require(sum((bool(allow_reviewed_legacy_uris), bool(allow_mk69581_uri), bool(allow_mk_annex_uri), bool(allow_a06_uri), bool(allow_ordinary_mailto))) <= 1, "profile exceptions cannot be combined")
+    reviewed_links = (_a06_native_uri_bindings(doc) if allow_a06_uri else
+                      _mk_annex_uri_native_bindings(doc) if allow_mk_annex_uri else
                       _mk69581_native_bindings(doc) if allow_mk69581_uri else
                       _reviewed_native_uri_bindings(doc) if allow_reviewed_legacy_uris else {})
+    ordinary_rows = _ordinary_mailto_native_bindings(doc) if allow_ordinary_mailto else {}
+    seen_ordinary = set()
     seen_reviewed_links = set()
 
     for page in doc:
@@ -592,9 +786,14 @@ def check_navigation(doc, *, allow_reviewed_legacy_uris=False, allow_mk69581_uri
                 parsed = urlsplit(uri)
 
                 xref = link.get('xref')
+                if xref in ordinary_rows:
+                    require(xref not in seen_ordinary and _ordinary_bare_mailto(uri) == ordinary_rows[xref][-1],
+                            "ordinary mailto native link mismatch")
+                    seen_ordinary.add(xref)
+                    continue
                 if xref in reviewed_links:
                     require(xref not in seen_reviewed_links, 'duplicate historical URI link')
-                    (_mk69581_value if allow_mk69581_uri or allow_mk_annex_uri else _reviewed_uri_value)(uri, reviewed_links[xref])
+                    (_a06_uri_value if allow_a06_uri else _mk69581_value if allow_mk69581_uri or allow_mk_annex_uri else _reviewed_uri_value)(uri, reviewed_links[xref])
                     seen_reviewed_links.add(xref)
                     continue
                 require(
@@ -613,6 +812,7 @@ def check_navigation(doc, *, allow_reviewed_legacy_uris=False, allow_mk69581_uri
             else:
                 raise ValueError('unsupported link action')
 
+    require(seen_ordinary == set(ordinary_rows), "ordinary mailto native complete link set")
     require(seen_reviewed_links == set(reviewed_links), 'historical URI native complete link set')
     outline = doc.get_toc(simple=False)
 
@@ -636,7 +836,8 @@ def check_navigation(doc, *, allow_reviewed_legacy_uris=False, allow_mk69581_uri
         **({'reviewed_legacy_uri_links': len(seen_reviewed_links)} if reviewed_links else {}),
         'outline_entries': len(outline),
         'signature_widgets': signatures,
-        'uri_context_review_required': bool(links or seen_reviewed_links),
+        **({'ordinary_mailto_links': len(seen_ordinary), 'ordinary_mailto_link_set_sha256': _ordinary_mailto_set_digest(ordinary_rows)} if ordinary_rows else {}),
+        'uri_context_review_required': bool(links or seen_reviewed_links or seen_ordinary),
         'signature_trust_review_required': bool(signatures)
     }
 
@@ -767,8 +968,8 @@ def signature_inventory(doc, raw_size, *, verified_absent=()):
 
 
 
-def check_raw_pdf_actions(reader, max_objects, *, allow_reviewed_legacy_uris=False, allow_mk69581_uri=False, allow_mk_annex_uri=False, verified_classic_proof=None, verified_c2pa_proof=None):
-    require(sum((bool(allow_reviewed_legacy_uris),bool(allow_mk69581_uri),bool(allow_mk_annex_uri),verified_classic_proof is not None,verified_c2pa_proof is not None))<=1,'profile exceptions cannot be combined')
+def check_raw_pdf_actions(reader, max_objects, *, allow_reviewed_legacy_uris=False, allow_mk69581_uri=False, allow_mk_annex_uri=False, allow_a06_uri=False, allow_ordinary_mailto=False, verified_classic_proof=None, verified_c2pa_proof=None):
+    require(sum((bool(allow_reviewed_legacy_uris),bool(allow_mk69581_uri),bool(allow_mk_annex_uri),bool(allow_a06_uri),bool(allow_ordinary_mailto),verified_classic_proof is not None,verified_c2pa_proof is not None))<=1,'profile exceptions cannot be combined')
     verified_classic_root=classic_raw_action_identity(reader,verified_classic_proof) if verified_classic_proof is not None else None
     verified_c2pa_roots=c2pa_raw_action_identity(reader,verified_c2pa_proof) if verified_c2pa_proof is not None else ()
     from pypdf.generic import (
@@ -777,7 +978,12 @@ def check_raw_pdf_actions(reader, max_objects, *, allow_reviewed_legacy_uris=Fal
     )
     from urllib.parse import urlsplit
 
-    reviewed_actions = (_mk_annex_uri_raw_bindings(reader) if allow_mk_annex_uri else
+    ordinary_rows, ordinary_actions, ordinary_owners = _ordinary_mailto_raw_bindings(reader,max_objects=max_objects) if allow_ordinary_mailto else ({},{},{})
+    ordinary_seen_refs = {xref: 0 for xref in ordinary_rows}
+    ordinary_seen_actions = {action: 0 for action in ordinary_actions}
+    reviewed_actions = (ordinary_actions if allow_ordinary_mailto else
+                        _a06_raw_uri_bindings(reader) if allow_a06_uri else
+                        _mk_annex_uri_raw_bindings(reader) if allow_mk_annex_uri else
                         _mk69581_raw_bindings(reader) if allow_mk69581_uri else
                         _reviewed_raw_uri_bindings(reader) if allow_reviewed_legacy_uris else {})
     seen_refs = set()
@@ -847,13 +1053,17 @@ def check_raw_pdf_actions(reader, max_objects, *, allow_reviewed_legacy_uris=Fal
 
         actions += 1
 
-    def visit(value, depth=0):
+    def visit(value, depth=0, parent=None, parent_key=None, enumeration=False):
         nonlocal nodes
 
         require(depth <= 128,
                 'PDF object nesting limit')
 
         if isinstance(value, IndirectObject):
+            if allow_ordinary_mailto and value.idnum in ordinary_rows and not enumeration:
+                require(value.generation == 0 and id(parent) == ordinary_owners[value.idnum],
+                        "ordinary mail annotation referenced outside owning page array")
+                ordinary_seen_refs[value.idnum] += 1
             key = (value.idnum, value.generation)
 
             if key in seen_refs:
@@ -872,6 +1082,12 @@ def check_raw_pdf_actions(reader, max_objects, *, allow_reviewed_legacy_uris=Fal
             return
 
         key = id(value)
+        if (allow_ordinary_mailto and isinstance(value, DictionaryObject)
+                and str(value.get("/S", "")) == "/URI"
+                and str(value.get("/URI", "")).lower().startswith("mailto:")):
+            require(key in ordinary_actions and not enumeration and id(parent) == ordinary_actions[key]
+                    and parent_key == "/A", "ordinary hidden or unbound mailto action")
+            ordinary_seen_actions[key] += 1
 
         if key in seen_direct:
             return
@@ -917,12 +1133,12 @@ def check_raw_pdf_actions(reader, max_objects, *, allow_reviewed_legacy_uris=Fal
                     'unsupported raw annotation subtype'
                 )
 
-            for child in value.values():
-                visit(child, depth + 1)
+            for child_key, child in value.items():
+                visit(child, depth + 1, value, str(child_key))
 
         else:
             for child in value:
-                visit(child, depth + 1)
+                visit(child, depth + 1, value)
 
     visit(reader.trailer)
 
@@ -943,12 +1159,15 @@ def check_raw_pdf_actions(reader, max_objects, *, allow_reviewed_legacy_uris=Fal
             'raw xref object budget exceeded')
 
     for number, generation in sorted(references):
-        visit(IndirectObject(number, generation, reader))
+        visit(IndirectObject(number, generation, reader),enumeration=True)
 
+    require(all(x == 1 for x in ordinary_seen_refs.values()) and all(x == 1 for x in ordinary_seen_actions.values()),
+            "ordinary mail exact ownership/count")
     return {
         'raw_pdf_action_checks_completed': True,
         'raw_pdf_action_checks': actions,
-        'raw_pdf_references': len(seen_refs)
+        'raw_pdf_references': len(seen_refs),
+        **({'ordinary_mailto_raw_links': len(ordinary_rows), 'ordinary_mailto_raw_link_set_sha256': _ordinary_mailto_set_digest(ordinary_rows)} if ordinary_rows else {})
     }
 
 
@@ -2141,6 +2360,12 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
         mk_annex_row = _mk_annex_uri_exact(raw)
         require(revision_profile == "single_revision" and prefix is None
                 and declared_pages == mk_annex_row[1], "MK annex single-revision identity mismatch")
+    a06_uri_enabled = (expected_sha == A06_SHA and publisher_poppler_free
+                       and profile.get("exact_a06_uri_profile") == A06_URI_PROFILE)
+    if a06_uri_enabled:
+        _a06_exact(raw)
+        require(revision_profile == "hybrid_xref_candidate" and prefix is not None
+                and declared_pages == 2, "A06 exact hybrid identity mismatch")
     # All parsers read a private immutable Linux memfd snapshot, never the
     # mutable Drive path or a copied file in public Git.
     import fcntl
@@ -2212,18 +2437,36 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
                 'object budget exceeded'
             )
             require(not doc.is_encrypted and not doc.is_repaired and pages == len(reader.pages) == declared_pages and 0 < pages <= profile['max_pages'], 'page count or parser disagreement')
+            # Native visibility selects only ordinary single revision; an
+            # invisible/unbound mail action remains subject to default denial.
+            ordinary_mailto_enabled = (publisher_poppler_free and revision_profile == "single_revision"
+                and expected_sha not in {A06_SHA, MK69581_SHA, *MK_ANNEX_URI_INPUTS}
+                and profile.get("ordinary_mailto_profile") == ORDINARY_MAILTO_PROFILE
+                and ORDINARY_MAILTO_PROFILE in profile.get("revision_profiles",[])
+                and any(link.get("kind") == fitz.LINK_URI and link.get("uri", "").lower().startswith("mailto:")
+                        for page in doc for link in page.get_links()))
             raw_action_info = check_raw_pdf_actions(
-                reader, profile['max_objects'],allow_reviewed_legacy_uris=revision_profile=='signed_visible_in20_xref_candidate', allow_mk69581_uri=mk69581_enabled, allow_mk_annex_uri=mk_annex_uri_enabled, verified_classic_proof=classic_proof
+                reader, profile['max_objects'],allow_reviewed_legacy_uris=revision_profile=='signed_visible_in20_xref_candidate', allow_mk69581_uri=mk69581_enabled, allow_mk_annex_uri=mk_annex_uri_enabled, allow_a06_uri=a06_uri_enabled, allow_ordinary_mailto=ordinary_mailto_enabled, verified_classic_proof=classic_proof
             )
             if prefix is not None and signed_proof is None and classic_proof is None:
                 compare_hybrid_prefix(prefix, doc)
+                if a06_uri_enabled:
+                    # The prior classic trailer intentionally lacks XRefStm;
+                    # pypdf cannot enumerate all compressed objects there.
+                    # Bind its exact direct link set, then require native
+                    # full-object/pixel equality above and final raw graph.
+                    require(len(_a06_raw_uri_bindings(PdfReader(io.BytesIO(prefix),strict=True),prefix=True)) == 3,
+                            "A06 historical raw link set mismatch")
+                    with fitz.open(stream=prefix,filetype="pdf") as earlier:
+                        require(_a06_native_uri_bindings(earlier,prefix=True) == _a06_native_uri_bindings(doc),
+                                "A06 historical native link set mismatch")
             signature_info = {'signature_fields': 0, 'signed_values': 0}
             root = reader.trailer['/Root']; form = root.get('/AcroForm')
             if form is not None:
                 form = form.get_object()
                 signature_info = check_signature_fields(form, len(raw))
             require(doc.embfile_count() == 0, 'embedded files')
-            navigation = check_navigation(doc,allow_reviewed_legacy_uris=revision_profile=='signed_visible_in20_xref_candidate',allow_mk69581_uri=mk69581_enabled,allow_mk_annex_uri=mk_annex_uri_enabled)
+            navigation = check_navigation(doc,allow_reviewed_legacy_uris=revision_profile=='signed_visible_in20_xref_candidate',allow_mk69581_uri=mk69581_enabled,allow_mk_annex_uri=mk_annex_uri_enabled,allow_a06_uri=a06_uri_enabled,allow_ordinary_mailto=ordinary_mailto_enabled)
             signature_objects = signature_inventory(doc, len(raw), verified_absent=classic_proof['verified_absent'] if classic_proof else ())
             if mk69581_enabled:
                 require(form is None and not signature_objects and navigation["signature_widgets"]==0 and navigation.get("reviewed_legacy_uri_links")==1 and navigation["https_links"]==0 and navigation["uri_context_review_required"] is True, "MK69581 exact navigation/signature mismatch")
@@ -2237,6 +2480,25 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
                         and raw_action_info["raw_pdf_action_checks"] == 2
                         and raw_action_info["raw_pdf_references"] == mk_annex_row[-1],
                         "MK annex exact navigation/signature/graph mismatch")
+            if ordinary_mailto_enabled:
+                require(qpdf_backend == "qpdf_cli" and form is None and not signature_objects
+                        and signature_info == {"signature_fields": 0, "signed_values": 0}
+                        and navigation["signature_widgets"] == 0 and navigation["signature_trust_review_required"] is False
+                        and navigation["uri_context_review_required"] is True
+                        and navigation.get("ordinary_mailto_links", 0) > 0
+                        and navigation["ordinary_mailto_links"] == raw_action_info.get("ordinary_mailto_raw_links")
+                        and navigation["ordinary_mailto_link_set_sha256"] == raw_action_info.get("ordinary_mailto_raw_link_set_sha256"),
+                        "ordinary mailto raw/native context or signature mismatch")
+            if a06_uri_enabled:
+                require(qpdf_backend == "qpdf_cli" and form is None and not signature_objects
+                        and signature_info == {"signature_fields": 0, "signed_values": 0}
+                        and navigation["signature_widgets"] == 0 and navigation.get("reviewed_legacy_uri_links") == 3
+                        and navigation["https_links"] == 0 and navigation["outline_entries"] == 0
+                        and navigation["signature_trust_review_required"] is False
+                        and navigation["uri_context_review_required"] is True
+                        and raw_action_info["raw_pdf_action_checks"] == 6
+                        and raw_action_info["raw_pdf_references"] == 139,
+                        "A06 exact navigation/signature/graph mismatch")
             if linearized_proof is not None:
                 require(raw_action_info['raw_pdf_action_checks']==0 and raw_action_info['raw_pdf_references']==linearized_proof['xref_rows']-1 and navigation['signature_widgets']==1 and navigation['https_links']==0 and navigation['outline_entries']==0 and navigation['uri_context_review_required'] is False and navigation['signature_trust_review_required'] is True and signature_info=={'signature_fields':1,'signed_values':1} and len(signature_objects)==1 and signature_objects[0]['covers_document_end'],'linearized active/navigation/signature mismatch')
             # Object budget already enforced.
@@ -2285,10 +2547,12 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
                 require(bool(text.strip()) == bool(text_pages), 'text extraction disagreement')
                 crosscheck = 'poppler_text_and_structure'
             require(sha(Path(path).read_bytes()) == expected_sha, 'sealed bytes differ')
-            return {'schema':'cannainsider-cloud-simple-pdf-preflight-v1','status':'development_preflight_completed','candidate_sha256':expected_sha,'candidate_size_bytes':len(raw),'qpdf_backend':qpdf_backend,'policy_sha256':policy_sha,'pages':pages,'decoded_streams':streams,'metadata_streams':metadata_streams,'decoded_bytes':total_decoded,'text_pages':text_pages,'revision_profile':revision_profile,'checks':['qpdf_check','pypdf_strict','pymupdf_no_repair',crosscheck,'sealed_exact_bytes']+(['qpdf_exact_linearization_warning_reviewed'] if linearized_proof else []),'navigation':{
+            return {'schema':'cannainsider-cloud-simple-pdf-preflight-v1','status':'development_preflight_completed','candidate_sha256':expected_sha,'candidate_size_bytes':len(raw),'qpdf_backend':qpdf_backend,'policy_sha256':policy_sha,'pages':pages,'decoded_streams':streams,'metadata_streams':metadata_streams,'decoded_bytes':total_decoded,'text_pages':text_pages,'revision_profile':ORDINARY_MAILTO_PROFILE if ordinary_mailto_enabled else revision_profile,'checks':['qpdf_check','pypdf_strict','pymupdf_no_repair',crosscheck,'sealed_exact_bytes']+(['qpdf_exact_linearization_warning_reviewed'] if linearized_proof else []),'navigation':{
                 **navigation,
                 **({'exact_mk69581_uri_profile':MK69581_URI_PROFILE} if mk69581_enabled else {}),
                 **({'exact_mk_annex_uri_profile':MK_ANNEX_URI_PROFILE} if mk_annex_uri_enabled else {}),
+                **({'exact_a06_uri_profile':A06_URI_PROFILE} if a06_uri_enabled else {}),
+                **({'ordinary_mailto_profile':ORDINARY_MAILTO_PROFILE} if ordinary_mailto_enabled else {}),
 
                 **({'exact_mv144_visible_signature_profile':MV144_PROFILE} if mv144_enabled else {}),
                 **({'reviewed_horizontal_rule_overlap_pixels':signed_proof['reviewed_horizontal_rule_overlap_pixels']}
