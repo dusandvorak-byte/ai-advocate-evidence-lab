@@ -124,7 +124,11 @@ def main():
     final_search=intent is not None and intent["schema"]==successor.FINAL_SEARCH_SCHEMA
     r498_ui=intent is not None and intent["schema"]==successor.R498_UI_SCHEMA
     r498_p2_ui=intent is not None and intent["schema"]==successor.R498_P2_UI_SCHEMA
-    final_contract=successor.final_search_contract() if final_search else successor.r498_ui_contract() if r498_ui else successor.r498_p2_ui_contract() if r498_p2_ui else None
+    out01=intent is not None and intent["schema"]==successor.OUT01_SCHEMA
+    final_contract=successor.final_search_contract() if final_search else successor.r498_ui_contract() if r498_ui else successor.r498_p2_ui_contract() if r498_p2_ui else successor.out01_contract() if out01 else None
+    if out01:
+        final_contract.require_protected_bound()
+        final_contract.authenticate_prior_builder(sync,evidence,receipt)
     if r498_ui:final_contract.authenticate_data_proof(sync,base_sha=intent["base_sha"])
     final_anchor=(final_contract.receipt_anchor(intent,receipt,receipt_bytes,authenticated_run=evidence.run_id) if final_contract is not None else None)
     def identity():
@@ -144,6 +148,7 @@ def main():
         seen={h:{} for h in sync.HOSTS}
         for (h,k,_),raw in zip(pairs,reads):seen[h][k]=raw
         final_contract.verify_public(final_anchor,seen)
+        if out01:out01_public=seen[sync.HOSTS[0]]
         if r498_p2_ui:
             sys.path.insert(0,str(repo/"ops/release-pipeline"))
             import publisher_r498_citations_review as citation
@@ -190,6 +195,9 @@ def main():
         projected=successor.projection(paths,intent,receipt,receipt_bytes,checked,
             lambda p:(repo/payload.GIT_PREFIX/p).read_bytes(),lambda p:(repo/"web"/p).read_bytes(),activation.git_file,
             read_base_source=lambda p:successor.read_blob(repo,intent["base_sha"],"web/"+p),authenticated_receipt_run=evidence.run_id if final_contract is not None else None)
+        if out01:
+            homes={p:{"source":(successor.read_blob(repo,intent["base_sha"],"web/"+p),(repo/"web"/p).read_bytes()),"payload":(checked(p),projected[p])} for p in final_contract.HOMES}
+            out01_hydrated=final_contract.hydration_replay(canonical=out01_public["canonical"],registry=out01_public["registry"],institutions=out01_public["institutions"],homes=homes,immutable_reader=activation.git_file)
         if r498_p2_ui:
             homes={p:{"source":(successor.read_blob(repo,intent["base_sha"],"web/"+p),(repo/"web"/p).read_bytes()),"payload":(checked(p),projected[p])} for p in final_contract.HOMES}
             hydrated_count=final_contract.hydration_replay(canonical=hydrated_before["canonical"],target=hydrated_target,registry=hydrated_before["registry"],institutions=hydrated_before["institutions"],homes=homes,immutable_reader=activation.git_file)
@@ -203,6 +211,9 @@ def main():
     if r498_p2_ui:
         proof.update(hydration_replay_count=hydrated_count,text_bytes=2095031)
         final_contract.verify_audit_proof(proof,scope,payload.digest(data),intent["public_transport"])
+    if out01:
+        proof.update(out01_part_count=6,out01_logical_rows=final_contract.PINS["logical_rows"],out01_hydration_replay_count=out01_hydrated,text_bytes=final_contract.PINS["text_bytes"])
+        final_contract.verify_audit_proof(proof,scope,payload.digest(data),final_anchor)
     with args.proof.open("x",encoding="utf-8") as f:json.dump(proof,f,separators=(",",":"),sort_keys=True)
     print("verified_editorial_scope",len(projected) if intent is not None else len(payload.PATHS),payload.digest(data))
 

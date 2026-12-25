@@ -202,6 +202,29 @@ jobs:
               except (subprocess.SubprocessError,ValueError,IndexError):
                   return False
 
+          # Finite reviewed OUT01 code-only bootstrap: no legacy artifact or authorization.
+          OUT01_BOOTSTRAP_BASE = "3dc41e653d3c33432d2c5e0eddb3687f109b8803"
+          OUT01_BOOTSTRAP_DELTA = "4f0d786a644a384c7c5bfffc37dbc105e65475b0c5f66924d04d185aa0e7553d"
+          def exact_out01_bootstrap(before, after):
+              if before!=OUT01_BOOTSTRAP_BASE or not re.fullmatch(r"[a-f0-9]{40}",after):return False
+              expected=('.github/workflows/trusted-pdf-shard-diagnostic.yml', 'cannainsider3/activate-public-mirror.py', 'cannainsider3/editorial-out01-contract.py', 'cannainsider3/editorial-retained-successor.py', 'cannainsider3/prepare-retained-editorial-audit.py', 'cannainsider3/test_editorial_out01_contract.py')
+              def git(*args):return subprocess.check_output(["git",*args],stderr=subprocess.DEVNULL,timeout=10)
+              try:
+                  if git("rev-parse",after+"^1").strip()!=before.encode():return False
+                  changed=git("diff","--name-only","--no-renames","-z",before,after).split(b"\0")[:-1]
+                  if len(changed)!=len(expected) or set(changed)!={p.encode() for p in expected}:return False
+                  rows=[]
+                  for path in sorted(expected):
+                      entry=git("ls-tree","-z",after,"--",path)
+                      if not re.fullmatch(rb"100644 blob [a-f0-9]{40}\t"+re.escape(path.encode())+b"\0",entry):return False
+                      payload=git("show",after+":"+path)
+                      if path==EDITORIAL_WORKFLOW:
+                          payload,n=re.subn(rb'(?m)^          OUT01_BOOTSTRAP_DELTA = "[0-9a-f]{64}"$',b'          OUT01_BOOTSTRAP_DELTA = "'+b'0'*64+b'"',payload)
+                          if n!=1:return False
+                      rows.append([path,hashlib.sha256(payload).hexdigest()])
+                  return hashlib.sha256(json.dumps(rows,ensure_ascii=True,separators=(",",":")).encode()).hexdigest()==OUT01_BOOTSTRAP_DELTA
+              except (subprocess.SubprocessError,ValueError,IndexError):return False
+
           before,after=os.environ.get("BEFORE",""),os.environ["AFTER"]
           # This branch can only skip a legacy audit, never mint a release
           # artifact; the existing protected manual job verifies the prior
@@ -222,7 +245,7 @@ jobs:
                       with tempfile.TemporaryDirectory(prefix="trusted-parent-editorial-") as directory:
                           router=Path(directory)/"editorial-retained-successor.py"
                           router.write_bytes(trusted)
-                          for leaf in ("editorial-final-search-contract.py","editorial-r498-ui-contract.py","editorial-r498-p2-ui-contract.py"):
+                          for leaf in ("editorial-final-search-contract.py","editorial-r498-ui-contract.py","editorial-r498-p2-ui-contract.py","editorial-out01-contract.py"):
                               path="cannainsider3/"+leaf
                               entry=subprocess.check_output(["git","ls-tree","-z",before,"--",path],
                                                             stderr=subprocess.DEVNULL,timeout=10)
@@ -256,7 +279,7 @@ jobs:
               except (subprocess.SubprocessError,ValueError,KeyError,IndexError):
                   pass
           skip = (os.environ["GITHUB_EVENT_NAME"] == "push"
-                  and (exact_retained_editorial_push(before,after) or exact_retained_editorial_bootstrap(before,after) or exact_catalog_bootstrap(before,after) or exact_r81_bootstrap(before,after) or successor_push or date_push or cloud_only_push(before,after)))
+                  and (exact_retained_editorial_push(before,after) or exact_retained_editorial_bootstrap(before,after) or exact_catalog_bootstrap(before,after) or exact_r81_bootstrap(before,after) or exact_out01_bootstrap(before,after) or successor_push or date_push or cloud_only_push(before,after)))
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
               out.write("audit_required=" + ("false" if skip else "true") + "\n")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
@@ -353,8 +376,25 @@ jobs:
       - name: Verify R8.1 exact retained and scroll guards
         if: ${{ hashFiles('cannainsider3/test_r81_home_layout.py') != '' }}
         run: |
-          (cd cannainsider3 && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -q test_retained_editorial test_retained_editorial_successor test_retained_editorial_cover test_r81_home_layout test_editorial_r498_ui_contract test_editorial_r498_p2_ui_contract)
+          (cd cannainsider3 && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -q test_retained_editorial test_retained_editorial_successor test_retained_editorial_cover test_r81_home_layout test_editorial_r498_ui_contract test_editorial_r498_p2_ui_contract test_editorial_out01_contract)
           node --test cannainsider3/global-scroll.test.mjs
+
+      - name: Optional exact OUT01 desktop and mobile browser acceptance
+        if: ${{ hashFiles('test/out01-browser-acceptance.py') != '' }}
+        shell: bash
+        env:
+          R81_HEAD: ${{ github.event.pull_request.head.sha }}
+          R81_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          before="$(git merge-base "$R81_BASE" "$R81_HEAD")"
+          if ! git diff --name-only "$before" "$R81_HEAD" -- test/out01-browser-acceptance.py | grep -Fxq test/out01-browser-acceptance.py; then
+            echo "OUT01 browser harness not in this reviewed delta."
+            exit 0
+          fi
+          # Exit 2 = HOLD (not a green synthetic pass). No upload, install or credential.
+          python3 test/out01-browser-acceptance.py --repo .
+
 
   retained-editorial:
     needs: route
@@ -375,7 +415,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$PRIOR_RECEIPT" =~ ^[1-9][0-9]*$ ]]
-          (cd cannainsider3 && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -q test_retained_editorial test_retained_editorial_successor test_retained_editorial_cover test_editorial_r498_ui_contract test_editorial_r498_p2_ui_contract)
+          (cd cannainsider3 && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -q test_retained_editorial test_retained_editorial_successor test_retained_editorial_cover test_editorial_r498_ui_contract test_editorial_r498_p2_ui_contract test_editorial_out01_contract)
           if [[ -f cannainsider3/test_r81_home_layout.py ]]; then (cd cannainsider3 && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -q test_r81_home_layout); node --test cannainsider3/global-scroll.test.mjs; fi
           if [[ -d ops/release-pipeline/r8.1-authored ]]; then
             npm install --prefix "$RUNNER_TEMP/r81-esbuild" --no-audit --no-fund --save-exact --ignore-scripts esbuild@0.28.2
