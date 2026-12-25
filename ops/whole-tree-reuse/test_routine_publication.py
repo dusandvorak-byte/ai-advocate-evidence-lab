@@ -16,6 +16,71 @@ class RoutineTests(unittest.TestCase):
         self.s="project-memory/documents-2026-supplement-2026-12-15.json"
         self.p="web/documents/2026-12-15/approved-copy.pdf"
         self.delta=[("A",self.s),("A",self.p),("M",r.MANIFEST),("M",r.TRANSLATIONS)]
+    def test_exact_html19_540_verified_successor_only(self):
+        base,reset,source,auth=(r.HTML19_540_AUDIT_BASE,r.HTML19_540_RESET,
+                               r.HTML19_540_SOURCE,r.HTML19_540_AUTH)
+        head="f"*40
+        raw=b'{"synthetic_capsule":true}\n'
+        digest=r.sha(raw)
+        approval={"schema_version":1,"authorization_scope":"publish-cannainsider-capsule",
+                  "authorized":True,"authorized_target_sha":source,"capsule_sha256":digest}
+        parents={reset:base,source:reset,auth:source}
+        diffs={(base,reset):list(r.HTML19_REMOVE),(reset,source):list(r.HTML19_JSON),
+               (source,auth):list(r.HTML19_540_AUTH_DELTA),(base,source):[]}
+        delta=list(r.HTML19_540_AUTH_DELTA)+list(r.FINAL_SEARCH_540_ROUTE_DELTA)
+        def run(changes=delta,bad_blob=None,bad_mode=None,bad_parent=None,bad_diff=None,
+                proof=raw,appr=approval,extra=False,prior=base):
+            def git(*args):
+                if args[:4]==("rev-list","--parents","-n","1"):
+                    ref=args[-1];return (ref+" "+("0"*40 if ref==bad_parent else parents[ref])+"\n").encode()
+                if args[:3]==("rev-list","--reverse","--topo-order"):
+                    return ("\n".join([reset,source,auth]+(["e"*40] if extra else []))+"\n").encode()
+                if args[0]=="diff":
+                    pair=args[-2:];rows=list(diffs[pair])
+                    if pair==bad_diff:rows.append(("M","web/unreviewed.pdf"))
+                    return b"\0".join(v.encode() for row in rows for v in row)+b"\0" if rows else b""
+                if args[0]=="show":
+                    return proof if args[-1]==auth+":"+r.PUBLISHER_CAPSULE else json.dumps(appr).encode()
+                if args[0]=="ls-tree":
+                    ref,rel=args[1],args[-1]
+                    if ("A",rel) in r.HTML19_JSON:h=None if ref==reset else r.HTML19_JSON[("A",rel)][1]
+                    elif ("M",rel) in r.HTML19_540_AUTH_DELTA:h=r.HTML19_540_AUTH_DELTA[("M",rel)][0 if ref in (base,source,reset) else 1]
+                    else:h=r.FINAL_SEARCH_540_ROUTE_DELTA[("M",rel)][0 if ref in (base,source,reset,auth) else 1]
+                    if (ref,rel)==bad_blob:h="0"*40
+                    mode="120000" if (ref,rel)==bad_mode else "100644"
+                    return f"{mode} blob {h}\t{rel}\n".encode() if h else b""
+                raise AssertionError(args)
+            with patch.object(r,"git",side_effect=git),patch.object(r,"HTML19_540_CAPSULE_SHA",digest):
+                actual=r.reviewed_html19_540_handoff(prior,head,changes)
+                if actual:
+                    self.assertEqual(r.verified_publisher_handoff(prior,head,changes),actual)
+                route=r.reviewed_publisher_technical_paths(prior,head,changes)
+                return actual,route
+        auth_paths=frozenset(p for _,p in r.HTML19_540_AUTH_DELTA)
+        route_paths=frozenset(p for _,p in r.FINAL_SEARCH_540_ROUTE_DELTA)
+        self.assertEqual(run(),(auth_paths,route_paths))
+        self.assertEqual(r.route_delta(delta,verified_publisher_paths=auth_paths|route_paths)[1][:2],(set(),set()))
+        # Exact paths must not be enough without authenticated identities.
+        for pair in diffs:self.assertFalse(run(bad_diff=pair)[0])
+        for ref in parents:self.assertFalse(run(bad_parent=ref)[0])
+        self.assertFalse(run(extra=True)[0])
+        self.assertFalse(run(prior="d"*40)[0])
+        self.assertFalse(run(proof=raw+b"x")[0])
+        self.assertFalse(run(appr={**approval,"authorized":False})[0])
+        self.assertFalse(run(appr={**approval,"schema_version":True})[0])
+        self.assertFalse(run(changes=delta+[("A",r.PUBLISHER_SOURCE+"unreviewed.pdf")])[0])
+        for status,path in r.HTML19_540_AUTH_DELTA:
+            self.assertFalse(run(changes=[v for v in delta if v!=(status,path)])[0])
+            for ref in (base,source,auth,head):
+                self.assertFalse(run(bad_blob=(ref,path))[0])
+                self.assertFalse(run(bad_mode=(ref,path))[0])
+        for status,path in r.FINAL_SEARCH_540_ROUTE_DELTA:
+            self.assertFalse(run(changes=[v for v in delta if v!=(status,path)])[1])
+            self.assertFalse(run(bad_blob=(head,path))[1])
+            self.assertFalse(run(bad_mode=(head,path))[1])
+        with self.assertRaisesRegex(ValueError,"non-append source change"):
+            r.route_delta(delta+[("M","web/unreviewed.pdf")],verified_publisher_paths=auth_paths|route_paths)
+
     def test_exact_owner_manual_cache_seed_transport_only(self):
         base=r.OWNER_MANUAL_CACHE_SEED_BASE; head="f"*40
         path="scripts/routine_publication.py"

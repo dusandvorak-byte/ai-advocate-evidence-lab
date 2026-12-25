@@ -215,10 +215,29 @@ jobs:
                   try:
                       trusted=subprocess.check_output(["git","show",before+":cannainsider3/editorial-retained-successor.py"],
                                                       stderr=subprocess.DEVNULL,timeout=10)
-                      namespace={}
-                      exec(compile(trusted,"protected-before-editorial-successor","exec"),namespace)
-                      successor_push=namespace["approved_push"](Path("."),before,after)
-                  except (subprocess.SubprocessError,ValueError,KeyError):
+                      # The parent successor now imports its adjacent exact
+                      # final-search contract. Materialize only immutable
+                      # parent blobs, never a proposed checkout module.
+                      import tempfile
+                      with tempfile.TemporaryDirectory(prefix="trusted-parent-editorial-") as directory:
+                          router=Path(directory)/"editorial-retained-successor.py"
+                          router.write_bytes(trusted)
+                          path="cannainsider3/editorial-final-search-contract.py"
+                          entry=subprocess.check_output(["git","ls-tree","-z",before,"--",path],
+                                                        stderr=subprocess.DEVNULL,timeout=10)
+                          if entry:
+                              if not re.fullmatch(rb"100644 blob [a-f0-9]{40}\t"+re.escape(path.encode())+rb"\0",entry):
+                                  raise ValueError("unapproved parent editorial contract mode")
+                              body=subprocess.check_output(["git","show",before+":"+path],
+                                                           stderr=subprocess.DEVNULL,timeout=10)
+                              oid=hashlib.sha1(b"blob "+str(len(body)).encode()+b"\0"+body).hexdigest().encode()
+                              if entry!=b"100644 blob "+oid+b"\t"+path.encode()+b"\0":
+                                  raise ValueError("parent editorial contract identity differs")
+                              router.with_name("editorial-final-search-contract.py").write_bytes(body)
+                          namespace={"__file__":str(router)}
+                          exec(compile(trusted,"protected-before-editorial-successor","exec"),namespace)
+                          successor_push=namespace["approved_push"](Path("."),before,after)
+                  except (subprocess.SubprocessError,ValueError,KeyError,OSError,NameError):
                       pass
           date_push=False
           if os.environ["GITHUB_EVENT_NAME"]=="push" and re.fullmatch(r"[a-f0-9]{40}",before):

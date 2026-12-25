@@ -1168,6 +1168,63 @@ def verified_a11_handoff(base,head,changes,commit,parent,raw_capsule,raw_auth,ca
     return A11_LINEAGE_PATHS
 
 
+# Exact #540 authenticated metadata-only successor. These pins classify its
+# already-verified Git lineage for the ordinary PDF audit, never authorize
+# production, accept new metadata, or substitute for the protected receipt.
+HTML19_540_AUDIT_BASE = "aa2542d1900872f745317ebb98b03f90355300b2"
+HTML19_540_RESET = "7b6d4990b7cb0c1c09b4585a10dbdb4cc31d3084"
+HTML19_540_SOURCE = "aaf1aa7088215b23ea223e5828f7f93207b23c31"
+HTML19_540_AUTH = "1877c57fae64b549cf6f3444156391c464d81ec3"
+HTML19_540_AUTH_DELTA = {
+    ("M", PUBLISHER_AUTH): ("b82ffc41200ee88bee629d461d66959b0cd0d59b", "8e1fdfdc83fa6b07049c0db3f1f561ef81750369"),
+    ("M", PUBLISHER_CAPSULE): ("aa2fe3f8f690799f632b5b44bf04ea38034a51e6", "e50dc1649323581bf58c5a1fc811f671b2d88fea"),
+}
+HTML19_540_CAPSULE_SHA = "afa13877758b92cdeeac704fd5dbc8e55e71ae76177650f19d1a04c37da65375"
+FINAL_SEARCH_540_ROUTE_DELTA = {
+    ("M", ".github/workflows/trusted-pdf-shard-diagnostic.yml"): ("718f3d5aa5175864748b87fac92ec759f1c26257", "55effec980248009ea0189865d2ed39ce0ecef03"),
+    ("M", "cannainsider3/test_final_search_transport.py"): ("c514d9973cd2fd3f3d32962797dd779a99438668", "d4ae1b91f556e67a3a8cd4fa10ca6a5199660a47"),
+}
+
+def reviewed_html19_540_handoff(base,head,changes):
+    """Precisely the immutable #409 -> #540 net authorization; no waiver."""
+    if base != HTML19_540_AUDIT_BASE or not SHA.fullmatch(head):
+        return frozenset()
+    relevant=[v for v in changes if v[1] in (PUBLISHER_AUTH,PUBLISHER_CAPSULE) or v[1].startswith(PUBLISHER_SOURCE)]
+    if len(relevant)!=2 or set(relevant)!=set(HTML19_540_AUTH_DELTA):
+        return frozenset()
+    try:
+        # All intermediate source mutations are exactly the known reset/re-add.
+        commits=git("rev-list","--reverse","--topo-order",base+".."+head,"--",
+                    PUBLISHER_AUTH,PUBLISHER_CAPSULE,PUBLISHER_SOURCE).decode().splitlines()
+        if commits!=[HTML19_540_RESET,HTML19_540_SOURCE,HTML19_540_AUTH]:
+            return frozenset()
+        for before,after,pins in (
+            (base,HTML19_540_RESET,HTML19_REMOVE),
+            (HTML19_540_RESET,HTML19_540_SOURCE,HTML19_JSON),
+            (HTML19_540_SOURCE,HTML19_540_AUTH,HTML19_540_AUTH_DELTA),
+        ):
+            delta=changes_between(before,after)
+            if (git("rev-list","--parents","-n","1",after).decode().split()!=[after,before]
+                    or len(delta)!=len(pins) or set(delta)!=set(pins)
+                    or not exact_reviewed_delta(before,after,delta,pins)):
+                return frozenset()
+        if changes_between(base,HTML19_540_SOURCE) or not exact_reviewed_delta(base,head,relevant,HTML19_540_AUTH_DELTA):
+            return frozenset()
+        # Verify the exact raw approved capsule and its single immediate-child
+        # authorization, not merely a matching mode or an untrusted JSON field.
+        raw=git("show",HTML19_540_AUTH+":"+PUBLISHER_CAPSULE)
+        if sha(raw)!=HTML19_540_CAPSULE_SHA:
+            return frozenset()
+        auth=json.loads(git("show",HTML19_540_AUTH+":"+PUBLISHER_AUTH))
+        expected={"schema_version":1,"authorization_scope":"publish-cannainsider-capsule",
+                  "authorized":True,"authorized_target_sha":HTML19_540_SOURCE,
+                  "capsule_sha256":HTML19_540_CAPSULE_SHA}
+        if auth!=expected or type(auth["schema_version"]) is not int or auth["authorized"] is not True:
+            return frozenset()
+    except (OSError,ValueError,TypeError,UnicodeError,subprocess.SubprocessError):
+        return frozenset()
+    return frozenset(rel for _,rel in relevant)
+
 def verified_publisher_handoff(base,head,changes):
     """Return only paths proven by the existing Publisher capsule contract.
 
@@ -1178,6 +1235,10 @@ def verified_publisher_handoff(base,head,changes):
     relevant={rel for _,rel in changes if rel in (PUBLISHER_AUTH,PUBLISHER_CAPSULE) or rel.startswith(PUBLISHER_SOURCE)}
     if not relevant:
         return frozenset()
+    known_html19=reviewed_html19_540_handoff(base,head,changes)
+    if known_html19:
+        require(known_html19==relevant,"HTML19 exact historical handoff scope differs")
+        return known_html19
     capsule_contract=import_at("publisher_capsule_contract",ROOT/"ops/release-pipeline/publisher_capsule.py")
     commits=git("rev-list","--reverse","--topo-order",base+".."+head,"--",PUBLISHER_AUTH,PUBLISHER_CAPSULE,PUBLISHER_SOURCE).decode().splitlines()
     require(commits,"Publisher paths changed without a transaction")
@@ -1360,6 +1421,10 @@ def reviewed_publisher_technical_paths(base,head,changes):
                      and exact_reviewed_delta(base,head,changes,{(status,rel):reviewed[(status,rel)]}))
     if exact_reviewed_delta(base,head,changes,WEB_ONLY_READBACK_DELTA):
         paths|=frozenset(rel for _,rel in WEB_ONLY_READBACK_DELTA)
+    # Both immutable-parent loader and its regression must be the exact
+    # reviewed pair; ordinary scanner/finalizer gates still run.
+    if base in (HTML19_540_AUDIT_BASE,HTML19_540_AUTH) and exact_reviewed_delta(base,head,changes,FINAL_SEARCH_540_ROUTE_DELTA):
+        paths|=frozenset(rel for _,rel in FINAL_SEARCH_540_ROUTE_DELTA)
     return paths
 
 
