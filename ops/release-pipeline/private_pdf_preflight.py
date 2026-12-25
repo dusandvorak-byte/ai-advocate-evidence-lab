@@ -2286,6 +2286,177 @@ def c2pa_check_attachments(inventory):
         'streams':{'/F':{'checksum':None,'creationdate':None,'mimetype':'application/c2pa','modificationdate':None}}}},
         'exact C2PA QPDF attachment disagreement')
 
+# Individually pinned B10; only exact original, five strict sealed native revisions.
+B10_PROFILE = "exact_msp898_17_five_classic_visible_signature_v1"
+B10_SHA = "e82a59f64ca1aa6ee3cac27b60a64fbe6e281b1646e44605476a08e892d6e0d4"
+B10_REVISIONS = ((269446, 267689, '0726deca9cb5c86b5631c8295ebf50d82c7453498420e1ec6ac5bc0033cafad5', 'e74c079c1565dd9f2cac655fa3e8d885760b3481c4e3df66807b3a2a512e8b6d', (4,), 80, 701095, 78), (279303, 279095, '006a0f4ae08c7c08c74ca13123f35590ac1fc54a625688dfd603867613fe0ae3', '1307bcfe3d1672ff424a0f088d309887c08317edb20b318391f43c24075abdda', (4,), 80, 703633, 78), (289925, 289571, '0feb0eb94da04f961a134af378bc9187e3e817795a068d1aab4b911d5dfa0fba', '3b97bf18fecc21d2a3c3a7988eef18793db907260e6969e6b649ec2dfa916020', (4, 80), 87, 703633, 84), (312680, 312406, 'b844ec679661cd6c61084fa429de6ac89badfc2081e3ad964198f716baacaf47', 'ccbc884fdf6b426da6f2cd65093b038865334d7bd3123ca5f55db9eebb5a3824', (4, 80, 87), 90, 703633, 86), (392023, 391394, 'e82a59f64ca1aa6ee3cac27b60a64fbe6e281b1646e44605476a08e892d6e0d4', '2e77befd5e3a1bfe1aab0cadc35562885fb0ff73b5710f64ab4a2c8553f0392d', (4, 80, 87), 104, 959882, 100))
+B10_SIGS = [{"xref":88,"byte_range":[0,299898,312130,550],"covers_document_end":False},
+            {"xref":90,"byte_range":[0,323275,356045,35978],"covers_document_end":True}]
+
+def b10_exact_revision_proof(raw, profile):
+    # A pinned graph is an integrity proof, not a certificate trust proof.
+    require(sha(raw)==B10_SHA and len(raw)==392023, 'B10 exact identity')
+    boundaries=list(re.finditer(rb'(?:\A|(?<=[\r\n]))startxref[ \t]*[\r\n]+[ \t]*(\d+)[ \t]*[\r\n]+%%EOF[ \t]*(?:\r\n|\r|\n|\Z)',raw))
+    require([(m.end(),int(m.group(1))) for m in boundaries]==[(r[0],r[1]) for r in B10_REVISIONS], 'B10 exact revision boundaries')
+    earlier=None;previous_xref=None;proof=[]
+    try:
+        for ordinal,(end,off,prefix_sha,graph_sha,absent,n,decoded_bytes,refs) in enumerate(B10_REVISIONS):
+            prefix=raw[:end]
+            require(sha(prefix)==prefix_sha and prefix[off:off+4]==b'xref','B10 exact prefix/classic xref')
+            reader=PdfReader(io.BytesIO(prefix),strict=True)
+            doc=fitz.open(stream=prefix,filetype='pdf')
+            try:
+                require(not reader.is_encrypted and not doc.is_encrypted and not doc.is_repaired
+                        and len(reader.pages)==len(doc)==6<=profile["max_pages"]
+                        and doc.xref_length()==n<=profile["max_objects"], 'B10 parser/page/object disagreement')
+                require(doc.xref_get_key(-1,'Prev')==(('null','null') if previous_xref is None else ('int',str(previous_xref))),'B10 exact Prev')
+                require(not doc.embfile_count() and not doc.get_ocgs(), 'B10 embedded/optional content')
+                offsets=reader.xref.get(0,{})
+                require(not reader.xref_objStm and set(offsets)==set(range(1,n))-set(absent)
+                        and len(offsets)==refs,'B10 independent strict sparse xref')
+                # Only three fixed slots may be absent, and only if strict
+                # pypdf and the pinned prefix agree. Native QPDF must agree later.
+                graph={};total=0
+                for i in range(1,n):
+                    if i in absent:
+                        try:o=doc.xref_object(i,compressed=True)
+                        except RuntimeError:o='null'
+                        require(o in ('','null'),'B10 absent slot became an object')
+                        continue
+                    o=doc.xref_object(i,compressed=True);require(o and o!='null','B10 indexed object missing')
+                    keys=set(doc.xref_get_keys(i))
+                    names={re.sub(r'#([0-9A-Fa-f]{2})',lambda m:chr(int(m.group(1),16)),v)
+                           for v in re.findall(r'/([^\s/<>()\[\]{}%]+)',o)}
+                    require(not (keys & ACTIVE_KEYS) and not (names & ACTIVE_KEYS)
+                            and not ({'/'+v for v in names}&ACTIVE_VALUES),'B10 historical active object')
+                    st=doc.xref_stream_raw(i) if doc.xref_is_stream(i) else b''
+                    de=doc.xref_stream(i) if doc.xref_is_stream(i) else b''
+                    total+=len(de);require(total<=profile["max_decoded_bytes"],'B10 decoded budget')
+                    graph[i]={"dict_sha256":sha(o.encode()),"raw_stream_sha256":sha(st),"decoded_sha256":sha(de),
+                              "type":doc.xref_get_key(i,'Type')[1],"subtype":doc.xref_get_key(i,'Subtype')[1],
+                              "raw_size":len(st),"decoded_size":len(de)}
+                require(total==decoded_bytes and sha(json.dumps(graph,sort_keys=True,separators=(',',':'),ensure_ascii=False).encode())==graph_sha,'B10 exact graph/streams')
+                require(check_raw_pdf_actions(reader,profile["max_objects"])=={"raw_pdf_action_checks_completed":True,"raw_pdf_action_checks":6,"raw_pdf_references":refs},'B10 historical actions')
+                nav=check_navigation(doc)
+                require(nav=={"https_links":0,"outline_entries":3,"signature_widgets":[0,0,1,1,2][ordinal],
+                              "uri_context_review_required":False,"signature_trust_review_required":ordinal>=2},'B10 historical navigation')
+                form=reader.trailer['/Root'].get('/AcroForm')
+                require((form is None and ordinal<2) or (form is not None and
+                        check_signature_fields(form,len(prefix))=={"signature_fields":[0,0,1,1,2][ordinal],"signed_values":int(ordinal==4)}),'B10 historical signature fields')
+                sigs=signature_inventory(doc,len(prefix),verified_absent=absent)
+                expect=[] if ordinal<3 else ([{**B10_SIGS[0],"covers_document_end":True}] if ordinal==3 else B10_SIGS)
+                require(sigs==expect,'B10 exact signature ranges')
+                if ordinal>=3:
+                    perms=reader.trailer['/Root']['/Perms'];require(set(perms)=={'/UR3'} and signed_xref_ref(perms.raw_get('/UR3'))==88,'B10 Adobe usage-rights binding')
+                    sig=perms['/UR3'];require(str(sig['/SubFilter'])=='/adbe.pkcs7.detached','B10 usage-rights signature kind')
+                if ordinal==4:
+                    finalform=reader.trailer['/Root']['/AcroForm'];fields=[a.get_object() for a in finalform['/Fields']]
+                    vals=[signed_xref_ref(v.raw_get('/V')) for v in fields if '/V' in v and isinstance(v.raw_get('/V'),IndirectObject)]
+                    require(vals==[90],'B10 actual signer distinct from UR3')
+                    require(str(fields[-1]['/V']['/SubFilter'])=='/adbe.pkcs7.detached','B10 actual signer kind')
+                for i,p in enumerate(doc):
+                    require(not list(p.annots() or []) and 0<p.rect.width<=10000 and 0<p.rect.height<=10000
+                            and p.rect.width*p.rect.height<=20000000,'B10 page bounds/annotation')
+                    if earlier is None:continue
+                    a=earlier[i];require(a.rect==p.rect and a.rotation==p.rotation,'B10 historical page geometry')
+                    require(a.get_pixmap(annots=False,alpha=False).samples==p.get_pixmap(annots=False,alpha=False).samples,'B10 underlying page changed')
+                    x=a.get_pixmap(alpha=False);y=p.get_pixmap(alpha=False)
+                    if ordinal!=4 or i!=5:
+                        require(x.samples==y.samples and a.get_text()==p.get_text(),'B10 historical rendered page changed')
+                    else:
+                        w=list(p.widgets() or []);require(len(w)==1 and w[0].xref==97 and w[0].field_type_string=='Signature','B10 visible widget')
+                        rect=w[0].rect;require(rect==fitz.Rect(330,706.9199829101562,540,776.9199829101562),'B10 exact visible widget rectangle')
+                        require(set(a.get_pixmap(clip=rect,alpha=False).samples)=={255},'B10 prior widget region not white')
+                        ox,oy,ex,ey=rect.irect;old=x.samples;new=y.samples;nchanged=0
+                        for py in range(x.height):
+                            start=py*x.width*3;stop=start+x.width*3
+                            if oy<=py<ey:
+                                left=start+ox*3;right=start+ex*3
+                                require(old[start:left]==new[start:left] and old[right:stop]==new[right:stop],'B10 pixels outside widget')
+                                nchanged+=sum(old[q:q+3]!=new[q:q+3] for q in range(left,right,3))
+                            else:require(old[start:stop]==new[start:stop],'B10 pixels outside widget')
+                        require(nchanged==4471,'B10 exact visible delta')
+                        old_words={(v[:4],v[4]) for v in a.get_text('words')}
+                        new_words={(v[:4],v[4]) for v in p.get_text('words')}
+                        require(old_words<=new_words and all(rect.contains(fitz.Rect(v[0])) for v in new_words-old_words),'B10 signature text outside widget')
+                proof.append((end,dict(offsets),tuple(absent)))
+                previous_xref=off
+            except BaseException:doc.close();raise
+            if earlier is not None:earlier.close()
+            earlier=doc
+    finally:
+        if earlier is not None:earlier.close()
+    return proof
+
+# Exactly the two immutable intermediate prefixes with one independently
+# verified classic trailer Size warning each. Final and every other prefix
+# remain strict exit 0 without stderr. Never use as general warning adapter.
+B10_WARNING_PREFIXES = {279303:(81,79),289925:(88,86)}
+B10_OFFSET_MAP_SHA={
+  269446:'5fac6459d1c8bd6aba607b3d9684a0791a1a34f57bda6b5bd39fee0e3fe183e5',
+  279303:'4c11a22314167419a07468d9625f9e2224da8cb4c93eb0a121ef4fb1e9dee1bb',
+  289925:'8a2055f257f72d77c6629cbd768ba3799dce53c6753e70098a58e40c8bbeafa3',
+  312680:'17454520408dd7c437411b0bccd0427324522f375fedf05fbe64d8d5dcf6d42a',
+  392023:'a00bd1511342207b62889f4e86ae3df25ee0a3943cc9694e5100713997ce1572'}
+B10_WARNING_PREFIX_ROWS = [
+    {"prefix_bytes":279303,"prefix_sha256":B10_REVISIONS[1][2],"qpdf_exit_code":3,
+     "reported_size":81,"highest_indexed":79,"warning_count":1},
+    {"prefix_bytes":289925,"prefix_sha256":B10_REVISIONS[2][2],"qpdf_exit_code":3,
+     "reported_size":88,"highest_indexed":86,"warning_count":1},
+]
+
+def b10_qpdf_result(code,stdout,stderr,path,end,offsets):
+    match=[r for r in B10_REVISIONS if r[0]==end]
+    require(len(match)==1 and sha(Path(path).read_bytes())==match[0][2]
+            and set(offsets)==set(range(1,match[0][5]))-set(match[0][4])
+            and sha(json.dumps(offsets,sort_keys=True,separators=(',',':')).encode())==B10_OFFSET_MAP_SHA[end],
+            'B10 QPDF result exact prefix or inventory identity')
+    if end not in B10_WARNING_PREFIXES:
+        require(code==0 and not stderr.strip(),'B10 strict QPDF rejected or warned')
+        return stdout
+    reported,highest=B10_WARNING_PREFIXES[end]
+    require(max(offsets)==highest and reported==highest+2,'B10 expected sparse Size warning inventory')
+    expected=(f"WARNING: {path}: reported number of objects ({reported}) is not one plus the highest object number ({highest})\n"
+              "qpdf: operation succeeded with warnings\n").encode()
+    require(code==3 and stderr==expected,'B10 unexpected exact prefix diagnostic')
+    return stdout
+
+def b10_native_proof(raw, proof, seals):
+    import fcntl
+    require(sha(raw)==B10_SHA and len(proof)==5,'B10 native proof exact identity')
+    checked=[]
+    for end,offsets,absent in proof:
+        fd=os.memfd_create('cannainsider-b10-prefix',os.MFD_ALLOW_SEALING|getattr(os,'MFD_CLOEXEC',0))
+        try:
+            with os.fdopen(os.dup(fd),'wb') as f:f.write(raw[:end])
+            fcntl.fcntl(fd,getattr(fcntl,'F_ADD_SEALS',1033),seals)
+            require(fcntl.fcntl(fd,getattr(fcntl,'F_GET_SEALS',1034))&seals==seals,'B10 prefix not sealed')
+            path=f'/proc/{os.getpid()}/fd/{fd}'
+            require(Path(path).read_bytes()==raw[:end],'B10 sealed bytes mismatch')
+            # Same bounded runner as ordinary QPDF. A warning is not a strict
+            # PASS, and the exact message is admitted only after graph proof.
+            def invoke(args):
+                return b10_qpdf_result(*run_bounded(['qpdf',*args,path],timeout=30,
+                    stdout_limit=16*1024*1024,stderr_limit=1024*1024),path,end,offsets)
+            invoke(['--check'])
+            rows={}
+            for line in invoke(['--show-xref']).decode('ascii').splitlines():
+                m=re.fullmatch(r'(\d+)/0: uncompressed; offset = (\d+)',line)
+                require(m is not None,'B10 unexpected QPDF xref row')
+                i,offset=map(int,m.groups());require(i not in rows,'B10 duplicate QPDF row');rows[i]=offset
+            require(rows==offsets and not set(rows)&set(absent),'B10 native strict xref mismatch')
+            require(invoke(['--show-npages']).strip()==b'6','B10 native prefix page count')
+            inv=json.loads(invoke(['--json','--json-key=attachments']))
+            require(inv.get('version')==2 and inv.get('attachments')=={},'B10 native prefix attachments')
+            checked.append(end)
+        finally:os.close(fd)
+    require(checked==[r[0] for r in B10_REVISIONS],'B10 native checked exact revision set')
+    return {"b10_native_prefix_count":5,"b10_strict_native_prefix_count":3,
+            "b10_exact_warning_prefixes":B10_WARNING_PREFIX_ROWS,
+            "b10_warning_prefix_count":2,"b10_warning_native_command_count":8,
+            "b10_final_qpdf_exit_code":0,"b10_final_qpdf_strict_pass":True}
+
+
 def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
                       policy_sha, policy_path=POLICY, qpdf_library=None,
                       development_without_poppler=False, publisher_poppler_free=False):
@@ -2333,10 +2504,20 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
         and MV144_PROFILE in profile.get('revision_profiles',[]))
     if expected_sha==MV144_SHA:
         require(mv144_enabled and declared_pages==1,'MV144 exact profile not authorized by bound policy')
+    b10_enabled=(publisher_poppler_free and expected_sha==B10_SHA
+        and profile.get('exact_b10_five_revision_profile')==B10_PROFILE
+        and profile.get('exact_b10_size_warning_profile')=='exact_two_b10_immutable_prefix_size_warnings_v1'
+        and B10_PROFILE in profile.get('revision_profiles',[]))
+    if expected_sha==B10_SHA:
+        require(b10_enabled and declared_pages==6,'B10 exact policy not authorized')
     try:
+        if b10_enabled: raise ValueError('B10 exact profile')
         revision_profile, prefix = revision_envelope(raw)
     except ValueError:
-        if linearized_enabled:
+        if b10_enabled:
+            prefix=raw[:B10_REVISIONS[-2][0]]
+            revision_profile=B10_PROFILE
+        elif linearized_enabled:
             prefix=None
             revision_profile=LINEARIZED_SIGNED_PROFILE
         elif classic_enabled:
@@ -2389,7 +2570,13 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
         require(prefix is not None or '/Prev' not in reader.trailer,
                 'unexpected incremental PDF')
         signed_proof=None; classic_proof=None; linearized_proof=None
-        if revision_profile==LINEARIZED_SIGNED_PROFILE:
+        b10_proof=None; b10_native=None
+        if b10_enabled:
+            require(Path(path).read_bytes()==raw and revision_profile==B10_PROFILE,'B10 sealed exact identity')
+            b10_proof=b10_exact_revision_proof(raw,profile)
+            b10_native=b10_native_proof(raw,b10_proof,seals)
+            qpdf_backend='qpdf_cli'
+        elif revision_profile==LINEARIZED_SIGNED_PROFILE:
             linearized_proof=exact_linearized_signed_validate(raw,path,reader)
             qpdf_backend=exact_linearized_qpdf(path,linearized_proof)
         elif revision_profile=='exact_itext_visible_classic_signature_v1':
@@ -2448,7 +2635,7 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
             raw_action_info = check_raw_pdf_actions(
                 reader, profile['max_objects'],allow_reviewed_legacy_uris=revision_profile=='signed_visible_in20_xref_candidate', allow_mk69581_uri=mk69581_enabled, allow_mk_annex_uri=mk_annex_uri_enabled, allow_a06_uri=a06_uri_enabled, allow_ordinary_mailto=ordinary_mailto_enabled, verified_classic_proof=classic_proof
             )
-            if prefix is not None and signed_proof is None and classic_proof is None:
+            if prefix is not None and signed_proof is None and classic_proof is None and b10_proof is None:
                 compare_hybrid_prefix(prefix, doc)
                 if a06_uri_enabled:
                     # The prior classic trailer intentionally lacks XRefStm;
@@ -2467,7 +2654,7 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
                 signature_info = check_signature_fields(form, len(raw))
             require(doc.embfile_count() == 0, 'embedded files')
             navigation = check_navigation(doc,allow_reviewed_legacy_uris=revision_profile=='signed_visible_in20_xref_candidate',allow_mk69581_uri=mk69581_enabled,allow_mk_annex_uri=mk_annex_uri_enabled,allow_a06_uri=a06_uri_enabled,allow_ordinary_mailto=ordinary_mailto_enabled)
-            signature_objects = signature_inventory(doc, len(raw), verified_absent=classic_proof['verified_absent'] if classic_proof else ())
+            signature_objects = signature_inventory(doc, len(raw), verified_absent=classic_proof['verified_absent'] if classic_proof else (b10_proof[-1][2] if b10_proof else ()))
             if mk69581_enabled:
                 require(form is None and not signature_objects and navigation["signature_widgets"]==0 and navigation.get("reviewed_legacy_uri_links")==1 and navigation["https_links"]==0 and navigation["uri_context_review_required"] is True, "MK69581 exact navigation/signature mismatch")
             if mk_annex_uri_enabled:
@@ -2507,7 +2694,7 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
             # Textual values, metadata, all visible pages and image content are
             # still reviewed in context privately by the publisher.
             for i in range(1, doc.xref_length()):
-                if classic_proof and i in classic_proof['verified_absent']: continue
+                if (classic_proof and i in classic_proof['verified_absent']) or (b10_proof and i in b10_proof[-1][2]): continue
                 obj = doc.xref_object(i, compressed=False)
                 if not obj or obj == 'null': continue
                 keys = set(doc.xref_get_keys(i)) if obj.lstrip().startswith('<<') else set()
@@ -2555,6 +2742,9 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
                 **({'ordinary_mailto_profile':ORDINARY_MAILTO_PROFILE} if ordinary_mailto_enabled else {}),
 
                 **({'exact_mv144_visible_signature_profile':MV144_PROFILE} if mv144_enabled else {}),
+                **({'exact_b10_five_revision_profile':B10_PROFILE,'exact_b10_size_warning_profile':'exact_two_b10_immutable_prefix_size_warnings_v1',**b10_native,
+                    'b10_verified_absent_xref_count':3,'b10_usage_rights_signature_xref':88,
+                    'b10_document_signature_xref':90} if b10_enabled else {}),
                 **({'reviewed_horizontal_rule_overlap_pixels':signed_proof['reviewed_horizontal_rule_overlap_pixels']}
                    if revision_profile=='signed_visible_in20_xref_candidate' else {}),
                 **({'verified_classic_internal_destination':True,'verified_classic_absent_xref_count':len(classic_proof['verified_absent'])} if classic_proof else {}),
