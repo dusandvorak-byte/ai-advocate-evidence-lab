@@ -24779,6 +24779,47 @@
       "timeline_date_basis": "Datum 25. 12. 2026 potvrdil autor. Datum setkání 6. 1. 2027 není datum listiny.",
       "title_en": "A-09 attachment: Charter 77 – 50 Years On – The Road to Freedom Continues",
       "user_title": "Příloha A-09: Charta 77 – 50 let poté – Cesta ke svobodě nekončí"
+    },
+    {
+      "author_cs": "Aliance Cannabis is The Cure, z. s., zastoupená Mgr. Dušanem Dvořákem",
+      "author_en": "Cannabis is The Cure alliance, represented by Mgr. Dušan Dvořák",
+      "document_type": "user_submission",
+      "id": "doc-cz-dec25-a-05-13533565f914",
+      "institution_id": "CZ-MSP",
+      "issue_date": "2026-12-22",
+      "justice_slalom": {
+        "recipients": [
+          {
+            "institution_id": "CZ-MSP",
+            "recipient_evidence_v1": {
+              "basis": "source_page_review",
+              "page": 1,
+              "pdf_sha256": "f164e483c9ece9b8f685e4a13f8acca6afe3a8b1b4541f72b9e5948f5d610692"
+            },
+            "reference": "MSP-286/2026-OISZT-SRZT/8",
+            "role": "primary"
+          }
+        ]
+      },
+      "public": {
+        "approval_receipt": "Owner approved this exact separate public copy V2 after protected preflight. Authenticated isolated private run 51862337497 and exact receipt compatibility verified; archived original preserved.",
+        "pdf": "documents/2026-12-25/navrh-mimosoudniho-narovnani-77-milionu-2026.pdf",
+        "public_copy_note": "Samostatná veřejná PDF kopie všech 33 stran; cílené zakrytí chráněných údajů, bez přepisu argumentace. Privátní originál zachován. Jde o návrh a tvrzení podatelů, nikoli rozhodnutí o nároku; nezávislé doručení nedoloženo.",
+        "sha256": "f164e483c9ece9b8f685e4a13f8acca6afe3a8b1b4541f72b9e5948f5d610692",
+        "source_original_sha256": "13533565f9140df5a57b30cb13cc1fa484af4d2bc090e553054404b789f80e0a",
+        "source_public_page_count": 33,
+        "source_public_size_bytes": 12333626,
+        "verification_status": "published"
+      },
+      "received_date": null,
+      "reference": "MSP-286/2026-OISZT-SRZT/8",
+      "relations": [],
+      "submission_side": "outgoing_from_user_or_alliance",
+      "submission_side_basis": "Podatelé a adresát výslovně uvedeni na straně 1.",
+      "timeline_date": "2026-12-22",
+      "timeline_date_basis": "Datum listiny na straně 1; nezávislé doručení nedoloženo.",
+      "title_en": "Proposal for an out-of-court settlement in the amount of CZK 77,000,000",
+      "user_title": "Návrh mimosoudního narovnání ve výši 77 000 000 Kč"
     }
   ],
   "reconciliation": {
