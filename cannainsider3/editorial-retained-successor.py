@@ -1,10 +1,15 @@
 """Protected retained editorial successor policies; no publication side effects."""
 import hashlib
+import importlib.util
 import json
 from pathlib import Path
 import re
 import subprocess
 
+def final_search_contract():
+    spec=importlib.util.spec_from_file_location("editorial_final_search",Path(__file__).with_name("editorial-final-search-contract.py"))
+    out=importlib.util.module_from_spec(spec);spec.loader.exec_module(out);return out
+FINAL_SEARCH_SCHEMA="retained-editorial-final-search-v1"
 INTENT=".release/cannainsider-web-successor.json"
 EXPLORER_TEST="test/spisovna-thematic.test.mjs"
 PIN=".release/cannainsider-web-source/"
@@ -267,6 +272,7 @@ def digest(b):return hashlib.sha256(b).hexdigest()
 def exact(value,fields):return isinstance(value,dict) and set(value)==fields
 def matches(pattern,x):return isinstance(x,str) and pattern.fullmatch(x) is not None
 def check_intent(intent):
+    if isinstance(intent,dict) and intent.get("schema")==FINAL_SEARCH_SCHEMA:return final_search_contract().intent_check(intent)
     a11=isinstance(intent,dict) and intent.get("schema")==A11_SCHEMA
     fields=FIELDS|{"authored_changes"} if a11 else FIELDS
     require(exact(intent,fields) and intent["schema"] in ("explorer-housekeeping-v1",*V2_SCHEMAS)
@@ -394,6 +400,9 @@ def verify_source_delta(repo,before,after):
         require(len(d)==len(pairs),"duplicate successor intent key")
         return d
     candidate=json.loads(raw,object_pairs_hook=unique_pairs)
+    if isinstance(candidate,dict) and candidate.get("schema")==FINAL_SEARCH_SCHEMA:
+        require(len(raw)<=4096,"invalid final search intent size")
+        return final_search_contract().verify_source(repo,before,after,candidate,git,read_blob,verify_first_parent)
     if isinstance(candidate,dict) and candidate.get("schema") in EXACT_EXTENSION_PATHS:
         require(len(raw)<=4096,"invalid bounded catalog intent")
         return verify_catalog_source(repo,before,after,candidate)
@@ -497,7 +506,9 @@ def exact_charta_variant(previous_payload,previous_source,next_source):
             "Charter authored source changed outside the approved typography style")
     return previous_payload.replace(tail,block+tail,1),block
 
-def projection(paths,intent,prior_receipt,receipt_bytes,read_prior,read_pinned,read_source,immutable_reader,read_base_source=None):
+def projection(paths,intent,prior_receipt,receipt_bytes,read_prior,read_pinned,read_source,immutable_reader,read_base_source=None,*,authenticated_receipt_run=None):
+    if intent.get("schema")==FINAL_SEARCH_SCHEMA:
+        return final_search_contract().project(paths,intent,prior_receipt,receipt_bytes,read_prior,read_pinned,read_source,immutable_reader,read_base_source,authenticated_run=authenticated_receipt_run)
     check_intent(intent)
     require(digest(receipt_bytes)==intent["prior_receipt_sha256"]
             and prior_receipt.get("runtime_version")==intent["prior_worker_version"]

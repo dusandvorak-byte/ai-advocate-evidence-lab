@@ -33,7 +33,7 @@ class Payload(unittest.TestCase):
     def test_fails_stale_alias_wrong_source_missing_path_wrong_artifact(self):
         with self.assertRaisesRegex(ValueError,'nonidentical'):self.verify({**self.files,p.PREFIX+'web/index.html':b'old'})
         with self.assertRaisesRegex(ValueError,'marker'):self.verify({**self.files,p.MARKER:('f'*40+'\n').encode()})
-        with self.assertRaisesRegex(ValueError,'capsule'):self.verify(paths=p.PATHS[:-1])
+        with self.assertRaisesRegex(ValueError,'unapproved retained editorial inventory'):self.verify(paths=p.PATHS[:-1])
         with self.assertRaisesRegex(ValueError,'capsule'):self.verify(override='0'*64)
 
     def test_following_append_and_recovery_reembed_identical_prior_design(self):

@@ -20,9 +20,10 @@ V9_COVER_PATH="assets/editorial/charta-77-redakcni-ilustrace.webp"
 REVIEWED_CATALOG_PATH="data/institutions.json"
 REVIEWED_A35_PATH="auto-translate.js"
 REVIEWED_HOME_LAYOUT_PATH="home-layout.css"
+REVIEWED_SITE_SEARCH_PATH="site-search.js"
 V9_COVER_INVENTORY=frozenset(('en.html', 'explorer/app.mjs', 'explorer/case-cards.mjs', 'explorer/curated-labels.mjs', 'explorer/document-evidence.mjs', 'explorer/index.html', 'explorer/registry.mjs', 'explorer/spisovna.css', 'explorer/thematic.mjs', 'index.html', 'live-dockets.js', 'news/15122026-014.html', 'news/index.html', 'zpravy/15122026-014.html', 'zpravy/index.html')+(V9_COVER_PATH,))
 V9_EXACT_EXTENSION_INVENTORIES=tuple(V9_COVER_INVENTORY|addition for addition in
-   (set(),{REVIEWED_CATALOG_PATH},{REVIEWED_A35_PATH},{REVIEWED_CATALOG_PATH,REVIEWED_A35_PATH},{REVIEWED_CATALOG_PATH,REVIEWED_A35_PATH,REVIEWED_HOME_LAYOUT_PATH}))
+   (set(),{REVIEWED_CATALOG_PATH},{REVIEWED_A35_PATH},{REVIEWED_CATALOG_PATH,REVIEWED_A35_PATH},{REVIEWED_CATALOG_PATH,REVIEWED_A35_PATH,REVIEWED_HOME_LAYOUT_PATH},{REVIEWED_CATALOG_PATH,REVIEWED_A35_PATH,REVIEWED_HOME_LAYOUT_PATH,REVIEWED_SITE_SEARCH_PATH}))
 
 ARTIFACT_SHA = re.compile(r"[0-9a-f]{64}")
 SCOPE = "publish-cannainsider-capsule"
@@ -173,6 +174,16 @@ def verify_public_copy_sha_review_capsule(raw, trusted_authorization, *, reviewe
 
 A11_COMBINED_METADATA = "a11_combined_metadata_v1"
 
+# Independent HTML-only correction; never enter generic append/recipient/date
+# or A11's exact previous reviewed transaction.
+HTML19_METADATA = "public_html_metadata_19_v1"
+
+def verify_html19_capsule(raw, trusted_authorization, *, reviewed_ledger_raw, protected_review_raw):
+    import publisher_html_metadata as module
+    require(module.KIND==HTML19_METADATA,"HTML19 typed contract differs")
+    return module.verify_capsule(raw,trusted_authorization,reviewed_ledger_raw,protected_review_raw,scope=SCOPE)
+
+
 def verify_a11_capsule(raw, trusted_authorization):
     """Exclusive protected A11 lane; generic verify_capsule still refuses.
     This checks contract identity only. Existing protected producer retrieval
@@ -235,8 +246,8 @@ def verify_capsule(raw, trusted_authorization, *, date_ledger_raw=None):
                 and matches(ARTIFACT_SHA,web["artifact_sha256"])
                 and isinstance(web["paths"],list) and 0 < len(web["paths"]) <= 20
                 and len(set(web["paths"]))==len(web["paths"])
-                and all(matches(WEB_PATH,p) or p in (V9_COVER_PATH,REVIEWED_CATALOG_PATH,REVIEWED_A35_PATH,REVIEWED_HOME_LAYOUT_PATH) for p in web["paths"])
-                and (not {V9_COVER_PATH,REVIEWED_CATALOG_PATH,REVIEWED_A35_PATH,REVIEWED_HOME_LAYOUT_PATH}.intersection(web["paths"])
+                and all(matches(WEB_PATH,p) or p in (V9_COVER_PATH,REVIEWED_CATALOG_PATH,REVIEWED_A35_PATH,REVIEWED_HOME_LAYOUT_PATH,REVIEWED_SITE_SEARCH_PATH) for p in web["paths"])
+                and (not {V9_COVER_PATH,REVIEWED_CATALOG_PATH,REVIEWED_A35_PATH,REVIEWED_HOME_LAYOUT_PATH,REVIEWED_SITE_SEARCH_PATH}.intersection(web["paths"])
                      or (set(web["paths"]) in V9_EXACT_EXTENSION_INVENTORIES and c["documents"]==[])),
                 "invalid audited web asset anchor")
     docs = c["documents"]
@@ -498,6 +509,7 @@ def recipient_corrected_registry(capsule, prior, known_institutions):
 
 def metadata_changes(capsule):
     require(A11_COMBINED_METADATA not in capsule,"A11 exact metadata cannot enter generic correction lane")
+    require(HTML19_METADATA not in capsule,"HTML19 exact metadata cannot enter generic correction lane")
     require("relation_corrections" not in capsule,"relation metadata review has no production authority")
     require(not {PUBLIC_COPY_SHA_RECONCILIATION,PUBLIC_COPY_SHA_READY20,PUBLIC_COPY_SHA_RECONCILIATION_WORKER}.intersection(capsule),"A10 metadata review has no production authority in generic correction lane")
     if "date_corrections" in capsule:
@@ -508,6 +520,7 @@ def metadata_changes(capsule):
 
 def metadata_corrected_registry(capsule, prior, known_institutions):
     require(A11_COMBINED_METADATA not in capsule,"A11 exact metadata cannot enter generic correction lane")
+    require(HTML19_METADATA not in capsule,"HTML19 exact metadata cannot enter generic correction lane")
     require("relation_corrections" not in capsule,"relation metadata review has no production authority")
     require(not {PUBLIC_COPY_SHA_RECONCILIATION,PUBLIC_COPY_SHA_READY20,PUBLIC_COPY_SHA_RECONCILIATION_WORKER}.intersection(capsule),"A10 metadata review has no production authority in generic correction lane")
     if "date_corrections" in capsule:return date_correction_module().corrected_registry(capsule,prior)
@@ -515,6 +528,7 @@ def metadata_corrected_registry(capsule, prior, known_institutions):
 
 def verify_metadata_correction(capsule, prior, target, known_institutions):
     require(A11_COMBINED_METADATA not in capsule,"A11 exact metadata cannot enter generic correction lane")
+    require(HTML19_METADATA not in capsule,"HTML19 exact metadata cannot enter generic correction lane")
     require("relation_corrections" not in capsule,"relation metadata review has no production authority")
     require(not {PUBLIC_COPY_SHA_RECONCILIATION,PUBLIC_COPY_SHA_READY20,PUBLIC_COPY_SHA_RECONCILIATION_WORKER}.intersection(capsule),"A10 metadata review has no production authority in generic correction lane")
     if "date_corrections" in capsule:
@@ -524,7 +538,7 @@ def verify_metadata_correction(capsule, prior, target, known_institutions):
 
 def verify_append(capsule, prior, target):
     """No historical PDF download: compare exact rows and authorized delta."""
-    require(not {"recipient_corrections","date_corrections","relation_corrections",PUBLIC_COPY_SHA_RECONCILIATION,PUBLIC_COPY_SHA_READY20,PUBLIC_COPY_SHA_RECONCILIATION_WORKER,A11_COMBINED_METADATA}.intersection(capsule), "metadata correction cannot enter the append lane")
+    require(not {"recipient_corrections","date_corrections","relation_corrections",PUBLIC_COPY_SHA_RECONCILIATION,PUBLIC_COPY_SHA_READY20,PUBLIC_COPY_SHA_RECONCILIATION_WORKER,A11_COMBINED_METADATA,HTML19_METADATA}.intersection(capsule), "metadata correction cannot enter the append lane")
     require("archive_restoration_v1" not in capsule,"archive restoration cannot enter the append lane")
     old, new = by_id(prior), by_id(target)
     expected = {d["id"]: d for d in capsule["documents"]}

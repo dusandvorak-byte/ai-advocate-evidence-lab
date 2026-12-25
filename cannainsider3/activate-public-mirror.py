@@ -1366,7 +1366,7 @@ THEMATIC_MODULES = {
     "cannainsider3/runtime-thematic.test.mjs",
 }
 
-def install_live_thematic_views(work, code_commit, *, date_runtime=False):
+def install_live_thematic_views(work, code_commit, *, date_runtime=False, final_search=False):
     """Overlay only the current read-only thematic renderer; no D1/storage writes."""
     # The older pre-Slalom boot anchor is intentionally not promoted implicitly.
     if code_commit != sync.SLALOM_CODE:
@@ -1382,6 +1382,9 @@ def install_live_thematic_views(work, code_commit, *, date_runtime=False):
                     cli(["git","-C",work,"fetch","--no-tags","--depth=1","origin",ref])
                 require(cli(["git","-C",work,"rev-parse",ref+":"+rel]).decode().strip()==expected,"historical Godot renderer blob differs")
                 raw=cli(["git","-C",work,"show",ref+":"+rel])
+        if final_search and rel in ("cannainsider3/runtime-godot.mjs","cannainsider3/runtime-thematic.test.mjs"):
+            require(date_runtime,"final search needs exact date-aware predecessor")
+            raw=final_search_runtime_variant(Path(rel).name)
         require(bool(raw) and not (work / rel).exists(), "unexpected thematic runtime source")
         (work / rel).write_bytes(raw)
     worker = work / "cannainsider3/unified-preview-worker.mjs"
@@ -1598,7 +1601,15 @@ def install_a35_church_card(work,editorial_module):
     worker.write_text(text)
     return {rel}
 
-def install_global_scroll(work):
+def final_search_runtime_variant(name):
+    contract=editorial_successor_live_validator().final_search_contract()
+    require(name in contract.RUNTIME_PINS,"unapproved final search runtime variant")
+    leaf=name.replace(".test.mjs",".test.source.mjs") if name.endswith(".test.mjs") else name
+    raw=(HERE/"final-search-variants"/leaf).read_bytes()
+    contract.pinned(raw,"after",contract.RUNTIME_PINS[name],leaf)
+    return raw
+
+def install_global_scroll(work,*,final_search=False):
     # The fixed presentation enhancement belongs to the single existing
     # Worker HTML rewrite, not retained registry or archive bytes.
     entry=work/"cannainsider3/versioned-preview-worker.mjs"
@@ -1622,7 +1633,7 @@ def install_global_scroll(work):
     tests.write_text(original.replace(old,new,1))
     files={"cannainsider3/global-scroll.mjs","cannainsider3/global-scroll.test.mjs"}
     for rel in files:
-        with (work/rel).open("xb") as f:f.write((HERE/Path(rel).name).read_bytes())
+        with (work/rel).open("xb") as f:f.write(final_search_runtime_variant(Path(rel).name) if final_search else (HERE/Path(rel).name).read_bytes())
     return files
 
 @sync.timed("worker.build")
@@ -1644,7 +1655,8 @@ def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_
             install_unified_registry_authority(work)
             date_runtime=date_runtime_enabled(candidate_bytes)
             require(not date_runtime or code_commit==sync.SLALOM_CODE,"date runtime requires the existing typed Slalom code anchor")
-            thematic_files=install_live_thematic_views(work,code_commit,date_runtime=date_runtime)
+            final_search=editorial_payload.SITE_SEARCH_MODULE_MARKER in (editorial_module or b'').splitlines(keepends=True)
+            thematic_files=(install_live_thematic_views(work,code_commit,date_runtime=date_runtime,final_search=True) if final_search else install_live_thematic_views(work,code_commit,date_runtime=date_runtime))
             install_cover_chronology(work,code_commit,editorial_module)
             install_context_chronology(work,editorial_module,ch_revised=ch01_ch02_revised_manifest(candidate_bytes))
             restoration_manifest=json.loads(candidate_bytes,object_pairs_hook=sync.capsule_contract.unique)
@@ -1671,7 +1683,7 @@ def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_
                 restoration_files.add("cannainsider3/public-copy-alias.mjs")
             thematic_files=thematic_files|install_a35_church_card(work,editorial_module)
             global_scroll=editorial_payload.HOME_LAYOUT_MODULE_MARKER in (editorial_module or b'').splitlines(keepends=True)
-            if global_scroll:thematic_files=thematic_files|install_global_scroll(work)
+            if global_scroll:thematic_files=thematic_files|(install_global_scroll(work,final_search=True) if final_search else install_global_scroll(work))
             date_tracked=set()
             if date_runtime:
                 active_renderers={"scripts/render-latest-records.mjs":"7b4d1ee15cd16224edd26e172b7a8f9c63574214",
@@ -1772,6 +1784,14 @@ export default {fetch(request,env,ctx){
         require(entry.count(current)==1,"shared home CSS runtime entry differs")
         paths["versioned-editorial-worker.mjs"]=entry.replace(current,
             b"makeHomeLayoutProjection as makeEditorialProjection} from './home-layout-assets.mjs';",1)
+    if editorial_payload.SITE_SEARCH_MODULE_MARKER in contents.splitlines(keepends=True):
+        require(editorial_payload.HOME_LAYOUT_MODULE_MARKER in contents.splitlines(keepends=True) and has_catalog,"final search requires exact previous runtime chain")
+        paths["site-search-assets.mjs"]=(HERE/"site-search-assets.mjs").read_bytes()
+        require(hashlib.sha256(paths["site-search-assets.mjs"]).hexdigest()==editorial_successor_live_validator().final_search_contract().WRAPPER_SHA,"exact reviewed site-search wrapper differs")
+        current=b"makeHomeLayoutProjection as makeEditorialProjection} from './home-layout-assets.mjs';"
+        entry=paths["versioned-editorial-worker.mjs"]
+        require(entry.count(current)==1,"final search exact entry differs")
+        paths["versioned-editorial-worker.mjs"]=entry.replace(current,b"makeSiteSearchProjection as makeEditorialProjection} from './site-search-assets.mjs';",1)
     for path,b in paths.items():
         with (work/path).open("xb") as f:f.write(b)
     return "versioned-editorial-worker.mjs"
@@ -1970,7 +1990,7 @@ def retained_editorial_scope(capsule):
 
 def require_retained_editorial_scope(capsule):
     web=capsule.get("web_assets")
-    if web and ((EDITORIAL_DISTINCT_PATHS|{editorial_payload.CATALOG_PATH,editorial_payload.A35_PATH}).intersection(web["paths"])):
+    if web and ((EDITORIAL_DISTINCT_PATHS|{editorial_payload.CATALOG_PATH,editorial_payload.A35_PATH,editorial_payload.SITE_SEARCH_PATH}).intersection(web["paths"])):
         require(retained_editorial_scope(capsule),"editorial assets may not enter the broad/full or document upload path")
 
 
@@ -2004,9 +2024,24 @@ def read_editorial_overlay(web,artifact,prior_version,prior_release,prior_run,gi
         inner=z.read("editorial-payload.zip")
         proof=json.loads(z.read("editorial-proof.json"))
     source=web["source_sha"]
-    require(proof=={"source_sha":source,"prior_worker_version":prior_version,"prior_release_sha":prior_release,
-                    "prior_receipt_run":prior_run,"payload_sha256":sha(inner)},
-            "protected editorial proof does not bind the exact production anchor")
+    base_proof={"source_sha":source,"prior_worker_version":prior_version,"prior_release_sha":prior_release,
+                "prior_receipt_run":prior_run,"payload_sha256":sha(inner)}
+    first_search=(editorial_payload.SITE_SEARCH_PATH in web["paths"] and editorial_payload.SITE_SEARCH_PATH not in ((prior_overlay or {}).get("files") or {}))
+    if first_search:
+        contract=editorial_successor_live_validator().final_search_contract()
+        require(a11_recovery_version is None,"final search enrollment cannot use A11 recovery peer")
+        intent=json.loads(git_reader(contract.INTENT,source),object_pairs_hook=sync.capsule_contract.unique)
+        contract.intent_check(intent)
+        require(intent["prior_receipt_run"]==prior_run and intent["prior_worker_version"]==prior_version and intent["prior_release_sha"]==prior_release,"final search immutable intent differs from requested prior")
+        verified=sync.receipt_for(prior_run,evidence=True)
+        anchor_receipt=json.loads(verified.raw)
+        base_proof.update(contract.receipt_anchor(intent,anchor_receipt,verified.raw,authenticated_run=verified.run_id))
+        require(anchor_receipt.get("editorial_overlay")==prior_overlay,"final search actual prior retained overlay differs")
+        # Same Worker does not prove that the typed D1 pointer is unchanged.
+        for host in sync.HOSTS:
+            release=json.loads(read_public(host,"/api/release",prior_version)[0])
+            contract.verify_release(base_proof,release,intent)
+    require(proof==base_proof,"protected editorial proof does not bind the exact production anchor")
     manifest,files=editorial_payload.verify_artifact(inner,source,sha(inner),web["paths"])
     catalog=editorial_payload.CATALOG_PATH
     a35=editorial_payload.A35_PATH
@@ -2027,6 +2062,10 @@ def read_editorial_overlay(web,artifact,prior_version,prior_release,prior_run,gi
         require(set(previous)==set(editorial_payload.A35_CATALOG_PATHS) and set(manifest)==set(editorial_payload.HOME_LAYOUT_PATHS)
             and {p for p in previous if previous[p]["sha256"]!=manifest[p]["sha256"]}|{editorial_payload.HOME_LAYOUT_PATH}==allowed,
             "shared home stylesheet enrollment differs from exact 18-to-19 scope")
+    site_search=editorial_payload.SITE_SEARCH_PATH
+    require(site_search not in previous or site_search in manifest,"retained site-search may not be removed")
+    if site_search in manifest and site_search not in previous:
+        editorial_successor_live_validator().final_search_contract().exact_enrollment(previous,manifest)
     # A11 recovery may observe the authenticated old OR exact inactive
     # successor now serving. Only unchanged retained catalog/A35 invariants
     # can use that peer; artifact proof remains bound to actual prior version.
@@ -2234,7 +2273,7 @@ def editorial_readback(probes,version,descriptor,*,read=None,scroll_peer=None):
     read=read_public if read is None else read
     require(probes==editorial_target_probes(descriptor),"retained editorial probe inventory differs")
     paths=editorial_payload.inventory(descriptor["files"])
-    verify_web_readback({k:v for k,v in probes.items() if not k[1].endswith(("/"+editorial_payload.COVER_PATH,"/"+editorial_payload.CATALOG_PATH,"/"+editorial_payload.A35_PATH,"/"+editorial_payload.HOME_LAYOUT_PATH))},
+    verify_web_readback({k:v for k,v in probes.items() if not k[1].endswith(("/"+editorial_payload.COVER_PATH,"/"+editorial_payload.CATALOG_PATH,"/"+editorial_payload.A35_PATH,"/"+editorial_payload.HOME_LAYOUT_PATH,"/"+editorial_payload.SITE_SEARCH_PATH))},
                         version,web={"paths":list(editorial_payload.PATHS)},read=read,global_scroll=scroll_enabled(descriptor))
     if editorial_payload.COVER_PATH in paths:
         cover=editorial_payload.COVER_PATH
@@ -2279,6 +2318,13 @@ def editorial_readback(probes,version,descriptor,*,read=None,scroll_peer=None):
                 expected=(article+'<a href="/explorer/?view=godot&amp;lang='+lang+'">'+label+'</a></h3></article>').encode()
                 obsolete=(article+stale+'</h3></article>').encode()
                 require(live.count(expected)==1 and obsolete not in live,"A35 live KC count-free card differs")
+    if editorial_payload.SITE_SEARCH_PATH in paths:
+        path="/"+editorial_payload.SITE_SEARCH_PATH
+        for host in sync.HOSTS:
+            for alias in (path,"/web"+path,"/ai-advocate-evidence-lab"+path,"/snapshot"+path):
+                raw,headers=read(host,alias,version)
+                editorial_payload.text_or_cover(editorial_payload.SITE_SEARCH_PATH,raw)
+                require(headers.get("Content-Type","").split(";",1)[0].strip().lower() in ("application/javascript","text/javascript") and headers.get("X-Content-Type-Options","").lower()=="nosniff","site-search MIME/nosniff differs")
     # Historical aliases obey the same independent version, digest and MIME
     # checks, but need not wait for unrelated host/path pairs.
     def check_historical(item):
@@ -4239,6 +4285,10 @@ def cloud_ci_plan(args):
             release_guard()
             require(sync.branch("main")==head and (verify_orphan_public_anchor(anchor,independent_proof)
                  if orphan else sync.live_registry()[0])==anchor,"source or live production changed")
+            if retained_web and editorial_payload.SITE_SEARCH_PATH in capsule["web_assets"]["paths"] and editorial_payload.SITE_SEARCH_PATH not in ((previous_editorial or {}).get("files") or {}):
+                for host in sync.HOSTS:
+                    release=json.loads(read_public(host,"/api/release",anchor)[0])
+                    require(release=={"version":anchor,"runtime_revision":prior_receipt["target_sha"],"runtime_snapshot_sha256":prior_receipt["runtime_snapshot_sha256"],"scope":"d1-authoritative"},"final search exact prior pointer changed before provider write")
         if args.activate_prepared or recovering:
             if recovering:attempt=recovered_attempt
             else:
