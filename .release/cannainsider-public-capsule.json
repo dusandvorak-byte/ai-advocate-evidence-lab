@@ -1,14 +1,38 @@
 {
   "documents": [
     {
-      "id": "doc-cz-dec25-b-07-8fcc5006083f",
-      "pdf": "documents/2026-12-25/os-prostejov-st-13-2026-vyrizeni-stiznosti.pdf",
-      "sha256": "de1991ea08f0e710a8898048304b10fa74e23009a1da9a53e123d304fa6ec51a",
-      "size": 61676
+      "id": "doc-cz-dec25-b-03-ca616cbcab97",
+      "pdf": "documents/2026-12-25/rrtv-12319-2026-odpoved-gdpr.pdf",
+      "sha256": "38ef6738bae077e8fce96f0141905d040540aa9cc50f3e40383d4c26ef192ef4",
+      "size": 54604
+    },
+    {
+      "id": "doc-cz-dec25-b-06-749255870578",
+      "pdf": "documents/2026-12-25/ms-praha-9-a-84-2026-21-opravne-usneseni.pdf",
+      "sha256": "0b80ea0b0f3e8d74c2e6ae70084c0abba322e7190b3ebf6e9e25ac1383c15031",
+      "size": 148866
+    },
+    {
+      "id": "doc-cz-dec25-b-08-33a60989d2fa",
+      "pdf": "documents/2026-12-25/os-praha4-10-c-69-2026-110-rozsudek.pdf",
+      "sha256": "9525672e27a16da754135d9b354fa770bf1967b823b9b3ab9b58d68fdeba82c4",
+      "size": 221337
+    },
+    {
+      "id": "doc-cz-dec25-b-09-p1-0db7379c29c3",
+      "pdf": "documents/2026-12-25/nss-21-as-192-2026-31-informace-o-rizeni.pdf",
+      "sha256": "88a361a59a343523accd8fa21cbfe3a8dadc1e564450a79e5e3b1507e174b2a0",
+      "size": 147386
+    },
+    {
+      "id": "doc-cz-dec25-b-09-p2-e8f0f3d43a44",
+      "pdf": "documents/2026-12-25/nss-21-as-192-2026-28-usneseni-o-poplatcich-a-zastupci.pdf",
+      "sha256": "9aa8746833858daf5b751f2f98071b8d63644c862411fd5e2584f81a2a5ac3b2",
+      "size": 164291
     }
   ],
-  "prior_release_sha": "89f8749b25f538de9b339b92588788ec110467c4",
-  "prior_worker_version": "0108c0dc-2e0c-47bf-9f7a-f50813469aa4",
+  "prior_release_sha": "e04102777845c94113443d2b1b3ced63290715e6",
+  "prior_worker_version": "e8230037-fe92-4609-94b1-9fc95bd09aef",
   "schema_version": 1,
-  "source_sha": "70fc2713cfabe36be9010e53f49cad6fa27ebb6b"
+  "source_sha": "72221e951b8bbc1aaf7e10c1f06f288d8f0255f3"
 }
