@@ -2321,7 +2321,7 @@ def verify_scroll_assets(version,enabled,*,peer=None,reader=None):
         return {"host":host,"path":path,"method":method,"status":200 if enabled else 404,
                 "sha256":pin if enabled and method=="GET" else None,"version":version}
     proof=sync.parallel_reads(check,tasks,workers=4)
-    print("R8_1_SCROLL_ASSETS "+json.dumps(proof,sort_keys=True),flush=True)
+    print("R8_1_SCROLL_ASSETS "+json.dumps(proof,sort_keys=True),file=sys.stderr,flush=True)
 
 def verify_scroll_snapshot_aliases(version,descriptor,*,read=None,peer=None,reader=None):
     read=read_public if read is None else read
@@ -2351,7 +2351,7 @@ def verify_scroll_pdf(version,canonical,*,read=None):
         require(len(raw)==size and sha(raw)==pin and headers.get("Content-Type","").split(";",1)[0].strip().lower()=="application/pdf",
                 "R8.1 exact fixed PDF canary differs")
     sync.parallel_reads(check,list(sync.HOSTS),workers=2)
-    print("R8_1_SCROLL_PDF "+json.dumps({"version":version,"sha256":pin,"size":size,"hosts":list(sync.HOSTS)}),flush=True)
+    print("R8_1_SCROLL_PDF "+json.dumps({"version":version,"sha256":pin,"size":size,"hosts":list(sync.HOSTS)}),file=sys.stderr,flush=True)
 
 def verify_scroll_rollback(version,descriptor,*,read=None,peer=None):
     enabled=scroll_enabled(descriptor);read=read_public if read is None else read

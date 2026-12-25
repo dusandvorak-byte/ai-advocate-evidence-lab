@@ -2122,6 +2122,25 @@ class GlobalScrollReadbackTests(unittest.TestCase):
                     a.verify_live_explorer_html(self.host,"/explorer/",self.raw,bad,self.headers,global_scroll=True)
         with self.assertRaises(ValueError):
             a.verify_live_explorer_html(self.host,"/explorer/",self.raw,prefix+mark+self.end,self.headers)
+    def test_recovery_stdout_is_single_json_after_scroll_proofs(self):
+        from contextlib import redirect_stdout,redirect_stderr
+        raw=b"scroll fixture";pin=a.sha(raw);mime="text/javascript"
+        path="/fixture.js";canary=doc("scroll-receipt");pdf=b"%PDF-1.4 scroll-receipt"
+        pub=canary["public"]
+        def read(host,path,method,version,status,*,peer=None):
+            return (raw if method=="GET" else b""),{"X-CannaInsider-Version":version,
+                "Content-Type":mime,"Content-Length":str(len(raw)),"X-Content-Type-Options":"nosniff"}
+        def pdf_read(host,path,version):
+            return pdf,{"Content-Type":"application/pdf","X-CannaInsider-Version":version}
+        out,diagnostics=io.StringIO(),io.StringIO()
+        with patch.object(a,"SCROLL_ASSETS",{path:(pin,len(raw),mime)}),patch.object(
+            a,"SCROLL_PDF_SAMPLE",(canary["id"],"/"+pub["pdf"],pub["sha256"],len(pdf))),redirect_stdout(out),redirect_stderr(diagnostics):
+            a.verify_scroll_assets(NEW,True,reader=read)
+            a.verify_scroll_pdf(NEW,reg(canary),read=pdf_read)
+            print(json.dumps({"status":"published","runtime_version":NEW}))
+        self.assertEqual(json.loads(out.getvalue()),{"status":"published","runtime_version":NEW})
+        self.assertIn("R8_1_SCROLL_ASSETS ",diagnostics.getvalue())
+        self.assertIn("R8_1_SCROLL_PDF ",diagnostics.getvalue())
     def test_exact_current_resource_pins_and_HEAD(self):
         import subprocess
         module=(HERE/"global-scroll.mjs").as_uri()
