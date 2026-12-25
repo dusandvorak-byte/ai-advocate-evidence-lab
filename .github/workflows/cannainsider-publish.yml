@@ -159,6 +159,9 @@ jobs:
           python3 cannainsider3/test_a10_worker_protected_transaction.py
           python3 cannainsider3/test_a10_transport_contract.py
           node --test cannainsider3/runtime-a10-transport-reconciliation.test.mjs
+      - name: Test exact R498 relation and purpose review without provider credentials
+        working-directory: ops/release-pipeline
+        run: python3 -m unittest -v test_publisher_r498_review
       - name: Test existing activation and capsule adapter
         run: python3 cannainsider3/test_activate_public_mirror.py -v
       - name: Test runner-local immutable blob reuse (synthetic only)
@@ -236,6 +239,7 @@ jobs:
         shell: bash
         env:
           OTHER_INPUTS: ${{ inputs.recovery_run }}${{ inputs.recovery_attempt }}${{ inputs.orphan_proof_run }}${{ inputs.recipient_proof_run }}${{ inputs.recipient_proof_attempt }}${{ inputs.recipient_proof_artifact }}${{ inputs.recipient_proof_zip_sha256 }}${{ inputs.recipient_proof_inner_sha256 }}${{ inputs.preflight_resume_run }}
+          R498_OTHER_INPUTS: ${{ inputs.a10_review_sha256 }}${{ inputs.a10_receipt_sha256 }}${{ inputs.a11_receipt_sha256 }}${{ inputs.a11_overlay_source_sha }}${{ inputs.a11_overlay_audit_run }}${{ inputs.a11_overlay_artifact_sha256 }}
           RECIPIENT_DRY: ${{ inputs.recipient_dry_run }}
           RECIPIENT_APPLY: ${{ inputs.recipient_apply }}
           RECIPIENT_RESUME: ${{ inputs.recipient_resume_prepared }}
@@ -243,13 +247,21 @@ jobs:
         run: |
           set -euo pipefail
           test "$AUTH_SHA" = "$GITHUB_SHA"
-          test "$PRIOR_RECEIPT_RUN" = 51234190200
-          test "$PRIOR_RECEIPT_SHA" = 991b2e717274308b2fcf2bd36c80d039b11548e629d972c7576f40357103b6eb
-          test "$RELATION_REVIEW_SHA" = 048358cc9271d530405c7ce8be5977b198e5c88ae251bb442160016c6a4209c2
+          if [[ "$PRIOR_RECEIPT_RUN" == 51769016622 ]]; then
+            test "$PRIOR_RECEIPT_SHA" = 3ef24cf2f5a9e64c8e34f5f8e2a3d09b4ae0ce8d8569494091d1a28a78435751
+            test "$RELATION_REVIEW_SHA" = 2d8fc2f25102defa0eb2fbf175bd07217d0d6321f9f9c79d852398b60a23a3ea
+            test "$(sha256sum .release/cannainsider-source/r498-core58-review.json | awk '{print $1}')" = "$RELATION_REVIEW_SHA"
+            test "$(sha256sum .release/cannainsider-source/r498-purpose123-review.json | awk '{print $1}')" = 862c5c7af7d4f3ecae04015d0b9d01f59233b6cf6db8fd57e414f9313c7c1298
+            test -z "$R498_OTHER_INPUTS"
+          else
+            test "$PRIOR_RECEIPT_RUN" = 51234190200
+            test "$PRIOR_RECEIPT_SHA" = 991b2e717274308b2fcf2bd36c80d039b11548e629d972c7576f40357103b6eb
+            test "$RELATION_REVIEW_SHA" = 048358cc9271d530405c7ce8be5977b198e5c88ae251bb442160016c6a4209c2
+            test "$(sha256sum .release/cannainsider-source/relation-review-420.json | awk '{print $1}')" = "$RELATION_REVIEW_SHA"
+          fi
           [[ "$RELATION_CAPSULE_SHA" =~ ^[0-9a-f]{64}$ ]]
           test -z "$OTHER_INPUTS"
           test "$RECIPIENT_DRY" != true && test "$RECIPIENT_APPLY" != true && test "$RECIPIENT_RESUME" != true && test "$DIAGNOSE" != true
-          test "$(sha256sum .release/cannainsider-source/relation-review-420.json | awk '{print $1}')" = "$RELATION_REVIEW_SHA"
       - name: Prepare existing pinned read-only provider client
         shell: bash
         run: npm install --prefix "$RUNNER_TEMP/wrangler" --no-audit --no-fund wrangler@4.173.1
@@ -263,6 +275,10 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
+          if [[ "$PRIOR_RECEIPT_RUN" == 51769016622 ]]; then
+            python3 cannainsider3/r498-protected-review.py
+            exit 0
+          fi
           python3 - <<'PYCODE'
           import importlib.util,os
           from pathlib import Path
