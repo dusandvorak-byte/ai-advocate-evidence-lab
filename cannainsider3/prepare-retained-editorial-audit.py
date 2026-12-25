@@ -114,7 +114,8 @@ def main():
     anchor=receipt["runtime_version"]
     final_search=intent is not None and intent["schema"]==successor.FINAL_SEARCH_SCHEMA
     r498_ui=intent is not None and intent["schema"]==successor.R498_UI_SCHEMA
-    final_contract=successor.final_search_contract() if final_search else successor.r498_ui_contract() if r498_ui else None
+    r498_p2_ui=intent is not None and intent["schema"]==successor.R498_P2_UI_SCHEMA
+    final_contract=successor.final_search_contract() if final_search else successor.r498_ui_contract() if r498_ui else successor.r498_p2_ui_contract() if r498_p2_ui else None
     if r498_ui:final_contract.authenticate_data_proof(sync,base_sha=intent["base_sha"])
     final_anchor=(final_contract.receipt_anchor(intent,receipt,receipt_bytes,authenticated_run=evidence.run_id) if final_contract is not None else None)
     def identity():
@@ -134,6 +135,17 @@ def main():
         seen={h:{} for h in sync.HOSTS}
         for (h,k,_),raw in zip(pairs,reads):seen[h][k]=raw
         final_contract.verify_public(final_anchor,seen)
+        if r498_p2_ui:
+            sys.path.insert(0,str(repo/"ops/release-pipeline"))
+            import publisher_r498_citations_review as citation
+            import publisher_r498_p2_combined as combined
+            manifest=sync.prior_manifest_bytes(args.prior_receipt_run,receipt,None)
+            ledger=sync.raw(citation.LEDGER_PATH,scope)
+            if ledger!=(repo/citation.LEDGER_PATH).read_bytes():raise ValueError("P2 exact ledger source differs")
+            expected=citation.review(receipt_bytes,seen,manifest,ledger)
+            combined.verify_public_review(sync,intent["public_transport"],expected,source=intent["base_sha"])
+            hydrated_before=seen[sync.HOSTS[0]]
+            hydrated_target,_=citation.project(hydrated_before["canonical"],manifest,ledger)
     if intent is None:data=build_verified_package(repo,scope,prior)
     elif intent["schema"] in successor.EXACT_EXTENSION_PATHS:
         extension=successor.EXACT_EXTENSION_PATHS[intent["schema"]]
@@ -158,7 +170,7 @@ def main():
                payload.COVER_PATHS if intent["schema"]==successor.COVER_SCHEMA else payload.PATHS)
         if intent["schema"]==successor.HOME_LAYOUT_SCHEMA:
             paths=payload.HOME_LAYOUT_PATHS
-        if intent["schema"] in (successor.FINAL_SEARCH_SCHEMA,successor.R498_UI_SCHEMA):
+        if intent["schema"] in (successor.FINAL_SEARCH_SCHEMA,successor.R498_UI_SCHEMA,successor.R498_P2_UI_SCHEMA):
             paths=payload.SITE_SEARCH_PATHS
         pairs=[(h,p) for h in sync.HOSTS for p in prior_paths]
         seen=dict(zip(pairs,sync.parallel_reads(read_endpoint,pairs,workers=4)))
@@ -169,6 +181,9 @@ def main():
         projected=successor.projection(paths,intent,receipt,receipt_bytes,checked,
             lambda p:(repo/payload.GIT_PREFIX/p).read_bytes(),lambda p:(repo/"web"/p).read_bytes(),activation.git_file,
             read_base_source=lambda p:successor.read_blob(repo,intent["base_sha"],"web/"+p),authenticated_receipt_run=evidence.run_id if final_contract is not None else None)
+        if r498_p2_ui:
+            homes={p:{"source":(successor.read_blob(repo,intent["base_sha"],"web/"+p),(repo/"web"/p).read_bytes()),"payload":(checked(p),projected[p])} for p in final_contract.HOMES}
+            hydrated_count=final_contract.hydration_replay(canonical=hydrated_before["canonical"],target=hydrated_target,registry=hydrated_before["registry"],institutions=hydrated_before["institutions"],homes=homes,immutable_reader=activation.git_file)
         data=build_verified_package(repo,scope,prior,successor_payload=projected)
     identity()
     with args.output.open("xb") as f:f.write(data)
@@ -176,6 +191,9 @@ def main():
            "prior_receipt_run":args.prior_receipt_run,"payload_sha256":payload.digest(data)}
     if final_contract is not None:proof.update(final_anchor)
     if r498_ui:final_contract.verify_audit_proof(proof,scope,payload.digest(data))
+    if r498_p2_ui:
+        proof.update(hydration_replay_count=hydrated_count,text_bytes=2095031)
+        final_contract.verify_audit_proof(proof,scope,payload.digest(data),intent["public_transport"])
     with args.proof.open("x",encoding="utf-8") as f:json.dump(proof,f,separators=(",",":"),sort_keys=True)
     print("verified_editorial_scope",len(projected) if intent is not None else len(payload.PATHS),payload.digest(data))
 

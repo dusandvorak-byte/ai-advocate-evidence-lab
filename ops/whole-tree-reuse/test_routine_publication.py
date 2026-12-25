@@ -134,6 +134,82 @@ class RoutineTests(unittest.TestCase):
             (root/"explorer/app.mjs").write_bytes(b"corrupt")
             with self.assertRaises(ValueError):r.verify_projection_assets(root,assets,projected,built=True,verified_r498_paths=r.R498_553_WEB_PATHS)
 
+    def test_r498_p2_combined_code_only_exact_reviewed_successor(self):
+        base=r.R498_P2_COMBINED_BASE
+        branch,head="e"*40,"f"*40
+        audit_paths=[("M",r.R498_P2_COMBINED_ROUTINE),("M",r.R498_P2_COMBINED_TEST)]
+        changes=list(r.R498_P2_COMBINED_CODE_DELTA)+audit_paths
+        blobs={p:v for (_,p),v in r.R498_P2_COMBINED_CODE_DELTA.items()}
+        blobs[r.R498_P2_COMBINED_ROUTINE]=(r.R498_P2_COMBINED_OLD_ROUTINE,"1"*40)
+        blobs[r.R498_P2_COMBINED_TEST]=(r.R498_P2_COMBINED_OLD_TEST,r.R498_P2_COMBINED_NEW_TEST)
+        normalized=b'R498_P2_COMBINED_ROUTINE_NORMALIZED_SHA256 = "'+b'0'*64+b'"\n'
+        norm_digest=hashlib.sha256(normalized).hexdigest()
+        candidate=normalized.replace(b'0'*64,norm_digest.encode())
+        old_loader=b'for leaf in ("editorial-final-search-contract.py","editorial-r498-ui-contract.py"):'
+        new_loader=b'for leaf in ("editorial-final-search-contract.py","editorial-r498-ui-contract.py","editorial-r498-p2-ui-contract.py"):'
+        old_test=b' test_editorial_r498_ui_contract)\n';new_test=b' test_editorial_r498_ui_contract test_editorial_r498_p2_ui_contract)\n'
+        trusted_before=old_loader+b"\n"+old_test+old_test+b"\n  audit:\n    existing: true\n"
+        trusted_after=trusted_before.replace(old_loader,new_loader).replace(old_test,new_test)
+        self.assertTrue(r.verify_p2_trusted_workflow_splice(trusted_before,trusted_after))
+        arts={"tree":(1,"a"*64),"report":(2,"b"*64)}
+        parents={branch:[base],head:[base,branch]}
+        diffs={(base,branch):changes,(branch,head):[],(base,head):changes}
+        def verify(rows=changes,prior=base,bad_blob=None,bad_mode=None,bad_parent=None,bad_delta=None,
+                   payload=candidate,rid=r.R498_P2_COMBINED_BASE_RUN,artifacts=arts,pins=arts,workflow=trusted_after):
+            def git(*args):
+                if args[:4]==("rev-list","--parents","-n","1"):
+                    ref=args[-1];ps=list(parents[ref]);ps[0]="0"*40 if ref==bad_parent else ps[0]
+                    return (" ".join([ref,*ps])+"\n").encode()
+                if args[0]=="diff":
+                    pair=args[-2:];delta=list(diffs[pair])
+                    if pair==bad_delta:delta.append(("A","web/unreviewed.pdf"))
+                    return b"\0".join(v.encode() for row in delta for v in row)+b"\0" if delta else b""
+                if args[0]=="ls-tree":
+                    ref,rel=args[1],args[-1];blob=blobs[rel][0 if ref==base else 1]
+                    if bad_blob==(ref,rel):blob="9"*40
+                    mode="120000" if bad_mode==(ref,rel) else "100644"
+                    return f"{mode} blob {blob}\t{rel}\n".encode() if blob else b""
+                if args[0]=="show":
+                    ref,path=args[-1].split(":",1)
+                    if path==r.TRUSTED_WORKFLOW:return trusted_before if ref==base else workflow
+                    self.assertIn(args[-1],(branch+":"+r.R498_P2_COMBINED_ROUTINE,head+":"+r.R498_P2_COMBINED_ROUTINE))
+                    return payload
+                raise AssertionError(args)
+            with patch.object(r,"git",side_effect=git),patch.object(r,"R498_P2_COMBINED_BASE_ARTIFACTS",pins), \
+                    patch.object(r,"R498_P2_COMBINED_ROUTINE_NORMALIZED_SHA256",norm_digest):
+                return r.reviewed_r498_p2_combined_code_paths(prior,head,rows,rid,artifacts)
+        verified=verify()
+        self.assertEqual(verified,frozenset(p for _,p in r.R498_P2_COMBINED_CODE_DELTA))
+        self.assertEqual(len(verified),11)
+        route,(sources,pdfs,modified)=r.route_delta(changes,verified_publisher_paths=verified)
+        self.assertEqual(route,"new");self.assertFalse(sources or pdfs)
+        self.assertEqual(modified,{p for _,p in changes})
+        plan=r.route_delta(changes,verified_publisher_paths=verified)
+        self.assertEqual(plan,("new",(set(),set(),{p for _,p in changes})))
+        self.assertEqual(r.projection_assets(plan[1][2]),())
+        self.assertEqual(verify(prior="d"*40),frozenset())
+        self.assertEqual(verify(rows=audit_paths),frozenset())
+        # No artifact pair, no source/policy/authorization/PDF or unrelated
+        # path, partial delta, missing original, mode change, or extra merge.
+        for kwargs in ({"rid":1},{"artifacts":{}},{"pins":{}},{"payload":candidate+b"x"},{"payload":candidate+candidate},
+                       {"rows":changes+[( "A",r.PUBLISHER_SOURCE+"unreviewed.json")]},
+                       {"rows":changes+[("M",r.PUBLISHER_AUTH)]},{"rows":changes+[("A","web/unreviewed.pdf")]},
+                       {"rows":changes+[("M","scripts/publication_redaction.py")]},
+                       {"bad_parent":branch},{"bad_parent":head},{"bad_delta":(base,branch)},{"bad_delta":(branch,head)}):
+            with self.subTest(kwargs=kwargs),self.assertRaises(ValueError):verify(**kwargs)
+        for status,path in changes:
+            with self.assertRaises(ValueError):verify(rows=[v for v in changes if v!=(status,path)])
+            for ref in (base,branch,head):
+                if blobs[path][0 if ref==base else 1] is not None:
+                    with self.assertRaises(ValueError):verify(bad_mode=(ref,path))
+                if not (path==r.R498_P2_COMBINED_ROUTINE and ref!=base):
+                    with self.assertRaises(ValueError):verify(bad_blob=(ref,path))
+        for wrong in (trusted_after+b"extra",trusted_after.replace(b"existing: true",b"existing: false"),trusted_before, trusted_after.replace(new_test,old_test,1),trusted_after.replace(new_loader,old_loader,1)):
+            with self.assertRaises(ValueError):verify(workflow=wrong)
+        parents[head]=[base]
+        self.assertEqual(verify(),verified)
+        with self.assertRaises(ValueError):verify(bad_delta=(base,head))
+
     def test_r498_combined_code_only_exact_reviewed_successor(self):
         base=r.R498_COMBINED_AUDIT_BASE
         branch,head="e"*40,"f"*40

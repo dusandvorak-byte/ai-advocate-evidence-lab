@@ -14,6 +14,10 @@ def r498_ui_contract():
     spec=importlib.util.spec_from_file_location("editorial_r498_ui",Path(__file__).with_name("editorial-r498-ui-contract.py"))
     out=importlib.util.module_from_spec(spec);spec.loader.exec_module(out);return out
 R498_UI_SCHEMA="retained-editorial-r498-ui-v1"
+def r498_p2_ui_contract():
+    spec=importlib.util.spec_from_file_location("editorial_r498_p2_ui",Path(__file__).with_name("editorial-r498-p2-ui-contract.py"))
+    out=importlib.util.module_from_spec(spec);spec.loader.exec_module(out);return out
+R498_P2_UI_SCHEMA="retained-editorial-r498-p2-ui-v1"
 INTENT=".release/cannainsider-web-successor.json"
 EXPLORER_TEST="test/spisovna-thematic.test.mjs"
 PIN=".release/cannainsider-web-source/"
@@ -278,6 +282,7 @@ def matches(pattern,x):return isinstance(x,str) and pattern.fullmatch(x) is not 
 def check_intent(intent):
     if isinstance(intent,dict) and intent.get("schema")==FINAL_SEARCH_SCHEMA:return final_search_contract().intent_check(intent)
     if isinstance(intent,dict) and intent.get("schema")==R498_UI_SCHEMA:return r498_ui_contract().intent_check(intent)
+    if isinstance(intent,dict) and intent.get("schema")==R498_P2_UI_SCHEMA:return r498_p2_ui_contract().intent_check(intent)
     a11=isinstance(intent,dict) and intent.get("schema")==A11_SCHEMA
     fields=FIELDS|{"authored_changes"} if a11 else FIELDS
     require(exact(intent,fields) and intent["schema"] in ("explorer-housekeeping-v1",*V2_SCHEMAS)
@@ -411,6 +416,9 @@ def verify_source_delta(repo,before,after):
     if isinstance(candidate,dict) and candidate.get("schema")==R498_UI_SCHEMA:
         require(len(raw)<=4096,"invalid R498 UI intent size")
         return r498_ui_contract().verify_source(repo,before,after,candidate,git,read_blob,verify_first_parent)
+    if isinstance(candidate,dict) and candidate.get("schema")==R498_P2_UI_SCHEMA:
+        require(len(raw)<=4096,"invalid R498 P2 UI intent size")
+        return r498_p2_ui_contract().verify_source(repo,before,after,candidate,git,read_blob,verify_first_parent)
     if isinstance(candidate,dict) and candidate.get("schema") in EXACT_EXTENSION_PATHS:
         require(len(raw)<=4096,"invalid bounded catalog intent")
         return verify_catalog_source(repo,before,after,candidate)
@@ -519,6 +527,8 @@ def projection(paths,intent,prior_receipt,receipt_bytes,read_prior,read_pinned,r
         return final_search_contract().project(paths,intent,prior_receipt,receipt_bytes,read_prior,read_pinned,read_source,immutable_reader,read_base_source,authenticated_run=authenticated_receipt_run)
     if intent.get("schema")==R498_UI_SCHEMA:
         return r498_ui_contract().project(paths,intent,prior_receipt,receipt_bytes,read_prior,read_pinned,read_source,immutable_reader,read_base_source,authenticated_run=authenticated_receipt_run)
+    if intent.get("schema")==R498_P2_UI_SCHEMA:
+        return r498_p2_ui_contract().project(paths,intent,prior_receipt,receipt_bytes,read_prior,read_pinned,read_source,immutable_reader,read_base_source,authenticated_run=authenticated_receipt_run)
     check_intent(intent)
     require(digest(receipt_bytes)==intent["prior_receipt_sha256"]
             and prior_receipt.get("runtime_version")==intent["prior_worker_version"]
