@@ -114,7 +114,24 @@
       },
       "relations": [],
       "submission_side": "incoming_from_state_or_public_institution",
-      "submission_side_basis": "deterministic_document_type"
+      "submission_side_basis": "deterministic_document_type",
+      "godot_relation_evidence_v1": [
+        {
+          "field": "remedy",
+          "related_id": "doc-cs-dd-2026-08-22-slalom-augsep-052",
+          "semantic": "SUPERVISORY_REQUEST",
+          "basis": "source_page_review",
+          "witness": {
+            "document_id": "doc-cs-dd-2026-08-22-slalom-augsep-052",
+            "pdf_sha256": "d807c613d914735eef70a5a11b58304b0f6cbcbce3cbe3116ae0796478360b48",
+            "page": 4
+          },
+          "other": {
+            "document_id": "doc-cz-nsz-2026-05-13-6-nzn-1737-2026-32",
+            "pdf_sha256": "3d908f6ae42ac90a94cfd8fccfc84d833557517808039fda18ef4a6a7f9cfa0f"
+          }
+        }
+      ]
     },
     {
       "id": "doc-cz-kpr-2026-05-19-kpr-4093-2026",
@@ -397,7 +414,19 @@
       },
       "relations": [],
       "submission_side": "incoming_from_state_or_public_institution",
-      "submission_side_basis": "deterministic_document_type"
+      "submission_side_basis": "deterministic_document_type",
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "0b470f38850e93bebe09f55b2172bf06e90a5cdd13c333560b3d2846ffff832f",
+        "components": [
+          {
+            "type": "notification",
+            "subtype": "presidential_clemency_notice",
+            "label_cs": "Sdělení výsledku posouzení žádosti o milost",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-exe-plz-2026-06-10-134-ex-07180-19-509",
@@ -631,7 +660,36 @@
       },
       "relations": [],
       "submission_side": "incoming_from_state_or_public_institution",
-      "submission_side_basis": "deterministic_document_type"
+      "submission_side_basis": "deterministic_document_type",
+      "godot_relation_evidence_v1": [
+        {
+          "field": "remedy",
+          "related_id": "doc-cz-dd-2026-07-02-slalom-44",
+          "semantic": "SUPERVISORY_REQUEST",
+          "basis": "source_page_review",
+          "witness": {
+            "document_id": "doc-cz-dd-2026-07-02-slalom-44",
+            "pdf_sha256": "5142d5086555a2c46cb93311176c36091cb9a5d068b19e3bbc10bb11e97a6544",
+            "page": 1
+          },
+          "other": {
+            "document_id": "doc-cz-osz-pha4-2026-06-26-1-zn-320-2026-11",
+            "pdf_sha256": "179d5762b2e4e639320dcdd1c5416f298485d007dbea075fb87b8242ef6d9c59"
+          }
+        }
+      ],
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "179d5762b2e4e639320dcdd1c5416f298485d007dbea075fb87b8242ef6d9c59",
+        "components": [
+          {
+            "type": "notification",
+            "subtype": "prosecutorial_disposition_notice",
+            "label_cs": "Vyrozumění o přezkoumání postoupeného podání",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-os-pha4-2026-07-07-10-c-69-2026-14",
@@ -675,7 +733,36 @@
       },
       "relations": [],
       "submission_side": "incoming_from_state_or_public_institution",
-      "submission_side_basis": "deterministic_document_type"
+      "submission_side_basis": "deterministic_document_type",
+      "godot_relation_evidence_v1": [
+        {
+          "field": "remedy",
+          "related_id": "doc-cz-dd-2026-07-10-slalom-06",
+          "semantic": "SUPERVISORY_REQUEST",
+          "basis": "source_page_review",
+          "witness": {
+            "document_id": "doc-cz-dd-2026-07-10-slalom-06",
+            "pdf_sha256": "396d50bdbef705b9ddab35a7c602e202e1bbadff43f36e9bdd69c72fa93ec594",
+            "page": 1
+          },
+          "other": {
+            "document_id": "doc-cz-osz-pro-2026-07-07-1-zt-11-2010-752",
+            "pdf_sha256": "eb43bd951ca98909454d35633b2bcfdf32e452e422f5d13cef56658dafc0a6a5"
+          }
+        }
+      ],
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "eb43bd951ca98909454d35633b2bcfdf32e452e422f5d13cef56658dafc0a6a5",
+        "components": [
+          {
+            "type": "notification",
+            "subtype": "prosecutorial_position_on_reopening",
+            "label_cs": "Sdělení stanoviska k požadovanému vyjádření k návrhům na obnovu",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-ksz-ost-2026-07-08-4-kzn-7116-2026-45",
@@ -785,7 +872,19 @@
       },
       "relations": [],
       "submission_side": "incoming_from_state_or_public_institution",
-      "submission_side_basis": "deterministic_document_type"
+      "submission_side_basis": "deterministic_document_type",
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "d948daf3d963e8a7b0d24279044684fa14d4f313c093e1654bc9a3cfb58c1f60",
+        "components": [
+          {
+            "type": "infoResponse",
+            "subtype": "information_provision",
+            "label_cs": "Poskytnutí informací podle informačního zákona",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-mv-2026-07-15-mv-108890-3-tp-2026",
@@ -835,7 +934,19 @@
       },
       "relations": [],
       "submission_side": "incoming_from_state_or_public_institution",
-      "submission_side_basis": "deterministic_document_type"
+      "submission_side_basis": "deterministic_document_type",
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "883a82abcf330246de5a8ec52e607ac40604174124aa8e2a42d9972bdf964af2",
+        "components": [
+          {
+            "type": "notification",
+            "subtype": "prosecutorial_review_notice",
+            "label_cs": "Vyrozumění k podání týkajícímu se přezkoumání vyřízení dohledu",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-mv-2026-07-16-mv-97289-3-tp-2026",
@@ -861,7 +972,19 @@
       },
       "relations": [],
       "submission_side": "incoming_from_state_or_public_institution",
-      "submission_side_basis": "deterministic_document_type"
+      "submission_side_basis": "deterministic_document_type",
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "d21a2b2215328677e461aa2b4b95047097b3743eaac76bd266064430495e4ed8",
+        "components": [
+          {
+            "type": "decision",
+            "subtype": "information_handling_complaint_decision",
+            "label_cs": "Rozhodnutí o stížnostech podle § 16a informačního zákona",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-rrtv-2026-07-16-rrtv-7757-2026-fej",
@@ -1013,7 +1136,36 @@
       },
       "relations": [],
       "submission_side": "incoming_from_state_or_public_institution",
-      "submission_side_basis": "deterministic_document_type"
+      "submission_side_basis": "deterministic_document_type",
+      "godot_relation_evidence_v1": [
+        {
+          "field": "remedy",
+          "related_id": "doc-cz-dd-2026-07-27-slalom-08",
+          "semantic": "SUPERVISORY_REQUEST",
+          "basis": "source_page_review",
+          "witness": {
+            "document_id": "doc-cz-dd-2026-07-27-slalom-08",
+            "pdf_sha256": "f7c806923f3ab35b7ed57c6bf5899199dd8a944d805f3b08d2a09a5a35b61091",
+            "page": 1
+          },
+          "other": {
+            "document_id": "doc-cz-msz-brn-2026-07-21-3-zn-140-2026-3",
+            "pdf_sha256": "82fbc29f9d513e444c7cb6ab11e94aacde2d466c41456e6dff4c734cb4743813"
+          }
+        }
+      ],
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "82fbc29f9d513e444c7cb6ab11e94aacde2d466c41456e6dff4c734cb4743813",
+        "components": [
+          {
+            "type": "notification",
+            "subtype": "referral_return_notice",
+            "label_cs": "Vyrozumění o vrácení části podání pražskému MSZ",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-mk-2026-07-22-mk-45728-2026-socns",
@@ -1065,7 +1217,36 @@
       },
       "relations": [],
       "submission_side": "incoming_from_state_or_public_institution",
-      "submission_side_basis": "deterministic_document_type"
+      "submission_side_basis": "deterministic_document_type",
+      "godot_relation_evidence_v1": [
+        {
+          "field": "remedy",
+          "related_id": "doc-cz-dd-2026-07-27-slalom-45",
+          "semantic": "SUPERVISORY_REQUEST",
+          "basis": "source_page_review",
+          "witness": {
+            "document_id": "doc-cz-dd-2026-07-27-slalom-45",
+            "pdf_sha256": "9731d9a44b61b90dbfb9fa4a9ecbcdb32afcad36d2738d5047ee8344e6c7b0df",
+            "page": 1
+          },
+          "other": {
+            "document_id": "doc-cz-vsz-pha-2026-07-23-1-vzn-1678-2026-70",
+            "pdf_sha256": "85cfdd0fa106b7523c7b253e4bd838e53cb85db17c2f81c264ec843ecd41fef6"
+          }
+        }
+      ],
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "85cfdd0fa106b7523c7b253e4bd838e53cb85db17c2f81c264ec843ecd41fef6",
+        "components": [
+          {
+            "type": "notification",
+            "subtype": "supervision_disposition_notice",
+            "label_cs": "Vyrozumění o výsledku dohledu nad postupem MSZ v Praze",
+            "page": 6
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-uoou-2026-07-28-uoou-05058-26-2",
@@ -1091,7 +1272,19 @@
       },
       "relations": [],
       "submission_side": "incoming_from_state_or_public_institution",
-      "submission_side_basis": "deterministic_document_type"
+      "submission_side_basis": "deterministic_document_type",
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "4f6e5a8c4cd025af2b7627d23e7183c71e6972eba91baed12902d9caa511cb03",
+        "components": [
+          {
+            "type": "notification",
+            "subtype": "information_supervisory_review_disposition_notice",
+            "label_cs": "Sdělení k podnětu k přezkumnému řízení podle informačního zákona",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-uoou-2026-07-28-uoou-05093-26-2",
@@ -1117,7 +1310,19 @@
       },
       "relations": [],
       "submission_side": "incoming_from_state_or_public_institution",
-      "submission_side_basis": "deterministic_document_type"
+      "submission_side_basis": "deterministic_document_type",
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "97026cec0f2410d3cd9f9079497e3a44402b92f09303adb3e67ef88494409931",
+        "components": [
+          {
+            "type": "notification",
+            "subtype": "information_supervisory_review_disposition_notice",
+            "label_cs": "Sdělení k podnětu k přezkumnému řízení podle informačního zákona",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-osz-pro-2026-07-28-zn-4-2026-6",
@@ -1186,7 +1391,36 @@
       },
       "relations": [],
       "submission_side": "incoming_from_state_or_public_institution",
-      "submission_side_basis": "deterministic_document_type"
+      "submission_side_basis": "deterministic_document_type",
+      "godot_relation_evidence_v1": [
+        {
+          "field": "remedy",
+          "related_id": "doc-cz-dd-2026-07-29-slalom-16",
+          "semantic": "SUPERVISORY_REQUEST",
+          "basis": "source_page_review",
+          "witness": {
+            "document_id": "doc-cz-dd-2026-07-29-slalom-16",
+            "pdf_sha256": "e8a2ef58b0e07ef8245e8fd848cd8990461fd7da5355add98339e924cc9e5722",
+            "page": 4
+          },
+          "other": {
+            "document_id": "doc-cz-osz-pha7-2026-07-28-zn-87-2026-47",
+            "pdf_sha256": "75085330ad1ea026b3a917683a05b71d24eea1c9aafc7ce98b7121dbf14ffe93"
+          }
+        }
+      ],
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "75085330ad1ea026b3a917683a05b71d24eea1c9aafc7ce98b7121dbf14ffe93",
+        "components": [
+          {
+            "type": "notification",
+            "subtype": "prosecutorial_disposition_notice",
+            "label_cs": "Vyrozumění o přezkoumání postoupeného doplnění a trestního oznámení",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-ksz-ost-2026-07-29-4-kzn-7116-2026-50",
@@ -1255,7 +1489,25 @@
             "pdf_sha256": "84c2821426f2c41782f2dc549c4fd936c92655b35030ba532029d3c4f753f10b"
           }
         }
-      ]
+      ],
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "84c2821426f2c41782f2dc549c4fd936c92655b35030ba532029d3c4f753f10b",
+        "components": [
+          {
+            "type": "decision",
+            "subtype": "information_request_refusal_decision",
+            "label_cs": "Rozhodnutí o odmítnutí informační žádosti",
+            "page": 1
+          },
+          {
+            "type": "infoResponse",
+            "subtype": "information_request_disposition",
+            "label_cs": "Vyřízení žádosti formou rozhodnutí o odmítnutí",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-osz-pha2-2026-07-30-1-zn-157-2026-33",
@@ -1281,7 +1533,36 @@
       },
       "relations": [],
       "submission_side": "incoming_from_state_or_public_institution",
-      "submission_side_basis": "deterministic_document_type"
+      "submission_side_basis": "deterministic_document_type",
+      "godot_relation_evidence_v1": [
+        {
+          "field": "remedy",
+          "related_id": "doc-cs-dd-2026-08-01-slalom-augsep-067",
+          "semantic": "SUPERVISORY_REQUEST",
+          "basis": "source_page_review",
+          "witness": {
+            "document_id": "doc-cs-dd-2026-08-01-slalom-augsep-067",
+            "pdf_sha256": "5994a9dca09255ed86ce2cda480f2c367107ee5fab590c0925608650209b41e7",
+            "page": 1
+          },
+          "other": {
+            "document_id": "doc-cz-osz-pha2-2026-07-30-1-zn-157-2026-33",
+            "pdf_sha256": "0160c834451f003a586303718bf3f58044eea22c1a08135e4452411c9049d898"
+          }
+        }
+      ],
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "0160c834451f003a586303718bf3f58044eea22c1a08135e4452411c9049d898",
+        "components": [
+          {
+            "type": "notification",
+            "subtype": "prosecutorial_filing_notice",
+            "label_cs": "Vyrozumění o založení trestního oznámení",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-nsz-2026-07-30-sin-55-2026-19",
@@ -1331,7 +1612,25 @@
             "pdf_sha256": "5a911a6379b96ef3147bc1f56319274630d992bae389566404da88e1beec9b0a"
           }
         }
-      ]
+      ],
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "5a911a6379b96ef3147bc1f56319274630d992bae389566404da88e1beec9b0a",
+        "components": [
+          {
+            "type": "decision",
+            "subtype": "information_request_refusal_decision",
+            "label_cs": "Rozhodnutí o odmítnutí informačních žádostí",
+            "page": 1
+          },
+          {
+            "type": "infoResponse",
+            "subtype": "information_request_disposition",
+            "label_cs": "Vyřízení dvou žádostí podle informačního zákona formou rozhodnutí",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-kpr-2026-07-30-kpr-5772-2026-1",
@@ -1354,7 +1653,24 @@
       },
       "relations": [],
       "submission_side": "incoming_from_state_or_public_institution",
-      "submission_side_basis": "deterministic_document_type"
+      "submission_side_basis": "deterministic_document_type",
+      "godot_relation_evidence_v1": [
+        {
+          "field": "remedy",
+          "related_id": "doc-cs-dd-2026-08-01-slalom-augsep-008",
+          "semantic": "PROCEDURAL_COMPLAINT",
+          "basis": "source_page_review",
+          "witness": {
+            "document_id": "doc-cs-dd-2026-08-01-slalom-augsep-008",
+            "pdf_sha256": "e5ec98e6da9bb2248c89b3a10915b2e2f7d574d24dd9fae5addf13ba9c3a27d2",
+            "page": 2
+          },
+          "other": {
+            "document_id": "doc-cz-kpr-2026-07-30-kpr-5772-2026-1",
+            "pdf_sha256": "8a5a03430f501dfd40ba448b2eafe083361371418ffd90c7f2490c50ae8474bc"
+          }
+        }
+      ]
     },
     {
       "id": "doc-cz-ksz-brn-2026-07-31-1-kzn-1079-2026-14",
@@ -1458,7 +1774,19 @@
       },
       "relations": [],
       "submission_side": "incoming_from_state_or_public_institution",
-      "submission_side_basis": "deterministic_document_type"
+      "submission_side_basis": "deterministic_document_type",
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "21c2aaffac886bcddcfbf6b0ee444381cd024aea6511cc2d2401cbc32d3d379a",
+        "components": [
+          {
+            "type": "notification",
+            "subtype": "information_deadline_extension_notice",
+            "label_cs": "Vyrozumění o prodloužení lhůty pro vyřízení informační žádosti",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-eu-euda-2026-08-07-ack-article-265-tfeu",
@@ -1515,7 +1843,12 @@
         "sha256_provenance": "introduced as documented PDF in commit 356aa7a31919539927ce9b679f95a96bf5d1ea55; Git blob unchanged to current release branch; content/reference independently matched",
         "sha256_provenance_status": "historical-introduction-and-blob-continuity-verified"
       },
-      "relations": [],
+      "relations": [
+        {
+          "type": "reakce_na",
+          "target_id": "doc-cs-dd-2026-08-01-slalom-augsep-008"
+        }
+      ],
       "submission_side": "incoming_from_state_or_public_institution",
       "submission_side_basis": "explicit_batch_classification",
       "godot_relation_evidence_v1": [
@@ -1532,6 +1865,21 @@
           "other": {
             "document_id": "doc-cz-kpr-2026-08-07-kpr-5772-2026-2",
             "pdf_sha256": "1446e41acf36b0117f2b1c46a2e4ac63d0f80b196b94b6442230e5aa17f5b743"
+          }
+        },
+        {
+          "field": "reaction",
+          "related_id": "doc-cs-dd-2026-08-01-slalom-augsep-008",
+          "semantic": "DIRECT_RESPONSE",
+          "basis": "source_page_review",
+          "witness": {
+            "document_id": "doc-cz-kpr-2026-08-07-kpr-5772-2026-2",
+            "pdf_sha256": "1446e41acf36b0117f2b1c46a2e4ac63d0f80b196b94b6442230e5aa17f5b743",
+            "page": 1
+          },
+          "other": {
+            "document_id": "doc-cs-dd-2026-08-01-slalom-augsep-008",
+            "pdf_sha256": "e5ec98e6da9bb2248c89b3a10915b2e2f7d574d24dd9fae5addf13ba9c3a27d2"
           }
         }
       ]
@@ -1708,7 +2056,24 @@
       },
       "relations": [],
       "submission_side": "incoming_from_state_or_public_institution",
-      "submission_side_basis": "explicit_batch_classification"
+      "submission_side_basis": "explicit_batch_classification",
+      "godot_relation_evidence_v1": [
+        {
+          "field": "remedy",
+          "related_id": "doc-cs-dd-2026-08-10-slalom-augsep-041",
+          "semantic": "PROCEDURAL_REPLY",
+          "basis": "source_page_review",
+          "witness": {
+            "document_id": "doc-cs-dd-2026-08-10-slalom-augsep-041",
+            "pdf_sha256": "3df79b4ef6a3f42c7a8474a1565456baa429ccf43ad5f22da0c7d0db5c4e454f",
+            "page": 1
+          },
+          "other": {
+            "document_id": "doc-cz-ms-pha-2026-08-10-18-a-23-2026-130",
+            "pdf_sha256": "14378acb39125419cc604acd6d9f0e4a1be1a9c872c88de909c627699c61e159"
+          }
+        }
+      ]
     },
     {
       "id": "doc-cz-ms-pha-2026-08-10-18-a-23-2026-131",
@@ -1746,6 +2111,21 @@
           "witness": {
             "document_id": "doc-cz-dd-2026-08-10-reakce-18-a-23-2026",
             "pdf_sha256": "a1c57fbbf3a019025ae9ef7a3f3fc6634da7661256037e20d2366cffff703a2f",
+            "page": 1
+          },
+          "other": {
+            "document_id": "doc-cz-ms-pha-2026-08-10-18-a-23-2026-131",
+            "pdf_sha256": "15c2ec9cbc085a39008a07bf55f8c714f20681bd8637d85fc99c02fc7f3af246"
+          }
+        },
+        {
+          "field": "remedy",
+          "related_id": "doc-cs-dd-2026-08-10-slalom-augsep-041",
+          "semantic": "PROCEDURAL_REPLY",
+          "basis": "source_page_review",
+          "witness": {
+            "document_id": "doc-cs-dd-2026-08-10-slalom-augsep-041",
+            "pdf_sha256": "3df79b4ef6a3f42c7a8474a1565456baa429ccf43ad5f22da0c7d0db5c4e454f",
             "page": 1
           },
           "other": {
@@ -1875,7 +2255,12 @@
         "source_original_page_count": 2,
         "public_copy_note": "Public policy-hardened copy; source/original SHA is preserved in provenance metadata."
       },
-      "relations": [],
+      "relations": [
+        {
+          "type": "reakce_na",
+          "target_id": "doc-cz-dd-2026-07-12-slalom-39"
+        }
+      ],
       "submission_side": "incoming_from_state_or_public_institution",
       "submission_side_basis": "explicit_batch_classification",
       "chronology_sequence": 63,
@@ -1894,6 +2279,21 @@
           "other": {
             "document_id": "doc-cz-os-pro-2026-08-07-15-nt-3103-2026-53",
             "pdf_sha256": "af58badb773bb1be705fd14a15c32a292a9e97f69171d3d9a6c2dacf923f8c85"
+          }
+        },
+        {
+          "field": "reaction",
+          "related_id": "doc-cz-dd-2026-07-12-slalom-39",
+          "semantic": "DIRECT_DECISION",
+          "basis": "source_page_review",
+          "witness": {
+            "document_id": "doc-cz-os-pro-2026-08-07-15-nt-3103-2026-53",
+            "pdf_sha256": "af58badb773bb1be705fd14a15c32a292a9e97f69171d3d9a6c2dacf923f8c85",
+            "page": 1
+          },
+          "other": {
+            "document_id": "doc-cz-dd-2026-07-12-slalom-39",
+            "pdf_sha256": "8f02b1ebf4b26af51f7b87d24a64c21ad0cebb0445599e1703307c0010e7dbf4"
           }
         }
       ]
@@ -2144,7 +2544,19 @@
             "page": 1
           }
         }
-      ]
+      ],
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "78a88b903cbebea56c29b55fafc224db03becd0826b79fb4a67c805711015ff5",
+        "components": [
+          {
+            "type": "challenge",
+            "subtype": "administrative_rozklad",
+            "label_cs": "Rozklad proti rozhodnutí Ministerstva vnitra o odmítnutí informací",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-dd-2026-08-01-odvolani-nsz-sin-55-2026-19",
@@ -2202,6 +2614,18 @@
             "subject_en": "Appeal against the NSZ decision on an information request"
           }
         ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "3244fce69214f31d3f34d6bb4bb3d22e05c30b5e9bf740f37adeaa1676b6ecc9",
+        "components": [
+          {
+            "type": "challenge",
+            "subtype": "information_refusal_appeal",
+            "label_cs": "Odvolání proti rozhodnutí o neposkytnutí informací",
+            "page": 1
+          }
+        ]
       }
     },
     {
@@ -2254,6 +2678,18 @@
             "subject_en": "Appeal against refusal of an information request"
           }
         ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "9521642e88f665536fe77582f3e0cf5a590e29d3479a47a6ab3d2ea0636fec7c",
+        "components": [
+          {
+            "type": "challenge",
+            "subtype": "information_refusal_appeal",
+            "label_cs": "Odvolání proti odmítnutí informační žádosti",
+            "page": 1
+          }
+        ]
       }
     },
     {
@@ -2301,6 +2737,18 @@
             "reference": "žádosti 8. a 13. 7. 2026",
             "subject_cs": "Stížnost na nečinnost u informačních žádostí z 8. a 13. července",
             "subject_en": "Complaint about inaction on information requests of 8 and 13 July"
+          }
+        ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "bd88f3281ca10ec9a40d90f59008ce8028cce9b9d3ed520ce6feb5bf2c090adf",
+        "components": [
+          {
+            "type": "delay",
+            "subtype": "information_handling_complaint",
+            "label_cs": "Stížnost na postup při vyřizování dvou informačních žádostí",
+            "page": 1
           }
         ]
       }
@@ -2621,6 +3069,24 @@
             "subject_en": "Supplement to Interior Minister complaints with a new police oversight record"
           }
         ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "48bd07b4859bd00bbfc25ec256ed4ab3aaa4f52e35e77d5d2d4da282a1a5eda8",
+        "components": [
+          {
+            "type": "supplement",
+            "subtype": "complaint_evidence_supplement",
+            "label_cs": "Doplnění již uplatněných stížností o nové skutečnosti",
+            "page": 1
+          },
+          {
+            "type": "reviewRequest",
+            "subtype": "ministerial_supervision_request",
+            "label_cs": "Žádost o řídicí a kontrolní opatření ministra vnitra",
+            "page": 1
+          }
+        ]
       }
     },
     {
@@ -2752,6 +3218,10 @@
         {
           "type": "reakce_na",
           "target_id": "doc-cz-pcr-pp-2026-08-14-ppr-43826-2-cj-2026-990210-pd"
+        },
+        {
+          "type": "navazuje_na",
+          "target_id": "doc-cz-dd-2026-07-29-slalom-16"
         }
       ],
       "submission_side": "outgoing_from_user_or_alliance",
@@ -2810,6 +3280,14 @@
         {
           "type": "reakce_na",
           "target_id": "doc-cz-pcr-pp-2026-08-14-ppr-43826-2-cj-2026-990210-pd"
+        },
+        {
+          "type": "navazuje_na",
+          "target_id": "doc-cz-vsz-olo-2026-07-16-3-vzn-239-2026-27"
+        },
+        {
+          "type": "navazuje_na",
+          "target_id": "doc-cz-vsz-pha-2026-07-23-1-vzn-1678-2026-70"
         }
       ],
       "submission_side": "outgoing_from_user_or_alliance",
@@ -2940,6 +3418,24 @@
             "role": "primary",
             "subject_cs": "Souhrnné důkazní doplnění žaloby proti ministerstvu vnitra",
             "subject_en": "Consolidated evidentiary supplement to the action against the Interior Ministry"
+          }
+        ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "6083da23fe9c18aad71cfc1bc8826bcf377361a2b0017db9a918d561bdd06ebd",
+        "components": [
+          {
+            "type": "supplement",
+            "subtype": "judicial_evidence_supplement",
+            "label_cs": "Souhrnné důkazní doplnění žaloby bez změny petitu",
+            "page": 1
+          },
+          {
+            "type": "procedureRequest",
+            "subtype": "expedited_hearing_request",
+            "label_cs": "Žádost o přednostní projednání",
+            "page": 1
           }
         ]
       }
@@ -3246,6 +3742,24 @@
             "subject_en": "Complaint about inaction by Czech Television and its Council and call to discuss settlement"
           }
         ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "50543c7d8edaa97edbb3305846f4d0ec1be7d2c642ec73512e9b494e7092aff8",
+        "components": [
+          {
+            "type": "delay",
+            "subtype": "complaint_unanswered_redactional_and_settlement_requests",
+            "label_cs": "Stížnost na tvrzenou absenci věcného vyřízení podnětů ČT a Rady ČT",
+            "page": 1
+          },
+          {
+            "type": "procedureRequest",
+            "subtype": "settlement_proposal",
+            "label_cs": "Žádost o věcné projednání a smírné řešení",
+            "page": 6
+          }
+        ]
       }
     },
     {
@@ -3370,6 +3884,21 @@
             "document_id": "doc-cz-nsz-2026-08-13-6-nzn-1737-2026-73",
             "pdf_sha256": "a62b57b596edb857b87dd756726124a3b03b91555bcd0ffd520b8ef29e538aae"
           }
+        },
+        {
+          "field": "remedy",
+          "related_id": "doc-cs-dd-2026-08-22-slalom-augsep-052",
+          "semantic": "SUPERVISORY_REQUEST",
+          "basis": "source_page_review",
+          "witness": {
+            "document_id": "doc-cs-dd-2026-08-22-slalom-augsep-052",
+            "pdf_sha256": "d807c613d914735eef70a5a11b58304b0f6cbcbce3cbe3116ae0796478360b48",
+            "page": 4
+          },
+          "other": {
+            "document_id": "doc-cz-nsz-2026-08-13-6-nzn-1737-2026-73",
+            "pdf_sha256": "a62b57b596edb857b87dd756726124a3b03b91555bcd0ffd520b8ef29e538aae"
+          }
         }
       ]
     },
@@ -3403,7 +3932,19 @@
       "relations": [],
       "submission_side": "incoming_from_state_or_public_institution",
       "submission_side_basis": "deterministic_document_type",
-      "evidence_note": "SÚKL odkázal u otázek 2 až 7 na vyhlášku o lidské krvi a Good Practice Guidelines for Blood establishments. Uvedl, že specializovanou kontrolní metodikou nedisponuje a od 1. ledna 2021 neeviduje požadované kontrolní závěry či opatření. Přípravek skladovaný nebo přepravovaný mimo stanovené podmínky je podle sdělení určen k likvidaci a tato skutečnost musí být evidována a doložitelná."
+      "evidence_note": "SÚKL odkázal u otázek 2 až 7 na vyhlášku o lidské krvi a Good Practice Guidelines for Blood establishments. Uvedl, že specializovanou kontrolní metodikou nedisponuje a od 1. ledna 2021 neeviduje požadované kontrolní závěry či opatření. Přípravek skladovaný nebo přepravovaný mimo stanovené podmínky je podle sdělení určen k likvidaci a tato skutečnost musí být evidována a doložitelná.",
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "7c3dd3403b4ff520cb35fdea2e3ae4b231e9667569700e3b341407504d509a39",
+        "components": [
+          {
+            "type": "infoResponse",
+            "subtype": "information_provision",
+            "label_cs": "Poskytnutí informací podle informačního zákona",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-vsz-pha-2026-08-17-sin-233-2026-9",
@@ -3434,7 +3975,19 @@
       "relations": [],
       "submission_side": "incoming_from_state_or_public_institution",
       "submission_side_basis": "deterministic_document_type",
-      "evidence_note": "Vrchní státní zastupitelství v Praze zamítlo odvolání a potvrdilo rozhodnutí Městského státního zastupitelství v Praze č. j. SIN 48/2026-12, kterým byla odmítnuta žádost o informace o přijetí, evidenci a předávání podání. VSZ označilo napadené rozhodnutí za rozhodnutí na samotné hraně přezkoumatelnosti, jeho odůvodnění však samo rozvedlo a uzavřelo, že žádost představovala zneužití práva. Listina je datována 17. srpna 2026 a byla doručena 18. srpna 2026."
+      "evidence_note": "Vrchní státní zastupitelství v Praze zamítlo odvolání a potvrdilo rozhodnutí Městského státního zastupitelství v Praze č. j. SIN 48/2026-12, kterým byla odmítnuta žádost o informace o přijetí, evidenci a předávání podání. VSZ označilo napadené rozhodnutí za rozhodnutí na samotné hraně přezkoumatelnosti, jeho odůvodnění však samo rozvedlo a uzavřelo, že žádost představovala zneužití práva. Listina je datována 17. srpna 2026 a byla doručena 18. srpna 2026.",
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "5835ba61792f8ddce302da1525e680e3c865920a66f86eed431064c7e382380d",
+        "components": [
+          {
+            "type": "decision",
+            "subtype": "information_appeal_decision",
+            "label_cs": "Rozhodnutí nadřízeného orgánu o odvolání v informační věci",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-os-pro-2026-08-18-15-nt-3104-2026-56",
@@ -3625,6 +4178,18 @@
             "subject_en": "Supplement to the action with documentary evidence of the alleged continuing interference"
           }
         ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "8556c3c83c7fd23a6ff6d3ab411a571c93c875d39983af7b11e2f80627c95801",
+        "components": [
+          {
+            "type": "supplement",
+            "subtype": "judicial_evidence_supplement",
+            "label_cs": "Důkazní doplnění zásahové žaloby bez změny jejího předmětu",
+            "page": 1
+          }
+        ]
       }
     },
     {
@@ -3684,7 +4249,19 @@
       "relations": [],
       "submission_side": "incoming_from_state_or_public_institution",
       "submission_side_basis": "explicit_batch_classification",
-      "evidence_note": "MSZ v Praze dne 20. 8. 2026 pod č. j. 2 KZN 55/2025-136 rekapituluje rozsáhlou řadu podání, část materiálů označuje za nespadající do působnosti státního zastupitelství a u podnětů k postupu NCOZ/GIBS uzavírá, že nebyl předložen reálný podklad pro požadované prověření. Poučuje o možnosti přezkumu podle § 16a odst. 7 zákona o státním zastupitelství."
+      "evidence_note": "MSZ v Praze dne 20. 8. 2026 pod č. j. 2 KZN 55/2025-136 rekapituluje rozsáhlou řadu podání, část materiálů označuje za nespadající do působnosti státního zastupitelství a u podnětů k postupu NCOZ/GIBS uzavírá, že nebyl předložen reálný podklad pro požadované prověření. Poučuje o možnosti přezkumu podle § 16a odst. 7 zákona o státním zastupitelství.",
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "165b4ab9a807785a97a3aad26701ebb71bed47e78d4cd2dcd4900576551d5c64",
+        "components": [
+          {
+            "type": "notification",
+            "subtype": "prosecutorial_disposition_notice",
+            "label_cs": "Vyrozumění k podnětům a stížnostem na postup orgánů",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-pcr-ku-2026-08-20-ku-4139-12-cj-2026-2305km",
@@ -3858,7 +4435,25 @@
       },
       "relations": [],
       "submission_side": "incoming_from_state_or_public_institution",
-      "submission_side_basis": "explicit_batch_classification"
+      "submission_side_basis": "explicit_batch_classification",
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "09a0dd54a8f84417d294f41195f06d562f13b743fadf109e3b2926d8767cbf45",
+        "components": [
+          {
+            "type": "decision",
+            "subtype": "partial_information_refusal_decision",
+            "label_cs": "Rozhodnutí o částečném odmítnutí informační žádosti",
+            "page": 1
+          },
+          {
+            "type": "infoResponse",
+            "subtype": "information_request_disposition",
+            "label_cs": "Vyřízení části žádosti formou rozhodnutí",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-pcr-pp-2026-08-24-ppr-44020-2-cj-2026-990210-pd",
@@ -3951,7 +4546,36 @@
       "relations": [],
       "submission_side": "incoming_from_state_or_public_institution",
       "submission_side_basis": "deterministic_document_type",
-      "evidence_note": "Městský soud v Praze usnesením ze dne 25. 8. 2026 odmítl žalobu na ochranu před nezákonným zásahem Ministerstva vnitra. Soud uzavřel, že způsob vyřízení stížností podle § 175 správního řádu přípisem MV ze dne 21. 7. 2026 č. j. MV-114818-2/TP-2026 není způsobilý zasáhnout do právní sféry žalobce; žalobu odmítl podle § 46 odst. 1 písm. a) s. ř. s. Poučení stanoví dvoutýdenní lhůtu ke kasační stížnosti od doručení rozhodnutí."
+      "evidence_note": "Městský soud v Praze usnesením ze dne 25. 8. 2026 odmítl žalobu na ochranu před nezákonným zásahem Ministerstva vnitra. Soud uzavřel, že způsob vyřízení stížností podle § 175 správního řádu přípisem MV ze dne 21. 7. 2026 č. j. MV-114818-2/TP-2026 není způsobilý zasáhnout do právní sféry žalobce; žalobu odmítl podle § 46 odst. 1 písm. a) s. ř. s. Poučení stanoví dvoutýdenní lhůtu ke kasační stížnosti od doručení rozhodnutí.",
+      "godot_relation_evidence_v1": [
+        {
+          "field": "remedy",
+          "related_id": "doc-cs-dd-2026-09-01-slalom-augsep-047",
+          "semantic": "FORMAL_REMEDY",
+          "basis": "source_page_review",
+          "witness": {
+            "document_id": "doc-cs-dd-2026-09-01-slalom-augsep-047",
+            "pdf_sha256": "2875560c1e70d8d53b77d1ded186888813088e223f77979e2b17ea6dfa486968",
+            "page": 1
+          },
+          "other": {
+            "document_id": "doc-cz-ms-pha-2026-08-25-15-a-44-2026-43",
+            "pdf_sha256": "7b086213cf31a60d63f37ddf0d352790cace929eb12c933957467a6a4181147f"
+          }
+        }
+      ],
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "7b086213cf31a60d63f37ddf0d352790cace929eb12c933957467a6a4181147f",
+        "components": [
+          {
+            "type": "decision",
+            "subtype": "judicial_order_on_action",
+            "label_cs": "Usnesení soudu o žalobě na ochranu před nezákonným zásahem",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-os-pro-2026-08-25-15-nt-3106-2026-predvolani",
@@ -4134,7 +4758,25 @@
       ],
       "submission_side": "incoming_from_state_or_public_institution",
       "submission_side_basis": "deterministic_document_type",
-      "evidence_note": "SZÚ podle § 11b InfZ částečně odmítl žádost v šesti bodech týkajících se metodik, teplotních podmínek, přepravy bez validovaného boxu, přepravy při vysokých teplotách, monitorování teploty a obecně použitelných norem či akreditačních požadavků. Poučení uvádí odvolání do 15 dnů od doručení prostřednictvím SZÚ k ÚOOÚ."
+      "evidence_note": "SZÚ podle § 11b InfZ částečně odmítl žádost v šesti bodech týkajících se metodik, teplotních podmínek, přepravy bez validovaného boxu, přepravy při vysokých teplotách, monitorování teploty a obecně použitelných norem či akreditačních požadavků. Poučení uvádí odvolání do 15 dnů od doručení prostřednictvím SZÚ k ÚOOÚ.",
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "87990a2e3d7308768b65814d72c45295212d9571d52dfed31906f2f17eeab67c",
+        "components": [
+          {
+            "type": "decision",
+            "subtype": "partial_information_refusal_decision",
+            "label_cs": "Rozhodnutí SZÚ o částečném odmítnutí informační žádosti",
+            "page": 1
+          },
+          {
+            "type": "infoResponse",
+            "subtype": "information_request_disposition",
+            "label_cs": "Vyřízení části žádosti formou rozhodnutí",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-msz-pha-2026-08-27-3-kzn-974-2026-100",
@@ -4167,7 +4809,51 @@
       "relations": [],
       "submission_side": "incoming_from_state_or_public_institution",
       "submission_side_basis": "deterministic_document_type",
-      "evidence_note": "MSZ v Praze přezkoumalo postup OSZ pro Prahu 4 ve věci 1 ZN 320/2026 a podnět k výkonu dohledu odložilo jako nedůvodný. Uvedlo, že nebylo zjištěno pochybení vyžadující nápravu podle § 12d zákona o státním zastupitelství, stanovisko označilo za konečné a poučilo, že další obsahově shodné podněty již nebudou přezkoumávány ani potvrzovány."
+      "evidence_note": "MSZ v Praze přezkoumalo postup OSZ pro Prahu 4 ve věci 1 ZN 320/2026 a podnět k výkonu dohledu odložilo jako nedůvodný. Uvedlo, že nebylo zjištěno pochybení vyžadující nápravu podle § 12d zákona o státním zastupitelství, stanovisko označilo za konečné a poučilo, že další obsahově shodné podněty již nebudou přezkoumávány ani potvrzovány.",
+      "godot_relation_evidence_v1": [
+        {
+          "field": "remedy",
+          "related_id": "doc-cs-dd-2026-08-28-slalom-augsep-069",
+          "semantic": "SUPERVISORY_REQUEST",
+          "basis": "source_page_review",
+          "witness": {
+            "document_id": "doc-cs-dd-2026-08-28-slalom-augsep-069",
+            "pdf_sha256": "342835d253f419f4bef10e8a4c7c582342447a79a7f1844951197e8f02a5f894",
+            "page": 1
+          },
+          "other": {
+            "document_id": "doc-cz-msz-pha-2026-08-27-3-kzn-974-2026-100",
+            "pdf_sha256": "88dfc4fef3c3517b230e0067a5baaa41da5ab7df6885f1c2d96c7ddb318b694d"
+          }
+        },
+        {
+          "field": "remedy",
+          "related_id": "doc-cs-dd-2026-09-01-slalom-augsep-071",
+          "semantic": "OBJECTION_TO_HANDLING",
+          "basis": "source_page_review",
+          "witness": {
+            "document_id": "doc-cs-dd-2026-09-01-slalom-augsep-071",
+            "pdf_sha256": "0266dc46ad5e84755462f5f895845a3954c96de80f861f7e52f0ec11237aa3c6",
+            "page": 1
+          },
+          "other": {
+            "document_id": "doc-cz-msz-pha-2026-08-27-3-kzn-974-2026-100",
+            "pdf_sha256": "88dfc4fef3c3517b230e0067a5baaa41da5ab7df6885f1c2d96c7ddb318b694d"
+          }
+        }
+      ],
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "88dfc4fef3c3517b230e0067a5baaa41da5ab7df6885f1c2d96c7ddb318b694d",
+        "components": [
+          {
+            "type": "notification",
+            "subtype": "supervision_disposition_notice",
+            "label_cs": "Vyrozumění o výsledku dohledu nad postupem OSZ pro Prahu 4",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-msz-pha-2026-08-27-3-kzn-974-2026-103",
@@ -4197,10 +4883,78 @@
         "verification_status": "generated_public_copy_from_verified_text; not_byte_identical_original",
         "source_manifest": "project-memory/documents-2026-supplement-2026-08-27-msz-103.json"
       },
-      "relations": [],
+      "relations": [
+        {
+          "type": "reakce_na",
+          "target_id": "doc-cz-dd-2026-07-29-slalom-16"
+        },
+        {
+          "type": "reakce_na",
+          "target_id": "doc-cz-dd-2026-08-15-doplneni-prezkumu-msz-praha"
+        }
+      ],
       "submission_side": "incoming_from_state_or_public_institution",
       "submission_side_basis": "deterministic_document_type",
-      "evidence_note": "MSZ v Praze přezkoumalo postup OSZ pro Prahu 7 ve věci ZN 87/2026 na základě podání z 29. 7. 2026, doplněného 15. 8. 2026. Podnět k výkonu dohledu odložilo jako nedůvodný; uzavřelo, že postoupená část podání týkající se úředních osob Ministerstva vnitra neobsahuje dostatečně konkretizované skutečnosti důvodně nasvědčující trestnému činu podle § 329, § 330 ani jiného ustanovení trestního zákoníku. MSZ označilo stanovisko za konečné a poučilo, že další obsahově shodné podněty již nebudou přezkoumávány ani potvrzovány."
+      "evidence_note": "MSZ v Praze přezkoumalo postup OSZ pro Prahu 7 ve věci ZN 87/2026 na základě podání z 29. 7. 2026, doplněného 15. 8. 2026. Podnět k výkonu dohledu odložilo jako nedůvodný; uzavřelo, že postoupená část podání týkající se úředních osob Ministerstva vnitra neobsahuje dostatečně konkretizované skutečnosti důvodně nasvědčující trestnému činu podle § 329, § 330 ani jiného ustanovení trestního zákoníku. MSZ označilo stanovisko za konečné a poučilo, že další obsahově shodné podněty již nebudou přezkoumávány ani potvrzovány.",
+      "godot_relation_evidence_v1": [
+        {
+          "field": "reaction",
+          "related_id": "doc-cz-dd-2026-07-29-slalom-16",
+          "semantic": "DIRECT_RESPONSE_MULTI",
+          "basis": "source_page_review",
+          "witness": {
+            "document_id": "doc-cz-msz-pha-2026-08-27-3-kzn-974-2026-103",
+            "pdf_sha256": "4694990dd5f4a45e3ec4bfc514de0d8f0f526c2bdfe52d514b40e495389f10a6",
+            "page": 1
+          },
+          "other": {
+            "document_id": "doc-cz-dd-2026-07-29-slalom-16",
+            "pdf_sha256": "e8a2ef58b0e07ef8245e8fd848cd8990461fd7da5355add98339e924cc9e5722"
+          }
+        },
+        {
+          "field": "reaction",
+          "related_id": "doc-cz-dd-2026-08-15-doplneni-prezkumu-msz-praha",
+          "semantic": "DIRECT_RESPONSE_MULTI",
+          "basis": "source_page_review",
+          "witness": {
+            "document_id": "doc-cz-msz-pha-2026-08-27-3-kzn-974-2026-103",
+            "pdf_sha256": "4694990dd5f4a45e3ec4bfc514de0d8f0f526c2bdfe52d514b40e495389f10a6",
+            "page": 1
+          },
+          "other": {
+            "document_id": "doc-cz-dd-2026-08-15-doplneni-prezkumu-msz-praha",
+            "pdf_sha256": "588fbf8a61b1f23e554b148f476f1b0987b8744014012b47891f45a71fdea324"
+          }
+        },
+        {
+          "field": "remedy",
+          "related_id": "doc-cs-dd-2026-09-01-slalom-augsep-071",
+          "semantic": "OBJECTION_TO_HANDLING",
+          "basis": "source_page_review",
+          "witness": {
+            "document_id": "doc-cs-dd-2026-09-01-slalom-augsep-071",
+            "pdf_sha256": "0266dc46ad5e84755462f5f895845a3954c96de80f861f7e52f0ec11237aa3c6",
+            "page": 1
+          },
+          "other": {
+            "document_id": "doc-cz-msz-pha-2026-08-27-3-kzn-974-2026-103",
+            "pdf_sha256": "4694990dd5f4a45e3ec4bfc514de0d8f0f526c2bdfe52d514b40e495389f10a6"
+          }
+        }
+      ],
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "4694990dd5f4a45e3ec4bfc514de0d8f0f526c2bdfe52d514b40e495389f10a6",
+        "components": [
+          {
+            "type": "notification",
+            "subtype": "supervision_disposition_notice",
+            "label_cs": "Vyrozumění o výsledku dohledu nad OSZ pro Prahu 7",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-ms-pha-2026-08-28-8-ad-9-2026-85",
@@ -4234,7 +4988,19 @@
       "relations": [],
       "submission_side": "incoming_from_state_or_public_institution",
       "submission_side_basis": "deterministic_document_type",
-      "evidence_note": "Městský soud v Praze usnesením ze dne 28. 8. 2026 odmítl zásahovou žalobu proti Ministerstvu zdravotnictví podle § 46 odst. 1 písm. a) s. ř. s. Soud uzavřel, že napadené označování léčebného konopí jako „vysoce návykové látky“ není individuálním úkonem veřejné moci přímo namířeným proti žalobci a zásahovou žalobou nelze dosáhnout přezkumu či změny obecného regulatorního režimu. Žádný z účastníků nemá právo na náhradu nákladů řízení. Po právní moci se žalobci vrací celý zaplacený soudní poplatek 2 000 Kč, protože návrh byl odmítnut před prvním jednáním podle § 10 odst. 3 zákona č. 549/1991 Sb.; soud vyzval ke sdělení bankovního spojení do 10 dnů. Kasační stížnost lze podat do dvou týdnů od doručení."
+      "evidence_note": "Městský soud v Praze usnesením ze dne 28. 8. 2026 odmítl zásahovou žalobu proti Ministerstvu zdravotnictví podle § 46 odst. 1 písm. a) s. ř. s. Soud uzavřel, že napadené označování léčebného konopí jako „vysoce návykové látky“ není individuálním úkonem veřejné moci přímo namířeným proti žalobci a zásahovou žalobou nelze dosáhnout přezkumu či změny obecného regulatorního režimu. Žádný z účastníků nemá právo na náhradu nákladů řízení. Po právní moci se žalobci vrací celý zaplacený soudní poplatek 2 000 Kč, protože návrh byl odmítnut před prvním jednáním podle § 10 odst. 3 zákona č. 549/1991 Sb.; soud vyzval ke sdělení bankovního spojení do 10 dnů. Kasační stížnost lze podat do dvou týdnů od doručení.",
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "0bdc8369ec8761c0d04c40dc9698d5b33a93c95721797bac9543f54858fc5af0",
+        "components": [
+          {
+            "type": "decision",
+            "subtype": "judicial_order_on_action",
+            "label_cs": "Usnesení soudu o žalobě",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-mk-2026-08-31-mk-53547-2026-socns",
@@ -4268,7 +5034,19 @@
       "relations": [],
       "submission_side": "incoming_from_state_or_public_institution",
       "submission_side_basis": "deterministic_document_type",
-      "evidence_note": "Ministerstvo kultury zastavilo řízení o návrhu přípravného výboru Konopné církve na provedení nového řízení a vydání nového rozhodnutí podle § 101 písm. b) správního řádu. Uznalo, že původní žádost o registraci byla pravomocně zamítnuta, ale dospělo k závěru, že nové právní, skutkové, důkazní a věroučné okolnosti neodůvodňují vydání vyhovujícího rozhodnutí. Změnu právního režimu konopí, forenzní otázky THC/THCA, unijní otázky a režim náboženských předmětů označilo pro registraci za nerelevantní; podrobnější vysvětlení učení církve nepovažovalo za novou skutečnost a znovu uzavřelo, že Konopná církev podle jeho názoru nesplňuje zákonné vymezení církve a náboženské společnosti. Proti usnesení lze podat rozklad do 15 dnů od doručení; rozklad nemá odkladný účinek."
+      "evidence_note": "Ministerstvo kultury zastavilo řízení o návrhu přípravného výboru Konopné církve na provedení nového řízení a vydání nového rozhodnutí podle § 101 písm. b) správního řádu. Uznalo, že původní žádost o registraci byla pravomocně zamítnuta, ale dospělo k závěru, že nové právní, skutkové, důkazní a věroučné okolnosti neodůvodňují vydání vyhovujícího rozhodnutí. Změnu právního režimu konopí, forenzní otázky THC/THCA, unijní otázky a režim náboženských předmětů označilo pro registraci za nerelevantní; podrobnější vysvětlení učení církve nepovažovalo za novou skutečnost a znovu uzavřelo, že Konopná církev podle jeho názoru nesplňuje zákonné vymezení církve a náboženské společnosti. Proti usnesení lze podat rozklad do 15 dnů od doručení; rozklad nemá odkladný účinek.",
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "ad81dceb4ca7c4d29b0906789f63cc2ed976eee7eb9196add8b0b8d4c2e17c31",
+        "components": [
+          {
+            "type": "decision",
+            "subtype": "administrative_termination_order",
+            "label_cs": "Usnesení MK o zastavení nového správního řízení",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-mk-2026-08-31-mk-53559-2026-socns",
@@ -4376,10 +5154,32 @@
         "verification_status": "generated_public_copy_from_verified_text; not_byte_identical_original",
         "source_manifest": "project-memory/documents-2026-supplement-2026-09-01-msz-108.json"
       },
-      "relations": [],
+      "relations": [
+        {
+          "type": "navazuje_na",
+          "target_id": "doc-cz-msz-brn-2026-07-21-3-zn-140-2026-3"
+        }
+      ],
       "submission_side": "incoming_from_state_or_public_institution",
       "submission_side_basis": "deterministic_document_type",
-      "evidence_note": "MSZ v Praze znovu posoudilo část podání Mgr. Dušana Dvořáka ze dne 27. 5. 2026 a navazující podání ze dnů 14., 15. a 19. 7. 2026 poté, co MSZ v Brně vrátilo postoupenou část věci přípisem 3 ZN 140/2026-3. MSZ v Praze uzavřelo, že podání v části týkající se osob působících nebo dříve působících u Nejvyššího státního zastupitelství neobsahují konkrétní skutečnosti důvodně nasvědčující spáchání trestného činu podle § 329, § 330 ani jiného ustanovení trestního zákoníku. Podání proto podle § 16a zákona o státním zastupitelství bez dalšího opatření založilo a považuje je za vyřízená. Současně výslovně poučilo o možnosti požádat podle § 16a odst. 7 o přezkoumání způsobu vyřízení u Vrchního státního zastupitelství v Praze."
+      "evidence_note": "MSZ v Praze znovu posoudilo část podání Mgr. Dušana Dvořáka ze dne 27. 5. 2026 a navazující podání ze dnů 14., 15. a 19. 7. 2026 poté, co MSZ v Brně vrátilo postoupenou část věci přípisem 3 ZN 140/2026-3. MSZ v Praze uzavřelo, že podání v části týkající se osob působících nebo dříve působících u Nejvyššího státního zastupitelství neobsahují konkrétní skutečnosti důvodně nasvědčující spáchání trestného činu podle § 329, § 330 ani jiného ustanovení trestního zákoníku. Podání proto podle § 16a zákona o státním zastupitelství bez dalšího opatření založilo a považuje je za vyřízená. Současně výslovně poučilo o možnosti požádat podle § 16a odst. 7 o přezkoumání způsobu vyřízení u Vrchního státního zastupitelství v Praze.",
+      "godot_relation_evidence_v1": [
+        {
+          "field": "remedy",
+          "related_id": "doc-cs-dd-2026-09-02-slalom-augsep-075",
+          "semantic": "SUPERVISORY_REQUEST",
+          "basis": "source_page_review",
+          "witness": {
+            "document_id": "doc-cs-dd-2026-09-02-slalom-augsep-075",
+            "pdf_sha256": "22961c1cb24a1b63574d47b75a70ffb0f5b7ce478195c49e25e84035dfe53d58",
+            "page": 2
+          },
+          "other": {
+            "document_id": "doc-cz-msz-pha-2026-09-01-3-kzn-974-2026-108",
+            "pdf_sha256": "5c7c8d8097fd9a043937d9a6cba55c337e01ed1cc9c697f94a8319bf89a38659"
+          }
+        }
+      ]
     },
     {
       "id": "doc-cz-dd-2026-08-29-kpr-5080-2026-nalehave-pozvani",
@@ -4570,7 +5370,24 @@
       ],
       "submission_side": "incoming_from_state_or_public_institution",
       "submission_side_basis": "deterministic_document_type",
-      "evidence_note": "OSZ Frýdek-Místek dne 3. 9. 2026 pod č. j. 1 ZN 7061/2026-79 potvrdilo přijetí podání ze dnů 21., 27., 29. a 30. 7., 24. 8. a 2. 9. 2026, uzavřelo, že neshledalo skutečnosti důvodně nasvědčující spáchání trestného činu, podání založilo bez dalšího opatření a výslovně poučilo o možnosti požádat Krajské státní zastupitelství v Ostravě o přezkoumání vyřízení. Žádný navazující přezkum se bez doloženého podání nepředjímá."
+      "evidence_note": "OSZ Frýdek-Místek dne 3. 9. 2026 pod č. j. 1 ZN 7061/2026-79 potvrdilo přijetí podání ze dnů 21., 27., 29. a 30. 7., 24. 8. a 2. 9. 2026, uzavřelo, že neshledalo skutečnosti důvodně nasvědčující spáchání trestného činu, podání založilo bez dalšího opatření a výslovně poučilo o možnosti požádat Krajské státní zastupitelství v Ostravě o přezkoumání vyřízení. Žádný navazující přezkum se bez doloženého podání nepředjímá.",
+      "godot_relation_evidence_v1": [
+        {
+          "field": "remedy",
+          "related_id": "doc-cs-dd-2026-09-03-slalom-augsep-070",
+          "semantic": "SUPERVISORY_REQUEST",
+          "basis": "source_page_review",
+          "witness": {
+            "document_id": "doc-cs-dd-2026-09-03-slalom-augsep-070",
+            "pdf_sha256": "5ff0c8f6956b34bd0fb8b554eed719ece9fe3c18b05cade421a628eb33b145af",
+            "page": 1
+          },
+          "other": {
+            "document_id": "doc-cz-osz-fm-2026-09-03-1-zn-7061-2026-79",
+            "pdf_sha256": "89372c65c41343a44e1cb60a0106a574759910ab2ac1590d0990b82ad3cb2227"
+          }
+        }
+      ]
     },
     {
       "id": "doc-cz-nss-2026-09-04-6-as-207-2026-13",
@@ -4729,7 +5546,19 @@
       ],
       "submission_side": "incoming_from_state_or_public_institution",
       "submission_side_basis": "deterministic_document_type",
-      "evidence_note": "RRTV dne 1. 9. 2026 pod č. j. RRTV/8853/2026-bur a sp. zn. RRTV/2026/560/kar rozhodla podle § 76 odst. 1 písm. a) zákona č. 250/2016 Sb. o odložení věci bez zahájení řízení o přestupku. Podnět se týkal informování České televize o konopí, avšak neurčoval konkrétní část jejího programového obsahu; RRTV proto neshledala skutečnosti uchopitelné z hlediska své dozorové kompetence a uvedla, že není nadřízeným orgánem České televize. Poučení uvádí, že proti usnesení není podle § 66 zákona č. 231/2001 Sb. možno podat žalobu. Datum doručení usnesení není v předloženém PDF doloženo, proto se neeviduje."
+      "evidence_note": "RRTV dne 1. 9. 2026 pod č. j. RRTV/8853/2026-bur a sp. zn. RRTV/2026/560/kar rozhodla podle § 76 odst. 1 písm. a) zákona č. 250/2016 Sb. o odložení věci bez zahájení řízení o přestupku. Podnět se týkal informování České televize o konopí, avšak neurčoval konkrétní část jejího programového obsahu; RRTV proto neshledala skutečnosti uchopitelné z hlediska své dozorové kompetence a uvedla, že není nadřízeným orgánem České televize. Poučení uvádí, že proti usnesení není podle § 66 zákona č. 231/2001 Sb. možno podat žalobu. Datum doručení usnesení není v předloženém PDF doloženo, proto se neeviduje.",
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "ee83fb43188ca8e38c2a32e7ed22c2b41ed4463b2ef2fa032fd00af0be3764fe",
+        "components": [
+          {
+            "type": "decision",
+            "subtype": "administrative_filing_disposition",
+            "label_cs": "Usnesení RRTV o odložení věci",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-ms-pha-2026-09-09-8-ad-9-2026-89",
@@ -5194,7 +6023,25 @@
       "relations": [],
       "submission_side": "incoming_from_state_or_public_institution",
       "submission_side_basis": "deterministic_document_type",
-      "evidence_note": "Ministerstvo vnitra rozhodnutím ze dne 14. 9. 2026 zamítlo odvolání Mgr. Dušana Dvořáka ze dne 24. 8. 2026 a potvrdilo rozhodnutí KŘP Moravskoslezského kraje ze dne 20. 8. 2026 č. j. KRPT-203594-8/ČJ-2026-0700KR. Správní odvolací fáze tímto rozhodnutím končí; listina uvádí, že proti rozhodnutí se nelze odvolat."
+      "evidence_note": "Ministerstvo vnitra rozhodnutím ze dne 14. 9. 2026 zamítlo odvolání Mgr. Dušana Dvořáka ze dne 24. 8. 2026 a potvrdilo rozhodnutí KŘP Moravskoslezského kraje ze dne 20. 8. 2026 č. j. KRPT-203594-8/ČJ-2026-0700KR. Správní odvolací fáze tímto rozhodnutím končí; listina uvádí, že proti rozhodnutí se nelze odvolat.",
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "b6a68b2155eb2bf4218841949bf8c0ac895b01c701aa28bd8f8b569662f1981f",
+        "components": [
+          {
+            "type": "decision",
+            "subtype": "information_appeal_decision",
+            "label_cs": "Rozhodnutí MV o odvolání proti částečnému odmítnutí informací",
+            "page": 1
+          },
+          {
+            "type": "infoResponse",
+            "subtype": "information_request_disposition",
+            "label_cs": "Vyřízení opravného prostředku v informační věci",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-ms-pha-2026-09-14-9-ad-12-2026-7",
@@ -5228,7 +6075,19 @@
       "relations": [],
       "submission_side": "incoming_from_state_or_public_institution",
       "submission_side_basis": "deterministic_document_type",
-      "evidence_note": "Městský soud v Praze dne 14. 9. 2026 odmítl žalobu vedenou pod sp. zn. 9 Ad 12/2026 pro překážku litispendence, protože o obsahově totožné žalobě doručené soudu již 31. 8. 2026 probíhá řízení pod sp. zn. 15 Ad 14/2026. Odmítnutí 9 Ad 12/2026 proto neznamená skončení dříve zahájené věci 15 Ad 14/2026. Poučení uvádí dvoutýdenní lhůtu ke kasační stížnosti od doručení; datum doručení není v kanonickém záznamu doloženo, proto se nový číselný časovač nezakládá."
+      "evidence_note": "Městský soud v Praze dne 14. 9. 2026 odmítl žalobu vedenou pod sp. zn. 9 Ad 12/2026 pro překážku litispendence, protože o obsahově totožné žalobě doručené soudu již 31. 8. 2026 probíhá řízení pod sp. zn. 15 Ad 14/2026. Odmítnutí 9 Ad 12/2026 proto neznamená skončení dříve zahájené věci 15 Ad 14/2026. Poučení uvádí dvoutýdenní lhůtu ke kasační stížnosti od doručení; datum doručení není v kanonickém záznamu doloženo, proto se nový číselný časovač nezakládá.",
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "b66c630e88d93fad8a52fb3db730fbdda72f8cb843bdf6ffa960ed267a1cfdb5",
+        "components": [
+          {
+            "type": "decision",
+            "subtype": "judicial_order_on_action",
+            "label_cs": "Usnesení MS v Praze o žalobě",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-vsz-olo-2026-09-15-3-vzn-239-2026-64",
@@ -5281,7 +6140,19 @@
             "pdf_sha256": "0683e7152a1618d8a7164d8add2cab4061730816f8f82b6d102b23f11a960c9c"
           }
         }
-      ]
+      ],
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "21c07c7c3b5bc1631c837781699daeeda77540b2dd91ff1b1cbf0ba378b9f80a",
+        "components": [
+          {
+            "type": "notification",
+            "subtype": "prosecutorial_referral_notice",
+            "label_cs": "Vyrozumění k několika podáním a jejich postoupení",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-dd-2026-09-16-os-ks-brno-predzasedaci-doplneni",
@@ -5529,7 +6400,24 @@
       ],
       "submission_side": "incoming_from_state_or_public_institution",
       "submission_side_basis": "deterministic_document_type",
-      "evidence_note": "Ministerstvo spravedlnosti ve vyjádření ze dne 27. 8. 2026 rekapituluje žalobní tvrzení, namítá nedostatek aktivní legitimace a absenci zásahu ve smyslu § 82 s. ř. s., tvrdí, že předchozí podněty žalobce byly řádně vyřízeny, a navrhuje žalobu jako nepřípustnou odmítnout; subsidiárně ji navrhuje jako nedůvodnou zamítnout. Jde o procesní stanovisko žalovaného, nikoli o rozhodnutí soudu o důvodnosti žaloby."
+      "evidence_note": "Ministerstvo spravedlnosti ve vyjádření ze dne 27. 8. 2026 rekapituluje žalobní tvrzení, namítá nedostatek aktivní legitimace a absenci zásahu ve smyslu § 82 s. ř. s., tvrdí, že předchozí podněty žalobce byly řádně vyřízeny, a navrhuje žalobu jako nepřípustnou odmítnout; subsidiárně ji navrhuje jako nedůvodnou zamítnout. Jde o procesní stanovisko žalovaného, nikoli o rozhodnutí soudu o důvodnosti žaloby.",
+      "godot_relation_evidence_v1": [
+        {
+          "field": "remedy",
+          "related_id": "doc-cs-dd-2026-09-26-slalom-augsep-030",
+          "semantic": "PROCEDURAL_REPLY",
+          "basis": "source_page_review",
+          "witness": {
+            "document_id": "doc-cs-dd-2026-09-26-slalom-augsep-030",
+            "pdf_sha256": "e8cb889bd0e309a0da018a9f91179d51a15a986957c1f6510276d099bd8a2499",
+            "page": 1
+          },
+          "other": {
+            "document_id": "doc-cz-msp-2026-08-27-msp-19-2026-odka-roz-26",
+            "pdf_sha256": "2a82c1aca314568c210946091cc8b60553d9ad6372655c3d5148fd53c54365ca"
+          }
+        }
+      ]
     },
     {
       "id": "doc-cz-ms-pha-2026-09-23-18-a-17-2026-182",
@@ -5571,7 +6459,24 @@
       ],
       "submission_side": "incoming_from_state_or_public_institution",
       "submission_side_basis": "deterministic_document_type",
-      "evidence_note": "Městský soud v Praze dne 23. 9. 2026 uvedl, že obdržel návrh žalobce na určení lhůty k provedení procesního úkonu a že nezávisle na návrhu z 21. 9. 2026 plánoval a stále plánuje ve věci 18 A 17/2026 rozhodnout v příštích týdnech, v rámci třicetidenní lhůty podle § 174a odst. 3 zákona o soudech a soudcích. Z tohoto důvodu spis nyní nepředkládá Nejvyššímu správnímu soudu. Konkrétní kalendářní den rozhodnutí se z listiny neodvozuje."
+      "evidence_note": "Městský soud v Praze dne 23. 9. 2026 uvedl, že obdržel návrh žalobce na určení lhůty k provedení procesního úkonu a že nezávisle na návrhu z 21. 9. 2026 plánoval a stále plánuje ve věci 18 A 17/2026 rozhodnout v příštích týdnech, v rámci třicetidenní lhůty podle § 174a odst. 3 zákona o soudech a soudcích. Z tohoto důvodu spis nyní nepředkládá Nejvyššímu správnímu soudu. Konkrétní kalendářní den rozhodnutí se z listiny neodvozuje.",
+      "godot_relation_evidence_v1": [
+        {
+          "field": "remedy",
+          "related_id": "doc-cs-dd-2026-09-24-slalom-augsep-038",
+          "semantic": "PROCEDURAL_REPLY",
+          "basis": "source_page_review",
+          "witness": {
+            "document_id": "doc-cs-dd-2026-09-24-slalom-augsep-038",
+            "pdf_sha256": "293409a335be68ebc135e78de98f493c609d691087962da02c567ea1b4cac444",
+            "page": 1
+          },
+          "other": {
+            "document_id": "doc-cz-ms-pha-2026-09-23-18-a-17-2026-182",
+            "pdf_sha256": "2085119e5777d76e52c0cd15ff2575a5d3d15742ecf61ecf30b2e31416693ccb"
+          }
+        }
+      ]
     },
     {
       "id": "doc-cz-nss-2026-09-22-6-as-207-2026-26",
@@ -5827,7 +6732,12 @@
         "source_original_page_count": 2,
         "public_copy_note": "Public policy-hardened copy; source/original SHA is preserved in provenance metadata."
       },
-      "relations": [],
+      "relations": [
+        {
+          "type": "navazuje_na",
+          "target_id": "doc-cz-osz-pro-2026-07-28-zn-4-2026-6"
+        }
+      ],
       "submission_side": "outgoing_from_user_or_alliance",
       "submission_side_basis": "explicit_document_authorship",
       "evidence_note": "Podání č. 05 ze souboru poskytnutého autorem; datum a adresáti ověřeni proti textu PDF. Originální soubor SHA-256 69bb51e5ca68c664d53e2e28a1521c8fd786100eb63fb4c8791a9bed2b4922a0.",
@@ -5874,6 +6784,10 @@
         {
           "type": "podani_na_ktere_organ_reaguje",
           "target_id": "doc-cz-ksz-brn-2026-09-16-1-kzt-475-2026-71"
+        },
+        {
+          "type": "reakce_na",
+          "target_id": "doc-cz-osz-pro-2026-07-07-1-zt-11-2010-752"
         }
       ],
       "submission_side": "outgoing_from_user_or_alliance",
@@ -5898,6 +6812,24 @@
             "reference": "1 ZT 11/2010-752",
             "subject_cs": "Podnět k dohledu nad přezkumem postupu OSZ Prostějov",
             "subject_en": "Request for supervisory review of the Prostějov prosecutor"
+          }
+        ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "396d50bdbef705b9ddab35a7c602e202e1bbadff43f36e9bdd69c72fa93ec594",
+        "components": [
+          {
+            "type": "reviewRequest",
+            "subtype": "prosecutorial_review_request",
+            "label_cs": "Žádost KSZ o přezkoumání vyřízení OSZ",
+            "page": 1
+          },
+          {
+            "type": "reviewRequest",
+            "subtype": "supervision_request",
+            "label_cs": "Podnět VSZ k výkonu dohledu nad vyřízením žádosti",
+            "page": 1
           }
         ]
       }
@@ -5973,7 +6905,12 @@
         "source_original_page_count": 3,
         "public_copy_note": "Public policy-hardened copy; source/original SHA is preserved in provenance metadata."
       },
-      "relations": [],
+      "relations": [
+        {
+          "type": "reakce_na",
+          "target_id": "doc-cz-msz-brn-2026-07-21-3-zn-140-2026-3"
+        }
+      ],
       "submission_side": "outgoing_from_user_or_alliance",
       "submission_side_basis": "explicit_document_authorship",
       "evidence_note": "Podání č. 08 ze souboru poskytnutého autorem; datum a adresáti ověřeni proti textu PDF. Originální soubor SHA-256 8b8e6951072b7878496807289672d000c3aaa4cf0b358163525afceabe79558a.",
@@ -5989,6 +6926,18 @@
             "reference": "3 ZN 140/2026-3",
             "subject_cs": "Žádost o přezkum vrácení věci MSZ Brno bez věcného vyřízení",
             "subject_en": "Request to review the Brno prosecutor’s return of the matter without a substantive decision"
+          }
+        ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "f7c806923f3ab35b7ed57c6bf5899199dd8a944d805f3b08d2a09a5a35b61091",
+        "components": [
+          {
+            "type": "reviewRequest",
+            "subtype": "prosecutorial_review_request",
+            "label_cs": "Žádost o přezkoumání vyrozumění a vrácení věci",
+            "page": 1
           }
         ]
       }
@@ -6016,7 +6965,12 @@
         "source_original_page_count": 3,
         "public_copy_note": "Public policy-hardened copy; source/original SHA is preserved in provenance metadata."
       },
-      "relations": [],
+      "relations": [
+        {
+          "type": "navazuje_na",
+          "target_id": "doc-cz-mk-2026-07-22-mk-45728-2026-socns"
+        }
+      ],
       "submission_side": "outgoing_from_user_or_alliance",
       "submission_side_basis": "explicit_document_authorship",
       "evidence_note": "Podání č. 09 ze souboru poskytnutého autorem; datum a adresáti ověřeni proti textu PDF. Originální soubor SHA-256 caeef056ffc4f9b9ee823ef760ad02d30b7020e99c13b4d1bed7d29b70f98d9b.",
@@ -6077,6 +7031,18 @@
             "subject_en": "Request for information on expert reports and THC testing methods"
           }
         ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "d510fc5cddf63fd3d30f6c7ceb638fbe9d5b0aa3d8dbdd14e63bbdabab4ebba7",
+        "components": [
+          {
+            "type": "infoRequest",
+            "subtype": "ministerial_information_and_position_request",
+            "label_cs": "Žádost o vyjádření či informaci o znaleckém dohledu",
+            "page": 1
+          }
+        ]
       }
     },
     {
@@ -6118,6 +7084,30 @@
             "reference": "KU-4139-5/ČJ-2026-2305KM",
             "subject_cs": "Doplnění stížnosti podle InfZ na postup Kriminalistického ústavu",
             "subject_en": "Supplement to an information-law complaint about the Criminalistics Institute"
+          }
+        ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "8ddb54a90616d00d589d456c8d1712c76541445fd5358bb87f6fb77f7b886cd0",
+        "components": [
+          {
+            "type": "supplement",
+            "subtype": "information_complaint_supplement",
+            "label_cs": "Doplnění stížnosti na vyřízení informační žádosti",
+            "page": 1
+          },
+          {
+            "type": "reviewRequest",
+            "subtype": "ministerial_supervision_request",
+            "label_cs": "Opakovaný podnět k řídicí, kontrolní a metodické působnosti ministerstva",
+            "page": 1
+          },
+          {
+            "type": "delay",
+            "subtype": "complaint_processing_urgency",
+            "label_cs": "Urgence vyřízení další stížnosti",
+            "page": 1
           }
         ]
       }
@@ -6274,7 +7264,12 @@
         "source_original_page_count": 3,
         "public_copy_note": "Public policy-hardened copy; source/original SHA is preserved in provenance metadata."
       },
-      "relations": [],
+      "relations": [
+        {
+          "type": "navazuje_na",
+          "target_id": "doc-cz-msz-brn-2026-07-21-3-zn-140-2026-3"
+        }
+      ],
       "submission_side": "outgoing_from_user_or_alliance",
       "submission_side_basis": "explicit_document_authorship",
       "evidence_note": "Podání č. 15 ze souboru poskytnutého autorem; datum a adresáti ověřeni proti textu PDF. Originální soubor SHA-256 51a70aad0b13f3ad6e841832f5aacc20a55a052a512ec75665779b8117e191aa.",
@@ -6317,7 +7312,12 @@
         "source_original_page_count": 5,
         "public_copy_note": "Public policy-hardened copy; source/original SHA is preserved in provenance metadata."
       },
-      "relations": [],
+      "relations": [
+        {
+          "type": "reakce_na",
+          "target_id": "doc-cz-osz-pha7-2026-07-28-zn-87-2026-47"
+        }
+      ],
       "submission_side": "outgoing_from_user_or_alliance",
       "submission_side_basis": "explicit_document_authorship",
       "evidence_note": "Podání č. 16 ze souboru poskytnutého autorem; datum a adresáti ověřeni proti textu PDF. Originální soubor SHA-256 8bc1ebdaaa1201772904d9a973d0e9ee1b45bacf764b8c908536d6961636591f.",
@@ -6333,6 +7333,18 @@
             "reference": "ZN 87/2026-47",
             "subject_cs": "Žádost o přezkum vyřízení podání OSZ Praha 7",
             "subject_en": "Request to review the handling by the Prague 7 prosecutor"
+          }
+        ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "e8a2ef58b0e07ef8245e8fd848cd8990461fd7da5355add98339e924cc9e5722",
+        "components": [
+          {
+            "type": "reviewRequest",
+            "subtype": "prosecutorial_review_request",
+            "label_cs": "Žádost o přezkoumání vyřízení OSZ pro Prahu 7",
+            "page": 4
           }
         ]
       }
@@ -6421,6 +7433,18 @@
             "subject_en": "Supplement to the action against the Justice Ministry with the pre-action demand to NSZ"
           }
         ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "c8624f9d3eda42f3a03f8cdbc82923ddf496a466752d9641cfa4391b0c06bc0b",
+        "components": [
+          {
+            "type": "supplement",
+            "subtype": "judicial_evidence_supplement",
+            "label_cs": "Doplnění žaloby 18 A 23/2026 o nový listinný důkaz",
+            "page": 1
+          }
+        ]
       }
     },
     {
@@ -6462,6 +7486,18 @@
             "reference": "18 A 17/2026",
             "subject_cs": "Doplnění žaloby proti NCOZ o předžalobní výzvu NSZ",
             "subject_en": "Supplement to the action against the national crime unit with the NSZ demand"
+          }
+        ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "487c09efa50a1df62a5246590ca2802ef49448deb9f758495d7c98f423637a6b",
+        "components": [
+          {
+            "type": "supplement",
+            "subtype": "judicial_evidence_supplement",
+            "label_cs": "Doplnění žaloby 18 A 17/2026 o nový listinný důkaz",
+            "page": 1
           }
         ]
       }
@@ -6507,6 +7543,18 @@
             "subject_en": "Supplement to the action against the Justice Ministry with a complaint to the Interior Minister"
           }
         ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "21a2d6989f42c49b03ab0e938053d1d306095a2e9edd013e598a8c514a2353f8",
+        "components": [
+          {
+            "type": "supplement",
+            "subtype": "judicial_evidence_supplement",
+            "label_cs": "Doplnění žaloby 18 A 23/2026 o další listinný důkaz bez změny petitu",
+            "page": 1
+          }
+        ]
       }
     },
     {
@@ -6548,6 +7596,18 @@
             "reference": "18 A 17/2026",
             "subject_cs": "Doplnění žaloby proti NCOZ o rozhodnutí MV a žádost o urychlení",
             "subject_en": "Supplement to the action against the crime unit with an Interior Ministry decision and urgency"
+          }
+        ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "e641e3a8524f2ea995f02ab6ca02e340c54a2f53a1b2f07602e82fc99b5acac3",
+        "components": [
+          {
+            "type": "supplement",
+            "subtype": "judicial_evidence_supplement",
+            "label_cs": "Doplnění žaloby o rozhodnutí MV jako nový listinný důkaz",
+            "page": 1
           }
         ]
       }
@@ -6598,6 +7658,18 @@
             "reference": "18 A 23/2026",
             "subject_cs": "Výzva ministrovi k vyjádření k návrhu na smír",
             "subject_en": "Request for the minister to respond to a proposed settlement"
+          }
+        ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "1a719747b55477251d5c860ee26be0b6459631ec3e13b4d93be85cac7a0103a8",
+        "components": [
+          {
+            "type": "supplement",
+            "subtype": "judicial_evidence_supplement",
+            "label_cs": "Doplnění žaloby o další důkazní listinu, beze změny petitu",
+            "page": 2
           }
         ]
       }
@@ -7101,7 +8173,12 @@
         "source_original_page_count": 1,
         "public_copy_note": "Public policy-hardened copy; source/original SHA is preserved in provenance metadata."
       },
-      "relations": [],
+      "relations": [
+        {
+          "type": "navazuje_na",
+          "target_id": "doc-cz-nsz-2026-05-13-6-nzn-1737-2026-32"
+        }
+      ],
       "submission_side": "outgoing_from_user_or_alliance",
       "submission_side_basis": "explicit_document_authorship",
       "evidence_note": "Podání č. 37 ze souboru poskytnutého autorem; datum a adresáti ověřeni proti textu PDF. Originální soubor SHA-256 70af46d553d63a5451d2257f8722e1f9bd9e889449ed1e808d933264579ff422.",
@@ -7246,6 +8323,24 @@
             "reference": "1 ZN 7061/2026",
             "subject_cs": "Naléhavé důkazní doplnění spisu OSZ Frýdek-Místek",
             "subject_en": "Urgent evidence supplement to the Frýdek-Místek prosecutor’s file"
+          }
+        ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "f1023f808bdd5db80a36885f3cbe851c800d319047dafc0321d62a0d12bcde2b",
+        "components": [
+          {
+            "type": "supplement",
+            "subtype": "prosecutorial_evidence_supplement",
+            "label_cs": "Důkazní doplnění již vedeného podnětu",
+            "page": 1
+          },
+          {
+            "type": "procedureRequest",
+            "subtype": "independent_evidence_collection_request",
+            "label_cs": "Žádost o samostatné opatření původních laboratorních a metodických důkazů",
+            "page": 1
           }
         ]
       }
@@ -7451,7 +8546,12 @@
         "source_original_page_count": 12,
         "public_copy_note": "Public policy-hardened copy; source/original SHA is preserved in provenance metadata. Verified deterministic public text copy; original graphics, signatures and metadata are not reproduced. Source/original SHA-256 and page count are preserved in provenance metadata."
       },
-      "relations": [],
+      "relations": [
+        {
+          "type": "reakce_na",
+          "target_id": "doc-cz-osz-pha4-2026-06-26-1-zn-320-2026-11"
+        }
+      ],
       "submission_side": "outgoing_from_user_or_alliance",
       "submission_side_basis": "explicit_document_authorship",
       "evidence_note": "Podání č. 44 ze souboru poskytnutého autorem; datum a adresáti ověřeni proti textu PDF. Originální soubor SHA-256 524020f93b9c4c56133578b0423cc95e2e01959af494bb9f2724d5d946e57edf.",
@@ -7474,6 +8574,24 @@
             "reference": "1 VZN 1678/2026",
             "subject_cs": "Podání do dohledového spisu VSZ Praha",
             "subject_en": "Filing to the Prague High Prosecutor’s supervisory file"
+          }
+        ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "5142d5086555a2c46cb93311176c36091cb9a5d068b19e3bbc10bb11e97a6544",
+        "components": [
+          {
+            "type": "reviewRequest",
+            "subtype": "prosecutorial_review_request",
+            "label_cs": "Žádost o přezkoumání vyřízení podání OSZ pro Prahu 4",
+            "page": 1
+          },
+          {
+            "type": "supplement",
+            "subtype": "supervision_supplement",
+            "label_cs": "Doplnění podnětu k výkonu dohledu",
+            "page": 1
           }
         ]
       }
@@ -7501,7 +8619,16 @@
         "source_original_page_count": 3,
         "public_copy_note": "Public policy-hardened copy; source/original SHA is preserved in provenance metadata."
       },
-      "relations": [],
+      "relations": [
+        {
+          "type": "reakce_na",
+          "target_id": "doc-cz-vsz-pha-2026-07-23-1-vzn-1678-2026-70"
+        },
+        {
+          "type": "navazuje_na",
+          "target_id": "doc-cz-msz-brn-2026-07-21-3-zn-140-2026-3"
+        }
+      ],
       "submission_side": "outgoing_from_user_or_alliance",
       "submission_side_basis": "explicit_document_authorship",
       "evidence_note": "Podání č. 45 ze souboru poskytnutého autorem; datum a adresáti ověřeni proti textu PDF. Originální soubor SHA-256 a003524ce80aae103d6397bda4a73bcba1d3d73517370dc4d7a19b6e2404520d.",
@@ -7576,6 +8703,24 @@
             "subject_en": "Evidence and settlement proposal for the Czech Television Council chair"
           }
         ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "de4ab458de94cfc1f6ec1dc2c7b51cad86dd57a307f90a95f5d0c6d90647577e",
+        "components": [
+          {
+            "type": "supplement",
+            "subtype": "judicial_evidence_supplement",
+            "label_cs": "Doplnění žaloby a návrh provedení dvou nových listinných důkazů",
+            "page": 1
+          },
+          {
+            "type": "procedureRequest",
+            "subtype": "settlement_proposal",
+            "label_cs": "Další návrh na smírné řešení sporu",
+            "page": 1
+          }
+        ]
       }
     },
     {
@@ -7631,6 +8776,18 @@
             "reference": "10 C 69/2026",
             "subject_cs": "Doplnění a návrh smíru k rukám předsedy Rady ČT",
             "subject_en": "Supplement and settlement proposal for the Council chair"
+          }
+        ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "7357cee08b1292e397ee8ce834fb50942e88fc386e462fdbf698781225c7e46b",
+        "components": [
+          {
+            "type": "supplement",
+            "subtype": "civil_action_evidence_supplement",
+            "label_cs": "Doplnění žaloby na ochranu osobnosti",
+            "page": 1
           }
         ]
       }
@@ -7916,7 +9073,12 @@
         "source_original_page_count": 11,
         "public_copy_note": "Public policy-hardened copy; source/original SHA is preserved in provenance metadata."
       },
-      "relations": [],
+      "relations": [
+        {
+          "type": "reakce_na",
+          "target_id": "doc-cz-kpr-2026-07-30-kpr-5772-2026-1"
+        }
+      ],
       "submission_side": "outgoing_from_user_or_alliance",
       "submission_side_basis": "explicit_document_authorship",
       "justice_slalom": {
@@ -8061,6 +9223,18 @@
             "subject_en": "Complaint about inaction in two review proceedings in Brno"
           }
         ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "ddab1c10836679f1b5f69d262525d0034351303c06bf687fb7818e6172036a4c",
+        "components": [
+          {
+            "type": "delay",
+            "subtype": "prosecutorial_delay_complaint",
+            "label_cs": "Stížnost na tvrzenou nečinnost při vyřizování dvou přezkumů",
+            "page": 1
+          }
+        ]
       }
     },
     {
@@ -8126,6 +9300,24 @@
         ],
         "public_sha256": "614af13d29c94d582746765991a69049fa01791c9718458479556d0d5eec6910",
         "redaction_manifest": "project-memory/justice-slalom-upload-reconciliation-2026-09-28.json"
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "ec8348f0e6fa1e04efa9a6e73ed931de2faa2ea77fbf7533b622d00f4f56b842",
+        "components": [
+          {
+            "type": "supplement",
+            "subtype": "joint_evidence_supplement",
+            "label_cs": "Společné důkazní doplnění pro soud a státní zastupitelství",
+            "page": 2
+          },
+          {
+            "type": "procedureRequest",
+            "subtype": "preliminary_reference_consideration_request",
+            "label_cs": "Návrh, aby soud zvážil předložení předběžné otázky",
+            "page": 8
+          }
+        ]
       }
     },
     {
@@ -8173,6 +9365,18 @@
             "role": "copy",
             "subject_cs": "Společné důkazní doplnění stížností k obnově řízení",
             "subject_en": "Joint evidentiary supplement to complaints concerning reopening of proceedings"
+          }
+        ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "0a99261842643d521c54d2af24211e839da83ff57759621defd3e41c57b10535",
+        "components": [
+          {
+            "type": "supplement",
+            "subtype": "joint_complaints_evidence_supplement",
+            "label_cs": "Společné důkazní doplnění stížností",
+            "page": 1
           }
         ]
       }
@@ -8226,6 +9430,24 @@
         ],
         "public_sha256": "28f48ad956ac58091ccdaa889ebac6bccc78f13460a28c3f576dd9a0a9db313d",
         "redaction_manifest": "project-memory/justice-slalom-upload-reconciliation-2026-09-28.json"
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "ec2202c78f845d3bf055706f3a79bbf4f585a01bc3b5961a826feaced4b7c17a",
+        "components": [
+          {
+            "type": "supplement",
+            "subtype": "joint_judicial_evidence_supplement",
+            "label_cs": "Souhrnné důkazní a procesní doplnění pro dva soudy",
+            "page": 2
+          },
+          {
+            "type": "procedureRequest",
+            "subtype": "joint_document_assessment_request",
+            "label_cs": "Žádost o společné posouzení listin",
+            "page": 2
+          }
+        ]
       }
     },
     {
@@ -8319,7 +9541,19 @@
           }
         ]
       },
-      "evidence_note": "Rozklad proti usnesení Ministerstva kultury ze dne 31. 8. 2026, č. j. MK 53547/2026 SOCNS, byl podán a doručen 1. 9. 2026 v řízení MK-S 6893/2026 SOCNS. Veřejný PDF soubor je veden v Justičním slalomu jako 022-podani-2026-09-01.pdf a rozklad je kanonicky propojen jako reakce na usnesení o zastavení řízení."
+      "evidence_note": "Rozklad proti usnesení Ministerstva kultury ze dne 31. 8. 2026, č. j. MK 53547/2026 SOCNS, byl podán a doručen 1. 9. 2026 v řízení MK-S 6893/2026 SOCNS. Veřejný PDF soubor je veden v Justičním slalomu jako 022-podani-2026-09-01.pdf a rozklad je kanonicky propojen jako reakce na usnesení o zastavení řízení.",
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "d964e115449c5ac01f396532dd9669daa8ae0727e0baa91f5e1385e5a64ae2ad",
+        "components": [
+          {
+            "type": "challenge",
+            "subtype": "administrative_rozklad",
+            "label_cs": "Rozklad proti usnesení o zastavení nového správního řízení",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cs-dd-2026-08-24-slalom-augsep-023",
@@ -8368,6 +9602,18 @@
             "subject_en": "Appeal against partial refusal of information on police forensic methods"
           }
         ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "b08afaaae1fc179339c136adcb5b200f180db3936de91e02aae85e80491d8a8a",
+        "components": [
+          {
+            "type": "challenge",
+            "subtype": "information_refusal_appeal",
+            "label_cs": "Odvolání proti rozhodnutí o částečném odmítnutí informační žádosti",
+            "page": 1
+          }
+        ]
       }
     },
     {
@@ -8412,6 +9658,24 @@
             "role": "simultaneous",
             "subject_cs": "Opakovaná stížnost ministrovi spravedlnosti a důkazní doplnění žaloby",
             "subject_en": "Renewed complaint to the Justice Minister and evidence supplement to the court action"
+          }
+        ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "1776d1ff483e096389dc1e8fb593cc121e857f4378a0e9546bd77125132847c7",
+        "components": [
+          {
+            "type": "supplement",
+            "subtype": "judicial_evidence_supplement",
+            "label_cs": "Důkazní doplnění žaloby",
+            "page": 1
+          },
+          {
+            "type": "delay",
+            "subtype": "ministerial_complaint_disposition_request",
+            "label_cs": "Opakovaná stížnost s požadavkem na věcné vyřízení a konkrétní nápravu",
+            "page": 1
           }
         ]
       }
@@ -8481,7 +9745,16 @@
         "source_original_page_count": 11,
         "public_copy_note": "Public policy-hardened copy; source/original SHA is preserved in provenance metadata."
       },
-      "relations": [],
+      "relations": [
+        {
+          "type": "navazuje_na",
+          "target_id": "doc-cz-ms-pha-2026-09-23-18-a-23-2026-182"
+        },
+        {
+          "type": "reakce_na",
+          "target_id": "doc-cz-msp-2026-08-27-msp-19-2026-odka-roz-26"
+        }
+      ],
       "submission_side": "outgoing_from_user_or_alliance",
       "submission_side_basis": "explicit_document_authorship",
       "justice_slalom": {
@@ -8589,6 +9862,18 @@
             "subject_en": "Urgent evidentiary supplement to the action against the police"
           }
         ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "11e74ae310c5ea98ddc088095763086b6b98d878e0124fdb74ed3b48f839cca1",
+        "components": [
+          {
+            "type": "supplement",
+            "subtype": "judicial_evidence_supplement",
+            "label_cs": "Důkazní doplnění žaloby o nové listiny",
+            "page": 1
+          }
+        ]
       }
     },
     {
@@ -8629,6 +9914,18 @@
             "role": "primary",
             "subject_cs": "Další důkazní doplnění zásahové žaloby proti postupu policie",
             "subject_en": "Further evidentiary supplement to the intervention action against the police"
+          }
+        ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "aa88fa7c8ef173cf167921afab751ed2128b09c36a2e9331dd6df27711aa0a07",
+        "components": [
+          {
+            "type": "supplement",
+            "subtype": "judicial_evidence_supplement",
+            "label_cs": "Důkazní doplnění žaloby; procesní upřesnění bez změny skutkového jádra",
+            "page": 1
           }
         ]
       }
@@ -8673,6 +9970,18 @@
             "subject_en": "Urgent supplement to the action concerning Section 97 of the Police Act"
           }
         ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "a6028b5051080412818f7e5075726774fc4d6cd3f5efc75fef656dfabf55537c",
+        "components": [
+          {
+            "type": "supplement",
+            "subtype": "judicial_evidence_supplement",
+            "label_cs": "Doplnění žaloby následným důkazem",
+            "page": 1
+          }
+        ]
       }
     },
     {
@@ -8698,7 +10007,12 @@
         "source_original_page_count": 2,
         "public_copy_note": "Public policy-hardened copy; source/original SHA is preserved in provenance metadata."
       },
-      "relations": [],
+      "relations": [
+        {
+          "type": "reakce_na",
+          "target_id": "doc-cz-ms-pha-2026-09-23-18-a-17-2026-182"
+        }
+      ],
       "submission_side": "outgoing_from_user_or_alliance",
       "submission_side_basis": "explicit_document_authorship",
       "justice_slalom": {
@@ -8757,6 +10071,18 @@
             "subject_en": "Urgent evidence supplement to the action against the Interior Ministry"
           }
         ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "941d1d9942455835f8334f036147ec7778b8462b514f6a11777258d561c6a715",
+        "components": [
+          {
+            "type": "supplement",
+            "subtype": "judicial_evidence_supplement",
+            "label_cs": "Doplnění žaloby o následné úřední listiny",
+            "page": 1
+          }
+        ]
       }
     },
     {
@@ -8784,7 +10110,12 @@
         "source_original_page_count": 1,
         "public_copy_note": "Public policy-hardened copy; source/original SHA is preserved in provenance metadata."
       },
-      "relations": [],
+      "relations": [
+        {
+          "type": "navazuje_na",
+          "target_id": "doc-cz-ms-pha-2026-09-14-9-ad-12-2026-7"
+        }
+      ],
       "submission_side": "outgoing_from_user_or_alliance",
       "submission_side_basis": "explicit_document_authorship",
       "justice_slalom": {
@@ -8826,7 +10157,16 @@
         "source_original_page_count": 4,
         "public_copy_note": "Public policy-hardened copy; source/original SHA is preserved in provenance metadata."
       },
-      "relations": [],
+      "relations": [
+        {
+          "type": "reakce_na",
+          "target_id": "doc-cz-ms-pha-2026-08-10-18-a-23-2026-130"
+        },
+        {
+          "type": "reakce_na",
+          "target_id": "doc-cz-ms-pha-2026-08-10-18-a-23-2026-131"
+        }
+      ],
       "submission_side": "outgoing_from_user_or_alliance",
       "submission_side_basis": "explicit_document_authorship",
       "justice_slalom": {
@@ -8883,6 +10223,18 @@
             "role": "primary",
             "subject_cs": "Doplnění žaloby o nové sdělení ministra spravedlnosti",
             "subject_en": "Supplement to the action with a new Justice Minister response"
+          }
+        ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "4ea9cc6425ce88e1b1d4c9df11547a832aa9625cac3c16d49b887be1ca06c460",
+        "components": [
+          {
+            "type": "supplement",
+            "subtype": "judicial_evidence_supplement",
+            "label_cs": "Doplnění žaloby o novou následnou listinu ministra spravedlnosti",
+            "page": 1
           }
         ]
       }
@@ -8971,6 +10323,18 @@
             "subject_en": "Supplement to the action with a new GIBS notice"
           }
         ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "974ba719c44a2b76f9ed4951991341524d94d8ff30ce3b6326b372f7e126dc29",
+        "components": [
+          {
+            "type": "supplement",
+            "subtype": "judicial_evidence_supplement",
+            "label_cs": "Doplnění žaloby o následný důkaz GIBS; veřejná textová kopie",
+            "page": 1
+          }
+        ]
       }
     },
     {
@@ -9011,6 +10375,18 @@
             "role": "primary",
             "subject_cs": "Doplnění žaloby o podnět k akreditaci a nový legislativní vývoj",
             "subject_en": "Supplement to the action with accreditation request and legislative developments"
+          }
+        ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "9df745bbf879496ceba3701a90b60374f58b44d3e7b0447e38437d7470ec4e9c",
+        "components": [
+          {
+            "type": "supplement",
+            "subtype": "judicial_evidence_supplement",
+            "label_cs": "Doplnění žaloby o další následné důkazy",
+            "page": 1
           }
         ]
       }
@@ -9082,7 +10458,12 @@
         "source_original_page_count": 12,
         "public_copy_note": "Public policy-hardened copy; source/original SHA is preserved in provenance metadata."
       },
-      "relations": [],
+      "relations": [
+        {
+          "type": "reakce_na",
+          "target_id": "doc-cz-ms-pha-2026-08-25-15-a-44-2026-43"
+        }
+      ],
       "submission_side": "outgoing_from_user_or_alliance",
       "submission_side_basis": "explicit_document_authorship",
       "justice_slalom": {
@@ -9097,6 +10478,18 @@
             "role": "primary",
             "subject_cs": "Kasační stížnost proti odmítnutí zásahové žaloby proti ministerstvu vnitra",
             "subject_en": "Cassation complaint against rejection of the action concerning the Interior Ministry"
+          }
+        ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "2875560c1e70d8d53b77d1ded186888813088e223f77979e2b17ea6dfa486968",
+        "components": [
+          {
+            "type": "challenge",
+            "subtype": "cassation_complaint",
+            "label_cs": "Kasační stížnost proti usnesení o odmítnutí žaloby",
+            "page": 1
           }
         ]
       }
@@ -9252,7 +10645,16 @@
         "source_original_page_count": 5,
         "public_copy_note": "Public policy-hardened copy; source/original SHA is preserved in provenance metadata."
       },
-      "relations": [],
+      "relations": [
+        {
+          "type": "reakce_na",
+          "target_id": "doc-cz-nsz-2026-08-13-6-nzn-1737-2026-73"
+        },
+        {
+          "type": "reakce_na",
+          "target_id": "doc-cz-nsz-2026-05-13-6-nzn-1737-2026-32"
+        }
+      ],
       "submission_side": "outgoing_from_user_or_alliance",
       "submission_side_basis": "explicit_document_authorship",
       "justice_slalom": {
@@ -9311,6 +10713,24 @@
             "subject_en": "Procedural and evidentiary supplement to reopening motion"
           }
         ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "98de3b1ffc23aa8319b55ad1a62b26e8f789b79d16a096411f83bb7dd41cae5a",
+        "components": [
+          {
+            "type": "supplement",
+            "subtype": "reopening_motion_evidence_supplement",
+            "label_cs": "Procesní a důkazní doplnění návrhu na obnovu řízení 2 T 104/2010",
+            "page": 1
+          },
+          {
+            "type": "procedureRequest",
+            "subtype": "original_evidence_verification_request",
+            "label_cs": "Návrh ověření výroku a právní moci z prvopisů",
+            "page": 1
+          }
+        ]
       }
     },
     {
@@ -9336,7 +10756,16 @@
         "source_original_page_count": 4,
         "public_copy_note": "Public policy-hardened copy; source/original SHA is preserved in provenance metadata."
       },
-      "relations": [],
+      "relations": [
+        {
+          "type": "navazuje_na",
+          "target_id": "doc-cz-dd-2026-08-10-stiznost-15-nt-3105-2026-54"
+        },
+        {
+          "type": "navazuje_na",
+          "target_id": "doc-cz-dd-2026-08-11-stiznost-15-nt-3103-2026-53"
+        }
+      ],
       "submission_side": "outgoing_from_user_or_alliance",
       "submission_side_basis": "explicit_document_authorship",
       "justice_slalom": {
@@ -9580,6 +11009,10 @@
         {
           "type": "podani_na_ktere_organ_reaguje",
           "target_id": "doc-cz-msz-pha-2026-10-01-3-kzn-974-2026-114"
+        },
+        {
+          "type": "reakce_na",
+          "target_id": "doc-cz-osz-pha2-2026-07-30-1-zn-157-2026-33"
         }
       ],
       "submission_side": "outgoing_from_user_or_alliance",
@@ -9610,6 +11043,24 @@
             "role": "simultaneous",
             "subject_cs": "Společný podnět k přezkumu vyřízení OSZ pro Prahu 2",
             "subject_en": "Joint request for review of the Prague 2 prosecutor’s response"
+          }
+        ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "5994a9dca09255ed86ce2cda480f2c367107ee5fab590c0925608650209b41e7",
+        "components": [
+          {
+            "type": "reviewRequest",
+            "subtype": "prosecutorial_review_request",
+            "label_cs": "Společný podnět: část A žádá přezkoumání vyřízení OSZ pro Prahu 2",
+            "page": 1
+          },
+          {
+            "type": "supplement",
+            "subtype": "multiple_case_evidence_supplements",
+            "label_cs": "Další části mají být založeny do označených spisů jako důkazní dodatky",
+            "page": 1
           }
         ]
       }
@@ -9686,7 +11137,12 @@
         "source_original_page_count": 4,
         "public_copy_note": "Public policy-hardened copy; source/original SHA is preserved in provenance metadata."
       },
-      "relations": [],
+      "relations": [
+        {
+          "type": "reakce_na",
+          "target_id": "doc-cz-msz-pha-2026-08-27-3-kzn-974-2026-100"
+        }
+      ],
       "submission_side": "outgoing_from_user_or_alliance",
       "submission_side_basis": "explicit_document_authorship",
       "justice_slalom": {
@@ -9701,6 +11157,24 @@
             "role": "primary",
             "subject_cs": "Naléhavé doplnění dohledu a žádost o společný přezkum vyřízení MSZ",
             "subject_en": "Urgent supplement to oversight and request for joint review of municipal prosecution responses"
+          }
+        ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "342835d253f419f4bef10e8a4c7c582342447a79a7f1844951197e8f02a5f894",
+        "components": [
+          {
+            "type": "reviewRequest",
+            "subtype": "joint_prosecutorial_review_request",
+            "label_cs": "Žádost o společné přezkoumání navazujících vyřízení",
+            "page": 1
+          },
+          {
+            "type": "supplement",
+            "subtype": "supervision_supplement",
+            "label_cs": "Doplnění již vedené dohledové věci",
+            "page": 1
           }
         ]
       }
@@ -9728,7 +11202,12 @@
         "source_original_page_count": 7,
         "public_copy_note": "Public policy-hardened copy; source/original SHA is preserved in provenance metadata."
       },
-      "relations": [],
+      "relations": [
+        {
+          "type": "reakce_na",
+          "target_id": "doc-cz-osz-fm-2026-09-03-1-zn-7061-2026-79"
+        }
+      ],
       "submission_side": "outgoing_from_user_or_alliance",
       "submission_side_basis": "explicit_document_authorship",
       "justice_slalom": {
@@ -9750,6 +11229,24 @@
             "role": "copy",
             "subject_cs": "Žádost o přezkum vyřízení OSZ Frýdek-Místek s kopií pro dohled",
             "subject_en": "Request for review of the Frýdek-Místek prosecutor’s response with supervisory copy"
+          }
+        ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "5ff0c8f6956b34bd0fb8b554eed719ece9fe3c18b05cade421a628eb33b145af",
+        "components": [
+          {
+            "type": "reviewRequest",
+            "subtype": "prosecutorial_review_request",
+            "label_cs": "Žádost o přezkoumání vyřízení OSZ Frýdek-Místek",
+            "page": 1
+          },
+          {
+            "type": "supplement",
+            "subtype": "supervision_supplement",
+            "label_cs": "Současné doplnění podnětu k dohledu VSZ Olomouc",
+            "page": 1
           }
         ]
       }
@@ -9777,7 +11274,16 @@
         "source_original_page_count": 5,
         "public_copy_note": "Public policy-hardened copy; source/original SHA is preserved in provenance metadata."
       },
-      "relations": [],
+      "relations": [
+        {
+          "type": "reakce_na",
+          "target_id": "doc-cz-msz-pha-2026-08-27-3-kzn-974-2026-100"
+        },
+        {
+          "type": "reakce_na",
+          "target_id": "doc-cz-msz-pha-2026-08-27-3-kzn-974-2026-103"
+        }
+      ],
       "submission_side": "outgoing_from_user_or_alliance",
       "submission_side_basis": "explicit_document_authorship",
       "justice_slalom": {
@@ -9880,6 +11386,24 @@
             "subject_en": "Request to review municipal prosecution response and supplement oversight"
           }
         ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "488754a3872f4b8095187041ccb41c12d83b2545d928436b71c68b94e40c7d81",
+        "components": [
+          {
+            "type": "reviewRequest",
+            "subtype": "prosecutorial_review_request",
+            "label_cs": "Žádost o přezkoumání vyřízení MSZ v Praze",
+            "page": 1
+          },
+          {
+            "type": "supplement",
+            "subtype": "supervision_supplement",
+            "label_cs": "Mimořádně naléhavý dodatek k dohledu",
+            "page": 1
+          }
+        ]
       }
     },
     {
@@ -9905,7 +11429,12 @@
         "source_original_page_count": 9,
         "public_copy_note": "Public policy-hardened copy; source/original SHA is preserved in provenance metadata."
       },
-      "relations": [],
+      "relations": [
+        {
+          "type": "reakce_na",
+          "target_id": "doc-cz-msz-pha-2026-09-01-3-kzn-974-2026-108"
+        }
+      ],
       "submission_side": "outgoing_from_user_or_alliance",
       "submission_side_basis": "explicit_document_authorship",
       "justice_slalom": {
@@ -9978,6 +11507,18 @@
             "role": "copy",
             "subject_cs": "Doplnění stížnosti na nečinnost ČT a Rady ČT o nové důkazy",
             "subject_en": "Supplement to complaint about Czech Television and Council inaction with new evidence"
+          }
+        ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "dd1fa4d7197e3986ffd77b148e5adfa798b2b8067b46a366871a8131cebc242e",
+        "components": [
+          {
+            "type": "supplement",
+            "subtype": "complaint_evidence_supplement",
+            "label_cs": "Důkazní doplnění stížnosti na ČT bez změny předmětu a návrhu na smír",
+            "page": 1
           }
         ]
       }
@@ -10141,6 +11682,18 @@
             "subject_en": "Evidence supplement to action concerning continuing interference and settlement offer"
           }
         ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "4a6588a085ebb2fcfb75e9072f5c9795f9a7d10b0e1f5e94be888d9c1f012540",
+        "components": [
+          {
+            "type": "supplement",
+            "subtype": "judicial_evidence_supplement",
+            "label_cs": "Důkazní doplnění žaloby s kopií samostatné žádosti Radě ČT",
+            "page": 1
+          }
+        ]
       }
     },
     {
@@ -10235,7 +11788,19 @@
         ]
       },
       "language": "en",
-      "evidence_note": "EUDA ve svém e-mailu z 1. 10. 2026 výslovně odkazuje na e-mail ze dne 27. 9. 2026 se shodným názvem zásadní námitky. Ve veřejném archivu je tato námitka vedena jako dokument datovaný 26. 9. 2026; vazba se proto eviduje, ale rozdíl dat se bez dalšího primárního podkladu nesjednocuje."
+      "evidence_note": "EUDA ve svém e-mailu z 1. 10. 2026 výslovně odkazuje na e-mail ze dne 27. 9. 2026 se shodným názvem zásadní námitky. Ve veřejném archivu je tato námitka vedena jako dokument datovaný 26. 9. 2026; vazba se proto eviduje, ale rozdíl dat se bez dalšího primárního podkladu nesjednocuje.",
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "0eca15b6ff9f03beb9aaa6469f2cd359ca8289e95e29d76f605dd7f2d5d2298a",
+        "components": [
+          {
+            "type": "challenge",
+            "subtype": "substantive_objection_not_formal_remedy",
+            "label_cs": "Věcná námitka k odpovědi EUDA, nikoli nová výzva pro procesní nečinnost",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cs-dd-2026-09-27-slalom-augsep-083",
@@ -10666,6 +12231,24 @@
             "subject_en": "Urgent joint evidentiary supplement – closed chain of responsibility"
           }
         ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "dc827338bd6b55530029cdcc9c0801a6d100048ff290ebaaf381f6f1422f957b",
+        "components": [
+          {
+            "type": "supplement",
+            "subtype": "multiple_institution_evidence_supplement",
+            "label_cs": "Společné důkazní doplnění navazujících dohledových věcí",
+            "page": 1
+          },
+          {
+            "type": "reviewRequest",
+            "subtype": "supervision_evidence_evaluation_request",
+            "label_cs": "Žádost o vyhodnocení nové listiny v již vedeném dohledu",
+            "page": 5
+          }
+        ]
       }
     },
     {
@@ -10708,7 +12291,19 @@
       ],
       "submission_side": "incoming_from_state_or_public_institution",
       "submission_side_basis": "deterministic_document_type",
-      "evidence_note": "KSZ v Brně uvedlo, že u sp. zn. 1 KZT 475/2026 byl instanční dohled vykonán 16. 9. 2026 a přípis expedován 18. 9. 2026, ale administrativním nedopatřením nebyl doručen do datové schránky a byl doručen až 29. 9. 2026; za pochybení se omluvilo. U sp. zn. 1 KZN 1079/2026 uvedlo, že základní lhůta byla prodloužena do 9. 10. 2026. Nové vyrozumění označuje přípis z 16. 9. 2026 jako č. j. 1 KZT 475/2026-73, zatímco dříve publikovaný dokument je v kanonickém registru veden jako 1 KZT 475/2026-71; tento rozdíl se bez dalšího primárního ověření nesjednocuje."
+      "evidence_note": "KSZ v Brně uvedlo, že u sp. zn. 1 KZT 475/2026 byl instanční dohled vykonán 16. 9. 2026 a přípis expedován 18. 9. 2026, ale administrativním nedopatřením nebyl doručen do datové schránky a byl doručen až 29. 9. 2026; za pochybení se omluvilo. U sp. zn. 1 KZN 1079/2026 uvedlo, že základní lhůta byla prodloužena do 9. 10. 2026. Nové vyrozumění označuje přípis z 16. 9. 2026 jako č. j. 1 KZT 475/2026-73, zatímco dříve publikovaný dokument je v kanonickém registru veden jako 1 KZT 475/2026-71; tento rozdíl se bez dalšího primárního ověření nesjednocuje.",
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "fdd6d669e31e6076ce2a0746357c1b4cba21aceb30d26d5931394981ba924035",
+        "components": [
+          {
+            "type": "notification",
+            "subtype": "prosecutorial_delay_complaint_disposition_notice",
+            "label_cs": "Vyrozumění o vyřízení stížnosti na průtahy",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-dd-2026-10-01-os-pro-bezplatna-obhajoba-15nt3104-3106",
@@ -11054,6 +12649,24 @@
             "subject_en": "Urgent supplement to the supervisory request – new evidence: Czech Defence Lawyers’ Union Statement No. 3/2026"
           }
         ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "ec030055c308f297fd3ecf53480b759b5b5f94ef38935f33a82a4cb6edf330c3",
+        "components": [
+          {
+            "type": "supplement",
+            "subtype": "judicial_evidence_supplement",
+            "label_cs": "Důkazní doplnění zásahové žaloby",
+            "page": 1
+          },
+          {
+            "type": "supplement",
+            "subtype": "supervision_supplement",
+            "label_cs": "Doplnění podnětu k výkonu dohledu",
+            "page": 1
+          }
+        ]
       }
     },
     {
@@ -11117,6 +12730,24 @@
             "role": "primary",
             "subject_cs": "Stížnost na nečinnost ÚOOÚ a žádost o okamžité procesní vyřízení tří samostatných věcí",
             "subject_en": "Complaint about inaction by the Czech Data Protection Authority and request for immediate procedural action in three separate matters"
+          }
+        ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "49231ce896fba7157d621b0a2fe36f0d2f2727aa1ecc32a787c262fbaf007dcf",
+        "components": [
+          {
+            "type": "delay",
+            "subtype": "authority_delay_complaint",
+            "label_cs": "Stížnost na tvrzenou nečinnost ÚOOÚ ve třech samostatných věcech",
+            "page": 1
+          },
+          {
+            "type": "procedureRequest",
+            "subtype": "separate_procedure_disposition_request",
+            "label_cs": "Žádost o samostatné procesní vyřízení všech tří větví",
+            "page": 1
           }
         ]
       }
@@ -11864,6 +13495,18 @@
           }
         ],
         "source_sha256": "6fac4edb59d7e5f67519ec853d810f9fc4a41e5946698ba54b1e7777d173082e"
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "b4a5b9c66e830db994c49697859182ee476d244c1ba886669e9bca5d437827f6",
+        "components": [
+          {
+            "type": "supplement",
+            "subtype": "multiple_case_evidence_supplement",
+            "label_cs": "Společné důkazní doplnění určené k vyhodnocení ve více řízeních",
+            "page": 1
+          }
+        ]
       }
     },
     {
@@ -12279,6 +13922,18 @@
             "subject_en": "Urgent joint evidentiary supplement concerning new regional-prosecution notices and the closed review chain"
           }
         ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "2d96160c68d5cc8a7f696627d8e3599f604edf25f5ca4a31227375e963d1c1fa",
+        "components": [
+          {
+            "type": "supplement",
+            "subtype": "joint_supervision_evidence_supplement",
+            "label_cs": "Společné důkazní doplnění navazujících dohledových věcí",
+            "page": 1
+          }
+        ]
       }
     },
     {
@@ -12393,6 +14048,18 @@
             "role": "primary",
             "subject_cs": "Důkazní doplnění k obnově řízení a pozvánka k veřejným zasedáním dne 30. 11. 2026",
             "subject_en": "Evidentiary supplement for reopening proceedings and invitation to the hearings on 30 November 2026"
+          }
+        ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "1d214d32da58ef5ce6ec94eea3df57670c5da9e9e2ecc3e3ba451e71e30c4ed6",
+        "components": [
+          {
+            "type": "supplement",
+            "subtype": "multiple_institution_evidence_supplement",
+            "label_cs": "Společné důkazní doplnění pro více institucionálních větví",
+            "page": 1
           }
         ]
       }
@@ -12653,6 +14320,24 @@
             "subject_en": "Information request and criminal complaint concerning THC/THCA methodology and forensic practice"
           }
         ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "6c706aeb32f913b9e5bdc959c3d11b25cf5c92efeca4e2e978bb530d56fb4b98",
+        "components": [
+          {
+            "type": "infoRequest",
+            "subtype": "information_access_request",
+            "label_cs": "Žádost o poskytnutí informací",
+            "page": 1
+          },
+          {
+            "type": "criminalReport",
+            "subtype": "criminal_report",
+            "label_cs": "Trestní podnět určený NSZ a Policii ČR",
+            "page": 1
+          }
+        ]
       }
     },
     {
@@ -12828,6 +14513,18 @@
           }
         ],
         "redacted_original_sha256": "6a667a74a4485ab5ab84cc37733c37289f83cbc056afa1d91f09bf1aef3133c3"
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "6b558b3226c2da2dedfee9d9c3ee7adbe6726a0786bf72ca3b9361981903751e",
+        "components": [
+          {
+            "type": "infoRequest",
+            "subtype": "information_access_request",
+            "label_cs": "Žádost oběma povinným subjektům o existující informace, spisové dokumenty a kopie",
+            "page": 1
+          }
+        ]
       }
     },
     {
@@ -13648,7 +15345,19 @@
             "pdf_sha256": "2d96160c68d5cc8a7f696627d8e3599f604edf25f5ca4a31227375e963d1c1fa"
           }
         }
-      ]
+      ],
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "f04a734e640e083447338a7cd09fa95201579d735daf4a42ee32c1a81b1f0a30",
+        "components": [
+          {
+            "type": "notification",
+            "subtype": "prosecutorial_referral_notice",
+            "label_cs": "Vyrozumění o postupu s částí podnětu týkající se KSZ Ostrava",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-vsz-olo-2026-10-12-3-vzn-266-2026-8",
@@ -13702,7 +15411,19 @@
             "pdf_sha256": "2d96160c68d5cc8a7f696627d8e3599f604edf25f5ca4a31227375e963d1c1fa"
           }
         }
-      ]
+      ],
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "cea31b419907b969314b8c89bbbbcc2fb6f66158b37c46a517bb946a44e34a34",
+        "components": [
+          {
+            "type": "notification",
+            "subtype": "prosecutorial_referral_notice",
+            "label_cs": "Vyrozumění o vrácení části podnětu k dalšímu opatření KSZ Brno",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-uoou-2026-10-20-uoou-06760-26-4",
@@ -13778,7 +15499,19 @@
       ],
       "submission_side": "incoming_from_state_or_public_institution",
       "submission_side_basis": "explicit_document_authorship",
-      "evidence_note": "Krajské ředitelství policie Moravskoslezského kraje obdrželo žádost Edukativní konopné kliniky, z. s., podle zákona č. 106/1999 Sb. dne 15. 10. 2026. V přípise ze dne 20. 10. 2026, č. j. KRPT-276756-2/ČJ-2026-0700KR, oznámilo nezbytnost spolupráce organizačních útvarů včetně KŘP Olomouckého kraje a výslovně prodloužilo lhůtu pro poskytnutí informace do 9. 11. 2026. Jde o novou žádost ze dne 15. října, nikoliv o původní žádost z července vedenou pod KRPT-203594."
+      "evidence_note": "Krajské ředitelství policie Moravskoslezského kraje obdrželo žádost Edukativní konopné kliniky, z. s., podle zákona č. 106/1999 Sb. dne 15. 10. 2026. V přípise ze dne 20. 10. 2026, č. j. KRPT-276756-2/ČJ-2026-0700KR, oznámilo nezbytnost spolupráce organizačních útvarů včetně KŘP Olomouckého kraje a výslovně prodloužilo lhůtu pro poskytnutí informace do 9. 11. 2026. Jde o novou žádost ze dne 15. října, nikoliv o původní žádost z července vedenou pod KRPT-203594.",
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "9ba8bf4b433f7dbe06e2cad3e8ec338e24ea671a9d6fb36afbd0e6e570e3ea0d",
+        "components": [
+          {
+            "type": "notification",
+            "subtype": "information_deadline_extension_notice",
+            "label_cs": "Vyrozumění o prodloužení lhůty k vyřízení informační žádosti",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-ns-2015-05-20-11-tdo-181-2015-121",
@@ -13863,7 +15596,19 @@
             "pdf_sha256": "6c706aeb32f913b9e5bdc959c3d11b25cf5c92efeca4e2e978bb530d56fb4b98"
           }
         }
-      ]
+      ],
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "7fe950d5773f4b1483b1c5c356b3a283281f3150614cc08a2c13e0d50e4b2325",
+        "components": [
+          {
+            "type": "notification",
+            "subtype": "police_actions_notice",
+            "label_cs": "Vyrozumění o přijatých opatřeních k trestnímu podnětu",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-msp-2026-10-19-msp-898-2026-op-osv-2",
@@ -14040,7 +15785,19 @@
       ],
       "submission_side": "incoming_from_state_or_public_institution",
       "submission_side_basis": "uploaded_document_authorship",
-      "evidence_note": "Nejvyšší soud dne 23. 10. 2026 odpověděl na informační žádost přijatou 11. 10. 2026. Odkázal na databázi soudních rozhodnutí, sdělil, že nelze mimosoudně domýšlet jejich odůvodnění, a v příloze poskytl usnesení 11 Tdo 181/2015. Zmínil dosud nerozhodnuté odvolání Zin 182/2024 vedené u ÚOOÚ. Upozornil na stížnost podle § 16a InfZ do 30 dnů od doručení, jehož datum není doloženo."
+      "evidence_note": "Nejvyšší soud dne 23. 10. 2026 odpověděl na informační žádost přijatou 11. 10. 2026. Odkázal na databázi soudních rozhodnutí, sdělil, že nelze mimosoudně domýšlet jejich odůvodnění, a v příloze poskytl usnesení 11 Tdo 181/2015. Zmínil dosud nerozhodnuté odvolání Zin 182/2024 vedené u ÚOOÚ. Upozornil na stížnost podle § 16a InfZ do 30 dnů od doručení, jehož datum není doloženo.",
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "ae94395c4a02b466cf4f70fa87dbbb6ae84a406bb379617f0b82e8d529bb1918",
+        "components": [
+          {
+            "type": "infoResponse",
+            "subtype": "information_provision",
+            "label_cs": "Odpověď NS na informační žádost a zaslání listiny",
+            "page": 2
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-dd-2026-10-24-cak-doplneni-zadosti-urceni-advokata",
@@ -14192,7 +15949,19 @@
             "pdf_sha256": "6c706aeb32f913b9e5bdc959c3d11b25cf5c92efeca4e2e978bb530d56fb4b98"
           }
         }
-      ]
+      ],
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "0a8ab48739c5e0fd8916ca331d8d3611676aa9b178fc42a9d0f1c208c3b9b061",
+        "components": [
+          {
+            "type": "notification",
+            "subtype": "information_deadline_extension_notice",
+            "label_cs": "Vyrozumění o prodloužení lhůty k vyřízení informační žádosti",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-vsz-pha-2026-10-27-1-vzn-1678-2026-173",
@@ -14234,6 +16003,14 @@
         {
           "type": "navazuje_na",
           "target_id": "doc-cz-msz-pha-2026-10-01-3-kzn-974-2026-114"
+        },
+        {
+          "type": "reakce_na",
+          "target_id": "doc-cs-dd-2026-08-25-slalom-augsep-074"
+        },
+        {
+          "type": "reakce_na",
+          "target_id": "doc-cs-dd-2026-09-01-slalom-augsep-071"
         }
       ],
       "evidence_note": "Vrchní státní zastupitelství v Praze vydalo dne 27. 10. 2026 vyrozumění č. j. 1 VZN 1678/2026-173 k podáním ze dnů 25. a 28. 8., 1. a 2. 9. a 1. a 6. 10. 2026. Námitky vůči výkonu dohledu v případech MSZ Praha 3 KZN 974/2026-100, -103 a -114 postoupilo zpět MSZ v Praze k posouzení jejich případné obsahové totožnosti. U spisů 2 KZN 683/2026, 2 KZN 55/2025 a 3 KZN 974/2026 neshledalo vady věcného vyřízení. Výslovně však uznalo jedno pochybení: vyrozumění MSZ v Praze ze dne 24. 8. 2026 č. j. 2 KZN 683/2026-31 bylo vydáno po zákonné dvouměsíční lhůtě podle § 16a odst. 6 zákona o státním zastupitelství; toto pochybení má být MSZ vytknuto. Podle VSZ pochybení neovlivnilo věcnou správnost vyřízení. VSZ se rovněž vyjadřovalo k namítané metodice měření THC a připomnělo omezení své zákonné působnosti. Dohledový závěr označilo za konečný. Listina má šest stran. Datum doručení není doloženo; elektronický podpis administrativního vyhotovení je ze dne 29. 10. 2026.",
@@ -14251,6 +16028,36 @@
           "other": {
             "document_id": "doc-cz-dd-2026-10-06-nsz-vsz-spolecne-dukazni-doplneni",
             "pdf_sha256": "2d96160c68d5cc8a7f696627d8e3599f604edf25f5ca4a31227375e963d1c1fa"
+          }
+        },
+        {
+          "field": "reaction",
+          "related_id": "doc-cs-dd-2026-08-25-slalom-augsep-074",
+          "semantic": "DIRECT_RESPONSE_MULTI",
+          "basis": "source_page_review",
+          "witness": {
+            "document_id": "doc-cz-vsz-pha-2026-10-27-1-vzn-1678-2026-173",
+            "pdf_sha256": "9c892913fb7e98178ff8a92b50a059df37de43caeb1a1499df1ae203ff9eb54b",
+            "page": 1
+          },
+          "other": {
+            "document_id": "doc-cs-dd-2026-08-25-slalom-augsep-074",
+            "pdf_sha256": "488754a3872f4b8095187041ccb41c12d83b2545d928436b71c68b94e40c7d81"
+          }
+        },
+        {
+          "field": "reaction",
+          "related_id": "doc-cs-dd-2026-09-01-slalom-augsep-071",
+          "semantic": "DIRECT_RESPONSE_MULTI",
+          "basis": "source_page_review",
+          "witness": {
+            "document_id": "doc-cz-vsz-pha-2026-10-27-1-vzn-1678-2026-173",
+            "pdf_sha256": "9c892913fb7e98178ff8a92b50a059df37de43caeb1a1499df1ae203ff9eb54b",
+            "page": 1
+          },
+          "other": {
+            "document_id": "doc-cs-dd-2026-09-01-slalom-augsep-071",
+            "pdf_sha256": "0266dc46ad5e84755462f5f895845a3954c96de80f861f7e52f0ec11237aa3c6"
           }
         }
       ]
@@ -14315,7 +16122,31 @@
           }
         ]
       },
-      "evidence_note": "Podání datované 28. října 2026 a adresované ministru kultury a rozkladové komisi ve věci MK-S 6893/2026 SOCNS obsahuje tři samostatné části: (1) stížnost na nečinnost při rozhodování o rozkladu ze dne 1. 9. 2026 proti usnesení MK 53547/2026 SOCNS a žádost o vyjádření k námitkám proti sdělení MK 53559/2026 SOCNS; (2) oznámení, že původní Konopná církev nyní používá název Universal Church of Cannabis, při výslovném tvrzení kontinuity původního náboženského společenství a základního dokumentu předloženého 14. 7. 2016; (3) žádost podle informačního zákona o počet osob splňujících podmínky při návrhu registrace dne 14. 7. 2016 a případný počet nad požadovaných 300 osob. Dokument žádá ministerstvo, aby změnu názvu řešilo v dosavadním registračním řízení. Nejde o rozhodnutí ministerstva ani o důkaz, že byl rozklad již vyřízen nebo registrace povolena. Datum doručení tohoto podání není doloženo."
+      "evidence_note": "Podání datované 28. října 2026 a adresované ministru kultury a rozkladové komisi ve věci MK-S 6893/2026 SOCNS obsahuje tři samostatné části: (1) stížnost na nečinnost při rozhodování o rozkladu ze dne 1. 9. 2026 proti usnesení MK 53547/2026 SOCNS a žádost o vyjádření k námitkám proti sdělení MK 53559/2026 SOCNS; (2) oznámení, že původní Konopná církev nyní používá název Universal Church of Cannabis, při výslovném tvrzení kontinuity původního náboženského společenství a základního dokumentu předloženého 14. 7. 2016; (3) žádost podle informačního zákona o počet osob splňujících podmínky při návrhu registrace dne 14. 7. 2016 a případný počet nad požadovaných 300 osob. Dokument žádá ministerstvo, aby změnu názvu řešilo v dosavadním registračním řízení. Nejde o rozhodnutí ministerstva ani o důkaz, že byl rozklad již vyřízen nebo registrace povolena. Datum doručení tohoto podání není doloženo.",
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "23c6f669eaa1654ac12f9ab1c21ee71566d8b0bf538c4ca9c9f7dcab5451a7d9",
+        "components": [
+          {
+            "type": "delay",
+            "subtype": "administrative_appeal_delay_complaint",
+            "label_cs": "Stížnost na tvrzenou nečinnost při vyřizování rozkladu",
+            "page": 1
+          },
+          {
+            "type": "notification",
+            "subtype": "organizational_name_change_notification",
+            "label_cs": "Oznámení o změně názvu náboženské společnosti",
+            "page": 1
+          },
+          {
+            "type": "procedureRequest",
+            "subtype": "registration_procedure_request",
+            "label_cs": "Žádost týkající se registračního řízení",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-dd-2026-10-30-kasacni-msp-18a23",
@@ -14363,7 +16194,19 @@
           "target_id": "doc-cz-ms-pha-2026-10-12-18-a-23-2026-209"
         }
       ],
-      "evidence_note": "Podání datované 30. 10. 2026 adresované Nejvyššímu správnímu soudu prostřednictvím datové schránky, proti usnesení MS Praha č. j. 18 A 23/2026-209 ze dne 12. 10. 2026. Napadá výroky I a II a závislý výrok III; výroky IV a V nenapadá. Uplatňuje § 103 odst. 1 písm. e) s. ř. s., rozebírá vytýkané rozpory v odmítnutí obou žalob a navrhuje zrušení napadených výroků a vrácení věci. Není doložena doručenka ani nová sp. zn. NSS. Veřejně dostupný je také původní osmistránkový soubor PDF s ověřeným SHA-256, kromě textového přepisu."
+      "evidence_note": "Podání datované 30. 10. 2026 adresované Nejvyššímu správnímu soudu prostřednictvím datové schránky, proti usnesení MS Praha č. j. 18 A 23/2026-209 ze dne 12. 10. 2026. Napadá výroky I a II a závislý výrok III; výroky IV a V nenapadá. Uplatňuje § 103 odst. 1 písm. e) s. ř. s., rozebírá vytýkané rozpory v odmítnutí obou žalob a navrhuje zrušení napadených výroků a vrácení věci. Není doložena doručenka ani nová sp. zn. NSS. Veřejně dostupný je také původní osmistránkový soubor PDF s ověřeným SHA-256, kromě textového přepisu.",
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "6dd8a3d4902eed49b1b20da14282fbc994e14685dcdaebf9c140cd6a6de69586",
+        "components": [
+          {
+            "type": "challenge",
+            "subtype": "cassation_complaint",
+            "label_cs": "Kasační stížnost proti usnesení Městského soudu v Praze",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-dd-2026-10-30-kasacni-ncoz-pp-18a17",
@@ -14407,7 +16250,19 @@
           "reference": "18 A 17/2026"
         }
       ],
-      "evidence_note": "Devítistránková kasační stížnost datovaná 30. 10. 2026 proti usnesení MS Praha 18 A 17/2026-215 ze 12. 10. 2026. Napadá výrok I a závislý výrok II; soustředí se na právní režim podání, pasivní legitimaci NCOZ a Policejního prezidia, kontradiktornost, zneužití práva a unijní právo. Doručení soudu a přidělená spisová značka NSS nejsou doloženy. Zveřejněn je také původní devítistránkový PDF originál s ověřeným SHA-256."
+      "evidence_note": "Devítistránková kasační stížnost datovaná 30. 10. 2026 proti usnesení MS Praha 18 A 17/2026-215 ze 12. 10. 2026. Napadá výrok I a závislý výrok II; soustředí se na právní režim podání, pasivní legitimaci NCOZ a Policejního prezidia, kontradiktornost, zneužití práva a unijní právo. Doručení soudu a přidělená spisová značka NSS nejsou doloženy. Zveřejněn je také původní devítistránkový PDF originál s ověřeným SHA-256.",
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "e6050ee05a6e778316b650e99c922b9bd3bf93c445844624c05f5bab42a4889a",
+        "components": [
+          {
+            "type": "challenge",
+            "subtype": "cassation_complaint",
+            "label_cs": "Kasační stížnost proti usnesení o odmítnutí žaloby",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-dd-2026-11-01-os-prostejov-dukazni-doplneni",
@@ -14456,7 +16311,25 @@
           "reference": "15 Nt 3104/2026; 15 Nt 3106/2026"
         }
       ],
-      "evidence_note": "Devítistránkové podání z 1. 11. 2026 navrhuje předběžné šetření podle § 282 odst. 1 trestního řádu, ověření starších důkazů, výslech svědkyně a vyřízení obhajoby ve věcech 15 Nt 3104 a 3106/2026. Rozlišuje od pravomocně skončených věcí 15 Nt 3103 a 3105/2026. Doručení tohoto podání soudu není doloženo. Původní PDF je veřejně přístupné v původní podobě."
+      "evidence_note": "Devítistránkové podání z 1. 11. 2026 navrhuje předběžné šetření podle § 282 odst. 1 trestního řádu, ověření starších důkazů, výslech svědkyně a vyřízení obhajoby ve věcech 15 Nt 3104 a 3106/2026. Rozlišuje od pravomocně skončených věcí 15 Nt 3103 a 3105/2026. Doručení tohoto podání soudu není doloženo. Původní PDF je veřejně přístupné v původní podobě.",
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "2d2ac40b0efb54ac9654243105f6fd00a63935a1413a4f6ced4a2c4b5e45e730",
+        "components": [
+          {
+            "type": "supplement",
+            "subtype": "judicial_evidence_supplement",
+            "label_cs": "Důkazní doplnění v obnově řízení",
+            "page": 1
+          },
+          {
+            "type": "procedureRequest",
+            "subtype": "evidentiary_motion",
+            "label_cs": "Návrh předběžného šetření a předvolání svědků obhajoby",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-pcr-krpo-2026-10-30-krpm-145410-2",
@@ -14552,7 +16425,19 @@
             "pdf_sha256": "e4f9ea7d53725f2efb28f2655824b70ab89611e256681a4e3fed170e5b6b45e1"
           }
         }
-      ]
+      ],
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "e4f9ea7d53725f2efb28f2655824b70ab89611e256681a4e3fed170e5b6b45e1",
+        "components": [
+          {
+            "type": "infoResponse",
+            "subtype": "information_provision",
+            "label_cs": "Odpověď policie na informační žádost a zaslání požadovaných znaleckých zkoumání",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-dd-2026-10-28-nsz-kratke-shrnuti-trestniho-podnetu",
@@ -14747,6 +16632,14 @@
         {
           "type": "souvisi",
           "target_id": "doc-cz-dd-2026-10-28-nsz-kratke-shrnuti-trestniho-podnetu"
+        },
+        {
+          "type": "navazuje_na",
+          "target_id": "doc-cz-ns-2026-10-23-zin-208-2026"
+        },
+        {
+          "type": "navazuje_na",
+          "target_id": "doc-cz-nsz-2026-10-15-sin-72-2026-16"
         }
       ],
       "recipients": [
@@ -14907,7 +16800,24 @@
           "target_id": "doc-cz-pcr-krpo-2026-10-23-krpm-135431-21"
         }
       ],
-      "evidence_note": "Státní zástupce uvedl, že nezjistil vady policejního postupu ani důvodnost námitek. Toto je stanovisko orgánu. Veřejné PDF je na výslovný pokyn anonymizováno na TT."
+      "evidence_note": "Státní zástupce uvedl, že nezjistil vady policejního postupu ani důvodnost námitek. Toto je stanovisko orgánu. Veřejné PDF je na výslovný pokyn anonymizováno na TT.",
+      "godot_relation_evidence_v1": [
+        {
+          "field": "remedy",
+          "related_id": "doc-cz-2026-11-12-ksz-ostrava-dohled-osz-olomouc",
+          "semantic": "SUPERVISORY_REQUEST",
+          "basis": "source_page_review",
+          "witness": {
+            "document_id": "doc-cz-2026-11-12-ksz-ostrava-dohled-osz-olomouc",
+            "pdf_sha256": "52178866a2ae098c4705b98cdf2d9441d2b9d9eeb4b5cdf1b8d75a9c588b4154",
+            "page": 3
+          },
+          "other": {
+            "document_id": "doc-cz-osz-olo-2026-10-29-3-zn-699-2026-11",
+            "pdf_sha256": "bf4c3ea896f91773a4cb344ee8b9a436a94b9d768f2ddfd2cc93bb80fbc41078"
+          }
+        }
+      ]
     },
     {
       "id": "doc-cz-pcr-krpo-2026-10-30-krpm-135431-28",
@@ -14944,7 +16854,19 @@
           "target_id": "doc-cz-osz-olo-2026-10-29-3-zn-699-2026-11"
         }
       ],
-      "evidence_note": "Policie sděluje závěr dozorového státního zástupce, podle něhož nebyly shledány vady policejního postupu. Veřejné PDF je anonymizováno na TT."
+      "evidence_note": "Policie sděluje závěr dozorového státního zástupce, podle něhož nebyly shledány vady policejního postupu. Veřejné PDF je anonymizováno na TT.",
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "ab52d21b2f92e8ff14abc38d4ccc7a7a171b5229dd8367e55e058a9547e2636e",
+        "components": [
+          {
+            "type": "notification",
+            "subtype": "police_review_disposition_notice",
+            "label_cs": "Vyrozumění o výsledku přezkoumání námitek",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-cnb-2026-10-16-2026-167900-cnb-110",
@@ -15101,7 +17023,19 @@
         "source_manifest": "project-memory/pdf-link-overrides.json",
         "public_copy_note": "Redigovaná veřejná kopie dodaného úředního PDF; původní vzhled zachován, nejde o byte-identický originál."
       },
-      "evidence_note": "NSZ dne 2. 11. 2026 oznámilo prodloužení lhůty pro vyřízení žádostí z 25. a 26. 7. 2026 o deset dní z důvodu konzultací mezi útvary. Navazuje na rozhodnutí ÚOOÚ UOOU-05841/26-4 z 26. 10. 2026, kterým byla věc vrácena k novému projednání. Přípis neurčuje konečný kalendářní den a neposkytuje věcnou odpověď. Datum jeho doručení není doloženo."
+      "evidence_note": "NSZ dne 2. 11. 2026 oznámilo prodloužení lhůty pro vyřízení žádostí z 25. a 26. 7. 2026 o deset dní z důvodu konzultací mezi útvary. Navazuje na rozhodnutí ÚOOÚ UOOU-05841/26-4 z 26. 10. 2026, kterým byla věc vrácena k novému projednání. Přípis neurčuje konečný kalendářní den a neposkytuje věcnou odpověď. Datum jeho doručení není doloženo.",
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "3724fb0d0ac046c9100b3cda3ae40635532d92127f2a072704be3a840e54621a",
+        "components": [
+          {
+            "type": "notification",
+            "subtype": "information_deadline_extension_notice",
+            "label_cs": "Vyrozumění o prodloužení lhůty pro vyřízení dvou žádostí",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-ekk-2026-11-03-nsz-dukazni-doplneni",
@@ -15188,6 +17122,18 @@
             "reference": "15 Nt 3103/2026; 15 Nt 3104/2026; 15 Nt 3105/2026; 15 Nt 3106/2026",
             "subject_cs": "Důkazní doplnění NSZ – stejnopis na vědomí ke čtyřem trestním spisům",
             "subject_en": "Copy of the NSZ evidentiary supplement for four criminal files"
+          }
+        ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "20f373ee8890ff08cf01bd1e9c2928bdbc4279481c5c167f71dcedd8469b2770",
+        "components": [
+          {
+            "type": "supplement",
+            "subtype": "prosecutorial_evidence_supplement",
+            "label_cs": "Důkazní doplnění k předžalobní výzvě NSZ a dalším podáním",
+            "page": 1
           }
         ]
       }
@@ -16664,7 +18610,24 @@
         "public_copy_note": "Redigovaná veřejná kopie dodaného úředního PDF; nejde o byte-identický originál."
       },
       "evidence_note": "Listina zařazena do chronologické dávky 4. listopadu 2026. Datum vydání podle listiny; datum doručení nedoloženo.",
-      "relations": []
+      "relations": [],
+      "godot_relation_evidence_v1": [
+        {
+          "field": "remedy",
+          "related_id": "doc-cz-batch-2026-11-24-33-stiznost-ministerstvu-spravedlnosti",
+          "semantic": "PROCEDURAL_COMPLAINT",
+          "basis": "source_page_review",
+          "witness": {
+            "document_id": "doc-cz-batch-2026-11-24-33-stiznost-ministerstvu-spravedlnosti",
+            "pdf_sha256": "cb64b20ec7d21a7412c277e8f5d8f6d17aee3f57bb957a334d601de0b2ca22fe",
+            "page": 1
+          },
+          "other": {
+            "document_id": "doc-cz-msp-2026-11-04-msp-898-2026-op-osv-8",
+            "pdf_sha256": "35e363adf247ac1fb6686c93bcce4dea530e8dfd67de47a6af9c5eb601f4406e"
+          }
+        }
+      ]
     },
     {
       "id": "doc-cz-mv-2026-11-03-mv-127234-8-obp-2026",
@@ -17019,6 +18982,18 @@
             "subject_en": "Complaint about delays at the Prostějov District Court"
           }
         ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "4b8852193f5f2608192bd6e2a48ccadba58b4294e00938d970100ad21254edca",
+        "components": [
+          {
+            "type": "delay",
+            "subtype": "court_administrative_delay_complaint",
+            "label_cs": "Stížnost na možné průtahy v procesně-organizačním postupu soudu",
+            "page": 1
+          }
+        ]
       }
     },
     {
@@ -17118,7 +19093,19 @@
         "source_manifest": "project-memory/documents-2026-supplement-2026-11-24-next14.json",
         "public_copy_note": "Redigovaná veřejná kopie původního PDF, nikoli byte-identický originál."
       },
-      "evidence_note": "Položka 26 schváleného soupisu je zařazena k 2026-11-12. Datum zařazení samo o sobě neprokazuje odeslání ani doručení. Veřejná redigovaná kopie má 1 stran; SHA-256 původního PDF a veřejné kopie jsou oddělené. Datová obálka je označena 15 Nt 3106/2026, zatímco uvnitř PDF je uvedeno 15 Nt 3104/2026; rozpor se zachovává."
+      "evidence_note": "Položka 26 schváleného soupisu je zařazena k 2026-11-12. Datum zařazení samo o sobě neprokazuje odeslání ani doručení. Veřejná redigovaná kopie má 1 stran; SHA-256 původního PDF a veřejné kopie jsou oddělené. Datová obálka je označena 15 Nt 3106/2026, zatímco uvnitř PDF je uvedeno 15 Nt 3104/2026; rozpor se zachovává.",
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "800a178f0050b6f2fc54127a6be9721c812640bcf46be617cfbdf58fea38d8a5",
+        "components": [
+          {
+            "type": "notification",
+            "subtype": "court_hearing_reschedule_notice",
+            "label_cs": "Vyrozumění o přeložení veřejného zasedání",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-batch-2026-11-24-27-os-prostejov-3104-oduvodneni-prelozeni",
@@ -17343,7 +19330,12 @@
         "listina",
         "2026"
       ],
-      "relations": [],
+      "relations": [
+        {
+          "type": "reakce_na",
+          "target_id": "doc-cz-msp-2026-11-04-msp-898-2026-op-osv-8"
+        }
+      ],
       "public": {
         "html": "listiny/doc-cz-batch-2026-11-24-33-stiznost-ministerstvu-spravedlnosti.html",
         "pdf": "documents/2026-11-05/33-stiznost-ministerstvu-spravedlnosti-opravena-verejna-kopie.pdf",
@@ -17424,7 +19416,25 @@
         "source_manifest": "project-memory/documents-2026-supplement-2026-11-25-approved-five.json",
         "public_copy_note": "Redigovaná veřejná kopie původního PDF, nikoli byte-identický originál. Public policy-hardened copy; source/original SHA is preserved in provenance metadata."
       },
-      "evidence_note": "Krajské ředitelství policie Moravskoslezského kraje dne 9. 11. 2026 pod č. j. KRPT-276756-6/ČJ-2026-0700KR částečně odmítlo žádost podle zákona č. 106/1999 Sb. Veřejná kopie má samostatný SHA-256 a byla uživatelem schválena dne 2026-11-25."
+      "evidence_note": "Krajské ředitelství policie Moravskoslezského kraje dne 9. 11. 2026 pod č. j. KRPT-276756-6/ČJ-2026-0700KR částečně odmítlo žádost podle zákona č. 106/1999 Sb. Veřejná kopie má samostatný SHA-256 a byla uživatelem schválena dne 2026-11-25.",
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "59f1c2700ae398237766902e2bb7ade560434483c994c4524594a2c3ee2e6bfe",
+        "components": [
+          {
+            "type": "decision",
+            "subtype": "partial_information_refusal_decision",
+            "label_cs": "Rozhodnutí o částečném odmítnutí informační žádosti",
+            "page": 1
+          },
+          {
+            "type": "infoResponse",
+            "subtype": "information_request_disposition",
+            "label_cs": "Vyřízení části žádosti formou rozhodnutí",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-batch-2026-11-25-22-os-prostejov-st-11-2026",
@@ -17617,6 +19627,30 @@
             "subject_en": "Supplement to the complaint concerning Czech Television and the broadcasting council"
           }
         ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "fcf04f5f985bc5f8535b69738f85672f47db3a7beb8788059dbfafe4c5176096",
+        "components": [
+          {
+            "type": "supplement",
+            "subtype": "gdpr_complaint_supplement",
+            "label_cs": "Doplnění stížnosti podle čl. 77 GDPR",
+            "page": 1
+          },
+          {
+            "type": "procedureRequest",
+            "subtype": "gdpr_rectification_request",
+            "label_cs": "Uplatnění práva na opravu a doplnění osobních údajů",
+            "page": 1
+          },
+          {
+            "type": "infoRequest",
+            "subtype": "gdpr_access_request",
+            "label_cs": "Žádost o přístup k interním evidencím podle čl. 15 GDPR",
+            "page": 1
+          }
+        ]
       }
     },
     {
@@ -17650,7 +19684,24 @@
         "source_manifest": "project-memory/documents-2026-supplement-2026-11-25-approved-five.json",
         "public_copy_note": "Redigovaná veřejná kopie původního PDF, nikoli byte-identický originál."
       },
-      "evidence_note": "Česká advokátní komora dne 9. 11. 2026 pod č. j. 10.01-000800/26-0009 vyzvala k doplnění žádosti o určení advokáta. Listina uvádí lhůtu 14 dnů od doručení; datum doručení tato kopie nedokládá. Veřejná kopie byla uživatelem schválena dne 2026-11-25."
+      "evidence_note": "Česká advokátní komora dne 9. 11. 2026 pod č. j. 10.01-000800/26-0009 vyzvala k doplnění žádosti o určení advokáta. Listina uvádí lhůtu 14 dnů od doručení; datum doručení tato kopie nedokládá. Veřejná kopie byla uživatelem schválena dne 2026-11-25.",
+      "godot_relation_evidence_v1": [
+        {
+          "field": "remedy",
+          "related_id": "doc-cz-2026-11-14-cak-doplneni-ctyri-odmitnuti",
+          "semantic": "PROCEDURAL_REPLY",
+          "basis": "source_page_review",
+          "witness": {
+            "document_id": "doc-cz-2026-11-14-cak-doplneni-ctyri-odmitnuti",
+            "pdf_sha256": "f09af419fe291254843617a6e2d1bcf3bd2fbcb8e8a362c5127b3eef81c54139",
+            "page": 1
+          },
+          "other": {
+            "document_id": "doc-cz-batch-2026-11-25-44-cak-vyzva",
+            "pdf_sha256": "7ae247fc92724da99b9ba9e72a7909aa8f69315d44e96d12e351d573e7fce459"
+          }
+        }
+      ]
     },
     {
       "id": "doc-cz-2026-11-29-selected-ms-18a17-275",
@@ -17687,7 +19738,24 @@
         "source_manifest": "project-memory/documents-2026-supplement-2026-11-29-selected-originals.json",
         "public_copy_note": "Veřejná technicky upravená kopie, nikoli bitově totožný originál. SHA‑256 originálu je zachován v evidenci původu."
       },
-      "evidence_note": "Soud opětovně žádá o sdělení účtu do tří dnů od doručení výzvy pro vrácení soudního poplatku 2 000 Kč. Jinak poplatek vrátí na účet, z něhož byl uhrazen."
+      "evidence_note": "Soud opětovně žádá o sdělení účtu do tří dnů od doručení výzvy pro vrácení soudního poplatku 2 000 Kč. Jinak poplatek vrátí na účet, z něhož byl uhrazen.",
+      "godot_relation_evidence_v1": [
+        {
+          "field": "remedy",
+          "related_id": "doc-cz-2026-11-06-ms-praha-18-a-17-23-2026-sdeleni-poplatky",
+          "semantic": "PROCEDURAL_REPLY",
+          "basis": "source_page_review",
+          "witness": {
+            "document_id": "doc-cz-2026-11-06-ms-praha-18-a-17-23-2026-sdeleni-poplatky",
+            "pdf_sha256": "6a5bf8c33fd988124331e6ce0c8727cae88f3b31b8d5b4b385186bf9c1d6a863",
+            "page": 1
+          },
+          "other": {
+            "document_id": "doc-cz-2026-11-29-selected-ms-18a17-275",
+            "pdf_sha256": "08de124e5ed84c0211fee94825bb957f4e6733d7e96c03337226618e92b8972e"
+          }
+        }
+      ]
     },
     {
       "id": "doc-cz-2026-11-29-selected-ms-18a23-304",
@@ -17754,7 +19822,42 @@
         "source_manifest": "project-memory/documents-2026-supplement-2026-11-29-selected-originals.json",
         "public_copy_note": "Veřejná technicky upravená kopie, nikoli bitově totožný originál. SHA‑256 originálu je zachován v evidenci původu."
       },
-      "evidence_note": "Ministerstvo odmítlo informační žádost ze dne 1. 9. 2026 týkající se počtu osob splňujících požadavky registrace dne 14. 7. 2016. Nejde o rozhodnutí o rozkladu proti zastavení registračního řízení."
+      "evidence_note": "Ministerstvo odmítlo informační žádost ze dne 1. 9. 2026 týkající se počtu osob splňujících požadavky registrace dne 14. 7. 2016. Nejde o rozhodnutí o rozkladu proti zastavení registračního řízení.",
+      "godot_relation_evidence_v1": [
+        {
+          "field": "remedy",
+          "related_id": "doc-cz-2026-11-11-mk-65886-2026-rozklad",
+          "semantic": "FORMAL_REMEDY",
+          "basis": "source_page_review",
+          "witness": {
+            "document_id": "doc-cz-2026-11-11-mk-65886-2026-rozklad",
+            "pdf_sha256": "9336d36269aef305afede3768d161e6b61c3b856a16e692f9689b602f504ffe4",
+            "page": 1
+          },
+          "other": {
+            "document_id": "doc-cz-2026-11-29-selected-mk-65886",
+            "pdf_sha256": "02db939eae2943d5d52f83cdb22d270ba4d883f799624a64cf6c61ad073d760e"
+          }
+        }
+      ],
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "02db939eae2943d5d52f83cdb22d270ba4d883f799624a64cf6c61ad073d760e",
+        "components": [
+          {
+            "type": "decision",
+            "subtype": "information_request_refusal_decision",
+            "label_cs": "Rozhodnutí MK o odmítnutí informační žádosti",
+            "page": 1
+          },
+          {
+            "type": "infoResponse",
+            "subtype": "information_request_disposition",
+            "label_cs": "Vyřízení žádosti formou rozhodnutí",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-2026-11-29-selected-os-3104-prelozeni",
@@ -17788,7 +19891,19 @@
         "source_manifest": "project-memory/documents-2026-supplement-2026-11-27-item25.json",
         "public_copy_note": "Redigovaná veřejná kopie, nikoli byte-identický originál. Viditelná úřední jména zachována; původní elektronický podpis není součástí veřejné kopie."
       },
-      "evidence_note": "Vyrozumění ze dne 12. 11. 2026 ve věci 15 Nt 3104/2026: přeložení veřejného zasedání z 30. 11. 2026 na 18. 1. 2027 v 8:30. Položka 25 soupisu; samostatný zdroj od položky 26, u níž je rozpor mezi doručenou obálkou a spisovou značkou v PDF."
+      "evidence_note": "Vyrozumění ze dne 12. 11. 2026 ve věci 15 Nt 3104/2026: přeložení veřejného zasedání z 30. 11. 2026 na 18. 1. 2027 v 8:30. Položka 25 soupisu; samostatný zdroj od položky 26, u níž je rozpor mezi doručenou obálkou a spisovou značkou v PDF.",
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "44062f740b5d9da88431aea9283175a42381c19b489356339e21e76ad118671b",
+        "components": [
+          {
+            "type": "notification",
+            "subtype": "court_hearing_reschedule_notice",
+            "label_cs": "Vyrozumění o přeložení veřejného zasedání",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-2026-11-29-selected-msp-1011",
@@ -17855,7 +19970,24 @@
         "source_manifest": "project-memory/documents-2026-supplement-2026-11-29-selected-originals.json",
         "public_copy_note": "Veřejná technicky upravená kopie, nikoli bitově totožný originál. SHA‑256 originálu je zachován v evidenci původu."
       },
-      "evidence_note": "NSZ odmítlo žádosti z 25. a 26. 7. 2026 podle § 15 odst. 1 ve spojení s § 11 odst. 6 písm. a) zákona č. 106/1999 Sb."
+      "evidence_note": "NSZ odmítlo žádosti z 25. a 26. 7. 2026 podle § 15 odst. 1 ve spojení s § 11 odst. 6 písm. a) zákona č. 106/1999 Sb.",
+      "godot_relation_evidence_v1": [
+        {
+          "field": "remedy",
+          "related_id": "doc-cz-2026-11-18-uoou-nsz-sin-55-2026-51-odvolani",
+          "semantic": "FORMAL_REMEDY",
+          "basis": "source_page_review",
+          "witness": {
+            "document_id": "doc-cz-2026-11-18-uoou-nsz-sin-55-2026-51-odvolani",
+            "pdf_sha256": "c805466603c62d3825684f4f7b899341fa9b16649a5395c96e243a12c9809b74",
+            "page": 1
+          },
+          "other": {
+            "document_id": "doc-cz-2026-11-29-selected-nsz-sin55-51",
+            "pdf_sha256": "60a3eada741385999a778f2879e17e45512623ffe7bca7a262992772d2691d6e"
+          }
+        }
+      ]
     },
     {
       "id": "doc-cz-2026-11-29-selected-rrtv-11180",
@@ -18050,7 +20182,25 @@
         "source_manifest": "project-memory/documents-2026-supplement-2026-11-29-selected-originals.json",
         "public_copy_note": "Veřejná technicky upravená kopie, nikoli bitově totožný originál. SHA‑256 originálu je zachován v evidenci původu."
       },
-      "evidence_note": "NSZ odmítlo žádost z 10. 10. 2026 pro neupřesnění podle § 14 odst. 5 písm. b) zákona č. 106/1999 Sb."
+      "evidence_note": "NSZ odmítlo žádost z 10. 10. 2026 pro neupřesnění podle § 14 odst. 5 písm. b) zákona č. 106/1999 Sb.",
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "4c0d39c38b4afc5ebca6475731302557f73e3b5c93f8f0ff0d16aa9cbe381023",
+        "components": [
+          {
+            "type": "decision",
+            "subtype": "information_request_refusal_decision",
+            "label_cs": "Rozhodnutí NSZ o odmítnutí informační žádosti",
+            "page": 1
+          },
+          {
+            "type": "infoResponse",
+            "subtype": "information_request_disposition",
+            "label_cs": "Vyřízení informační žádosti formou rozhodnutí",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-ucc-2026-12-03-ms-praha-spravni-zaloba-mk-66428",
@@ -18213,7 +20363,24 @@
         "approval_receipt": "https://github.com/dusandvorak-byte/ai-advocate-evidence-lab/issues/293#issuecomment-7670159766",
         "source_manifest": "project-memory/documents-2026-supplement-2026-12-14-approved-five.json"
       },
-      "evidence_note": "ČAK požaduje konkretizaci jedné právní služby podle § 18c zákona o advokacii a doložení odmítnutí nejméně dvěma advokáty. Jde o opakovanou výzvu, nikoli rozhodnutí o ustanovení advokáta."
+      "evidence_note": "ČAK požaduje konkretizaci jedné právní služby podle § 18c zákona o advokacii a doložení odmítnutí nejméně dvěma advokáty. Jde o opakovanou výzvu, nikoli rozhodnutí o ustanovení advokáta.",
+      "godot_relation_evidence_v1": [
+        {
+          "field": "remedy",
+          "related_id": "doc-cz-2026-12-03-cak-odpoved-vyzva-stiznost-0014",
+          "semantic": "PROCEDURAL_REPLY",
+          "basis": "source_page_review",
+          "witness": {
+            "document_id": "doc-cz-2026-12-03-cak-odpoved-vyzva-stiznost-0014",
+            "pdf_sha256": "2f4605ba61108b56daa3aaec184c08f2232cbb9b00c636cdb49674ed143b7d14",
+            "page": 1
+          },
+          "other": {
+            "document_id": "doc-cz-2026-12-02-cak-0014-vyzva",
+            "pdf_sha256": "a411cc7fab5b1d3218198fe1469c8d8a6eafafc7de3c43f76da3d3c463eceb5c"
+          }
+        }
+      ]
     },
     {
       "id": "doc-cz-2026-12-09-mk-78516-sdeleni",
@@ -18246,7 +20413,24 @@
         "approval_receipt": "https://github.com/dusandvorak-byte/ai-advocate-evidence-lab/issues/293#issuecomment-7670159766",
         "source_manifest": "project-memory/documents-2026-supplement-2026-12-14-approved-five.json"
       },
-      "evidence_note": "Ministerstvo kultury reaguje na podnět z 11. 11. 2026 vedený pod MK 67010/2026 POD. Sdělilo, že neshledalo důvod k úkonu z moci úřední vůči žádné registrované církvi či náboženské společnosti."
+      "evidence_note": "Ministerstvo kultury reaguje na podnět z 11. 11. 2026 vedený pod MK 67010/2026 POD. Sdělilo, že neshledalo důvod k úkonu z moci úřední vůči žádné registrované církvi či náboženské společnosti.",
+      "godot_relation_evidence_v1": [
+        {
+          "field": "remedy",
+          "related_id": "doc-cz-2026-12-13-mk-doplneni-podnetu-67010-2026",
+          "semantic": "PROCEDURAL_REPLY",
+          "basis": "source_page_review",
+          "witness": {
+            "document_id": "doc-cz-2026-12-13-mk-doplneni-podnetu-67010-2026",
+            "pdf_sha256": "d069e10370f62367dbd3cde73fb73fb6b4478cb9cf97204844b6144c88023844",
+            "page": 1
+          },
+          "other": {
+            "document_id": "doc-cz-2026-12-09-mk-78516-sdeleni",
+            "pdf_sha256": "594d920bbddd379ce438ef5be0a06166f6db293fd1300529b1bf32c0970158e1"
+          }
+        }
+      ]
     },
     {
       "id": "doc-cz-2026-12-11-os-pro-3104-nutna-obhajoba",
@@ -18834,7 +21018,19 @@
             "pdf_sha256": "30dcd3dc1f7dfde8c8d28757ca6e77297795637a769e09e095918fb42f67a42a"
           }
         }
-      ]
+      ],
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "30dcd3dc1f7dfde8c8d28757ca6e77297795637a769e09e095918fb42f67a42a",
+        "components": [
+          {
+            "type": "decision",
+            "subtype": "administrative_rozklad_decision",
+            "label_cs": "Rozhodnutí ministra kultury o rozkladu proti usnesení o zastavení řízení",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-2026-12-04-msp-1011-2026-op-osv-7",
@@ -18932,7 +21128,25 @@
         "workflow_run": 49704880450
       },
       "publication_verified_at": "2026-12-16T03:02:20.035Z",
-      "publication_verified_date": "2026-12-16"
+      "publication_verified_date": "2026-12-16",
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "1c57382258cf20d673688748ff5bd3109f25d385dd6e5cac3fb02713a4a61b8b",
+        "components": [
+          {
+            "type": "delay",
+            "subtype": "ministerial_supervision_delay_complaint",
+            "label_cs": "Stížnost na tvrzenou nečinnost při vyřizování podnětu ke znaleckému dohledu",
+            "page": 1
+          },
+          {
+            "type": "infoRequest",
+            "subtype": "case_reference_request",
+            "label_cs": "Žádost o spisové značky",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-dd-2026-12-14-adventni-podani-os-osz-gibs-pcr",
@@ -19008,6 +21222,36 @@
             "institution_id": "CZ-MSP",
             "role": "simultaneous",
             "basis": "owner_attestation"
+          }
+        ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "293c7514c1fcb1dd4fd7ed4d2285b51320c5dba4aed3ac32127cfc9390c3b43d",
+        "components": [
+          {
+            "type": "delay",
+            "subtype": "complaint_unanswered_preventive_questions",
+            "label_cs": "Stížnost na tvrzené nevyřízení preventivních otázek",
+            "page": 2
+          },
+          {
+            "type": "infoRequest",
+            "subtype": "information_access_request",
+            "label_cs": "Samostatná informační žádost",
+            "page": 2
+          },
+          {
+            "type": "reviewRequest",
+            "subtype": "criminal_procedure_supervision_request",
+            "label_cs": "Stížnost na postup podle trestního řádu a žádost o procesní dohled",
+            "page": 2
+          },
+          {
+            "type": "criminalReport",
+            "subtype": "criminal_report_to_gibs",
+            "label_cs": "Trestní oznámení GIBS",
+            "page": 2
           }
         ]
       }
@@ -19202,7 +21446,19 @@
           "type": "souvisi",
           "target_id": "doc-cz-2026-11-26-mk-73952-2026-socns"
         }
-      ]
+      ],
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "30b4cf415dfc991d53e9073695a06c08fd5815e2a8f99defa8b77ea50e73c4c9",
+        "components": [
+          {
+            "type": "infoResponse",
+            "subtype": "information_provision",
+            "label_cs": "Poskytnutí informací k části V žádosti a sdělení o dostupných podkladech",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-2026-12-09-ms-praha-9-a-84-2026-vyzva",
@@ -19345,6 +21601,23 @@
           "type": "souvisi",
           "target_id": "doc-cz-dd-2026-10-30-kasacni-msp-18a23"
         }
+      ],
+      "godot_relation_evidence_v1": [
+        {
+          "field": "remedy",
+          "related_id": "doc-cz-2026-12-10-nss-10-as-210-2026-doplneni-kasacni-stiznosti",
+          "semantic": "REMEDY_SUPPLEMENT",
+          "basis": "source_page_review",
+          "witness": {
+            "document_id": "doc-cz-2026-12-10-nss-10-as-210-2026-doplneni-kasacni-stiznosti",
+            "pdf_sha256": "c01ac6de36ecbbea7aa6f638b507641a4233626e4a477b84e5c1e48251bf9b7f",
+            "page": 2
+          },
+          "other": {
+            "document_id": "doc-cz-2026-11-27-nss-10-as-210-2026-25",
+            "pdf_sha256": "dfc6a66b9decf24cba556b3dd5eec494521b0ff80bf937ab68143d402877326b"
+          }
+        }
       ]
     },
     {
@@ -19382,7 +21655,25 @@
             "pdf_sha256": "59be448ffa2b1b67f1294d47efedb7de1417df7f5e6c8dd57faf1bf4f556eb5e"
           }
         }
-      ]
+      ],
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "59be448ffa2b1b67f1294d47efedb7de1417df7f5e6c8dd57faf1bf4f556eb5e",
+        "components": [
+          {
+            "type": "decision",
+            "subtype": "partial_information_refusal_decision",
+            "label_cs": "Rozhodnutí o odmítnutí části informační žádosti",
+            "page": 1
+          },
+          {
+            "type": "infoResponse",
+            "subtype": "information_request_disposition",
+            "label_cs": "Vyřízení části žádosti formou rozhodnutí",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "document_type": "user_submission",
@@ -19639,6 +21930,30 @@
             "role": "primary"
           }
         ]
+      },
+      "relations": [
+        {
+          "type": "reakce_na",
+          "target_id": "doc-cz-2026-12-09-mk-78516-sdeleni"
+        }
+      ],
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "d069e10370f62367dbd3cde73fb73fb6b4478cb9cf97204844b6144c88023844",
+        "components": [
+          {
+            "type": "supplement",
+            "subtype": "administrative_initiative_supplement",
+            "label_cs": "Doplnění podnětu podle § 42 správního řádu",
+            "page": 1
+          },
+          {
+            "type": "infoRequest",
+            "subtype": "information_access_request",
+            "label_cs": "Samostatná žádost o informace",
+            "page": 1
+          }
+        ]
       }
     },
     {
@@ -19672,7 +21987,19 @@
           "type": "reakce_na",
           "target_id": "doc-cz-2026-11-26-mk-73952-2026-socns"
         }
-      ]
+      ],
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "34ced864d6b7bb8a116de2c980654e04072af3a2f218e5dd7c0abf3e926f0272",
+        "components": [
+          {
+            "type": "challenge",
+            "subtype": "administrative_rozklad",
+            "label_cs": "Rozklad proti odmítavé části rozhodnutí MK",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-2026-11-11-mk-65886-2026-rozklad",
@@ -19697,6 +22024,24 @@
           {
             "institution_id": "CZ-MK",
             "role": "primary"
+          }
+        ]
+      },
+      "relations": [
+        {
+          "type": "reakce_na",
+          "target_id": "doc-cz-2026-11-29-selected-mk-65886"
+        }
+      ],
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "9336d36269aef305afede3768d161e6b61c3b856a16e692f9689b602f504ffe4",
+        "components": [
+          {
+            "type": "challenge",
+            "subtype": "administrative_rozklad",
+            "label_cs": "Rozklad proti rozhodnutí MK o odmítnutí informační žádosti",
+            "page": 1
           }
         ]
       }
@@ -19915,7 +22260,25 @@
         "workflow_run": 50677994525
       },
       "publication_verified_at": "2026-12-20T20:56:00.199Z",
-      "publication_verified_date": "2026-12-20"
+      "publication_verified_date": "2026-12-20",
+      "relations": [
+        {
+          "type": "reakce_na",
+          "target_id": "doc-cz-2026-11-27-nss-10-as-210-2026-25"
+        }
+      ],
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "c01ac6de36ecbbea7aa6f638b507641a4233626e4a477b84e5c1e48251bf9b7f",
+        "components": [
+          {
+            "type": "supplement",
+            "subtype": "cassation_complaint_supplement",
+            "label_cs": "Doplnění již podané kasační stížnosti",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-2026-12-01-nss-10-as-210-2026-procesni-upozorneni",
@@ -19991,7 +22354,37 @@
         "workflow_run": 50677994525
       },
       "publication_verified_at": "2026-12-20T20:56:00.199Z",
-      "publication_verified_date": "2026-12-20"
+      "publication_verified_date": "2026-12-20",
+      "relations": [
+        {
+          "type": "navazuje_na",
+          "target_id": "doc-cz-mk-2026-08-31-mk-53547-2026-socns"
+        }
+      ],
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "272c2f770b8d4e6bb320b6fbf79c8803744f581d02d1f17abacb0b5f0de898c6",
+        "components": [
+          {
+            "type": "delay",
+            "subtype": "administrative_appeal_delay_complaint",
+            "label_cs": "Stížnost na tvrzené průtahy v řízení o rozkladu",
+            "page": 1
+          },
+          {
+            "type": "infoRequest",
+            "subtype": "information_access_request",
+            "label_cs": "Žádost o informace",
+            "page": 1
+          },
+          {
+            "type": "procedureRequest",
+            "subtype": "administrative_initiative_section_42",
+            "label_cs": "Podnět podle § 42 správního řádu k prověření jednotné aplikace pravidel",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-2026-11-06-ms-praha-18-a-17-23-2026-sdeleni-poplatky",
@@ -20033,7 +22426,13 @@
         "workflow_run": 50677994525
       },
       "publication_verified_at": "2026-12-20T20:56:00.199Z",
-      "publication_verified_date": "2026-12-20"
+      "publication_verified_date": "2026-12-20",
+      "relations": [
+        {
+          "type": "reakce_na",
+          "target_id": "doc-cz-2026-11-29-selected-ms-18a17-275"
+        }
+      ]
     },
     {
       "id": "doc-cz-2026-11-06-os-prostejov-15-nt-3104-3106-doplneni-stiznosti",
@@ -20121,6 +22520,30 @@
             "role": "primary"
           }
         ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "5e9f01487de576774e17af0407ca299de2c2f826ea2f95420aee1f24f0420639",
+        "components": [
+          {
+            "type": "supplement",
+            "subtype": "complaint_evidence_supplement",
+            "label_cs": "Dodatek dřívější stížnosti na nečinnost ČAK",
+            "page": 1
+          },
+          {
+            "type": "delay",
+            "subtype": "professional_body_delay_complaint",
+            "label_cs": "Žádost o vysvětlení tvrzených průtahů a přezkum dosavadního postupu ČAK",
+            "page": 1
+          },
+          {
+            "type": "procedureRequest",
+            "subtype": "pending_requests_disposition_request",
+            "label_cs": "Žádost o rozhodnutí o dosud nevyřízených žádostech",
+            "page": 1
+          }
+        ]
       }
     },
     {
@@ -20195,7 +22618,35 @@
             "page": 1
           }
         }
-      ]
+      ],
+      "relations": [
+        {
+          "type": "navazuje_na",
+          "target_id": "doc-cz-2026-11-18-uoou-nsz-sin-55-2026-51-odvolani"
+        },
+        {
+          "type": "navazuje_na",
+          "target_id": "doc-cz-dd-2026-08-01-odvolani-nsz-sin-55-2026-19"
+        }
+      ],
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "07f42cb0cd4c5bed9caf99bea68fb339c4182067029d0c7f94541ea78d607565",
+        "components": [
+          {
+            "type": "challenge",
+            "subtype": "information_refusal_appeal",
+            "label_cs": "Odvolání proti rozhodnutí NSZ ve věci SIN 72/2026",
+            "page": 1
+          },
+          {
+            "type": "procedureRequest",
+            "subtype": "joinder_of_appeals_request",
+            "label_cs": "Návrh na spojení odvolacích věcí",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-2026-11-18-uoou-nsz-sin-55-2026-51-odvolani",
@@ -20241,7 +22692,29 @@
             "page": 1
           }
         }
-      ]
+      ],
+      "relations": [
+        {
+          "type": "reakce_na",
+          "target_id": "doc-cz-2026-11-29-selected-nsz-sin55-51"
+        },
+        {
+          "type": "navazuje_na",
+          "target_id": "doc-cz-dd-2026-07-26-slalom-37"
+        }
+      ],
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "c805466603c62d3825684f4f7b899341fa9b16649a5395c96e243a12c9809b74",
+        "components": [
+          {
+            "type": "challenge",
+            "subtype": "information_refusal_appeal",
+            "label_cs": "Odvolání proti opětovnému odmítnutí informačních žádostí NSZ",
+            "page": 1
+          }
+        ]
+      }
     },
     {
       "id": "doc-cz-2026-11-11-mk-6893-2026-socns-biblicko-koranska-analyza",
@@ -20289,6 +22762,18 @@
             "role": "primary"
           }
         ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "67d7aa908dffa4d69e17b1fd9b52802980232a1a4e6722cd5b00e02a1727ba75",
+        "components": [
+          {
+            "type": "reviewRequest",
+            "subtype": "internal_police_review_request",
+            "label_cs": "Žádost o vnitřní přezkum postupu policie",
+            "page": 1
+          }
+        ]
       }
     },
     {
@@ -20333,7 +22818,13 @@
         "workflow_run": 51037604503
       },
       "publication_verified_at": "2026-12-22T10:54:09.977Z",
-      "publication_verified_date": "2026-12-22"
+      "publication_verified_date": "2026-12-22",
+      "relations": [
+        {
+          "type": "reakce_na",
+          "target_id": "doc-cz-2026-12-02-cak-0014-vyzva"
+        }
+      ]
     },
     {
       "document_type": "user_submission",
@@ -20419,7 +22910,13 @@
         "workflow_run": 51037604503
       },
       "publication_verified_at": "2026-12-22T10:54:09.977Z",
-      "publication_verified_date": "2026-12-22"
+      "publication_verified_date": "2026-12-22",
+      "relations": [
+        {
+          "type": "reakce_na",
+          "target_id": "doc-cz-batch-2026-11-25-44-cak-vyzva"
+        }
+      ]
     },
     {
       "annex_index": 1,
@@ -20583,7 +23080,13 @@
             "role": "copy"
           }
         ]
-      }
+      },
+      "relations": [
+        {
+          "type": "reakce_na",
+          "target_id": "doc-cz-2026-12-03-kuok-140824-2026"
+        }
+      ]
     },
     {
       "id": "doc-cz-2026-11-28-smol-541720-2026-odpor",
@@ -20612,6 +23115,36 @@
             "institution_id": "CZ-MM-OLO",
             "reference": "S-SMOL/541720/2026/OARMV; SMOL/546848/2026/OARMV/PDI/Hoš",
             "role": "primary"
+          }
+        ]
+      },
+      "relations": [
+        {
+          "type": "reakce_na",
+          "target_id": "doc-cz-2026-11-26-smol-546848-2026"
+        }
+      ],
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "bed5cca4ac5cc15619ef4f17e7e2e1e8e2024953441f0ee1dda6209e3f6e08cb",
+        "components": [
+          {
+            "type": "challenge",
+            "subtype": "administrative_penalty_order_opposition",
+            "label_cs": "Odpor proti příkazu",
+            "page": 1
+          },
+          {
+            "type": "procedureRequest",
+            "subtype": "joint_proceedings_request",
+            "label_cs": "Návrh na společné projednání přestupků",
+            "page": 1
+          },
+          {
+            "type": "procedureRequest",
+            "subtype": "delegation_request",
+            "label_cs": "Žádost o delegaci věci",
+            "page": 2
           }
         ]
       }
@@ -20720,6 +23253,24 @@
             "institution_id": "CZ-PCR-KRPO",
             "reference": "KRPM-148490/ČJ-2026-14000SE",
             "role": "simultaneous"
+          }
+        ]
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "142419209e98eb6d33c6d601d03db559bde4c36fc9e9ed1e5ba270c6af5823a9",
+        "components": [
+          {
+            "type": "challenge",
+            "subtype": "administrative_penalty_order_opposition",
+            "label_cs": "Odpor proti příkazu MěÚ Konice",
+            "page": 1
+          },
+          {
+            "type": "procedureRequest",
+            "subtype": "payment_deadline_extension_request",
+            "label_cs": "Návrh na prodloužení lhůty k platbě",
+            "page": 1
           }
         ]
       }
@@ -20861,7 +23412,24 @@
         "public_copy_note": "Bitově totožný dodaný PDF originál. Podle předvolání SMOL/569204/2026/OARMV/PDI/Hoš ze dne 9. 12. 2026 byl příkaz podáním odporu zrušen; nejde o konečný právní závěr.",
         "verification_status": "published",
         "approval_receipt": "Authenticated owner authorization 2026-12-23 for exact unchanged PDF SHA-256 8e5416db42449620d48f59071cc0cb964e783f257dfd2618a4b0e23dded0d14d and neutral Czech/English metadata after compatible authenticated bound private structural receipt, independent verified signature and individual contextual review. No independently verified delivery date."
-      }
+      },
+      "godot_relation_evidence_v1": [
+        {
+          "field": "remedy",
+          "related_id": "doc-cz-2026-11-28-smol-541720-2026-odpor",
+          "semantic": "FORMAL_REMEDY",
+          "basis": "source_page_review",
+          "witness": {
+            "document_id": "doc-cz-2026-11-28-smol-541720-2026-odpor",
+            "pdf_sha256": "bed5cca4ac5cc15619ef4f17e7e2e1e8e2024953441f0ee1dda6209e3f6e08cb",
+            "page": 1
+          },
+          "other": {
+            "document_id": "doc-cz-2026-11-26-smol-546848-2026",
+            "pdf_sha256": "8e5416db42449620d48f59071cc0cb964e783f257dfd2618a4b0e23dded0d14d"
+          }
+        }
+      ]
     },
     {
       "id": "doc-cz-2026-12-03-kuok-140824-2026",
@@ -20883,6 +23451,35 @@
         "public_copy_note": "Bitově totožný dodaný PDF originál. Datum podle záhlaví. Samostatné datum doručení nedoloženo.",
         "verification_status": "published",
         "approval_receipt": "Authenticated owner authorization 2026-12-23 for exact unchanged PDF SHA-256 e04bfca5660271aac0f4a4bab9aa0ca921a24af660893bab3d1053b77212b751 and neutral Czech/English metadata after compatible authenticated bound private structural receipt, independent verified signature and individual contextual review. No independently verified delivery date."
+      },
+      "godot_relation_evidence_v1": [
+        {
+          "field": "remedy",
+          "related_id": "doc-cz-2026-12-06-kuok-stiznost-delegace-dopravni-rizeni",
+          "semantic": "PROCEDURAL_REPLY",
+          "basis": "source_page_review",
+          "witness": {
+            "document_id": "doc-cz-2026-12-06-kuok-stiznost-delegace-dopravni-rizeni",
+            "pdf_sha256": "03e850e15a64abc40c14692065499a6ef87b9adb6b7fab3392070ed7b66633aa",
+            "page": 1
+          },
+          "other": {
+            "document_id": "doc-cz-2026-12-03-kuok-140824-2026",
+            "pdf_sha256": "e04bfca5660271aac0f4a4bab9aa0ca921a24af660893bab3d1053b77212b751"
+          }
+        }
+      ],
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "e04bfca5660271aac0f4a4bab9aa0ca921a24af660893bab3d1053b77212b751",
+        "components": [
+          {
+            "type": "notification",
+            "subtype": "delegation_request_notice",
+            "label_cs": "Vyrozumění o žádosti o delegaci věci",
+            "page": 1
+          }
+        ]
       }
     },
     {
@@ -20949,6 +23546,18 @@
         "public_copy_note": "Bitově totožný dodaný PDF originál. Záhlaví listiny uvádí 8. 11. 2026, text popisuje odevzdání věci dne 9. 11. 2026. Tento časový rozpor není nezávisle vysvětlen. Samostatné datum doručení nedoloženo.",
         "verification_status": "published",
         "approval_receipt": "Authenticated owner authorization 2026-12-23 for exact unchanged PDF SHA-256 5368d92c09eadd130afa566e54ab7c0b4bffd7cc2608514eadfe818bc7ca8a35 and neutral Czech/English metadata after compatible authenticated bound private structural receipt, independent verified signature and individual contextual review. No independently verified delivery date."
+      },
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "5368d92c09eadd130afa566e54ab7c0b4bffd7cc2608514eadfe818bc7ca8a35",
+        "components": [
+          {
+            "type": "notification",
+            "subtype": "police_referral_notice",
+            "label_cs": "Vyrozumění o odevzdání věci",
+            "page": 1
+          }
+        ]
       }
     },
     {
@@ -21069,7 +23678,13 @@
       "submission_side": "outgoing_from_user_or_alliance",
       "submission_side_basis": "Author/ submitting party and intended addressee are stated in the source; dispatch and delivery of this exact document are not independently established.",
       "title_en": "Second supplement to application for appointment of a lawyer, documenting twelve refusals of representation",
-      "user_title": "Druhé doplnění žádosti o určení advokáta a doložení dvanácti odmítnutí právního zastoupení"
+      "user_title": "Druhé doplnění žádosti o určení advokáta a doložení dvanácti odmítnutí právního zastoupení",
+      "relations": [
+        {
+          "type": "navazuje_na",
+          "target_id": "doc-cz-batch-2026-11-25-44-cak-vyzva"
+        }
+      ]
     },
     {
       "author_cs": "Mgr. Dušan Dvořák",
@@ -21103,7 +23718,17 @@
       "submission_side": "outgoing_from_user_or_alliance",
       "submission_side_basis": "Author/ submitting party and intended addressee are stated in the source; dispatch and delivery of this exact document are not independently established.",
       "title_en": "Supplement to application for appointment of a lawyer, documenting six further refusals of representation",
-      "user_title": "Doplnění žádosti o určení advokáta a doložení dalších šesti odmítnutí právního zastoupení"
+      "user_title": "Doplnění žádosti o určení advokáta a doložení dalších šesti odmítnutí právního zastoupení",
+      "relations": [
+        {
+          "type": "navazuje_na",
+          "target_id": "doc-cz-batch-2026-11-25-44-cak-vyzva"
+        },
+        {
+          "type": "navazuje_na",
+          "target_id": "doc-cz-2026-11-14-cak-doplneni-ctyri-odmitnuti"
+        }
+      ]
     },
     {
       "author_cs": "Ganja For All Animals, z. s.",
@@ -21136,7 +23761,13 @@
       "submission_side": "outgoing_from_user_or_alliance",
       "submission_side_basis": "Author/ submitting party and intended addressee are stated in the source; dispatch and delivery of this exact document are not independently established.",
       "title_en": "Request for supervisory review of the procedure of the Olomouc District Public Prosecutor’s Office",
-      "user_title": "Podnět k výkonu dohledu nad postupem Okresního státního zastupitelství v Olomouci"
+      "user_title": "Podnět k výkonu dohledu nad postupem Okresního státního zastupitelství v Olomouci",
+      "relations": [
+        {
+          "type": "reakce_na",
+          "target_id": "doc-cz-osz-olo-2026-10-29-3-zn-699-2026-11"
+        }
+      ]
     },
     {
       "author_cs": "Mgr. Dušan Dvořák",
@@ -21277,7 +23908,37 @@
       "submission_side": "outgoing_from_user_or_alliance",
       "submission_side_basis": "Owner attests a distinct final DOCX dated 13 December; independent dispatch of its exact version is not established. The source distinguishes direct addressees from copies for information.",
       "title_en": "Joint complaint concerning an unanswered preventive submission, information request and criminal report to GIBS – version dated 13 December 2026",
-      "user_title": "Společná stížnost na nevyřízení preventivního podání, žádost o informace a trestní oznámení GIBS – znění 13. 12. 2026"
+      "user_title": "Společná stížnost na nevyřízení preventivního podání, žádost o informace a trestní oznámení GIBS – znění 13. 12. 2026",
+      "purpose_evidence_v1": {
+        "basis": "source_page_review",
+        "pdf_sha256": "5765dac5050424ada1f777746a864c9212c749a45208dd0f962cc135b94ce6fe",
+        "components": [
+          {
+            "type": "delay",
+            "subtype": "complaint_unanswered_preventive_questions",
+            "label_cs": "Stížnost na tvrzené nevyřízení preventivních otázek",
+            "page": 2
+          },
+          {
+            "type": "infoRequest",
+            "subtype": "information_access_request",
+            "label_cs": "Samostatná informační žádost",
+            "page": 2
+          },
+          {
+            "type": "reviewRequest",
+            "subtype": "criminal_procedure_supervision_request",
+            "label_cs": "Stížnost na postup podle trestního řádu a žádost o procesní dohled",
+            "page": 2
+          },
+          {
+            "type": "criminalReport",
+            "subtype": "criminal_report_to_gibs",
+            "label_cs": "Trestní oznámení GIBS jako samostatný požadavek",
+            "page": 2
+          }
+        ]
+      }
     },
     {
       "author_cs": "Mgr. Dušan Dvořák",
