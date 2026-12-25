@@ -1,14 +1,34 @@
 {
-  "documents": [
-    {
-      "id": "doc-cz-dec25-a-04-24f1ac0162a6",
-      "pdf": "documents/2026-12-22/msp-898-2026-op-osv-17-rozklad.pdf",
-      "sha256": "24f1ac0162a6211974d20150c6fdba3a435ee127fa87c9036579231d65bb3f42",
-      "size": 205922
-    }
-  ],
-  "prior_release_sha": "d06aca0062670c8fe593d0126a955d18dc5ab8ce",
-  "prior_worker_version": "df1651f6-b9fd-4a7a-8772-b9d3429b5158",
+  "documents": [],
+  "prior_release_sha": "d18b2eee808cfb3be9f5cdf7190cd4a7130b0535",
+  "prior_worker_version": "e6988498-2648-478d-b84f-d6caec125076",
   "schema_version": 1,
-  "source_sha": "c43e9526134da9425541a138d63247a9c4fda82b"
+  "source_sha": "5c75420854825514a7d36c0c07c54f182e233ed0",
+  "web_assets": {
+    "source_sha": "5c75420854825514a7d36c0c07c54f182e233ed0",
+    "audit_run": 51827371871,
+    "artifact_sha256": "b9156b9564fa2cf706005597cbb503212d66628dbf002a2e2786bf35158acd3f",
+    "paths": [
+      "assets/editorial/charta-77-redakcni-ilustrace.webp",
+      "auto-translate.js",
+      "data/institutions.json",
+      "en.html",
+      "explorer/app.mjs",
+      "explorer/case-cards.mjs",
+      "explorer/curated-labels.mjs",
+      "explorer/document-evidence.mjs",
+      "explorer/index.html",
+      "explorer/registry.mjs",
+      "explorer/spisovna.css",
+      "explorer/thematic.mjs",
+      "home-layout.css",
+      "index.html",
+      "live-dockets.js",
+      "news/15122026-014.html",
+      "news/index.html",
+      "site-search.js",
+      "zpravy/15122026-014.html",
+      "zpravy/index.html"
+    ]
+  }
 }
