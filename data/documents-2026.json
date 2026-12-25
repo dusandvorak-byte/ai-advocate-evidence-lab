@@ -24820,6 +24820,62 @@
       "timeline_date_basis": "Datum listiny na straně 1; nezávislé doručení nedoloženo.",
       "title_en": "Proposal for an out-of-court settlement in the amount of CZK 77,000,000",
       "user_title": "Návrh mimosoudního narovnání ve výši 77 000 000 Kč"
+    },
+    {
+      "author_cs": "Okresní soud v Prostějově",
+      "author_en": "District Court in Prostějov",
+      "case_ids": [
+        "case-cz-os-pro-2t104-2010-obnova",
+        "case-cz-os-pro-2t65-2011-obnova"
+      ],
+      "document_type": "state_record",
+      "evidence_note": "Str. 1 výslovně vyřizuje stížnost ze dne 12. 11. 2026 na způsob komunikace při vyřízení St 11/2026. Str. 2 předseda soudu uvádí, že ji nepovažuje za důvodnou, a avizuje založení do obou uvedených spisů; samotné založení není touto listinou nezávisle prokázáno. Přípis St 11/2026 z 10. 11. 2026 je citovaným kontextem, nikoli novým adresátem odpovědi.",
+      "godot_relation_evidence_v1": [
+        {
+          "basis": "source_page_review",
+          "field": "reaction",
+          "other": {
+            "document_id": "doc-cz-2026-11-12-os-prostejov-st-11-2026-stiznost",
+            "pdf_sha256": "5489cbff60b5831857cef5e7d9bc29a9bd7ac149a008644ce9a82816bcf405b0"
+          },
+          "related_id": "doc-cz-2026-11-12-os-prostejov-st-11-2026-stiznost",
+          "semantic": "DIRECT_RESPONSE",
+          "witness": {
+            "document_id": "doc-cz-dec25-b-07-8fcc5006083f",
+            "page": 1,
+            "pdf_sha256": "de1991ea08f0e710a8898048304b10fa74e23009a1da9a53e123d304fa6ec51a"
+          }
+        }
+      ],
+      "id": "doc-cz-dec25-b-07-8fcc5006083f",
+      "institution_id": "CZ-OS-PRO",
+      "issue_date": "2026-12-22",
+      "public": {
+        "approval_receipt": "Owner approved exact faithful public copy and conditional publication after authenticated isolated private run 51864481961; exact bound structural receipt compatible. Source original retained.",
+        "pdf": "documents/2026-12-25/os-prostejov-st-13-2026-vyrizeni-stiznosti.pdf",
+        "public_copy_note": "Věrná veřejná kopie první úplné revize PDF; všechny dvě strany, viditelný text a grafika shodné. Pozdější neaktivní technické vrstvy Adobe nejsou reprodukovány. Viditelná podpisová doložka je zachována, kopie není kryptograficky podepsaný originál.",
+        "sha256": "de1991ea08f0e710a8898048304b10fa74e23009a1da9a53e123d304fa6ec51a",
+        "source_original_sha256": "8fcc5006083ff59f85ab7ec27939316b722af6d7ac80fa4f5df2479603ec2ece",
+        "source_public_page_count": 2,
+        "source_public_size_bytes": 61676,
+        "verification_status": "published"
+      },
+      "received_date": null,
+      "recipient_cs": "Mgr. Dušan Dvořák",
+      "recipient_en": "Mgr. Dušan Dvořák",
+      "reference": "St 13/2026; St 11/2026; 15 Nt 3104/2026; 15 Nt 3106/2026",
+      "relations": [
+        {
+          "target_id": "doc-cz-2026-11-12-os-prostejov-st-11-2026-stiznost",
+          "type": "reakce_na"
+        }
+      ],
+      "submission_side": "incoming_from_state_or_public_institution",
+      "submission_side_basis": "Orgán a adresát výslovně uvedeni na straně 1; datum doručení nezávisle nedoloženo.",
+      "timeline_date": "2026-12-22",
+      "timeline_date_basis": "Datum vydání uvedeno na první straně.",
+      "title_en": "District Court in Prostějov – response to complaint about communication by the court vice-president, St 13/2026",
+      "user_title": "Okresní soud v Prostějově – vyřízení stížnosti na komunikaci místopředsedy soudu, St 13/2026"
     }
   ],
   "reconciliation": {
