@@ -684,7 +684,7 @@ def rebind_a11_after_authenticated_a10_504(contract,a10,*,ledger_raw,old_receipt
         'prior_builder_sha':successor['runtime_builder_sha'],'prior_manifest_sha256':A11_504_A10_MANIFEST,'target_manifest_sha256':sha(marked),
         'target_manifest':marked,'prior_canonical':live['canonical'],'prior_public':live,'target_snapshot_sha256':A11_504_TARGET_SNAPSHOT,
         'target_canonical':target_raw,'target_public_canonical':target,'target_public_canonical_sha256':A11_504_TARGET_CANONICAL,'document_count':498,
-        'a10_marker_sha256':sha(encode(marker)),'a10_original_builder_sha':old['authorization_sha'],'original_worker_receipt_sha256':sha(old_receipt_raw),
+        'a10_marker_sha256':sha(encode(marker)),'a10_original_builder_sha':append['authorization_sha'],'original_worker_receipt_sha256':sha(old_receipt_raw),
         'a10_504_prior_receipt_sha256':A11_504_RECEIPT_SHA}
 
 
