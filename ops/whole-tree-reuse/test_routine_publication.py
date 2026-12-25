@@ -29,7 +29,11 @@ class RoutineTests(unittest.TestCase):
         normalized2=b'FINAL_SEARCH_544_FIX2_ROUTINE_NORMALIZED_SHA256 = "'+b'0'*64+b'"\n'
         norm_digest2=hashlib.sha256(normalized2).hexdigest()
         candidate2=normalized2.replace(b'0'*64,norm_digest2.encode())
+        normalized3=b'FINAL_SEARCH_544_FIX3_ROUTINE_NORMALIZED_SHA256 = "'+b'0'*64+b'"\n'
+        norm_digest3=hashlib.sha256(normalized3).hexdigest()
+        candidate3=normalized3.replace(b'0'*64,norm_digest3.encode())
         fix1_branch,fix1_merge=r.FINAL_SEARCH_544_FIX1_BRANCH,r.FINAL_SEARCH_544_FIX1_MERGE
+        fix2_branch,fix2_merge=r.FINAL_SEARCH_544_FIX2_BRANCH,r.FINAL_SEARCH_544_FIX2_MERGE
         phases=[(base,source,r.FINAL_SEARCH_544_SOURCE_DELTA),
                 (source,auth,r.FINAL_SEARCH_544_AUTH_DELTA),
                 (auth,code,r.FINAL_SEARCH_544_CODE_DELTA),
@@ -48,7 +52,7 @@ class RoutineTests(unittest.TestCase):
         endpoint[amended]=endpoint[ledgers]|{r.FINAL_SEARCH_544_ROUTINE:"1"*40,r.FINAL_SEARCH_544_TEST:r.FINAL_SEARCH_544_NEW_TEST_BLOB}
         endpoint[head]=endpoint[amended].copy()
         def verify(rows=changes,bad_blob=None,bad_mode=None,bad_parent=None,bad_delta=None,
-                   payload=candidate,prior=base,rid=r.FINAL_SEARCH_544_BASE_RUN,artifacts=r.FINAL_SEARCH_544_BASE_ARTIFACTS,previous_payload=candidate):
+                   payload=candidate,prior=base,rid=r.FINAL_SEARCH_544_BASE_RUN,artifacts=r.FINAL_SEARCH_544_BASE_ARTIFACTS,previous_payload=candidate,previous2_payload=candidate2):
             def git(*args):
                 if args[:4]==("rev-list","--parents","-n","1"):
                     ref=args[-1];ps=list(parents[ref]);ps[0]="0"*40 if ref==bad_parent else ps[0]
@@ -65,10 +69,12 @@ class RoutineTests(unittest.TestCase):
                 if args[0]=="show":
                     if args[-1] in (amended+":"+r.FINAL_SEARCH_544_ROUTINE,head+":"+r.FINAL_SEARCH_544_ROUTINE):return payload
                     if args[-1] in (fix1_branch+":"+r.FINAL_SEARCH_544_ROUTINE,fix1_merge+":"+r.FINAL_SEARCH_544_ROUTINE):return previous_payload
+                    if args[-1] in (fix2_branch+":"+r.FINAL_SEARCH_544_ROUTINE,fix2_merge+":"+r.FINAL_SEARCH_544_ROUTINE):return previous2_payload
                     if args[-1] in (auth+":"+r.PUBLISHER_AUTH,auth+":"+r.PUBLISHER_CAPSULE):return b"exact synthetic authorization bytes"
                 raise AssertionError(args)
             with patch.object(r,"git",side_effect=git),patch.object(r,"FINAL_SEARCH_544_ROUTINE_NORMALIZED_SHA256",norm_digest), \
                     patch.object(r,"FINAL_SEARCH_544_FIX2_ROUTINE_NORMALIZED_SHA256",norm_digest2), \
+                    patch.object(r,"FINAL_SEARCH_544_FIX3_ROUTINE_NORMALIZED_SHA256",norm_digest3), \
                     patch.object(r,"import_at",return_value=object()),patch.object(r,"verify_final_search_544_artifacts") as proof:
                 result=r.reviewed_final_search_544_paths(prior,head,rows,rid,artifacts)
                 proof.assert_called_once()
@@ -131,6 +137,47 @@ class RoutineTests(unittest.TestCase):
         diffs[(fix1_merge,head)]=patch_paths
         self.assertEqual(verify(payload=candidate2),r.FINAL_SEARCH_544_SCOPE)
         with self.assertRaises(ValueError):verify(payload=candidate2,bad_delta=(fix1_merge,head))
+
+        # Third successor is exact #604 lineage plus precisely the named
+        # validator/helper/test and the same two audit code files.
+        parents.update({fix2_branch:[fix1_merge],fix2_merge:[fix1_merge,fix2_branch],
+                        amended:[fix2_merge],head:[fix2_merge,amended]})
+        validator_delta=list(r.FINAL_SEARCH_544_FIX3_CODE_DELTA)
+        fix3_expected=patch_paths+validator_delta
+        changes3=changes+validator_delta
+        diffs.update({(fix1_merge,fix2_branch):patch_paths,(fix1_merge,fix2_merge):patch_paths,
+                      (fix2_branch,fix2_merge):[],(fix2_merge,amended):fix3_expected,(amended,head):[]})
+        for ref in (base,source,auth,code,merged,ledgers,fix1_branch,fix1_merge):
+            endpoint[ref].update({p:v[0] for (_,p),v in r.FINAL_SEARCH_544_FIX3_CODE_DELTA.items()})
+        endpoint[fix2_branch]=endpoint[fix1_merge]|{r.FINAL_SEARCH_544_ROUTINE:r.FINAL_SEARCH_544_FIX2_ROUTINE_BLOB,
+            r.FINAL_SEARCH_544_TEST:r.FINAL_SEARCH_544_FIX2_TEST_BLOB}
+        endpoint[fix2_merge]=endpoint[fix2_branch].copy()
+        endpoint[amended]=endpoint[fix2_merge]|{r.FINAL_SEARCH_544_ROUTINE:"3"*40,r.FINAL_SEARCH_544_TEST:r.FINAL_SEARCH_544_FIX3_TEST_BLOB}
+        endpoint[amended].update({p:v[1] for (_,p),v in r.FINAL_SEARCH_544_FIX3_CODE_DELTA.items()})
+        endpoint[head]=endpoint[amended].copy()
+        scope3=r.FINAL_SEARCH_544_SCOPE|frozenset(p for _,p in validator_delta)
+        self.assertEqual(verify(rows=changes3,payload=candidate3),scope3)
+        plan=r.route_delta(changes3,verified_publisher_paths=scope3)
+        self.assertEqual(plan[1][:2],(set(),set()))
+        self.assertEqual(set(r.projection_assets(plan[1][2],verified_final_search_paths=r.FINAL_SEARCH_544_WEB_PATHS)),r.FINAL_SEARCH_544_ASSETS)
+        for kwargs in ({"previous2_payload":candidate2+b"x"},{"payload":candidate2},
+                       {"payload":candidate3+b"x"},{"bad_parent":fix2_branch},{"bad_parent":fix2_merge},
+                       {"bad_delta":(fix1_merge,fix2_branch)},{"bad_delta":(fix1_merge,fix2_merge)},
+                       {"bad_delta":(fix2_branch,fix2_merge)},{"bad_delta":(fix2_merge,amended)},
+                       {"rows":changes3+[("A","web/unreviewed.pdf")]}):
+            with self.subTest(kwargs=kwargs),self.assertRaises(ValueError):
+                verify(**({"rows":changes3,"payload":candidate3}|kwargs))
+        for ref in (fix2_branch,fix2_merge):
+            for _,path in patch_paths:
+                with self.assertRaises(ValueError):verify(rows=changes3,payload=candidate3,bad_blob=(ref,path))
+        for status,path in validator_delta:
+            with self.assertRaises(ValueError):verify(rows=[v for v in changes3 if v!=(status,path)],payload=candidate3)
+            for ref in (head,amended):
+                with self.assertRaises(ValueError):verify(rows=changes3,payload=candidate3,bad_blob=(ref,path))
+                with self.assertRaises(ValueError):verify(rows=changes3,payload=candidate3,bad_mode=(ref,path))
+        parents[head]=[fix2_merge]
+        diffs[(fix2_merge,head)]=fix3_expected
+        self.assertEqual(verify(rows=changes3,payload=candidate3),scope3)
 
     def test_544_only_exact_built_explorer_translation_version_may_differ(self):
         rel="explorer/index.html"

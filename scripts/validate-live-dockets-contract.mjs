@@ -2,6 +2,7 @@ import { validateV9CourtReader } from './validate-v9-home-dockets.mjs';
 import { readFile, readdir } from 'node:fs/promises';
 import { validateCanonicalLatest } from './validate-public-navigation.mjs';
 import {versionHtml,versionDocketsJs,verifyHtml,verifyDocketsJs} from './release-cache-version.mjs';
+import { validateEnglishSiteSearch } from './validate-site-search-contract.mjs';
 
 const script = await readFile('web/live-dockets.js', 'utf8');
 const styles = await readFile('web/home-rollups.css', 'utf8');
@@ -156,8 +157,10 @@ for (const stale of ['Czech canonical report:', 'Czech authorial report:', 'Czec
 const mergedEnglishReport = await readFile('web/news/23072026-003.html', 'utf8');
 if (!mergedEnglishReport.includes('url=/ai-advocate-evidence-lab/news/24072026-005.html')) throw new Error('Sloučený report 23072026-003 nemá anglické přesměrování');
 if (newsFeed.includes('item.hrefEn || item.href')) throw new Error('Anglický feed stále dovoluje tichý návrat na český článek');
-if (siteSearch.includes('item.hrefEn || item.href')) throw new Error('Anglické vyhledávání stále dovoluje tichý návrat na český článek');
-if (!siteSearch.includes('English search requires hrefEn for every published report')) throw new Error('Anglické vyhledávání nekontroluje úplnost anglických odkazů');
+for (const href of validateEnglishSiteSearch(siteSearch,newsFeed)) {
+  const article=await readFile('web/'+href,'utf8');
+  if (!article.includes('<html')) throw new Error('Unified search: English report is not an available HTML document');
+}
 // The authoritative shard build now owns asset versioning. Verify that the
 // actual generated EN home and JS can be versioned by the same implementation,
 // and that exact staged verification is mandatory both before audit upload and
