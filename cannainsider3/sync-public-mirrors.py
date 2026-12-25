@@ -492,6 +492,12 @@ def receipt_for(run_id,*,evidence=False):
         module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
         module.verify_persisted_receipt(run_id,r,
             trusted_artifact(run_id,"cannainsider-public-mirror-manifest","legacy-public-mirror.json",8*1024*1024))
+    if r.get("mode")=="html_metadata_apply":
+        require(run["path"]==DIRECT_PUBLISH and run.get("event")=="workflow_dispatch","HTML19 receipt not protected manual Publisher")
+        spec=importlib.util.spec_from_file_location("html19_protected",HERE/"html-link-metadata-transaction.py")
+        module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+        module.verify_persisted_receipt(types.SimpleNamespace(raw=raw,api=api,run_checked=run_checked,direct_revision=direct_revision,release_tree=release_tree,git_blob=git_blob,receipt_for=receipt_for,trusted_artifact=trusted_artifact,AUTH_PATH=AUTH_PATH,CAPSULE_PATH=CAPSULE_PATH),run_id,r,
+            trusted_artifact(run_id,"cannainsider-public-mirror-manifest","legacy-public-mirror.json",8*1024*1024))
     if r.get("mode")=="a11_combined_metadata_v1":
         require(run["path"]==DIRECT_PUBLISH and run.get("event")=="workflow_dispatch","A11 receipt not protected manual Publisher")
         spec=importlib.util.spec_from_file_location("a11_protected",HERE/"a11-protected-transaction.py")
@@ -1385,10 +1391,13 @@ def write_exact_public_revision(auth,prior,base,entries,new_blobs,guard,verify=N
                 and os.environ.get("GITHUB_SHA")==auth and os.environ.get("AUTH_SHA")==auth
                 and ((os.environ.get("PUBLISH_OPERATION")=="a10_metadata_only"
                       and os.environ.get("RECIPIENT_DRY_RUN")=="true" and os.environ.get("RECIPIENT_APPLY")!="true")
+                     or (os.environ.get("PUBLISH_OPERATION")=="html_metadata_apply"
+                      and os.environ.get("RECIPIENT_APPLY")=="true" and os.environ.get("RECIPIENT_DRY_RUN")!="true"
+                      and not any(os.environ.get(k) for k in ("CLOUDFLARE_API_TOKEN","CLOUDFLARE_D1_API_TOKEN","CLOUDFLARE_ACCOUNT_ID")))
                      or (os.environ.get("PUBLISH_OPERATION")=="a10_metadata_worker_apply"
                       and os.environ.get("RECIPIENT_APPLY")=="true" and os.environ.get("RECIPIENT_DRY_RUN")!="true"
                       and not any(os.environ.get(k) for k in ("CLOUDFLARE_API_TOKEN","CLOUDFLARE_D1_API_TOKEN","CLOUDFLARE_ACCOUNT_ID")))),
-                "same-tree revision is restricted to protected exact A10 typed Git-only phase")
+                "same-tree revision is restricted to protected exact typed Git-only phase")
     guard()
     existing=direct_revision(auth)
     if existing:

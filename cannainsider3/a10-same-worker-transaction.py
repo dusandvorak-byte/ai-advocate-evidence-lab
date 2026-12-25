@@ -357,40 +357,42 @@ def verify_readback(seal,observations,*,rollback=False):
     require(all(sha(obs[k])==expected[k] for k in ('canonical','api','slalom')), 'A10 exact live projection bytes differ')
 
 
-def transition(*,seal,parts,guard,pointer,read_row,stage,switch,readback,rollback_readback,d1):
+def transition(*,seal,parts,guard,pointer,read_row,stage,switch,readback,rollback_readback,d1,inspect_row=None,trace=None):
     """Reuse existing D1 stage and pointer CAS. No Worker or R2 callback.
 
     Same exact authorized apply can reconcile an already active immutable row
     after interruption without restaging, revision changes or pointer writes.
     Foreign state never triggers mutation or rollback.
     """
-    old,new=seal['prior_pointer'],seal['target_pointer']; before=diagnostic('transition_pointer',pointer); diagnostic('transition_guard',guard)
+    inspect_row=inspect_d1 if inspect_row is None else inspect_row
+    trace=diagnostic if trace is None else trace
+    old,new=seal['prior_pointer'],seal['target_pointer']; before=trace('transition_pointer',pointer); trace('transition_guard',guard)
     require(before in (old,new),'A10 foreign D1 pointer')
-    prior=diagnostic('transition_prior',read_row,old['revision']); diagnostic('transition_prior',inspect_d1,prior,old)
-    staged=diagnostic('transition_existing',read_row,new['revision'],allow_missing=True)
+    prior=trace('transition_prior',read_row,old['revision']); trace('transition_prior',inspect_row,prior,old)
+    staged=trace('transition_existing',read_row,new['revision'],allow_missing=True)
     def verify_stage(row):
-        inspect_d1(row,new)
+        inspect_row(row,new)
         require(row['canonical_json'].encode()==parts['canonical'] and row['slalom_json'].encode()==parts['slalom'],
                'A10 staged exact D1 bytes differ')
     if before==new:
         verify_stage(staged); readback(); guard(); require(pointer()==new,'A10 no-op pointer moved')
         return 'already_live_noop'
     if staged is None:
-        sql,snapshot=diagnostic('stage_prepare',d1.recipient_stage_sql,parts,new['revision'],new['authorization_sha'],new['manifest_sha256'],old['revision'],old['snapshot_sha256'],new['document_count'])
+        sql,snapshot=trace('stage_prepare',d1.recipient_stage_sql,parts,new['revision'],new['authorization_sha'],new['manifest_sha256'],old['revision'],old['snapshot_sha256'],new['document_count'])
         require(snapshot==new['snapshot_sha256'],'A10 derived stage hash differs')
         guard();require(pointer()==old,'A10 predecessor moved before stage')
-        diagnostic('stage_write',stage,sql); staged=diagnostic('stage_readback',read_row,new['revision'])
-    diagnostic('stage_verify',verify_stage,staged); guard();require(pointer()==old,'A10 predecessor moved after stage')
+        trace('stage_write',stage,sql); staged=trace('stage_readback',read_row,new['revision'])
+    trace('stage_verify',verify_stage,staged); guard();require(pointer()==old,'A10 predecessor moved after stage')
     try:
-        diagnostic('pointer_cas',switch,d1.recipient_pointer_sql(old,new)); guard(); require(diagnostic('pointer_verify',pointer)==new,'A10 CAS did not reach successor')
-        diagnostic('target_readback',readback); guard();require(pointer()==new,'A10 successor moved after readback')
+        trace('pointer_cas',switch,d1.recipient_pointer_sql(old,new)); guard(); require(trace('pointer_verify',pointer)==new,'A10 CAS did not reach successor')
+        trace('target_readback',readback); guard();require(pointer()==new,'A10 successor moved after readback')
         return 'switched'
     except Exception:
         guard(); current=pointer()
         require(current in (old,new),'A10 foreign state after switch; no rollback attempted')
         if current==new:
-            diagnostic('rollback_cas',switch,d1.recipient_pointer_sql(old,new,rollback=True));guard();require(diagnostic('rollback_verify',pointer)==old,'A10 rollback CAS failed')
-            diagnostic('rollback_readback',rollback_readback);guard();require(pointer()==old,'A10 rollback pointer moved')
+            trace('rollback_cas',switch,d1.recipient_pointer_sql(old,new,rollback=True));guard();require(trace('rollback_verify',pointer)==old,'A10 rollback CAS failed')
+            trace('rollback_readback',rollback_readback);guard();require(pointer()==old,'A10 rollback pointer moved')
         raise
 
 

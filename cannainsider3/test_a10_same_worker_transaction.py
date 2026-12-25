@@ -270,7 +270,7 @@ class ProtectedEntry(SnapshotFixture):
         self.assertIn("test \"$PUBLISH_OPERATION\" != a10_metadata_only",text)
         self.assertIn('status=a10_manual_only',text)
         self.assertIn('evidence-lab-production',text)
-        self.assertEqual(text.count('--phase apply'),1);self.assertEqual(text.count('--phase dryrun'),1)
+        self.assertEqual(text.count('a10-same-worker-transaction.py --phase apply'),1);self.assertEqual(text.count('a10-same-worker-transaction.py --phase dryrun'),1)
         self.assertIn("if: env.RELEASE_STATUS != 'recipient_metadata_only' && env.RELEASE_STATUS != 'a10_metadata_only'",text)
         self.assertIn('Retain sealed A10 hashes only (no raw D1 or PDF)',text)
         self.assertIn('needs.verify-release.outputs.proven_revision == needs.create-public-revision.outputs.public_revision',text)

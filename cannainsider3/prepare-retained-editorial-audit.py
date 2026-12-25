@@ -112,15 +112,26 @@ def main():
         receipt=json.loads(receipt_bytes)
     else:receipt=sync.receipt_for(args.prior_receipt_run)
     anchor=receipt["runtime_version"]
+    final_search=intent is not None and intent["schema"]==successor.FINAL_SEARCH_SCHEMA
+    final_contract=successor.final_search_contract() if final_search else None
+    final_anchor=(final_contract.receipt_anchor(intent,receipt,receipt_bytes,authenticated_run=evidence.run_id) if final_search else None)
     def identity():
         r=[json.loads(activation.read_public(h,"/api/release",anchor)[0]) for h in sync.HOSTS]
         if len(r)!=2 or r[0]!=r[1] or r[0].get("version")!=anchor or r[0].get("runtime_revision")!=receipt["target_sha"]:
             raise ValueError("editorial frozen production anchor differs")
+        if final_search:
+            for release in r:final_contract.verify_release(final_anchor,release,intent)
     def prior(p):
         r=[activation.read_public(h,"/snapshot/"+p,anchor)[0] for h in sync.HOSTS]
         if len(r)!=2 or r[0]!=r[1]:raise ValueError("snapshot bytes differ across both hosts")
         return r[0]
     identity()
+    if final_search:
+        pairs=[(h,k,path) for h in sync.HOSTS for k,path in final_contract.PUBLIC_PATHS.items()]
+        reads=sync.parallel_reads(lambda pair:activation.read_public(pair[0],pair[2],anchor)[0],pairs,workers=4)
+        seen={h:{} for h in sync.HOSTS}
+        for (h,k,_),raw in zip(pairs,reads):seen[h][k]=raw
+        final_contract.verify_public(final_anchor,seen)
     if intent is None:data=build_verified_package(repo,scope,prior)
     elif intent["schema"] in successor.EXACT_EXTENSION_PATHS:
         extension=successor.EXACT_EXTENSION_PATHS[intent["schema"]]
@@ -145,6 +156,8 @@ def main():
                payload.COVER_PATHS if intent["schema"]==successor.COVER_SCHEMA else payload.PATHS)
         if intent["schema"]==successor.HOME_LAYOUT_SCHEMA:
             paths=payload.HOME_LAYOUT_PATHS
+        if intent["schema"]==successor.FINAL_SEARCH_SCHEMA:
+            paths=payload.SITE_SEARCH_PATHS
         pairs=[(h,p) for h in sync.HOSTS for p in prior_paths]
         seen=dict(zip(pairs,sync.parallel_reads(read_endpoint,pairs,workers=4)))
         def checked(p):
@@ -153,12 +166,13 @@ def main():
             return x
         projected=successor.projection(paths,intent,receipt,receipt_bytes,checked,
             lambda p:(repo/payload.GIT_PREFIX/p).read_bytes(),lambda p:(repo/"web"/p).read_bytes(),activation.git_file,
-            read_base_source=lambda p:successor.read_blob(repo,intent["base_sha"],"web/"+p))
+            read_base_source=lambda p:successor.read_blob(repo,intent["base_sha"],"web/"+p),authenticated_receipt_run=evidence.run_id if final_search else None)
         data=build_verified_package(repo,scope,prior,successor_payload=projected)
     identity()
     with args.output.open("xb") as f:f.write(data)
     proof={"source_sha":scope,"prior_worker_version":anchor,"prior_release_sha":receipt["target_sha"],
            "prior_receipt_run":args.prior_receipt_run,"payload_sha256":payload.digest(data)}
+    if final_search:proof.update(final_anchor)
     with args.proof.open("x",encoding="utf-8") as f:json.dump(proof,f,separators=(",",":"),sort_keys=True)
     print("verified_editorial_scope",len(projected) if intent is not None else len(payload.PATHS),payload.digest(data))
 

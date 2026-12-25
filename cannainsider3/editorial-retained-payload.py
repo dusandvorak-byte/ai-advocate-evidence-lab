@@ -36,7 +36,12 @@ HOME_LAYOUT_SHA256="5741450478cc1bc2961f1584e2d663a59df4b9725986abcc13c010fb8160
 HOME_LAYOUT_SIZE=30206
 HOME_LAYOUT_PATHS=tuple(sorted((*A35_CATALOG_PATHS,HOME_LAYOUT_PATH)))
 HOME_LAYOUT_MODULE_MARKER=b"export const reviewedHomeLayout=true;\n"
-CURRENT_PATHS=(COVER_PATHS,CATALOG_PATHS,A35_PATHS,A35_CATALOG_PATHS,HOME_LAYOUT_PATHS)
+SITE_SEARCH_PATH="site-search.js"
+SITE_SEARCH_SHA256="57175b1f6ebb2452dee84fa06945e706e1451c04f43829ed4088f7707599e4c9"
+SITE_SEARCH_SIZE=3959
+SITE_SEARCH_PATHS=tuple(sorted((*HOME_LAYOUT_PATHS,SITE_SEARCH_PATH)))
+SITE_SEARCH_MODULE_MARKER=b"export const reviewedSiteSearch=true;\n"
+CURRENT_PATHS=(COVER_PATHS,CATALOG_PATHS,A35_PATHS,A35_CATALOG_PATHS,HOME_LAYOUT_PATHS,SITE_SEARCH_PATHS)
 A35_MODULE_MARKER=b"export const reviewedTranslationA35=true;\n"
 
 def a35_module(data):
@@ -70,6 +75,8 @@ def text_or_cover(path,raw):
         raise ValueError("exact reviewed A35 language menu bytes differ")
     if path==HOME_LAYOUT_PATH and (len(raw)!=HOME_LAYOUT_SIZE or digest(raw)!=HOME_LAYOUT_SHA256):
         raise ValueError("exact shared home layout CSS differs")
+    if path==SITE_SEARCH_PATH and (len(raw)!=SITE_SEARCH_SIZE or digest(raw)!=SITE_SEARCH_SHA256):
+        raise ValueError("exact reviewed site-search bytes differ")
     return raw.decode("utf-8")
 
 def source_bytes(path,text):
@@ -78,7 +85,7 @@ def source_bytes(path,text):
         if text_or_cover(path,raw)!=text:raise ValueError("noncanonical Charter cover encoding")
         return raw
     raw=text.encode("utf-8")
-    if path in (CATALOG_PATH,A35_PATH,HOME_LAYOUT_PATH):text_or_cover(path,raw)
+    if path in (CATALOG_PATH,A35_PATH,HOME_LAYOUT_PATH,SITE_SEARCH_PATH):text_or_cover(path,raw)
     return raw
 
 
@@ -121,9 +128,13 @@ def verify_artifact(data,source,artifact_sha,paths):
 def payload_module(source,manifest,files):
     """Emit deterministic data module without copying ZIPs or live storage."""
     canonical=lambda value:json.dumps(value,ensure_ascii=True,separators=(',',':'),sort_keys=True)
+    if SITE_SEARCH_PATH in files:
+        inventory(files);inventory(manifest)
+        raw=source_bytes(SITE_SEARCH_PATH,files[SITE_SEARCH_PATH])
+        if manifest[SITE_SEARCH_PATH]!={'sha256':SITE_SEARCH_SHA256,'size':SITE_SEARCH_SIZE}:raise ValueError('site-search exact module identity differs')
     return ('export const editorialSource='+canonical(source)+';\n'+
             'export const editorialManifest='+canonical(manifest)+';\n'+
-            'export const editorialFiles='+canonical(files)+';\n').encode('ascii')+(HOME_LAYOUT_MODULE_MARKER if HOME_LAYOUT_PATH in files else b'')+(A35_MODULE_MARKER if A35_PATH in files else b'')+(CATALOG_MODULE_MARKER if CATALOG_PATH in files else b'')+(COVER_MODULE_MARKER if COVER_PATH in files else b'')
+            'export const editorialFiles='+canonical(files)+';\n').encode('ascii')+(SITE_SEARCH_MODULE_MARKER if SITE_SEARCH_PATH in files else b'')+(HOME_LAYOUT_MODULE_MARKER if HOME_LAYOUT_PATH in files else b'')+(A35_MODULE_MARKER if A35_PATH in files else b'')+(CATALOG_MODULE_MARKER if CATALOG_PATH in files else b'')+(COVER_MODULE_MARKER if COVER_PATH in files else b'')
 
 GIT_PREFIX='.release/cannainsider-web-source/'
 
