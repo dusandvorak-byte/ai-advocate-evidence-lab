@@ -268,7 +268,7 @@ def reviewed_charta_paths(base,head,changes):
     return frozenset()
 
 
-def projection_assets(modified, *, verified_snow_paths=frozenset(), verified_a11_paths=frozenset()):
+def projection_assets(modified, *, verified_snow_paths=frozenset(), verified_a11_paths=frozenset(), verified_final_search_paths=frozenset()):
     # Both seasonally modified source homepages already belong to TEMPLATES.
     # A full, exact retained web transaction was authenticated by the lineage
     # verifier before this point. It is not a partial Charter publication.
@@ -288,6 +288,17 @@ def projection_assets(modified, *, verified_snow_paths=frozenset(), verified_a11
                 "invalid verified A11 projection scope")
         snow_templates=A11_HOME_TEMPLATES
         assets.update(A11_PROJECTION_ASSETS)
+    if verified_final_search_paths:
+        require(verified_final_search_paths==FINAL_SEARCH_544_WEB_PATHS
+                and verified_final_search_paths<=set(modified)
+                and not verified_snow_paths and not verified_a11_paths
+                and len(FINAL_SEARCH_544_ASSETS)==5,
+                "invalid verified #544 projection scope")
+        # Homepage and archive templates are already copied by TEMPLATES.
+        # This is the complete reviewed final-search web delta, not a
+        # partial Charter release. Keep all five changed non-template assets.
+        snow_templates=frozenset(rel for rel in verified_final_search_paths if rel[4:] in TEMPLATES)
+        assets.update(FINAL_SEARCH_544_ASSETS)
     paths={rel for _,rel in PROJECTION_RELEASE_DELTA}
     found=paths & set(modified)
     require(not found or found==paths,"incomplete reviewed projection delta")
@@ -1225,6 +1236,257 @@ def reviewed_html19_540_handoff(base,head,changes):
         return frozenset()
     return frozenset(rel for _,rel in relevant)
 
+# The exact deployed #544 web-only successor and subsequent #602 source-only
+# review are not the earlier seasonal #480–483 sequence. Recognize this one
+# immutable history for the legacy PDF baseline, with no production authority.
+FINAL_SEARCH_544_BASE = "d0b42a0170f01a5f341a81d019cf6b73b748c73d"
+FINAL_SEARCH_544_SOURCE = "f39746ff544bf83c1cc5fe063f37e66df2737535"
+FINAL_SEARCH_544_AUTH = "b6007b0dc7ca9d863563d9d32200df891f75bc67"
+FINAL_SEARCH_544_CODE = "eb1508d4290717616df3b5531fd9bc050dba0d98"
+FINAL_SEARCH_544_MERGE = "ec0f00c386e4db98f101b450c8bd4faffead6a05"
+FINAL_SEARCH_544_LEDGERS = "58d5722563d19226f47ad04a9139ae74baee8219"
+FINAL_SEARCH_544_BASE_RUN = 51764414653
+FINAL_SEARCH_544_BASE_ARTIFACTS = {
+    "tree": (17840585927,"b7904ef93dd58b4f199ba50b356a1e51b0390081bd5348e952f1fd0fc5d135fc"),
+    "report": (17840741160,"d03e8a107586748cc9b7e7c4d8db37f7535ae7d11d37e1e356e02c7978051d70"),
+}
+FINAL_SEARCH_544_CAPSULE_SHA = "af5f99edff73bea836602604f0a29a9f475692cf059901525e83df02928d47f4"
+FINAL_SEARCH_544_AUDIT_RUN = 51765555025
+FINAL_SEARCH_544_AUDIT_ARTIFACT = 17840990787
+FINAL_SEARCH_544_AUDIT_ZIP = "01f9ad813d3742dc7b828e78e98ef8d6c6c7724f5e2e78d237424283e5ffd2a9"
+FINAL_SEARCH_544_AUDIT_BYTES = 1681640
+FINAL_SEARCH_544_PAYLOAD_BYTES = 1821070
+FINAL_SEARCH_544_PROOF_BYTES = 861
+FINAL_SEARCH_544_PROOF_SHA = "1b8f75545f4ee6ea70f5c8bb70c7a899680df7da804e16c8c48699cf1f8f700a"
+FINAL_SEARCH_544_PAYLOAD_SHA = "693c796e6d8fc46b47a94c37fa502626e9217943b2ebd5abc3149c0be2c52b9d"
+FINAL_SEARCH_544_PRIOR_RECEIPT_SHA = "99f53d7c88cc633ca925109d0d3de2e4622b67bb691fb058afa9775ee306caa0"
+FINAL_SEARCH_544_PRIOR_RECEIPT_RUN = 51760863615
+FINAL_SEARCH_544_REVISION = "161bdd9a73cfc43ffcd6f575e403f58a97647ca7"
+FINAL_SEARCH_544_PRIOR_WORKER = "b1ad35fe-6b99-490b-a155-97a5d026af1b"
+FINAL_SEARCH_544_SNAPSHOT = "52c4456af04034fd7b2ff2f18d417ce856a4fdb940f88ce55e6722f579b8bdeb"
+FINAL_SEARCH_544_RUN = 51769016622
+FINAL_SEARCH_544_RECEIPT_ARTIFACT = 17842835114
+FINAL_SEARCH_544_RECEIPT_ZIP = "fe4533af031fbdc98aad8cf6bbd359370b1df8b27387be0b058a8d8987be571b"
+FINAL_SEARCH_544_RECEIPT_SHA = "3ef24cf2f5a9e64c8e34f5f8e2a3d09b4ae0ce8d8569494091d1a28a78435751"
+FINAL_SEARCH_544_WORKER = "e6359bcf-dc24-40ce-b877-db2375b28ca0"
+FINAL_SEARCH_544_MODULE_SHA = "e1aa7f98bf04a0f775c1282cb55066bcfb09e2640a7ce197127758961ede9832"
+FINAL_SEARCH_544_MANIFEST_SHA = "5919fc3c9a5005d7c4a60bc9a39eccb8b0cee723e892fdd1994fca8f90753b00"
+FINAL_SEARCH_544_ROUTINE = "scripts/routine_publication.py"
+FINAL_SEARCH_544_TEST = "ops/whole-tree-reuse/test_routine_publication.py"
+FINAL_SEARCH_544_OLD_ROUTINE_BLOB = "b663b9ba2d74fc0e109bb95a72860c6e9639e616"
+FINAL_SEARCH_544_OLD_TEST_BLOB = "01e0c407fc7125b7fae10012206f9b0932cdcc47"
+FINAL_SEARCH_544_NEW_TEST_BLOB = "07d3c6f71575abf6f7f148ae91815ea3a40937f1"
+FINAL_SEARCH_544_ROUTINE_NORMALIZED_SHA256 = "346b177a6c96c32cd967a276f88972ba29b0557ac3a405d91af0bc71129a3205"
+FINAL_SEARCH_544_SOURCE_DELTA = {
+    ("M", ".release/cannainsider-web-source/en.html"): ("ae1b2e5a52a92a57543815cbe8b2325b790ad33b", "50fee3bc4140d1bd43d76ffe8c9b920b48c37add"),
+    ("M", ".release/cannainsider-web-source/explorer/app.mjs"): ("1910c108944a0c64d8eb35ac74df856709f4dbbc", "20cec54a29fc0e014c0b1c85783ebf8b59fa6878"),
+    ("M", ".release/cannainsider-web-source/explorer/index.html"): ("92667fb27bf701faa6eeb2c60536d6ec56b36935", "973d034c55555eec4bd3bc0116ca6ef9b1d74bd5"),
+    ("M", ".release/cannainsider-web-source/explorer/registry.mjs"): ("376ed25722fb28bbca32c2220e29ed79bb9738b9", "b401ec59513cf7b0062c7bbd265793c9c0d62ab4"),
+    ("M", ".release/cannainsider-web-source/explorer/thematic.mjs"): ("5052ef8041b8945de3bf308626a2790d4872aff5", "297a95c92c449c3e3c4e16b5f3d1d40483648c2b"),
+    ("M", ".release/cannainsider-web-source/index.html"): ("ec1591476d0dd890d6ae4f24116be3805c7af5c4", "b5fda6772fcc485bbbd19b441d073f9eaac8d9a0"),
+    ("M", ".release/cannainsider-web-source/news/index.html"): ("020886c62d2e400210b4645b5cdb3d6c423129f9", "e50057adea8a5b500c946a8ccf368353a7cf5668"),
+    ("A", ".release/cannainsider-web-source/site-search.js"): (None, "8a0c906162c4355f4403685a92fb4c70eac4fbb2"),
+    ("M", ".release/cannainsider-web-source/zpravy/index.html"): ("948326a8dbe7f4c5d9091016626242a57a005094", "4aadb459c8ad58801e0477af5f272b652249c6e1"),
+    ("M", ".release/cannainsider-web-successor.json"): ("3e15aa405bc08bbcfe3fbb731db4eea3f2c7f879", "a632edb816034f9721af40396d42581cad66d3df"),
+    ("M", "ops/release-pipeline/r8.1-authored/app.classification-v1.mjs"): ("af6c13863bce89169bf1812f153c20fb64fb3f92", "0cddb33edaf6728fab3e77b7c08016ab402020d9"),
+    ("M", "ops/release-pipeline/r8.1-authored/registry.classification-v1.mjs"): ("2da60f6a45a2d7c4deff4a7cadfe8ddb0120be3c", "b6eb8288d9ca615b15aa1198a8c80a2a6c5a17e6"),
+    ("A", "ops/release-pipeline/r8.1-authored/site-search.js"): (None, "219539d329539dbee52a900e74a366f5ad474a6b"),
+    ("M", "ops/release-pipeline/r8.1-authored/thematic.r81-04.mjs"): ("5df6df16adb0908e50188735560500d2b579b6ea", "2ef173d59c02f9c08354dd71e9756f2248b56602"),
+    ("M", "test/spisovna-thematic.test.mjs"): ("b141ae96ac22d5f4e21a48e0d0f5f1cb25e7f310", "e00e92468816e1ee19764d525bb19ecbd2fb199b"),
+    ("M", "web/en.html"): ("b548f96fa44948300bd02d796cc8f12092c33055", "a6748b94e9387883e4357a6e5c35d6ea8afce8fa"),
+    ("M", "web/explorer/app.mjs"): ("1910c108944a0c64d8eb35ac74df856709f4dbbc", "20cec54a29fc0e014c0b1c85783ebf8b59fa6878"),
+    ("M", "web/explorer/index.html"): ("92667fb27bf701faa6eeb2c60536d6ec56b36935", "973d034c55555eec4bd3bc0116ca6ef9b1d74bd5"),
+    ("M", "web/explorer/registry.mjs"): ("376ed25722fb28bbca32c2220e29ed79bb9738b9", "b401ec59513cf7b0062c7bbd265793c9c0d62ab4"),
+    ("M", "web/explorer/thematic.mjs"): ("5052ef8041b8945de3bf308626a2790d4872aff5", "297a95c92c449c3e3c4e16b5f3d1d40483648c2b"),
+    ("M", "web/index.html"): ("0d7b787d2cc59131232c3333e2952211564db980", "b76dd9363a88dd8b6e4b17c57b8a8cfc470f277c"),
+    ("M", "web/news/index.html"): ("4297156d94d8019fe5533cbde4298b66df812dd8", "6b9b8e3972da82e35bcb83b501c669c5019b6526"),
+    ("M", "web/site-search.js"): ("a85208d2b5c81518977688404c89cf6ba9120914", "8a0c906162c4355f4403685a92fb4c70eac4fbb2"),
+    ("M", "web/zpravy/index.html"): ("1238149e6718ee23fcf26ee6458fc0c5447f3529", "400f2d57a68ffa9c05f8862ecf1620eaa9f2ce94"),
+}
+FINAL_SEARCH_544_AUTH_DELTA = {
+    ("M", ".release/cannainsider-capsule-authorization.json"): ("8e1fdfdc83fa6b07049c0db3f1f561ef81750369", "8e9759dcac34775e703c810dd3e729daa0cee26b"),
+    ("M", ".release/cannainsider-public-capsule.json"): ("e50dc1649323581bf58c5a1fc811f671b2d88fea", "da2c326953f328d958e824e40f4aec9aa816ad9b"),
+}
+FINAL_SEARCH_544_CODE_DELTA = {
+    ("M", ".github/workflows/cannainsider-publish.yml"): ("81f54b480c2f5ef022a0168b0b5b2e153c40d6a7", "80a64a93a95347461e80c9b9efc2ef432a8accaa"),
+    ("A", "cannainsider3/r498-protected-review.py"): (None, "65e5cbca2086fd1a5158c92dad1fb64eb2ddb927"),
+    ("A", "ops/release-pipeline/publisher_r498_review.py"): (None, "f475a017d449fb53413f15a7f1413571334039e2"),
+    ("A", "ops/release-pipeline/test_publisher_r498_review.py"): (None, "df32207273af420bd00afbb56e42d58c3df8e9e6"),
+}
+FINAL_SEARCH_544_LEDGERS_DELTA = {
+    ("A", ".release/cannainsider-source/r498-core58-review.json"): (None, "14bd5b52258816defc6b7db9afdb636a8faf91ec"),
+    ("A", ".release/cannainsider-source/r498-purpose123-review.json"): (None, "5f6b473b9192401242b1c27fa7d544c398480113"),
+}
+FINAL_SEARCH_544_FULL_DELTA = (FINAL_SEARCH_544_SOURCE_DELTA | FINAL_SEARCH_544_AUTH_DELTA |
+                              FINAL_SEARCH_544_CODE_DELTA | FINAL_SEARCH_544_LEDGERS_DELTA)
+FINAL_SEARCH_544_SCOPE = frozenset(rel for _,rel in FINAL_SEARCH_544_FULL_DELTA)
+FINAL_SEARCH_544_WEB_PATHS = frozenset(rel for _,rel in FINAL_SEARCH_544_SOURCE_DELTA if rel.startswith("web/"))
+FINAL_SEARCH_544_ASSETS = frozenset(rel[4:] for rel in FINAL_SEARCH_544_WEB_PATHS if rel[4:] not in TEMPLATES)
+
+
+def verify_final_search_544_artifacts(sync, raw_capsule, raw_auth, capsule_contract):
+    """Authenticate actual successful protected and production producers; read only."""
+    import io,zipfile
+    require(sha(raw_capsule)==FINAL_SEARCH_544_CAPSULE_SHA,"#544 capsule differs")
+    cap=capsule_contract.verify_capsule(raw_capsule,raw_auth)
+    web=cap["web_assets"]
+    require(cap["source_sha"]==web["source_sha"]==FINAL_SEARCH_544_SOURCE
+            and cap["documents"]==[] and cap["prior_release_sha"]==FINAL_SEARCH_544_REVISION
+            and cap["prior_worker_version"]==FINAL_SEARCH_544_PRIOR_WORKER
+            and web["audit_run"]==FINAL_SEARCH_544_AUDIT_RUN
+            and web["artifact_sha256"]==FINAL_SEARCH_544_AUDIT_ZIP and len(web["paths"])==20,
+            "#544 exact retained capsule scope differs")
+
+    def jobs(rid,source,workflow,event,required,step=None):
+        run=sync.run_checked(rid,workflow)
+        require(run.get("id")==rid and run.get("head_sha")==source
+                and run.get("event")==event and run.get("run_attempt")==1,
+                "#544 exact workflow producer differs")
+        listing=sync.api(f"actions/runs/{rid}/attempts/1/jobs?per_page=100")
+        all_jobs=listing["jobs"]
+        require(listing["total_count"]==len(all_jobs)<=100
+                and len({j["name"] for j in all_jobs})==len(all_jobs)
+                and all(j["conclusion"] in ("success","skipped") for j in all_jobs),
+                "#544 exact workflow jobs differ")
+        require(required<={j["name"] for j in all_jobs if j["conclusion"]=="success"},
+                "#544 exact producer gates did not all succeed")
+        if step:
+            name,expected_step=step
+            selected=[j for j in all_jobs if j["name"]==name]
+            require(len(selected)==1 and any(s["name"]==expected_step and s["conclusion"]=="success"
+                    for s in selected[0]["steps"]),"#544 exact producer step differs")
+
+    def artifact(rid,name,artifact_id,digest):
+        listing=sync.api(f"actions/runs/{rid}/artifacts?per_page=100")
+        all_artifacts=listing["artifacts"]
+        selected=[a for a in all_artifacts if a.get("name")==name and a.get("expired") is False]
+        require(listing["total_count"]==len(all_artifacts)<=100 and len(selected)==1
+                and selected[0]["id"]==artifact_id and selected[0]["digest"]=="sha256:"+digest,
+                "#544 exact nonexpired artifact identity differs")
+        return selected[0]
+
+    jobs(FINAL_SEARCH_544_AUDIT_RUN,FINAL_SEARCH_544_SOURCE,TRUSTED_WORKFLOW,"workflow_dispatch",
+        {"route","retained-editorial"},("retained-editorial","Verify the exact retained projection against both anchored snapshots"))
+    item=artifact(FINAL_SEARCH_544_AUDIT_RUN,"trusted-public-tree-"+FINAL_SEARCH_544_SOURCE,
+                  FINAL_SEARCH_544_AUDIT_ARTIFACT,FINAL_SEARCH_544_AUDIT_ZIP)
+    require(item["size_in_bytes"]==FINAL_SEARCH_544_AUDIT_BYTES,"#412 retained archive size differs")
+    raw=sync.api(f"actions/artifacts/{FINAL_SEARCH_544_AUDIT_ARTIFACT}/zip",raw=True)
+    require(len(raw)==item["size_in_bytes"] and sha(raw)==FINAL_SEARCH_544_AUDIT_ZIP,
+            "#412 retained archive bytes differ")
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        require(sorted(z.namelist())==["editorial-payload.zip","editorial-proof.json"]
+                and z.getinfo("editorial-payload.zip").file_size==FINAL_SEARCH_544_PAYLOAD_BYTES
+                and z.getinfo("editorial-proof.json").file_size==FINAL_SEARCH_544_PROOF_BYTES,
+                "#412 retained archive members differ")
+        proof_raw=z.read("editorial-proof.json")
+        require(sha(proof_raw)==FINAL_SEARCH_544_PROOF_SHA
+                and sha(z.read("editorial-payload.zip"))==FINAL_SEARCH_544_PAYLOAD_SHA,
+                "#412 exact protected proof or payload differs")
+    proof=capsule_contract.parse(proof_raw)
+    require(proof.get("source_sha")==FINAL_SEARCH_544_SOURCE
+            and proof.get("payload_sha256")==FINAL_SEARCH_544_PAYLOAD_SHA
+            and proof.get("prior_receipt_run")==FINAL_SEARCH_544_PRIOR_RECEIPT_RUN
+            and proof.get("prior_receipt_sha256")==FINAL_SEARCH_544_PRIOR_RECEIPT_SHA
+            and proof.get("prior_receipt_mode")=="html_metadata_apply"
+            and proof.get("prior_release_sha")==FINAL_SEARCH_544_REVISION
+            and proof.get("prior_snapshot_sha256")==FINAL_SEARCH_544_SNAPSHOT
+            and proof.get("prior_worker_version")==FINAL_SEARCH_544_PRIOR_WORKER,
+            "#412 protected receipt anchor differs")
+
+    publish=".github/workflows/cannainsider-publish.yml"
+    jobs(FINAL_SEARCH_544_RUN,FINAL_SEARCH_544_AUTH,publish,"push",
+         {"verify-contract","verify-release","create-public-revision","production","final-readback"},
+         ("final-readback","Confirm exact receipt still matches both production hosts"))
+    artifact(FINAL_SEARCH_544_RUN,"cannainsider-production-receipt",FINAL_SEARCH_544_RECEIPT_ARTIFACT,FINAL_SEARCH_544_RECEIPT_ZIP)
+    receipt=sync.receipt_for(FINAL_SEARCH_544_RUN,evidence=True)
+    final=capsule_contract.parse(receipt.raw)
+    require(receipt.run_id==FINAL_SEARCH_544_RUN and receipt.identity==(publish,FINAL_SEARCH_544_AUTH,1,"push")
+            and sha(receipt.raw)==FINAL_SEARCH_544_RECEIPT_SHA
+            and final.get("status")=="live_readback_verified"
+            and final.get("authorization_sha")==FINAL_SEARCH_544_AUTH
+            and final.get("source_sha")==FINAL_SEARCH_544_SOURCE
+            and final.get("capsule_sha256")==FINAL_SEARCH_544_CAPSULE_SHA
+            and final.get("baseline_sha")==final.get("target_sha")==FINAL_SEARCH_544_REVISION
+            and final.get("runtime_version")==FINAL_SEARCH_544_WORKER
+            and final.get("runtime_module_sha256")==FINAL_SEARCH_544_MODULE_SHA
+            and final.get("manifest_sha256")==FINAL_SEARCH_544_MANIFEST_SHA
+            and final.get("changed_documents")==final.get("downloaded_pdfs")==0
+            and [h.get("host") for h in final.get("hosts",[])]==list(sync.HOSTS)
+            and all(h.get("registry_count")==498 and h.get("verified_documents")==0 for h in final["hosts"]),
+            "#544 authenticated production receipt differs")
+    overlay=final.get("editorial_overlay",{})
+    require(overlay.get("design_source_sha")==overlay.get("payload_source_sha")==FINAL_SEARCH_544_SOURCE
+            and overlay.get("audit_run")==FINAL_SEARCH_544_AUDIT_RUN
+            and overlay.get("artifact_sha256")==FINAL_SEARCH_544_AUDIT_ZIP
+            and set(overlay.get("files",{}))==set(web["paths"]),
+            "#544 receipt retained editorial overlay differs")
+
+
+def reviewed_final_search_544_paths(base,head,full_delta,run_id,artifacts):
+    """Exact source/auth/code/ledger history plus this two-file audit repair.
+
+    The receipt authenticates a web release only. The new ledgers remain
+    review-only; this is not an allowance for arbitrary ledger paths, data
+    edits, production writes, or a new document release. No current live
+    registry data is imported into the distinct legacy audit baseline.
+    """
+    require(base==FINAL_SEARCH_544_BASE and run_id==FINAL_SEARCH_544_BASE_RUN
+            and artifacts==FINAL_SEARCH_544_BASE_ARTIFACTS and SHA.fullmatch(head),
+            "#544 ordinary authenticated baseline differs")
+    patch_paths={("M",FINAL_SEARCH_544_ROUTINE),("M",FINAL_SEARCH_544_TEST)}
+    expected=set(FINAL_SEARCH_544_FULL_DELTA)|patch_paths
+    require(len(full_delta)==len(expected) and set(full_delta)==expected
+            and exact_reviewed_delta(base,head,full_delta,FINAL_SEARCH_544_FULL_DELTA),
+            "#544 full comparison scope or blobs differ")
+    for before,after,pins,parents in (
+        (base,FINAL_SEARCH_544_SOURCE,FINAL_SEARCH_544_SOURCE_DELTA,[base]),
+        (FINAL_SEARCH_544_SOURCE,FINAL_SEARCH_544_AUTH,FINAL_SEARCH_544_AUTH_DELTA,[FINAL_SEARCH_544_SOURCE]),
+        (FINAL_SEARCH_544_AUTH,FINAL_SEARCH_544_CODE,FINAL_SEARCH_544_CODE_DELTA,[FINAL_SEARCH_544_AUTH]),
+        (FINAL_SEARCH_544_AUTH,FINAL_SEARCH_544_MERGE,FINAL_SEARCH_544_CODE_DELTA,[FINAL_SEARCH_544_AUTH,FINAL_SEARCH_544_CODE]),
+        (FINAL_SEARCH_544_MERGE,FINAL_SEARCH_544_LEDGERS,FINAL_SEARCH_544_LEDGERS_DELTA,[FINAL_SEARCH_544_MERGE]),
+    ):
+        require(git("rev-list","--parents","-n","1",after).decode().split()==[after,*parents],
+                "#544 exact intermediate parent differs")
+        delta=changes_between(before,after)
+        require(len(delta)==len(pins) and set(delta)==set(pins)
+                and exact_reviewed_delta(before,after,delta,pins),"#544 exact intermediate scope or blobs differ")
+    require(not changes_between(FINAL_SEARCH_544_CODE,FINAL_SEARCH_544_MERGE),"#602 exact merge changed reviewed branch")
+
+    parents=git("rev-list","--parents","-n","1",head).decode().split()
+    if parents==[head,FINAL_SEARCH_544_LEDGERS]:
+        amendment=head
+    else:
+        require(len(parents)==3 and parents[:2]==[head,FINAL_SEARCH_544_LEDGERS] and SHA.fullmatch(parents[2]),
+                "#544 audit repair merge differs")
+        amendment=parents[2]
+        require(git("rev-list","--parents","-n","1",amendment).decode().split()==[amendment,FINAL_SEARCH_544_LEDGERS]
+                and not changes_between(amendment,head),"#544 audit repair merge differs from reviewed branch")
+    patch_delta=changes_between(FINAL_SEARCH_544_LEDGERS,amendment)
+    require(len(patch_delta)==2 and set(patch_delta)==patch_paths,
+            "#544 audit repair is not exactly two code files")
+    for rev in (base,FINAL_SEARCH_544_LEDGERS):
+        for path,blob in ((FINAL_SEARCH_544_ROUTINE,FINAL_SEARCH_544_OLD_ROUTINE_BLOB),
+                          (FINAL_SEARCH_544_TEST,FINAL_SEARCH_544_OLD_TEST_BLOB)):
+            require(git("ls-tree",rev,"--",path)==f"100644 blob {blob}\t{path}\n".encode(),
+                    "#544 old audit code blob differs")
+    for rev in {amendment,head}:
+        require(git("ls-tree",rev,"--",FINAL_SEARCH_544_TEST)==
+                f"100644 blob {FINAL_SEARCH_544_NEW_TEST_BLOB}\t{FINAL_SEARCH_544_TEST}\n".encode()
+                and re.fullmatch(rb"100644 blob [a-f0-9]{40}\t"+re.escape(FINAL_SEARCH_544_ROUTINE.encode())+rb"\n",
+                                git("ls-tree",rev,"--",FINAL_SEARCH_544_ROUTINE)),
+                "#544 repaired audit test or routine mode differs")
+        raw=git("show",rev+":"+FINAL_SEARCH_544_ROUTINE)
+        normalized,count=re.subn(rb'(?m)^FINAL_SEARCH_544_ROUTINE_NORMALIZED_SHA256 = "[a-f0-9]{64}"$',
+                        b'FINAL_SEARCH_544_ROUTINE_NORMALIZED_SHA256 = "'+b'0'*64+b'"',raw)
+        require(count==1 and sha(normalized)==FINAL_SEARCH_544_ROUTINE_NORMALIZED_SHA256,
+                "#544 repaired audit routine identity differs")
+    sync=import_at("exact_544_historical_receipt_reader",ROOT/"cannainsider3/sync-public-mirrors.py")
+    contract=import_at("exact_544_capsule_contract",ROOT/"ops/release-pipeline/publisher_capsule.py")
+    verify_final_search_544_artifacts(sync,git("show",FINAL_SEARCH_544_AUTH+":"+PUBLISHER_CAPSULE),
+                                      git("show",FINAL_SEARCH_544_AUTH+":"+PUBLISHER_AUTH),contract)
+    return FINAL_SEARCH_544_SCOPE
+
+
 def verified_publisher_handoff(base,head,changes):
     """Return only paths proven by the existing Publisher capsule contract.
 
@@ -1909,7 +2171,12 @@ def find_baseline(root,current):
                 rel="scripts/reconcile-public-pdfs.mjs"
                 reconciliation_migration=is_repair_reconciliation_migration(
                     git("show",base+":"+rel),git("show",current["source_commit"]+":"+rel))
-            verified_handoff=verified_publisher_handoff(base,current["source_commit"],delta)
+            verified_final_search_paths=frozenset()
+            if base==FINAL_SEARCH_544_BASE and any(rel==PUBLISHER_AUTH for _,rel in full_delta):
+                verified_handoff=reviewed_final_search_544_paths(base,current["source_commit"],full_delta,rid,artifacts)
+                verified_final_search_paths=FINAL_SEARCH_544_WEB_PATHS
+            else:
+                verified_handoff=verified_publisher_handoff(base,current["source_commit"],delta)
             a10_a11_joint_paths=reviewed_a10_a11_joint_paths(base,current["source_commit"],full_delta,verified_handoff)
             verified_snow_paths=(frozenset(SNOW_PATHS) if base==SNOW_BASE and
                                  frozenset(SNOW_PATHS)<=verified_handoff else frozenset())
@@ -1944,7 +2211,7 @@ def find_baseline(root,current):
                               "source_sha":source,"reason":str(exc)}),flush=True)
             continue
         helper.fetch(root,"prior",rid,source,artifacts,allowed_events=("push","workflow_dispatch"))
-        return root/"prior",source,base,plan,verified_snow_paths,verified_a11_paths
+        return root/"prior",source,base,plan,verified_snow_paths,verified_a11_paths,verified_final_search_paths
     raise ValueError("no compatible verified ancestor tree; explicit recovery required")
 
 def verify_baseline(prior,source):
@@ -2164,7 +2431,7 @@ def main():
     temp=Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)
     require(not temp.is_relative_to(ROOT),"unsafe runner directory")
     with tempfile.TemporaryDirectory(prefix="routine-publication-",dir=temp) as work:
-        prior,source,base,plan,verified_snow_paths,verified_a11_paths=find_baseline(Path(work),current)
+        prior,source,base,plan,verified_snow_paths,verified_a11_paths,verified_final_search_paths=find_baseline(Path(work),current)
         tree,before,hard,historic=verify_baseline(prior,source)
         lane,delta=plan
         rows=[]
@@ -2175,7 +2442,7 @@ def main():
             rows,payloads,manifest=read_additions(base,delta,before)
             require(not set(payloads)&set(historic),"historical PDF overwrite forbidden")
             registry=merge_registry(before,rows,manifest)
-        asset_paths=projection_assets(delta[2],verified_snow_paths=verified_snow_paths,verified_a11_paths=verified_a11_paths)
+        asset_paths=projection_assets(delta[2],verified_snow_paths=verified_snow_paths,verified_a11_paths=verified_a11_paths,verified_final_search_paths=verified_final_search_paths)
         templates={rel:(ROOT/"web"/rel).read_bytes() for rel in (*TEMPLATES,*asset_paths)}
         for rel in asset_paths:
             require((ROOT/"web"/rel).is_file() and not (ROOT/"web"/rel).is_symlink(),
