@@ -1,6 +1,7 @@
 import copy, json, pathlib, unittest
 from unittest.mock import patch
 import publisher_r498_review as r
+from test_sp03_protected_review import TestProtectedReview
 def record(i):
     return {'id':f'doc-{i}','document_type':'state_record','submission_side':r.INC,'issue_date':'2026-07-01',
       'relations':[],'public':{'pdf':f'documents/{i}.pdf','sha256':'a'*64,'source_public_page_count':2}}
