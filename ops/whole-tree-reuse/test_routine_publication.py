@@ -16,6 +16,61 @@ class RoutineTests(unittest.TestCase):
         self.s="project-memory/documents-2026-supplement-2026-12-15.json"
         self.p="web/documents/2026-12-15/approved-copy.pdf"
         self.delta=[("A",self.s),("A",self.p),("M",r.MANIFEST),("M",r.TRANSLATIONS)]
+    def test_exact_p2_420_review_only_code_ledger_successor(self):
+        base,branch,merge,ledger=r.R498_P2_420_BASE,r.R498_P2_608_BRANCH,r.R498_P2_608_MERGE,r.R498_P2_LEDGER_CHILD
+        repair,head="e"*40,"f"*40
+        audit=[("M",r.R498_P2_ROUTINE),("M",r.R498_P2_TEST)]
+        pins=r.R498_P2_CODE_DELTA|r.R498_P2_LEDGER_DELTA;rows=list(pins)+audit;self.assertEqual(len(rows),7)
+        phases=[(base,branch,r.R498_P2_CODE_DELTA),(base,merge,r.R498_P2_CODE_DELTA),(merge,ledger,r.R498_P2_LEDGER_DELTA)]
+        parents={branch:[base],merge:[base,branch],ledger:[merge],repair:[ledger],head:[ledger,repair]}
+        diffs={(before,after):list(p) for before,after,p in phases};diffs.update({(branch,merge):[],(ledger,repair):audit,(repair,head):[],(base,head):rows})
+        endpoint={base:{p:v[0] for (_,p),v in pins.items()}}
+        for before,after,p in phases:endpoint[after]=endpoint[before]|{path:v[1] for (_,path),v in p.items()}
+        for rev in (base,branch,merge,ledger):endpoint[rev].update({r.R498_P2_ROUTINE:r.R498_P2_OLD_ROUTINE,r.R498_P2_TEST:r.R498_P2_OLD_TEST})
+        endpoint[repair]=endpoint[ledger]|{r.R498_P2_ROUTINE:"1"*40,r.R498_P2_TEST:r.R498_P2_NEW_TEST};endpoint[head]=endpoint[repair].copy()
+        zero=b'R498_P2_ROUTINE_NORMALIZED_SHA256 = "'+b'0'*64+b'"\n';norm=hashlib.sha256(zero).hexdigest();candidate=zero.replace(b'0'*64,norm.encode())
+        review={"schema":"cannainsider_r498_relation_review_v1","authority":"NONE_REVIEW_ONLY","stage":"P2_DOCUMENTARY_CITATION_REVIEW_ONLY","prior_run":51769016622,"document_count":498,"typed_annotations":0,"changed_rows":154,"retained_changed_rows":44,"endpoints":[{}]*229,"edges":[{}]*438}
+        def raw_ledger(data):return json.dumps(data).encode().ljust(332114,b" ")
+        raw=raw_ledger(review);raw_sha=hashlib.sha256(raw).hexdigest()
+        def verify(delta=rows,artifact=r.R498_P2_420_ARTIFACTS,rid=r.R498_P2_420_RUN,bad_blob=None,bad_mode=None,bad_parent=None,bad_delta=None,body=raw,body_sha=raw_sha,payload=candidate):
+            def fake_git(*args):
+                if args[:4]==("rev-list","--parents","-n","1"):
+                    rev=args[-1];ps=list(parents[rev]);ps[0]="0"*40 if rev==bad_parent else ps[0];return (" ".join([rev,*ps])+"\n").encode()
+                if args[0]=="diff":
+                    pair=args[-2:];d=list(diffs[pair]);d+=([("A","web/unreviewed.pdf")] if pair==bad_delta else []);return b"\0".join(v.encode() for row in d for v in row)+b"\0" if d else b""
+                if args[0]=="ls-tree":
+                    rev,path=args[1],args[-1];blob=endpoint[rev].get(path);blob="0"*40 if (rev,path)==bad_blob else blob
+                    if blob is None:return b""
+                    mode="100755" if (rev,path)==bad_mode else "100644";return f"{mode} blob {blob}\t{path}\n".encode()
+                if args[0]=="show":
+                    rev,path=args[-1].split(":",1)
+                    if path==r.R498_P2_ROUTINE:return payload
+                    self.assertEqual((rev,path),(ledger,r.R498_P2_LEDGER));return body
+                raise AssertionError(args)
+            with patch.object(r,"git",side_effect=fake_git),patch.object(r,"R498_P2_ROUTINE_NORMALIZED_SHA256",norm),patch.object(r,"R498_P2_LEDGER_SHA",body_sha):
+                return r.reviewed_r498_p2_420_paths(base,head,delta,rid,artifact)
+        scope=verify();self.assertEqual(scope,r.R498_P2_ROUTE_SCOPE)
+        plan=r.route_delta(rows,verified_publisher_paths=scope);self.assertEqual(plan,("new",(set(),set(),{p for _,p in rows})))
+        self.assertEqual(r.projection_assets(plan[1][2]),())
+        for kw in ({"artifact":{}},{"rid":1},{"bad_parent":branch},{"bad_parent":merge},{"bad_parent":ledger},{"bad_parent":repair},{"bad_parent":head},{"bad_delta":(base,branch)},{"bad_delta":(base,merge)},{"bad_delta":(branch,merge)},{"bad_delta":(merge,ledger)},{"bad_delta":(ledger,repair)},{"bad_delta":(repair,head)},{"payload":candidate+b"x"},{"body":raw+b"x"},{"delta":rows+[("A","web/new.pdf")]},{"delta":rows+[("M",r.PUBLISHER_AUTH)]},{"delta":rows+[("M","scripts/publication_redaction.py")]}):
+            with self.subTest(kw=kw),self.assertRaises(ValueError):verify(**kw)
+        for item in rows:
+            with self.assertRaises(ValueError):verify(delta=[x for x in rows if x!=item])
+        for (_,path),(before,after) in pins.items():
+            for rev,blob in ((base,before),(head,after)):
+                if blob:
+                    with self.assertRaises(ValueError):verify(bad_blob=(rev,path))
+                    with self.assertRaises(ValueError):verify(bad_mode=(rev,path))
+        for field,bad in (("authority","AUTHORIZED"),("stage","PROCESS"),("typed_annotations",1),("changed_rows",155),("edges",[])):
+            body=raw_ledger(review|{field:bad})
+            with self.assertRaises(ValueError):verify(body=body,body_sha=hashlib.sha256(body).hexdigest())
+        parents[head]=[ledger];diffs[(ledger,head)]=audit
+        self.assertEqual(verify(),scope)
+        # Even with a hypothetical explicitly reviewed blob, protected paths
+        # are rejected before looking at any Git ancestry or content.
+        for path in ("web/explorer/app.mjs","project-memory/documents-2026.json",r.PUBLISHER_AUTH,r.PUBLISHER_CAPSULE,"scripts/publication_redaction.py","ops/privacy-policy.json","elsewhere/file.pdf"):
+            with self.assertRaises(ValueError):r.exact_readonly_review_transition(base,head,{("A",path):(None,"1"*40)},{path})
+
     def test_exact_r498_553_ordinary_lineage_and_projection(self):
         base,source,auth=r.R498_553_BASE,r.R498_553_SOURCE,r.R498_553_AUTH
         branch,head="e"*40,"f"*40

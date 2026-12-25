@@ -7,7 +7,7 @@ import hashlib
 import importlib.util
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import shutil
 import subprocess
@@ -1810,6 +1810,116 @@ def reviewed_r498_553_paths(base,head,full_delta,run_id,artifacts):
     return frozenset(rel for _,rel in R498_553_FULL_DELTA)
 
 
+# Finite reviewed, read-only code/ledger transitions. The caller must pin a
+# successful ordinary audit pair and exact path/blob endpoints; no path-prefix
+# permission and no source, public tree or publication authorization mutation.
+R498_P2_420_BASE = "60d71f3008fcfe8a9c816a7261b2a348c14a310a"
+R498_P2_420_RUN = 51783366000
+R498_P2_420_ARTIFACTS = {"tree":(17846729979,"c0bffb1dd784fa0af6fcb786018d83a8743910a6e1cf195f1c4340d9329ff73d"),"report":(17846889446,"34982ab556cd1083cf13099d1bac4f3ae6ac33a62bb4b17dd34941f82d1575af")}
+R498_P2_608_BRANCH = "892c90fe522c3ce164e7a6da236956f5215ea6ed"
+R498_P2_608_MERGE = "6c2ae1eac0eec3dd124f6193eb63a9f590bc45e2"
+R498_P2_LEDGER_CHILD = "b589458096a91194bbe9cae665cdd96e404750cf"
+R498_P2_CODE_DELTA = {
+    ("M",".github/workflows/cannainsider-publish.yml"):("bbd5ffa16f01c8419ee972d9eb4b0f0ea87c42b9","29c0933744bbf624c9d50cb62e28e17f9cef687e"),
+    ("A","cannainsider3/r498-protected-citations-review.py"):(None,"a7a8acdb449d865fbd3d04241f32a3e7989ba7f7"),
+    ("A","ops/release-pipeline/publisher_r498_citations_review.py"):(None,"ab67dee1c13da0a1df2d7bcded1f4601d31ccde7"),
+    ("A","ops/release-pipeline/test_publisher_r498_citations_review.py"):(None,"df40e6fc31486cdd204543a90732c2069ce2a5b2"),
+}
+R498_P2_LEDGER = ".release/cannainsider-source/r498-citation438-review.json"
+R498_P2_LEDGER_DELTA = {("A",R498_P2_LEDGER):(None,"0a9bbde58bcf84b8ab01538964f07c12569706c7")}
+R498_P2_LEDGER_SHA = "3bdded8c0cdf13e488c099330f4ed1e5afcfc156a6c23360a33b6b7dfb8af888"
+R498_P2_ROUTE_SCOPE = frozenset(rel for _,rel in R498_P2_CODE_DELTA)|{R498_P2_LEDGER}
+R498_P2_ROUTINE = "scripts/routine_publication.py"
+R498_P2_TEST = "ops/whole-tree-reuse/test_routine_publication.py"
+R498_P2_OLD_ROUTINE = "50907907060bbd742c7b7eca2880307c5a633ae1"
+R498_P2_OLD_TEST = "1f479d7e9add92502bf932e1a5afa359104ed988"
+R498_P2_NEW_TEST = "7595e67342d4c14b9bbc8f227f3ea5e24f3266b9"
+R498_P2_ROUTINE_NORMALIZED_SHA256 = "780d4d3d6a3fb88e4a5e0141ddd5f9c184c409a4da32d64470e27aba8afe4eac"
+
+
+def exact_readonly_review_transition(base,head,pins,reviewed_paths,*,branch=None):
+    """Reusable structural verifier for finite reviewed no-projection path sets.
+
+    No caller can authorize web, project-memory, privacy, policy, PDF, capsule
+    or authorization changes through this helper. It admits only the explicit
+    immutable blob manifest supplied by a separately reviewed contract.
+    """
+    require(SHA.fullmatch(base) and SHA.fullmatch(head) and base!=head and
+            {rel for _,rel in pins}==set(reviewed_paths) and
+            len(pins)==len(reviewed_paths) and pins,"incomplete reviewed code/ledger manifest")
+    forbidden={PUBLISHER_AUTH,PUBLISHER_CAPSULE,"scripts/publication_redaction.py"}
+    for (status,rel),(prior,target) in pins.items():
+        require(status in ("A","M") and ((status=="A" and prior is None) or (status=="M" and SHA.fullmatch(prior or "")))
+                and SHA.fullmatch(target) and rel not in forbidden
+                and not PurePosixPath(rel).is_absolute() and ".." not in PurePosixPath(rel).parts
+                and PurePosixPath(rel).as_posix()==rel
+                and not rel.startswith(("web/","project-memory/","public/","release-site/"))
+                and not PurePosixPath(rel).suffix.lower()==".pdf"
+                and not re.search(r"(?i)(?:^|[/._-])(policy|privacy|authorization)(?:[/._-]|$)",rel),
+                "review-only transition touches protected input or invalid regular path")
+    delta=changes_between(base,head)
+    require(len(delta)==len(pins) and set(delta)==set(pins) and exact_reviewed_delta(base,head,delta,pins),
+            "review-only path/blob/mode scope differs")
+    if branch is None:
+        require(git("rev-list","--parents","-n","1",head).decode().split()==[head,base],
+                "review-only change is not immediate child")
+    else:
+        require(SHA.fullmatch(branch) and git("rev-list","--parents","-n","1",head).decode().split()==[head,base,branch]
+                and git("rev-list","--parents","-n","1",branch).decode().split()==[branch,base]
+                and not changes_between(branch,head),"review-only merge differs from immutable reviewed branch")
+        delta=changes_between(base,branch)
+        require(len(delta)==len(pins) and set(delta)==set(pins) and exact_reviewed_delta(base,branch,delta,pins),
+                "review-only immutable branch path/blob/mode scope differs")
+    return frozenset(reviewed_paths)
+
+
+def reviewed_r498_p2_420_paths(base,head,full_delta,run_id,artifacts):
+    require(base==R498_P2_420_BASE and run_id==R498_P2_420_RUN and artifacts==R498_P2_420_ARTIFACTS and SHA.fullmatch(head),
+            "P2 review-only exact ordinary baseline differs")
+    scope=R498_P2_CODE_DELTA|R498_P2_LEDGER_DELTA
+    audit={("M",R498_P2_ROUTINE),("M",R498_P2_TEST)}
+    expected=set(scope)|audit
+    require(len(full_delta)==len(expected) and set(full_delta)==expected and
+            exact_reviewed_delta(base,head,full_delta,scope),"P2 review-only full path/blob scope differs")
+    code=exact_readonly_review_transition(base,R498_P2_608_MERGE,R498_P2_CODE_DELTA,
+            frozenset(rel for _,rel in R498_P2_CODE_DELTA),branch=R498_P2_608_BRANCH)
+    ledger=exact_readonly_review_transition(R498_P2_608_MERGE,R498_P2_LEDGER_CHILD,R498_P2_LEDGER_DELTA,
+            {R498_P2_LEDGER})
+    raw=git("show",R498_P2_LEDGER_CHILD+":"+R498_P2_LEDGER)
+    require(sha(raw)==R498_P2_LEDGER_SHA and len(raw)==332114,"P2 exact documentary review ledger differs")
+    review=json.loads(raw)
+    require(review.get("schema")=="cannainsider_r498_relation_review_v1" and review.get("authority")=="NONE_REVIEW_ONLY"
+            and review.get("stage")=="P2_DOCUMENTARY_CITATION_REVIEW_ONLY" and review.get("prior_run")==51769016622
+            and review.get("document_count")==498 and review.get("typed_annotations")==0 and review.get("changed_rows")==154
+            and review.get("retained_changed_rows")==44 and len(review.get("endpoints",[]))==229 and len(review.get("edges",[]))==438,
+            "P2 reviewed ledger is not document-citation only")
+    parents=git("rev-list","--parents","-n","1",head).decode().split()
+    if parents==[head,R498_P2_LEDGER_CHILD]:
+        reviewed=head
+    else:
+        require(len(parents)==3 and parents[:2]==[head,R498_P2_LEDGER_CHILD] and SHA.fullmatch(parents[2]),
+                "P2 audit repair merge ancestry differs")
+        reviewed=parents[2]
+        require(git("rev-list","--parents","-n","1",reviewed).decode().split()==[reviewed,R498_P2_LEDGER_CHILD]
+                and not changes_between(reviewed,head),"P2 audit repair merge differs from reviewed branch")
+    delta=changes_between(R498_P2_LEDGER_CHILD,reviewed)
+    require(len(delta)==2 and set(delta)==audit,"P2 audit repair must be two exact code files")
+    for rev in (base,R498_P2_608_BRANCH,R498_P2_608_MERGE,R498_P2_LEDGER_CHILD):
+        for path,blob in ((R498_P2_ROUTINE,R498_P2_OLD_ROUTINE),(R498_P2_TEST,R498_P2_OLD_TEST)):
+            require(git("ls-tree",rev,"--",path)==f"100644 blob {blob}\t{path}\n".encode(),
+                    "P2 historical audit code identity differs")
+    for rev in {reviewed,head}:
+        require(git("ls-tree",rev,"--",R498_P2_TEST)==f"100644 blob {R498_P2_NEW_TEST}\t{R498_P2_TEST}\n".encode()
+                and re.fullmatch(rb"100644 blob [a-f0-9]{40}\t"+re.escape(R498_P2_ROUTINE.encode())+rb"\n",
+                    git("ls-tree",rev,"--",R498_P2_ROUTINE)),"P2 audit repair mode or test blob differs")
+        raw=git("show",rev+":"+R498_P2_ROUTINE)
+        normalized,count=re.subn(rb'(?m)^R498_P2_ROUTINE_NORMALIZED_SHA256 = "[a-f0-9]{64}"$',
+                        b'R498_P2_ROUTINE_NORMALIZED_SHA256 = "'+b'0'*64+b'"',raw)
+        require(count==1 and sha(normalized)==R498_P2_ROUTINE_NORMALIZED_SHA256,"P2 audit repair code identity differs")
+    require(code|ledger==R498_P2_ROUTE_SCOPE,"P2 exact review-only scope differs")
+    return code|ledger
+
+
 def verified_publisher_handoff(base,head,changes):
     """Return only paths proven by the existing Publisher capsule contract.
 
@@ -2502,6 +2612,8 @@ def find_baseline(root,current):
             elif base==R498_553_BASE and any(rel==PUBLISHER_AUTH for _,rel in full_delta):
                 verified_handoff=reviewed_r498_553_paths(base,current["source_commit"],full_delta,rid,artifacts)
                 verified_r498_paths=R498_553_WEB_PATHS
+            elif base==R498_P2_420_BASE and any(rel in R498_P2_ROUTE_SCOPE for _,rel in full_delta):
+                verified_handoff=reviewed_r498_p2_420_paths(base,current["source_commit"],full_delta,rid,artifacts)
             else:
                 verified_handoff=verified_publisher_handoff(base,current["source_commit"],delta)
             r498_combined_paths=reviewed_r498_combined_code_paths(base,current["source_commit"],full_delta,rid,artifacts)
