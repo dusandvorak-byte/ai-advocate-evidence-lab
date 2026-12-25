@@ -6,6 +6,18 @@ import publisher_r498_review as r
 import publisher_r498_apply as p1
 import publisher_r498_citations_review as p
 MODE='r498_p2_citations_worker_first_v1'
+# Explicit owner withdrawal applies even to cryptographically valid old PASS.
+REVOKED_PROOF_RUN=51796498910
+REVOKED_PROOF_SHA='dd9be223bd9f5e816ae61d5ee99c5218b507b6677937f08b025107fd98344ea8'
+REVOKED_CAPSULE_SHA='a20861c54d07056c6e13601b9ad84d797cd6a550ba78b535c1db0e8e2d55fcf6'
+
+def require_semantic_proof(q,proof_sha,run):
+    req(run!=REVOKED_PROOF_RUN and proof_sha!=REVOKED_PROOF_SHA and
+        q.get('citation_ledger_sha256')!=r.REVOKED_CITATION_SHA,
+        'P2 owner-revoked protected review; new semantic review required')
+    req(q.get('semantic_identity_schema')==r.P2_SEMANTIC_IDENTITY_SCHEMA,
+        'P2 protected semantic identity witness review required')
+
 PRIOR_BUILDER_SHA='ce488f5ffdc177327808f8847d992333e54a3a43'
 BASE_CODE='0cc6a6b56df70d70a0f21c39a02911bedf6917fd'
 PUBLIC_TRANSPORT={'run_id':51784614436,'run_attempt':1,'source_sha':'b589458096a91194bbe9cae665cdd96e404750cf',
@@ -164,7 +176,7 @@ def combined_review(*,receipt_raw,public,manifest_raw,ledger_raw,prior_row,publi
         'target_manifest_sha256':p.TARGET_MANIFEST,'target_module_sha256':sha(target_bundle),'target_module_bytes':len(target_bundle),
         'configuration_sha256':config_sha,'editorial_overlay':descriptor,'editorial_overlay_sha256':sha(seal(descriptor)),
         'git_prior_blob':GIT_PRIOR_BLOB,'git_prior_sha256':GIT_PRIOR_SHA,'git_target_blob':GIT_TARGET_BLOB,'git_target_sha256':GIT_TARGET_SHA,
-        'git_only_restoration_reconciliation':restoration,'citation_ledger_sha256':p.LEDGER_SHA,'document_count':498,'documentary_citations':438,
+        'git_only_restoration_reconciliation':restoration,'semantic_identity_schema':r.P2_SEMANTIC_IDENTITY_SCHEMA,'citation_ledger_sha256':p.LEDGER_SHA,'document_count':498,'documentary_citations':438,
         'changed_records':154,'retained_changed_records':44,'new_process_edges':0,'new_godot_annotations':0,'purpose_records_preserved':123,
         'purpose_components_preserved':174,'worker_first_required':True,'pdf_writes':0,'r2_writes':0,'d1_writes':0,'worker_writes':0}
 
@@ -187,6 +199,7 @@ def capsule_candidate(proof_raw, *, authenticated_proof_sha, artifact_id, artifa
     """Protected producer authentication happens outside this pure constructor."""
     req(sha(proof_raw)==authenticated_proof_sha and p1.positive(artifact_id) and p1.valid_sha(artifact_zip_sha),'P2 exact reviewed artifact')
     q=r.load(proof_raw)
+    require_semantic_proof(q,authenticated_proof_sha,run_id)
     req(q['schema']=='r498_p2_combined_protected_review_v1' and q['production_authority'] is False and q['publication_capsule_issued'] is False
         and (q['source_sha'],q['run_id'],q['run_attempt'])==(source,run_id,run_attempt) and p1.valid_commit(source)
         and p1.positive(run_id) and p1.positive(run_attempt),'P2 exact combined producer')
@@ -195,7 +208,7 @@ def capsule_candidate(proof_raw, *, authenticated_proof_sha, artifact_id, artifa
         'prior_manifest_sha256':p.PRIOR_MANIFEST,'prior_module_sha256':p.PRIOR_MODULE,'base_code_commit':BASE_CODE,'prior_builder_sha':PRIOR_BUILDER_SHA,'target_builder_sha':source,
         'target_canonical_sha256':p.TARGET_CANONICAL,'target_manifest_sha256':p.TARGET_MANIFEST,'git_prior_blob':GIT_PRIOR_BLOB,
         'git_prior_sha256':GIT_PRIOR_SHA,'git_target_blob':GIT_TARGET_BLOB,'git_target_sha256':GIT_TARGET_SHA,'citation_ledger_sha256':p.LEDGER_SHA,
-        'document_count':498,'documentary_citations':438,'changed_records':154,'retained_changed_records':44,'new_process_edges':0,
+        'semantic_identity_schema':r.P2_SEMANTIC_IDENTITY_SCHEMA,'document_count':498,'documentary_citations':438,'changed_records':154,'retained_changed_records':44,'new_process_edges':0,
         'new_godot_annotations':0,'purpose_records_preserved':123,'purpose_components_preserved':174,'worker_first_required':True,
         'pdf_writes':0,'r2_writes':0,'d1_writes':0,'worker_writes':0}
     req(q['public_review']==PUBLIC_TRANSPORT and all(q.get(k)==v for k,v in expected.items()) and q['worker_first_required'] is True and p1.valid_sha(q['target_snapshot_sha256'])
@@ -217,11 +230,13 @@ def capsule_candidate(proof_raw, *, authenticated_proof_sha, artifact_id, artifa
       'combined_proof_run_attempt':run_attempt,'metadata_delta':q})
 
 def verify_authorization(capsule,authorization,expected):
+    req(sha(capsule)!=REVOKED_CAPSULE_SHA,'P2 owner-revoked publication capsule; new exact authorization required')
     req(capsule==expected,'P2 exact protected combined review capsule')
     q=r.load(capsule);a=r.load(authorization)
     req(q.get('scope')==MODE and q.get('documents')==[] and a=={'schema_version':1,'authorization_scope':'publish-cannainsider-capsule',
        'authorized':True,'authorized_target_sha':q['source_sha'],'capsule_sha256':sha(capsule)} and a['authorized'] is True,
        'P2 separate exact owner authorization required')
+    require_semantic_proof(q.get('metadata_delta') or {},q.get('combined_proof_sha256'),q.get('combined_proof_run_id'))
     return q
 
 def stage_sql(d1,capsule,authorization,expected,canonical,slalom,manifest,auth_commit,revision,guard,active_pointer):

@@ -46,8 +46,95 @@ def check_endpoint(d,p):
     actual=d['public'].get('source_public_page_count')
     req(actual is None or actual==p['pages'],'endpoint page count changed')
 
+# Owner revoked this entire documentary ledger after a verified semantic
+# mismatch (petition/quoted decision mistaken for the decision itself).
+# Keep the old digest as a permanent rejection, not a future allow-list.
+REVOKED_CITATION_SHA='3bdded8c0cdf13e488c099330f4ed1e5afcfc156a6c23360a33b6b7dfb8af888'
+P2_SEMANTIC_IDENTITY_SCHEMA='P2_SEMANTIC_IDENTITY_V2'
+# Actual audited P0: this exact public PDF is a composite petition, not the
+# cited MV decision. Do not treat the quoted decision number as its own.
+P2_P0_TARGET_ID='doc-cz-mv-2026-07-15-mv-108890-3-tp-2026'
+P2_P0_PDF_SHA='a37a255eafefdb32f59976422b1f75c88e020d0d44efb610f4e160c7b2066a14'
+P2_P0_CITED_REFERENCE='MV-108890-3/TP-2026'
+P2_IDENTITY_ROLES={
+    ('state_record',INC):frozenset({'authority_decision','authority_response','authority_procedural_act'}),
+    ('court_order',INC):frozenset({'authority_decision','authority_procedural_act'}),
+    ('official_response',INC):frozenset({'authority_response','authority_procedural_act'}),
+    ('user_submission',OUT):frozenset({'user_submission','judicial_challenge','formal_remedy'}),
+    ('alliance_submission',OUT):frozenset({'user_submission','formal_remedy'}),
+    ('appeal',OUT):frozenset({'formal_remedy','judicial_challenge'}),
+}
+
+def verify_p2_semantic_identity(edge,endpoints,records):
+    """Structural fail-closed check on independently reviewed public snippets.
+    The future exact source ledger must be reviewed against the PDF pages and
+    pinned by hash; this check does NOT infer meaning from a citation regex.
+    """
+    s,t=edge['source'],edge['target']
+    req(edge['type']=='odkazuje_na' and edge['godot'] is None and s!=t,'P2 documentary-only semantic scope')
+    evidence=edge['evidence']
+    req(isinstance(evidence,list) and len(evidence)==2 and len({x['id'] for x in evidence})==2,'P2 duplicate or ambiguous page witnesses')
+    ev=ids(evidence)
+    req(set(ev)=={s,t},'P2 exact source and target evidence')
+    v=edge.get('semantic_identity_v2')
+    req(isinstance(v,dict) and set(v)=={'review_result','review_attestation','source_citation','target_header'} and
+        v['review_result']=='EXACT_DOCUMENT_IDENTITY_CONFIRMED','P2 requires separately reviewed exact semantic identity')
+    d=records[t]
+    fields={'issuer_id':d.get('institution_id'),'issue_date':d.get('issue_date'),
+        'own_reference':d.get('reference'),'document_type':d.get('document_type'),'submission_side':d.get('submission_side')}
+    req(all(isinstance(x,str) and x.strip() for x in fields.values()) and fields['own_reference'] not in ('sine','-'),
+        'P2 ambiguous target issuer/date/own reference/type/side')
+    if t==P2_P0_TARGET_ID and endpoints[t]['sha256']==P2_P0_PDF_SHA:
+        req(fields['document_type']!='state_record' and fields['submission_side']!=INC and
+            fields['issuer_id']!='CZ-MV' and fields['own_reference']!=P2_P0_CITED_REFERENCE,
+            'P2 known misclassified composite petition: exact metadata correction and new semantic review required')
+    # Attestation binds both separately inspected witnesses and identifies
+    # reviewer, method and decision. The immutable reviewed ledger pin is
+    # still required. A claim of review alone does not grant authorization.
+    att=v['review_attestation']
+    req(isinstance(att,dict) and set(att)=={'reviewer_id','method','decision','witness_pair_sha256'} and
+        isinstance(att['reviewer_id'],str) and re.fullmatch(r'[A-Za-z0-9._:-]{3,100}',att['reviewer_id']) and
+        att['method']=='INDEPENDENT_PUBLIC_PDF_SOURCE_AND_OWN_HEADER_REVIEW' and
+        att['decision']=='EXACT_DOCUMENT_IDENTITY_CONFIRMED' and
+        att['witness_pair_sha256']==sha(enc([v['source_citation'],v['target_header']])),
+        'P2 independent reviewer attestation missing or not bound to witness pair')
+    roles=P2_IDENTITY_ROLES.get((fields['document_type'],fields['submission_side']),frozenset())
+    keys={'id','pdf','sha256','page','quote','document_role','identity_role','issuer_text','date_text','role_text','own_heading_text'}|set(fields)
+    def norm(x):return ' '.join(x.casefold().split())
+    for k,i,identity_role in (('source_citation',s,'cited_document'),('target_header',t,'own_document_header')):
+        w=v[k]
+        req(isinstance(w,dict) and set(w)==keys and w['identity_role']==identity_role and w['id']==i and
+            {f:w[f] for f in ('id','pdf','sha256','page')}==ev[i] and
+            w['pdf']==endpoints[i]['pdf'] and w['sha256']==endpoints[i]['sha256'] and
+            type(w['page']) is int and 1<=w['page']<=endpoints[i]['pages'],'P2 witness page/hash/identity role differs')
+        req(all(w.get(f)==value for f,value in fields.items()) and w.get('document_role') in roles,
+            'P2 cited document differs from its own reviewed header (issuer/date/reference/type/role)')
+        req(isinstance(w['quote'],str) and 1<=len(w['quote'])<=1000 and norm(fields['own_reference']) in norm(w['quote'])
+            and all(isinstance(w.get(f),str) and w[f].strip() and norm(w[f]) in norm(w['quote'])
+                    for f in ('issuer_text','date_text','role_text','own_heading_text')),
+            'P2 independently reviewed citation/header snippet missing exact issuer/date/role/own reference')
+        # Date assertion must be grounded in its quoted exact date, not just in
+        # duplicated canonical metadata; common Czech numeric notation is admitted.
+        date=fields['issue_date']
+        parts=re.fullmatch(r'(\d{4})-(\d{2})-(\d{2})',date)
+        req(parts is not None,'P2 unrecognized canonical issue date')
+        y,m,day=parts.groups()
+        dt=norm(w['date_text']).replace(' ','')
+        req(dt in (date,f'{int(day)}.{int(m)}.{y}',f'{day}.{m}.{y}',f'{int(day)}.{m}.{y}',f'{day}.{int(m)}.{y}'),
+            'P2 quoted issue date differs')
+    req(norm(v['target_header']['own_heading_text'])!=norm(fields['own_reference']) and
+        norm(v['target_header']['own_heading_text'])!=norm(v['target_header']['role_text']) and
+        len(norm(v['target_header']['own_heading_text']))>=8,
+        'P2 target own-heading scope not separately witnessed')
+    req(v['source_citation']['document_role']==v['target_header']['document_role'] and
+        norm(v['source_citation']['quote'])!=norm(v['target_header']['quote']),
+        'P2 ambiguous document role or duplicated quotation')
+    return True
+
 def relation_projection(prior,ledger_raw,stage='core'):
     """Both stages are evidence projections. Citation stage is *never* admitted by protected P1."""
+    if stage=='citation':
+        req(sha(ledger_raw)!=REVOKED_CITATION_SHA,'P2 owner-revoked documentary ledger; new semantic review required')
     pin,stage_name,count,endpoint_count,changed_count,annotations=(
         (CORE_SHA,'P1_CORE',58,85,72,36) if stage=='core' else
         (CITATION_SHA,'P2_DOCUMENTARY_CITATION_REVIEW_ONLY',438,229,154,0) if stage=='citation' else
@@ -58,6 +145,8 @@ def relation_projection(prior,ledger_raw,stage='core'):
       and l['prior_canonical_sha256']==PUBLIC_HASHES['canonical'] and l['prior_worker_version']==PRIOR_WORKER
       and l['prior_runtime_revision']==PRIOR_REV and l['prior_snapshot_sha256']==PRIOR_SNAPSHOT and l['prior_manifest_sha256']==PRIOR_MANIFEST_SHA,
       'ledger predecessor differs')
+    if stage=='citation':
+        req(l.get('semantic_identity_schema')==P2_SEMANTIC_IDENTITY_SCHEMA,'P2 semantic identity schema required')
     before=index(prior);result=copy.deepcopy(prior);out=index(result)
     endpoints=ids(l['endpoints']);req(len(endpoints)==endpoint_count and len(l['edges'])==count,'exact edge scope')
     for k,p in endpoints.items():req(k in before,'missing endpoint');check_endpoint(before[k],p)
@@ -73,6 +162,7 @@ def relation_projection(prior,ledger_raw,stage='core'):
             p=endpoints[k];req(e['pdf']==p['pdf'] and e['sha256']==p['sha256'] and type(e['page']) is int and 1<=e['page']<=p['pages'],'source page pin')
         req(set(ev)=={s,t},'paired source evidence')
         req(typ in ({'reakce_na','navazuje_na'} if stage=='core' else {'odkazuje_na'}),'wrong relation type')
+        if stage=='citation':verify_p2_semantic_identity(edge,endpoints,before)
         out[s].setdefault('relations',[]).append({'type':typ,'target_id':t});changed.add(s)
         g=edge['godot']
         if stage=='citation':
