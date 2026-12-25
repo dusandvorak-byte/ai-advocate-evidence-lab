@@ -16,6 +16,69 @@ class RoutineTests(unittest.TestCase):
         self.s="project-memory/documents-2026-supplement-2026-12-15.json"
         self.p="web/documents/2026-12-15/approved-copy.pdf"
         self.delta=[("A",self.s),("A",self.p),("M",r.MANIFEST),("M",r.TRANSLATIONS)]
+    def test_exact_r498_553_ordinary_lineage_and_projection(self):
+        base,source,auth=r.R498_553_BASE,r.R498_553_SOURCE,r.R498_553_AUTH
+        branch,head="e"*40,"f"*40
+        audit=[("M",r.R498_553_ROUTINE),("M",r.R498_553_TEST)]
+        rows=list(r.R498_553_FULL_DELTA)+audit
+        self.assertEqual(len(rows),15)
+        phases=[(base,source,r.R498_553_SOURCE_DELTA),(source,auth,r.R498_553_AUTH_DELTA)]
+        parents={source:[base],auth:[source],branch:[auth],head:[auth,branch]}
+        diffs={(before,after):list(pins) for before,after,pins in phases}
+        diffs.update({(auth,branch):audit,(branch,head):[],(base,head):rows})
+        endpoint={base:{p:v[0] for (_,p),v in r.R498_553_FULL_DELTA.items()}}
+        for before,after,pins in phases:endpoint[after]=endpoint[before]|{p:v[1] for (_,p),v in pins.items()}
+        for rev in (base,source,auth):endpoint[rev].update({r.R498_553_ROUTINE:r.R498_553_OLD_ROUTINE,r.R498_553_TEST:r.R498_553_OLD_TEST})
+        endpoint[branch]=endpoint[auth]|{r.R498_553_ROUTINE:"1"*40,r.R498_553_TEST:r.R498_553_NEW_TEST};endpoint[head]=endpoint[branch].copy()
+        zero=b'R498_553_ROUTINE_NORMALIZED_SHA256 = "'+b'0'*64+b'"\n';norm=hashlib.sha256(zero).hexdigest();candidate=zero.replace(b'0'*64,norm.encode())
+        assets={p:(p+" exact source").encode() for p in r.R498_553_ASSET_SHA};pins={p:hashlib.sha256(b).hexdigest() for p,b in assets.items()}
+        overlay={"editorial_overlay":{"files":{p:{"sha256":pins[p],"size":len(b)} for p,b in assets.items()}}}
+        def verify(delta=rows,artifact=r.R498_553_BASE_ARTIFACTS,rid=r.R498_553_BASE_RUN,bad_blob=None,bad_mode=None,bad_parent=None,bad_delta=None,bad_raw=None,payload=candidate,final=overlay):
+            def fake_git(*args):
+                if args[:4]==("rev-list","--parents","-n","1"):
+                    rev=args[-1];ps=list(parents[rev]);ps[0]="0"*40 if rev==bad_parent else ps[0];return (" ".join([rev,*ps])+"\n").encode()
+                if args[0]=="diff":
+                    pair=args[-2:];d=list(diffs[pair]);d+=([("A","web/unreviewed.pdf")] if pair==bad_delta else []);return b"\0".join(v.encode() for row in d for v in row)+b"\0" if d else b""
+                if args[0]=="ls-tree":
+                    rev,path=args[1],args[-1];blob=endpoint[rev].get(path);blob="0"*40 if (rev,path)==bad_blob else blob
+                    if blob is None:return b""
+                    mode="100755" if (rev,path)==bad_mode else "100644";return f"{mode} blob {blob}\t{path}\n".encode()
+                if args[0]=="show":
+                    rev,path=args[-1].split(":",1)
+                    if path==r.R498_553_ROUTINE:return payload
+                    if path in (r.PUBLISHER_AUTH,r.PUBLISHER_CAPSULE):return path.encode()
+                    if path.startswith("web/"):return assets[path[4:]]+(b"x" if path==bad_raw else b"")
+                    pre=".release/cannainsider-web-source/";self.assertTrue(path.startswith(pre));return assets[path[len(pre):]]+(b"x" if path==bad_raw else b"")
+                raise AssertionError(args)
+            with patch.object(r,"git",side_effect=fake_git),patch.object(r,"import_at",return_value=object()),patch.object(r,"verify_r498_553_receipt",return_value=final),patch.object(r,"R498_553_ROUTINE_NORMALIZED_SHA256",norm),patch.object(r,"R498_553_ASSET_SHA",pins):
+                return r.reviewed_r498_553_paths(base,head,delta,rid,artifact)
+        scope=verify();self.assertEqual(scope,{p for _,p in r.R498_553_FULL_DELTA})
+        self.assertEqual(r.route_delta(rows,verified_publisher_paths=scope),("new",(set(),set(),{p for _,p in rows})))
+        for kw in ({"artifact":{}},{"rid":1},{"bad_parent":source},{"bad_parent":auth},{"bad_parent":head},{"bad_parent":branch},{"bad_delta":(base,source)},{"bad_delta":(source,auth)},{"bad_delta":(auth,branch)},{"bad_delta":(branch,head)},{"payload":candidate+b"x"},{"delta":rows+[("A","web/new.pdf")]},{"delta":rows+[("M","scripts/publication_redaction.py")]}):
+            with self.subTest(kw=kw),self.assertRaises(ValueError):verify(**kw)
+        for item in rows:
+            with self.assertRaises(ValueError):verify(delta=[x for x in rows if x!=item])
+        for _,path in r.R498_553_FULL_DELTA:
+            for rev in (base,head):
+                with self.assertRaises(ValueError):verify(bad_blob=(rev,path))
+                with self.assertRaises(ValueError):verify(bad_mode=(rev,path))
+        for path in assets:
+            with self.assertRaises(ValueError):verify(bad_raw="web/"+path)
+            with self.assertRaises(ValueError):verify(bad_raw=".release/cannainsider-web-source/"+path)
+        parents[head]=[auth];diffs[(auth,head)]=audit
+        self.assertEqual(verify(),scope)
+        with patch.object(r,"R498_553_ASSET_SHA",pins),tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            for path,b in assets.items():p=root/path;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(b)
+            projected=r.projection_assets(scope,verified_r498_paths=r.R498_553_WEB_PATHS)
+            self.assertEqual(set(projected),set(assets))
+            for built in (False,True):r.verify_projection_assets(root,assets,projected,built=built,verified_r498_paths=r.R498_553_WEB_PATHS)
+            with self.assertRaises(ValueError):r.projection_assets(scope,verified_r498_paths={"web/explorer/app.mjs"})
+            with self.assertRaises(ValueError):r.projection_assets(scope-{"web/explorer/app.mjs"},verified_r498_paths=r.R498_553_WEB_PATHS)
+            with self.assertRaises(ValueError):r.verify_projection_assets(root,assets,projected[:-1],verified_r498_paths=r.R498_553_WEB_PATHS)
+            (root/"explorer/app.mjs").write_bytes(b"corrupt")
+            with self.assertRaises(ValueError):r.verify_projection_assets(root,assets,projected,built=True,verified_r498_paths=r.R498_553_WEB_PATHS)
+
     def test_r498_combined_code_only_exact_reviewed_successor(self):
         base=r.R498_COMBINED_AUDIT_BASE
         branch,head="e"*40,"f"*40
@@ -1769,7 +1832,8 @@ class RoutineTests(unittest.TestCase):
         helper=SimpleNamespace(api=api,fetch=lambda *a,**kw: calls.append("fetch"))
         with patch.object(r,"import_at",return_value=helper),patch.object(r.subprocess,"run",return_value=SimpleNamespace(returncode=0)), \
              patch.object(r,"comparison_base",return_value=source),patch.object(r,"changes_between",return_value=[]):
-            prior,actual,base,plan,snow,a11,final_search=r.find_baseline(Path("synthetic"),current)
+            prior,actual,base,plan,snow,a11,final_search,r498=r.find_baseline(Path("synthetic"),current)
+        self.assertEqual(r498,frozenset())
         self.assertEqual(final_search,frozenset())
         self.assertEqual(a11,frozenset())
         self.assertEqual(snow,frozenset())

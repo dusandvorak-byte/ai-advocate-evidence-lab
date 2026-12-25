@@ -268,7 +268,7 @@ def reviewed_charta_paths(base,head,changes):
     return frozenset()
 
 
-def projection_assets(modified, *, verified_snow_paths=frozenset(), verified_a11_paths=frozenset(), verified_final_search_paths=frozenset()):
+def projection_assets(modified, *, verified_snow_paths=frozenset(), verified_a11_paths=frozenset(), verified_final_search_paths=frozenset(), verified_r498_paths=frozenset()):
     # Both seasonally modified source homepages already belong to TEMPLATES.
     # A full, exact retained web transaction was authenticated by the lineage
     # verifier before this point. It is not a partial Charter publication.
@@ -299,6 +299,12 @@ def projection_assets(modified, *, verified_snow_paths=frozenset(), verified_a11
         # partial Charter release. Keep all five changed non-template assets.
         snow_templates=frozenset(rel for rel in verified_final_search_paths if rel[4:] in TEMPLATES)
         assets.update(FINAL_SEARCH_544_ASSETS)
+    if verified_r498_paths:
+        require(verified_r498_paths==R498_553_WEB_PATHS and verified_r498_paths<=set(modified)
+                and not (verified_snow_paths or verified_a11_paths or verified_final_search_paths)
+                and {rel[4:] for rel in verified_r498_paths}==set(R498_553_ASSET_SHA),
+                "invalid verified #553 projection scope")
+        assets.update(R498_553_ASSET_SHA)
     paths={rel for _,rel in PROJECTION_RELEASE_DELTA}
     found=paths & set(modified)
     require(not found or found==paths,"incomplete reviewed projection delta")
@@ -310,7 +316,7 @@ def projection_assets(modified, *, verified_snow_paths=frozenset(), verified_a11
     return tuple(sorted(assets))
 
 
-def verify_projection_assets(root,templates,asset_paths,*,built=False,verified_final_search_paths=frozenset()):
+def verify_projection_assets(root,templates,asset_paths,*,built=False,verified_final_search_paths=frozenset(), verified_r498_paths=frozenset()):
     """Exact restore first; verify the generated projection contract after build.
 
     Immutable JS/CSS remains byte-exact. Both authored HTML inputs remain
@@ -326,6 +332,11 @@ def verify_projection_assets(root,templates,asset_paths,*,built=False,verified_f
         require(verified_final_search_paths==FINAL_SEARCH_544_WEB_PATHS
                 and set(asset_paths)==FINAL_SEARCH_544_ASSETS,
                 "#544 exact final-search projection scope differs")
+    if verified_r498_paths:
+        require(verified_r498_paths==R498_553_WEB_PATHS and not verified_final_search_paths
+                and set(asset_paths)==set(R498_553_ASSET_SHA),"#553 exact projection scope differs")
+        require(all(sha(templates[rel])==digest for rel,digest in R498_553_ASSET_SHA.items()),
+                "#553 exact restored source bytes differ")
     for rel in asset_paths:
         current=read(rel)
         if built and verified_final_search_paths and rel=="explorer/index.html":
@@ -1671,6 +1682,134 @@ def reviewed_r498_combined_code_paths(base,head,full_delta,run_id,artifacts):
     return frozenset(code_paths)
 
 
+R498_553_BASE = "12086b6ec83617fffda901115c972b65147ef736"
+R498_553_BASE_RUN = 51778698224
+R498_553_BASE_ARTIFACTS = {"tree":(17845297972,"2cf019ad0e7bfd4a76b231e2d5451424d3a71c1c9ef4dffa9cac6b87392c13ef"),"report":(17845669488,"920bf05ea51046c817a814b762c249303d969e277d37a56a755d359467d0edf2")}
+R498_553_SOURCE = "ce488f5ffdc177327808f8847d992333e54a3a43"
+R498_553_AUTH = "494178f3b75ab0a90c41cafe8bce877bd7ba1c20"
+R498_553_RUN = 51780785592
+R498_553_CAPSULE_SHA = "453f330c9bcf95fda502174af4aac11e3f434a2b4430fb385ed20ec4fe8bfb54"
+R498_553_AUTH_SHA = "7b40bef80101640090439d58380de87e80cc908096bdde1c26bbfc0ac50d0336"
+R498_553_RECEIPT_SHA = "7828e1f0ba99b9e1653e9515a50669609582a189b39808d2e7aef7d052d30655"
+R498_553_RECEIPT_ARTIFACT = (17846179089,"bbc2b9669d3cc36f9ca2357d251dceb464e1d99247321bfa1d93010c00823140",2692)
+R498_553_FULL_DELTA = {
+    ("M", ".release/cannainsider-capsule-authorization.json"): ("8e9759dcac34775e703c810dd3e729daa0cee26b", "1644b05e8d1f6c77807dad949b70ac2e3a12b6b3"),
+    ("M", ".release/cannainsider-public-capsule.json"): ("da2c326953f328d958e824e40f4aec9aa816ad9b", "1e8cc09ff7f12071ba1fd690d9d6890509e21c40"),
+    ("M", ".release/cannainsider-web-source/explorer/app.mjs"): ("20cec54a29fc0e014c0b1c85783ebf8b59fa6878", "f5fc169aeab2d0a888fb8e2f914440449a1c72fe"),
+    ("M", ".release/cannainsider-web-source/explorer/document-evidence.mjs"): ("3631b97d389d7afbda1ccce0abae835bf0af7ae8", "b7880fbcb6055c41223cbee4848ae114d0e4e953"),
+    ("M", ".release/cannainsider-web-source/explorer/registry.mjs"): ("b401ec59513cf7b0062c7bbd265793c9c0d62ab4", "8fd9790c5d3b3f1c9c24f49c5ef19671f3d675ac"),
+    ("M", ".release/cannainsider-web-successor.json"): ("a632edb816034f9721af40396d42581cad66d3df", "3de40bbacbb6fa977846bcad1a3e60bdad924a16"),
+    ("M", "ops/release-pipeline/r8.1-authored/app.classification-v1.mjs"): ("0cddb33edaf6728fab3e77b7c08016ab402020d9", "1cfbd2675c3f23ebbb78638bb68600173068beca"),
+    ("M", "ops/release-pipeline/r8.1-authored/document-evidence.mjs"): ("03c258224ddc83ec1c97edf1a7509d6399aad304", "9398c6b5406e5d7c1ceba96dfb14602b653427f3"),
+    ("M", "ops/release-pipeline/r8.1-authored/registry.classification-v1.mjs"): ("b6eb8288d9ca615b15aa1198a8c80a2a6c5a17e6", "97a11b2b7ba2c46ed11504efadd1f3a243dcf971"),
+    ("M", "test/spisovna-thematic.test.mjs"): ("e00e92468816e1ee19764d525bb19ecbd2fb199b", "d26f7bc6486804a904d04c9772bda72f7480c7c0"),
+    ("M", "web/explorer/app.mjs"): ("20cec54a29fc0e014c0b1c85783ebf8b59fa6878", "f5fc169aeab2d0a888fb8e2f914440449a1c72fe"),
+    ("M", "web/explorer/document-evidence.mjs"): ("3631b97d389d7afbda1ccce0abae835bf0af7ae8", "b7880fbcb6055c41223cbee4848ae114d0e4e953"),
+    ("M", "web/explorer/registry.mjs"): ("b401ec59513cf7b0062c7bbd265793c9c0d62ab4", "8fd9790c5d3b3f1c9c24f49c5ef19671f3d675ac"),
+}
+R498_553_AUTH_DELTA = {k:v for k,v in R498_553_FULL_DELTA.items() if k[1] in (PUBLISHER_AUTH,PUBLISHER_CAPSULE)}
+R498_553_SOURCE_DELTA = {k:v for k,v in R498_553_FULL_DELTA.items() if k not in R498_553_AUTH_DELTA}
+R498_553_WEB_PATHS = frozenset(rel for _,rel in R498_553_SOURCE_DELTA if rel.startswith("web/"))
+R498_553_ASSET_SHA = {
+    "explorer/app.mjs":"5ea8e5b4a9ee4acd5c00e45a57f56e112219d7d4405c3294a2359348e310dd50",
+    "explorer/document-evidence.mjs":"96ca0c37bfb1bc4aafaf38cfec335f8bbeb9d3db180661db71397ced0b5b193d",
+    "explorer/registry.mjs":"1c9f1f650816d58abdbe2066b2aae7827396525bb6f75d7279303195c6c49e83",
+}
+R498_553_ROUTINE = "scripts/routine_publication.py"
+R498_553_TEST = "ops/whole-tree-reuse/test_routine_publication.py"
+R498_553_OLD_ROUTINE = "a6a52a696dfdd51278d045d6a115a9ed4f37de91"
+R498_553_OLD_TEST = "bf8178fde7c315d7fbbfec7c3f2c7eca4781a7a9"
+R498_553_NEW_TEST = "1f479d7e9add92502bf932e1a5afa359104ed988"
+R498_553_ROUTINE_NORMALIZED_SHA256 = "f61b61a967414837205d670591f2f4781888e093bd6358fff9ab2e7e4f6c6082"
+
+
+def verify_r498_553_receipt(sync, raw_capsule, raw_auth):
+    """Exact typed handoff; use the existing protected persisted-receipt verifier.
+
+    receipt_for authenticates the protected #551 producer/ZIP, prior #544 receipt,
+    owner capsule, protected #553 prepare/switch/final jobs and prepared state,
+    immutable public revision, canonical manifest and exact receipt evidence.
+    No provider token or publication authorization is created by this routine.
+    """
+    require(sha(raw_capsule)==R498_553_CAPSULE_SHA and sha(raw_auth)==R498_553_AUTH_SHA,
+            "#553 exact capsule or owner authorization differs")
+    listing=sync.api(f"actions/runs/{R498_553_RUN}/artifacts?per_page=100")
+    items=listing["artifacts"];matches=[a for a in items if a.get("name")=="cannainsider-production-receipt" and a.get("expired") is False]
+    require(listing["total_count"]==len(items)<=100 and len(matches)==1
+            and (matches[0]["id"],matches[0]["digest"],matches[0]["size_in_bytes"])==
+                (R498_553_RECEIPT_ARTIFACT[0],"sha256:"+R498_553_RECEIPT_ARTIFACT[1],R498_553_RECEIPT_ARTIFACT[2]),
+            "#553 receipt artifact identity differs")
+    receipt=sync.receipt_for(R498_553_RUN,evidence=True)
+    require(receipt.run_id==R498_553_RUN and receipt.identity==(".github/workflows/cannainsider-publish.yml",R498_553_AUTH,1,"workflow_dispatch")
+            and sha(receipt.raw)==R498_553_RECEIPT_SHA,"#553 authenticated persisted receipt differs")
+    final=json.loads(receipt.raw);cap=json.loads(raw_capsule);meta=cap["metadata_delta"]
+    require(cap["scope"]=="r498_p1_worker_first_v1" and cap["source_sha"]==R498_553_SOURCE and cap["documents"]==[]
+            and final["mode"]==cap["scope"] and final["status"]=="live_readback_verified"
+            and final["authorization_sha"]==R498_553_AUTH and final["source_sha"]==R498_553_SOURCE
+            and final["capsule_sha256"]==R498_553_CAPSULE_SHA and final["editorial_overlay"]==meta["editorial_overlay"]
+            and final["protected_review_run"]==cap["combined_proof_run_id"]==51779852410
+            and final["protected_review_sha256"]==cap["combined_proof_sha256"]
+            and final["manifest_sha256"]==meta["target_manifest_sha256"]
+            and final["canonical_sha256"]==meta["target_canonical_sha256"]
+            and final["runtime_snapshot_sha256"]==meta["target_snapshot_sha256"]
+            and final["runtime_module_sha256"]==meta["target_runtime_module_sha256"]
+            and final["target_sha"]==final["runtime_revision"]=="d06aca0062670c8fe593d0126a955d18dc5ab8ce"
+            and final["runtime_version"]=="df1651f6-b9fd-4a7a-8772-b9d3429b5158"
+            and final["changed_documents"]==final["downloaded_pdfs"]==final["r2_writes"]==final["pdf_writes"]==0
+            and final["changed_metadata_records"]==169
+            and final["hosts"]==[{"host":h,"registry_count":498,"verified_documents":0} for h in sync.HOSTS],
+            "#553 exact production and overlay scope differs")
+    return final
+
+
+def reviewed_r498_553_paths(base,head,full_delta,run_id,artifacts):
+    """Only #417 -> #419 source -> #553 owner authorization -> this exact code fix."""
+    require(base==R498_553_BASE and run_id==R498_553_BASE_RUN and artifacts==R498_553_BASE_ARTIFACTS and SHA.fullmatch(head),
+            "#553 exact ordinary baseline identity differs")
+    audit_paths={("M",R498_553_ROUTINE),("M",R498_553_TEST)}
+    expected=set(R498_553_FULL_DELTA)|audit_paths
+    require(len(full_delta)==len(expected) and set(full_delta)==expected and
+            exact_reviewed_delta(base,head,full_delta,R498_553_FULL_DELTA),"#553 exact complete source/auth/repair scope differs")
+    for start,end,pins in ((base,R498_553_SOURCE,R498_553_SOURCE_DELTA),(R498_553_SOURCE,R498_553_AUTH,R498_553_AUTH_DELTA)):
+        delta=changes_between(start,end)
+        require(git("rev-list","--parents","-n","1",end).decode().split()==[end,start]
+                and len(delta)==len(pins) and set(delta)==set(pins) and exact_reviewed_delta(start,end,delta,pins),
+                "#553 exact immutable source/auth history differs")
+    parents=git("rev-list","--parents","-n","1",head).decode().split()
+    if parents==[head,R498_553_AUTH]:
+        reviewed=head
+    else:
+        require(len(parents)==3 and parents[:2]==[head,R498_553_AUTH] and SHA.fullmatch(parents[2]),
+                "#553 audit repair merge ancestry differs")
+        reviewed=parents[2]
+        require(git("rev-list","--parents","-n","1",reviewed).decode().split()==[reviewed,R498_553_AUTH] and
+                not changes_between(reviewed,head),"#553 audit repair merge differs from reviewed branch")
+    delta=changes_between(R498_553_AUTH,reviewed)
+    require(len(delta)==2 and set(delta)==audit_paths,"#553 audit repair must be exact two-file code only")
+    for rev in (base,R498_553_SOURCE,R498_553_AUTH):
+        for path,blob in ((R498_553_ROUTINE,R498_553_OLD_ROUTINE),(R498_553_TEST,R498_553_OLD_TEST)):
+            require(git("ls-tree",rev,"--",path)==f"100644 blob {blob}\t{path}\n".encode(),
+                    "#553 historical audit code identity differs")
+    for rev in {reviewed,head}:
+        require(git("ls-tree",rev,"--",R498_553_TEST)==f"100644 blob {R498_553_NEW_TEST}\t{R498_553_TEST}\n".encode()
+                and re.fullmatch(rb"100644 blob [a-f0-9]{40}\t"+re.escape(R498_553_ROUTINE.encode())+rb"\n",
+                    git("ls-tree",rev,"--",R498_553_ROUTINE)),"#553 audit repair mode or test identity differs")
+        raw=git("show",rev+":"+R498_553_ROUTINE)
+        normalized,count=re.subn(rb'(?m)^R498_553_ROUTINE_NORMALIZED_SHA256 = "[a-f0-9]{64}"$',
+                        b'R498_553_ROUTINE_NORMALIZED_SHA256 = "'+b'0'*64+b'"',raw)
+        require(count==1 and sha(normalized)==R498_553_ROUTINE_NORMALIZED_SHA256,"#553 audit repair code identity differs")
+    sync=import_at("exact_553_historical_receipt_reader",ROOT/"cannainsider3/sync-public-mirrors.py")
+    receipt=verify_r498_553_receipt(sync,git("show",R498_553_AUTH+":"+PUBLISHER_CAPSULE),
+                                      git("show",R498_553_AUTH+":"+PUBLISHER_AUTH))
+    overlay=receipt["editorial_overlay"]["files"]
+    for path,digest in R498_553_ASSET_SHA.items():
+        raw=git("show",R498_553_SOURCE+":web/"+path)
+        require(sha(raw)==digest and raw==git("show",R498_553_SOURCE+":.release/cannainsider-web-source/"+path)
+                and overlay[path]["sha256"]==digest and overlay[path]["size"]==len(raw),
+                "#553 exact retained asset identity differs")
+    return frozenset(rel for _,rel in R498_553_FULL_DELTA)
+
+
 def verified_publisher_handoff(base,head,changes):
     """Return only paths proven by the existing Publisher capsule contract.
 
@@ -2356,9 +2495,13 @@ def find_baseline(root,current):
                 reconciliation_migration=is_repair_reconciliation_migration(
                     git("show",base+":"+rel),git("show",current["source_commit"]+":"+rel))
             verified_final_search_paths=frozenset()
+            verified_r498_paths=frozenset()
             if base==FINAL_SEARCH_544_BASE and any(rel==PUBLISHER_AUTH for _,rel in full_delta):
                 verified_handoff=reviewed_final_search_544_paths(base,current["source_commit"],full_delta,rid,artifacts)
                 verified_final_search_paths=FINAL_SEARCH_544_WEB_PATHS
+            elif base==R498_553_BASE and any(rel==PUBLISHER_AUTH for _,rel in full_delta):
+                verified_handoff=reviewed_r498_553_paths(base,current["source_commit"],full_delta,rid,artifacts)
+                verified_r498_paths=R498_553_WEB_PATHS
             else:
                 verified_handoff=verified_publisher_handoff(base,current["source_commit"],delta)
             r498_combined_paths=reviewed_r498_combined_code_paths(base,current["source_commit"],full_delta,rid,artifacts)
@@ -2396,7 +2539,7 @@ def find_baseline(root,current):
                               "source_sha":source,"reason":str(exc)}),flush=True)
             continue
         helper.fetch(root,"prior",rid,source,artifacts,allowed_events=("push","workflow_dispatch"))
-        return root/"prior",source,base,plan,verified_snow_paths,verified_a11_paths,verified_final_search_paths
+        return root/"prior",source,base,plan,verified_snow_paths,verified_a11_paths,verified_final_search_paths,verified_r498_paths
     raise ValueError("no compatible verified ancestor tree; explicit recovery required")
 
 def verify_baseline(prior,source):
@@ -2616,7 +2759,7 @@ def main():
     temp=Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)
     require(not temp.is_relative_to(ROOT),"unsafe runner directory")
     with tempfile.TemporaryDirectory(prefix="routine-publication-",dir=temp) as work:
-        prior,source,base,plan,verified_snow_paths,verified_a11_paths,verified_final_search_paths=find_baseline(Path(work),current)
+        prior,source,base,plan,verified_snow_paths,verified_a11_paths,verified_final_search_paths,verified_r498_paths=find_baseline(Path(work),current)
         tree,before,hard,historic=verify_baseline(prior,source)
         lane,delta=plan
         rows=[]
@@ -2627,7 +2770,7 @@ def main():
             rows,payloads,manifest=read_additions(base,delta,before)
             require(not set(payloads)&set(historic),"historical PDF overwrite forbidden")
             registry=merge_registry(before,rows,manifest)
-        asset_paths=projection_assets(delta[2],verified_snow_paths=verified_snow_paths,verified_a11_paths=verified_a11_paths,verified_final_search_paths=verified_final_search_paths)
+        asset_paths=projection_assets(delta[2],verified_snow_paths=verified_snow_paths,verified_a11_paths=verified_a11_paths,verified_final_search_paths=verified_final_search_paths,verified_r498_paths=verified_r498_paths)
         templates={rel:(ROOT/"web"/rel).read_bytes() for rel in (*TEMPLATES,*asset_paths)}
         for rel in asset_paths:
             require((ROOT/"web"/rel).is_file() and not (ROOT/"web"/rel).is_symlink(),
@@ -2672,7 +2815,7 @@ def main():
             current_docs=by_id(now)
             require(all(candidate_identity(current_docs[r["id"]])==candidate_identity(r) for r in rows),"new exact record changed")
             require(pdf_inventory(ROOT/"web")==expected,"surface update changed PDF bytes or inventory")
-            verify_projection_assets(ROOT/"web",templates,asset_paths,built=built,verified_final_search_paths=verified_final_search_paths)
+            verify_projection_assets(ROOT/"web",templates,asset_paths,built=built,verified_final_search_paths=verified_final_search_paths,verified_r498_paths=verified_r498_paths)
         verify_current()
         shutil.copyfile(ROOT/RECONCILIATION,ROOT/"web/data/pdf-reconciliation-report.json")
         for script in ("apply-justice-slalom-2026-10-12-case-links.mjs","prepare-md-english-build.mjs"):
