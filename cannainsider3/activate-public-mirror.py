@@ -259,6 +259,10 @@ def verify_live(previous_c,previous_u,delta,version,expected_revision=None,*,ver
         # Validate in workers, retaining neither PDF bytes nor historical PDFs.
         sync.parallel_reads(verify_pdf,[(host,prefix,m) for host in sync.HOSTS for m in delta for prefix in ("/","/web/")],workers=4)
     return len(c0)+len(delta)
+class DeterministicChronologyMismatch(ValueError):
+    """Authenticated-version chronology invariant failure, not propagation."""
+CHRONOLOGY_CONTRACT_EXIT=78
+
 @sync.timed("activation.transaction")
 def activate_transaction(active,deploy,readback,rollback_readback,guard,old,new,wait=time.sleep):
     # Recheck the control plane, not only lagging edge responses. Never
@@ -274,6 +278,10 @@ def activate_transaction(active,deploy,readback,rollback_readback,guard,old,new,
                 result=readback(new)
                 guard();require(active()==new,"production changed after readback")
                 return result
+            except DeterministicChronologyMismatch:
+                # The exact version was observed and its semantic contract failed.
+                # Roll back through the same guarded branch immediately; no repeat.
+                raise
             except Exception as e:
                 last=e;wait(5)
         raise ValueError("production readback failed: "+str(last))
@@ -313,6 +321,18 @@ def cli(args,cwd=None,env=None,timeout=180):
         if e.stderr:
             sys.stderr.buffer.write(e.stderr)
         raise
+def final_production_verifier_cli(args,cwd=None):
+    """Only the fixed, existing Node verifier may emit the typed failure code."""
+    require(len(args)>2 and str(args[0])=="node"
+            and Path(args[1]).name=="verify-cannainsider-production.mjs",
+            "unexpected final production verifier command")
+    try:
+        return cli(args,cwd=cwd)
+    except subprocess.CalledProcessError as e:
+        if e.returncode==CHRONOLOGY_CONTRACT_EXIT:
+            raise DeterministicChronologyMismatch("authenticated chronology semantic invariant failed") from e
+        raise
+
 ATTEMPT_WORKFLOW=".github/workflows/cannainsider-publish.yml"
 
 def trusted_attempt(run_id, run_attempt, expected_head):
@@ -2301,7 +2321,7 @@ def verify_scroll_assets(version,enabled,*,peer=None,reader=None):
         return {"host":host,"path":path,"method":method,"status":200 if enabled else 404,
                 "sha256":pin if enabled and method=="GET" else None,"version":version}
     proof=sync.parallel_reads(check,tasks,workers=4)
-    print("R8_1_SCROLL_ASSETS "+json.dumps(proof,sort_keys=True),flush=True)
+    print("R8_1_SCROLL_ASSETS "+json.dumps(proof,sort_keys=True),file=sys.stderr,flush=True)
 
 def verify_scroll_snapshot_aliases(version,descriptor,*,read=None,peer=None,reader=None):
     read=read_public if read is None else read
@@ -2331,7 +2351,7 @@ def verify_scroll_pdf(version,canonical,*,read=None):
         require(len(raw)==size and sha(raw)==pin and headers.get("Content-Type","").split(";",1)[0].strip().lower()=="application/pdf",
                 "R8.1 exact fixed PDF canary differs")
     sync.parallel_reads(check,list(sync.HOSTS),workers=2)
-    print("R8_1_SCROLL_PDF "+json.dumps({"version":version,"sha256":pin,"size":size,"hosts":list(sync.HOSTS)}),flush=True)
+    print("R8_1_SCROLL_PDF "+json.dumps({"version":version,"sha256":pin,"size":size,"hosts":list(sync.HOSTS)}),file=sys.stderr,flush=True)
 
 def verify_scroll_rollback(version,descriptor,*,read=None,peer=None):
     enabled=scroll_enabled(descriptor);read=read_public if read is None else read
@@ -4500,7 +4520,7 @@ def cloud_ci_plan(args):
                     if "slalom" in context:
                         verify_slalom_history(context["slalom"],capture_live_slalom(v,read=web_scoped_read),delta)
                     output=tmp/("final-"+uuid.uuid4().hex+".json")
-                    cli(["node",args.checkout.resolve()/"scripts/verify-cannainsider-production.mjs",
+                    final_production_verifier_cli(["node",args.checkout.resolve()/"scripts/verify-cannainsider-production.mjs",
                          oldfile,newfile,prior_receipt["target_sha"],target,output,
                          *(["--web-only"] if web_only else []),
                          *(["--chronology-context"] if context_chronology_expected(args.checkout.resolve(),next_editorial) else [])],cwd=args.checkout.resolve())

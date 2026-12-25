@@ -2122,6 +2122,25 @@ class GlobalScrollReadbackTests(unittest.TestCase):
                     a.verify_live_explorer_html(self.host,"/explorer/",self.raw,bad,self.headers,global_scroll=True)
         with self.assertRaises(ValueError):
             a.verify_live_explorer_html(self.host,"/explorer/",self.raw,prefix+mark+self.end,self.headers)
+    def test_recovery_stdout_is_single_json_after_scroll_proofs(self):
+        from contextlib import redirect_stdout,redirect_stderr
+        raw=b"scroll fixture";pin=a.sha(raw);mime="text/javascript"
+        path="/fixture.js";canary=doc("scroll-receipt");pdf=b"%PDF-1.4 scroll-receipt"
+        pub=canary["public"]
+        def read(host,path,method,version,status,*,peer=None):
+            return (raw if method=="GET" else b""),{"X-CannaInsider-Version":version,
+                "Content-Type":mime,"Content-Length":str(len(raw)),"X-Content-Type-Options":"nosniff"}
+        def pdf_read(host,path,version):
+            return pdf,{"Content-Type":"application/pdf","X-CannaInsider-Version":version}
+        out,diagnostics=io.StringIO(),io.StringIO()
+        with patch.object(a,"SCROLL_ASSETS",{path:(pin,len(raw),mime)}),patch.object(
+            a,"SCROLL_PDF_SAMPLE",(canary["id"],"/"+pub["pdf"],pub["sha256"],len(pdf))),redirect_stdout(out),redirect_stderr(diagnostics):
+            a.verify_scroll_assets(NEW,True,reader=read)
+            a.verify_scroll_pdf(NEW,reg(canary),read=pdf_read)
+            print(json.dumps({"status":"published","runtime_version":NEW}))
+        self.assertEqual(json.loads(out.getvalue()),{"status":"published","runtime_version":NEW})
+        self.assertIn("R8_1_SCROLL_ASSETS ",diagnostics.getvalue())
+        self.assertIn("R8_1_SCROLL_PDF ",diagnostics.getvalue())
     def test_exact_current_resource_pins_and_HEAD(self):
         import subprocess
         module=(HERE/"global-scroll.mjs").as_uri()
@@ -2260,5 +2279,37 @@ class BoundedEditorialParallelReadbackTests(unittest.TestCase):
             a.editorial_readback(probes,NEW,descriptor,read=read)
         self.assertEqual(stats["active"],0)
 
+
+class DeterministicChronologyRetryTests(unittest.TestCase):
+    def test_exact_semantic_failure_rolls_back_after_one_read(self):
+        state=[OLD];deployments=[];reads=[];waits=[];rollbacks=[]
+        def deploy(v):deployments.append(v);state[0]=v
+        def readback(v):
+            reads.append(v)
+            raise a.DeterministicChronologyMismatch("fixture")
+        with self.assertRaisesRegex(ValueError,"previous version restored and verified"):
+            a.activate_transaction(lambda:state[0],deploy,readback,rollbacks.append,lambda:None,OLD,NEW,waits.append)
+        self.assertEqual(deployments,[NEW,OLD])
+        self.assertEqual(reads,[NEW]);self.assertEqual(waits,[])
+        self.assertEqual(rollbacks,[OLD]);self.assertEqual(state[0],OLD)
+    def test_transient_failures_still_use_existing_bounded_retries(self):
+        state=[OLD];reads=[];waits=[]
+        def deploy(v):state[0]=v
+        def readback(v):
+            reads.append(v)
+            if len(reads)<3:raise TimeoutError("fixture")
+            return "verified"
+        result=a.activate_transaction(lambda:state[0],deploy,readback,lambda _:self.fail("rollback"),lambda:None,OLD,NEW,waits.append)
+        self.assertEqual(result,"verified");self.assertEqual(reads,[NEW]*3);self.assertEqual(waits,[5,5])
+    def test_exit_code_only_for_exact_final_verifier(self):
+        import subprocess
+        cmd=["node","/test/scripts/verify-cannainsider-production.mjs","prior","target","x"]
+        with patch.object(a,"cli",side_effect=subprocess.CalledProcessError(78,cmd)):
+            with self.assertRaises(a.DeterministicChronologyMismatch):a.final_production_verifier_cli(cmd)
+        with patch.object(a,"cli",side_effect=subprocess.CalledProcessError(1,cmd)):
+            with self.assertRaises(subprocess.CalledProcessError):a.final_production_verifier_cli(cmd)
+        with patch.object(a,"cli") as mock:
+            with self.assertRaisesRegex(ValueError,"unexpected final production verifier command"):a.final_production_verifier_cli(["node","other.mjs","fixture"])
+        mock.assert_not_called()
 
 if __name__=="__main__":unittest.main()
