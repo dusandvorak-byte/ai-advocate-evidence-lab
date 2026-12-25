@@ -1,207 +1,39 @@
 {
   "documents": [
     {
-      "author_cs": "Ministerstvo kultury",
-      "author_en": "Ministry of Culture",
-      "document_type": "state_record_attachment",
-      "id": "doc-cz-mk-2015-12-02-mk-73197-2015-oc",
-      "institution_id": "CZ-MK",
-      "issue_date": "2015-12-02",
-      "parent_document_id": "doc-cz-2026-11-27-mk-74550-2026-socns",
+      "author_cs": "Mgr. Dušan Dvořák",
+      "author_en": "Mgr. Dušan Dvořák",
+      "document_type": "appeal",
+      "id": "doc-cz-dec25-a-04-24f1ac0162a6",
+      "institution_id": "CZ-MSP",
+      "issue_date": "2026-12-22",
+      "justice_slalom": {
+        "recipients": [
+          {
+            "institution_id": "CZ-MSP",
+            "role": "primary"
+          }
+        ]
+      },
       "public": {
-        "approval_receipt": "Authenticated owner authorization for exact public PDF SHA-256 062eb8434c118d36af466cc66f6a80e30f42de248b19fda8cef19c96458c7fff and exact Czech/English reviewed metadata SHA-256 a834a3b3f73f731e16917c4fedec1d4f703bc32af2e3f756d03b5ab2d0868f31; conditional approval after successful audit, satisfied by authenticated audit run 51600186852. Compatible authenticated bound private structural receipt and individual contextual review; original source preserved. No independent delivery, trusted signing-time or prior production readback asserted.",
-        "pdf": "documents/2026-11-27/mk-74550-2026-priloha-mk-73197-2015-oc.pdf",
-        "public_copy_note": "Bitově totožný dodaný archivní PDF soubor sdělení ze dne 2. 12. 2015, dohledaný ve skupině příloh MK 74550/2026 SOCNS. Ministerstvo v něm rozlišuje svobodu vyznání a registraci církví/náboženských společností. Historická adresa podatelny není potvrzením aktuálního kontaktu. Nejde o ověřený kryptografický podpis ani o doklad samostatného doručení.",
-        "sha256": "062eb8434c118d36af466cc66f6a80e30f42de248b19fda8cef19c96458c7fff",
-        "source_original_sha256": "062eb8434c118d36af466cc66f6a80e30f42de248b19fda8cef19c96458c7fff",
-        "source_public_page_count": 3,
-        "source_public_size_bytes": 122193,
+        "approval_receipt": "Authenticated owner selected the exact 205922-byte final VONS PDF on 2026-12-25 and instructed publication; SHA-256 24f1ac0162a6211974d20150c6fdba3a435ee127fa87c9036579231d65bb3f42. Authenticated isolated private structural run 51817433593 passed; compatible bound receipt, eight pages individually context-reviewed, three HTTPS links reviewed; no cryptographic signature asserted. Original bytes preserved.",
+        "pdf": "documents/2026-12-22/msp-898-2026-op-osv-17-rozklad.pdf",
+        "public_copy_note": "Bitově totožný dodaný finální PDF export ze dne 22. 12. 2026. Listina je rozkladem proti rozhodnutí MSp, nikoli rozhodnutím nebo důkazem doručení. Uváděné číslo jednací patří napadenému rozhodnutí.",
+        "sha256": "24f1ac0162a6211974d20150c6fdba3a435ee127fa87c9036579231d65bb3f42",
+        "source_original_sha256": "24f1ac0162a6211974d20150c6fdba3a435ee127fa87c9036579231d65bb3f42",
+        "source_public_page_count": 8,
+        "source_public_size_bytes": 205922,
         "verification_status": "published"
       },
       "received_date": null,
-      "reference": "MK 73197/2015 OC",
-      "relations": [
-        {
-          "target_id": "doc-cz-2026-11-27-mk-74550-2026-socns",
-          "type": "priloha_k"
-        }
-      ],
-      "submission_side": "incoming_from_state_or_public_institution",
-      "submission_side_basis": "official_parent_attachment_description_and_recovered_source_packet",
-      "timeline_date": "2026-11-27",
-      "timeline_date_basis": "parent_document_issue_date",
-      "title_en": "Ministry of Culture – response about the proposed prohibition of Islam and registration of the Centre of Muslim Communities (attachment to MK 74550/2026)",
-      "user_title": "Ministerstvo kultury – sdělení k dotazu na zákaz islámu a registraci Ústředí muslimských obcí (příloha MK 74550/2026)"
-    },
-    {
-      "author_cs": "Ministerstvo kultury",
-      "author_en": "Ministry of Culture",
-      "document_type": "state_record_attachment",
-      "id": "doc-cz-mk-2013-07-23-mk-34460-2013-oc",
-      "institution_id": "CZ-MK",
-      "issue_date": "2013-07-23",
-      "parent_document_id": "doc-cz-2026-11-27-mk-74550-2026-socns",
-      "public": {
-        "approval_receipt": "Authenticated owner authorization for exact public PDF SHA-256 185800c980cb925e811245eb8f8cf81a0ebf2502571d2d609935defae5d72fb3 and exact Czech/English reviewed metadata SHA-256 a834a3b3f73f731e16917c4fedec1d4f703bc32af2e3f756d03b5ab2d0868f31; conditional approval after successful audit, satisfied by authenticated audit run 51600186852. Compatible authenticated bound private structural receipt and individual contextual review; original source preserved. No independent delivery, trusted signing-time or prior production readback asserted.",
-        "pdf": "documents/2026-11-27/mk-74550-2026-priloha-mk-34460-2013-oc.pdf",
-        "public_copy_note": "Bitově totožný dodaný archivní PDF soubor sdělení ze dne 23. 7. 2013, dohledaný ve skupině příloh MK 74550/2026 SOCNS; původní zakrytí obsažené již v dodaném souboru zůstává beze změny. Ministerstvo sděluje, že nezahajuje řízení o zrušení registrace. Historická adresa podatelny není potvrzením aktuálního kontaktu. Datum samostatného doručení ani kryptograficky podepsaný originál nejsou doloženy.",
-        "sha256": "185800c980cb925e811245eb8f8cf81a0ebf2502571d2d609935defae5d72fb3",
-        "source_original_sha256": "185800c980cb925e811245eb8f8cf81a0ebf2502571d2d609935defae5d72fb3",
-        "source_public_page_count": 2,
-        "source_public_size_bytes": 124868,
-        "verification_status": "published"
-      },
-      "received_date": null,
-      "reference": "MK 34460/2013 OC",
-      "relations": [
-        {
-          "target_id": "doc-cz-2026-11-27-mk-74550-2026-socns",
-          "type": "priloha_k"
-        }
-      ],
-      "submission_side": "incoming_from_state_or_public_institution",
-      "submission_side_basis": "official_parent_attachment_description_and_recovered_source_packet",
-      "timeline_date": "2026-11-27",
-      "timeline_date_basis": "parent_document_issue_date",
-      "title_en": "Ministry of Culture – response to the submission seeking cancellation of registration of the Orthodox Church in the Czech Lands (attachment to MK 74550/2026)",
-      "user_title": "Ministerstvo kultury – sdělení k podnětu ke zrušení registrace Pravoslavné církve v českých zemích (příloha MK 74550/2026)"
-    },
-    {
-      "author_cs": "Ministerstvo kultury",
-      "author_en": "Ministry of Culture",
-      "document_type": "state_record_attachment",
-      "id": "doc-cz-mk-2026-06-09-mk-34571-2026-socns",
-      "institution_id": "CZ-MK",
-      "issue_date": "2026-06-09",
-      "parent_document_id": "doc-cz-2026-11-27-mk-74550-2026-socns",
-      "public": {
-        "approval_receipt": "Authenticated owner authorization for exact public PDF SHA-256 3aa1042953f77620ccc40615665f0f52441c1d28ee6ac3be28f503c8b4e9e291 and exact Czech/English reviewed metadata SHA-256 a834a3b3f73f731e16917c4fedec1d4f703bc32af2e3f756d03b5ab2d0868f31; conditional approval after successful audit, satisfied by authenticated audit run 51600186852. Compatible authenticated bound private structural receipt and individual contextual review; original source preserved. No independent delivery, trusted signing-time or prior production readback asserted.",
-        "pdf": "documents/2026-11-27/mk-74550-2026-priloha-mk-34571-2026-socns-verna-kopie.pdf",
-        "public_copy_note": "Věrná vizuální a textová veřejná kopie dodaného archivního skenu sdělení ze dne 9. 6. 2026, dohledaného ve skupině příloh MK 74550/2026 SOCNS; totožné zobrazení, OCR, obrazová data a původní zakrytí. Odstraněny pouze technické nefunkční podpisové struktury a nepřístupný odkaz; obsah listiny beze změny. Elektronický podpis se na tuto kopii nevztahuje; jeho platnost v dodaném transformovaném souboru není doložena. Ministerstvo sděluje svůj závěr, nikoli pravomocné rozhodnutí o jednotlivci. Datum samostatného doručení nedoloženo.",
-        "sha256": "3aa1042953f77620ccc40615665f0f52441c1d28ee6ac3be28f503c8b4e9e291",
-        "source_original_sha256": "153f2fba31db8ee8a4e6edb95a7ae80a425bdd3cc9b4d9b963a1b931ab51c3da",
-        "source_public_page_count": 2,
-        "source_public_size_bytes": 1245706,
-        "verification_status": "published"
-      },
-      "received_date": null,
-      "reference": "MK 34571/2026 SOCNS",
-      "relations": [
-        {
-          "target_id": "doc-cz-2026-11-27-mk-74550-2026-socns",
-          "type": "priloha_k"
-        }
-      ],
-      "submission_side": "incoming_from_state_or_public_institution",
-      "submission_side_basis": "official_parent_attachment_description_and_recovered_source_packet",
-      "timeline_date": "2026-11-27",
-      "timeline_date_basis": "parent_document_issue_date",
-      "title_en": "Ministry of Culture – response to the proposal to cancel registration of the Roman Catholic Church and confessional secrecy (attachment to MK 74550/2026)",
-      "user_title": "Ministerstvo kultury – sdělení k návrhu na zrušení registrace Římskokatolické církve a zpovědnímu tajemství (příloha MK 74550/2026)"
-    },
-    {
-      "author_cs": "Ministerstvo kultury",
-      "author_en": "Ministry of Culture",
-      "document_type": "state_record_attachment",
-      "id": "doc-cz-mk-2025-10-10-mk-81797-2025-socns",
-      "institution_id": "CZ-MK",
-      "issue_date": "2025-10-10",
-      "parent_document_id": "doc-cz-2026-11-27-mk-74550-2026-socns",
-      "public": {
-        "approval_receipt": "Authenticated owner authorization for exact public PDF SHA-256 0a7dcb3f0ddd4c0b7a9ed81bfd0e84933b4963bcf471f8a48ee224cd9d9b97a9 and exact Czech/English reviewed metadata SHA-256 a834a3b3f73f731e16917c4fedec1d4f703bc32af2e3f756d03b5ab2d0868f31; conditional approval after successful audit, satisfied by authenticated audit run 51600186852. Compatible authenticated bound private structural receipt and individual contextual review; original source preserved. No independent delivery, trusted signing-time or prior production readback asserted.",
-        "pdf": "documents/2026-11-27/mk-74550-2026-priloha-mk-81797-2025-socns-verna-kopie.pdf",
-        "public_copy_note": "Věrná vizuální a textová veřejná kopie dodaného archivního skenu sdělení ze dne 10. 10. 2025, dohledaného ve skupině příloh MK 74550/2026 SOCNS; totožné zobrazení, OCR, obrazová data a původní zakrytí. Odstraněny pouze technické nefunkční podpisové struktury a nepřístupný odkaz; obsah listiny beze změny. Elektronický podpis se na tuto kopii nevztahuje; jeho platnost v dodaném transformovaném souboru není doložena. Závěry jsou výslovně závěry ministerstva a v něm citovaného posudku. Datum samostatného doručení nedoloženo.",
-        "sha256": "0a7dcb3f0ddd4c0b7a9ed81bfd0e84933b4963bcf471f8a48ee224cd9d9b97a9",
-        "source_original_sha256": "245d7b21d1b86a5bb07d923e07060ab4de2e44db58722dca324cd10f61491b3b",
-        "source_public_page_count": 2,
-        "source_public_size_bytes": 1221847,
-        "verification_status": "published"
-      },
-      "received_date": null,
-      "reference": "MK 81797/2025 SOCNS",
-      "relations": [
-        {
-          "target_id": "doc-cz-2026-11-27-mk-74550-2026-socns",
-          "type": "priloha_k"
-        }
-      ],
-      "submission_side": "incoming_from_state_or_public_institution",
-      "submission_side_basis": "official_parent_attachment_description_and_recovered_source_packet",
-      "timeline_date": "2026-11-27",
-      "timeline_date_basis": "parent_document_issue_date",
-      "title_en": "Ministry of Culture – response to the submission seeking cancellation of registration of the Josef Zezulka Community (attachment to MK 74550/2026)",
-      "user_title": "Ministerstvo kultury – sdělení k podnětu ke zrušení registrace Společenství Josefa Zezulky (příloha MK 74550/2026)"
-    },
-    {
-      "author_cs": "Ministerstvo kultury",
-      "author_en": "Ministry of Culture",
-      "document_type": "state_record_attachment",
-      "id": "doc-cz-mk-2015-04-21-mk-26464-2015-oc",
-      "institution_id": "CZ-MK",
-      "issue_date": "2015-04-21",
-      "parent_document_id": "doc-cz-2026-11-27-mk-74550-2026-socns",
-      "public": {
-        "approval_receipt": "Authenticated owner authorization for exact public PDF SHA-256 37adb2b5623ad29f40cc6e2f6b2ba38cdd6cbee3b9467f8f7f5bf8511ab3c209 and exact Czech/English reviewed metadata SHA-256 a834a3b3f73f731e16917c4fedec1d4f703bc32af2e3f756d03b5ab2d0868f31; conditional approval after successful audit, satisfied by authenticated audit run 51600186852. Compatible authenticated bound private structural receipt and individual contextual review; original source preserved. No independent delivery, trusted signing-time or prior production readback asserted.",
-        "pdf": "documents/2026-11-27/mk-74550-2026-priloha-mk-26464-2015-oc-verna-kopie.pdf",
-        "public_copy_note": "Věrná vizuální a textová veřejná kopie dodaného archivního skenu sdělení ze dne 21. 4. 2015, dohledaného ve skupině příloh MK 74550/2026 SOCNS; totožné zobrazení, OCR, obrazová data a původní zakrytí. Odstraněna pouze technická nefunkční podpisová struktura; obsah listiny beze změny. Elektronický podpis se na tuto kopii nevztahuje; jeho platnost v dodaném transformovaném souboru není doložena. Totožnost adresáta a dotčená církev nejsou v listině doloženy. Datum samostatného doručení nedoloženo.",
-        "sha256": "37adb2b5623ad29f40cc6e2f6b2ba38cdd6cbee3b9467f8f7f5bf8511ab3c209",
-        "source_original_sha256": "d7f0719fd304abc5d3b9bd0648b38deea42d4c87713ddda4f0330f3a97b42de8",
-        "source_public_page_count": 1,
-        "source_public_size_bytes": 1028005,
-        "verification_status": "published"
-      },
-      "received_date": null,
-      "reference": "MK 26464/2015 OC",
-      "relations": [
-        {
-          "target_id": "doc-cz-2026-11-27-mk-74550-2026-socns",
-          "type": "priloha_k"
-        }
-      ],
-      "submission_side": "incoming_from_state_or_public_institution",
-      "submission_side_basis": "official_parent_attachment_description_and_recovered_source_packet",
-      "timeline_date": "2026-11-27",
-      "timeline_date_basis": "parent_document_issue_date",
-      "title_en": "Ministry of Culture – response about state competence and church autonomy (attachment to MK 74550/2026)",
-      "user_title": "Ministerstvo kultury – odpověď ke státní působnosti a církevní autonomii (příloha MK 74550/2026)"
-    },
-    {
-      "author_cs": "Ministerstvo vnitra",
-      "author_en": "Ministry of the Interior",
-      "case_ids": [
-        "case-cz-mv-infz-ganja-for-all-animals"
-      ],
-      "document_type": "state_record",
-      "english_summary": "On 12 October 2026, the Ministry of the Interior extended by ten days the time limit for the remitted information request.",
-      "evidence_note": "Sdělení MV o prodloužení lhůty o 10 dnů podle InfZ, na základě předchozího rozhodnutí ministra vnitra ze dne 7. října 2026.",
-      "id": "doc-cz-mv-2026-10-12-mv-127234-6-obp-2026",
-      "institution_id": "CZ-MV",
-      "issue_date": "2026-10-12",
-      "public": {
-        "approval_receipt": "Authenticated owner authorization for exact public PDF SHA-256 913bcdf7ae3cc5f6c822ac083688bda3030cbe738d915172f5b7afaebd1a44a1 and exact Czech/English reviewed metadata SHA-256 a834a3b3f73f731e16917c4fedec1d4f703bc32af2e3f756d03b5ab2d0868f31; conditional approval after successful audit, satisfied by authenticated audit run 51600186852. Compatible authenticated bound private structural receipt and individual contextual review; original source preserved. No independent delivery, trusted signing-time or prior production readback asserted.",
-        "pdf": "documents/report-04082026-010/120-mv-127234-6-obp-2026-2026-10-12.pdf",
-        "public_copy_note": "Bitově totožný dodaný PDF originál sdělení ze dne 12. 10. 2026. Samostatně ověřena integrita elektronického podpisu, certifikační řetězec a aktuální revokace dne 24. 12. 2026. Důvěryhodný čas podpisu ani právní účinek podpisu nejsou tímto ověřením doloženy. Původní institucionální HTTPS odkaz zachován; datum doručení nedoloženo.",
-        "sha256": "913bcdf7ae3cc5f6c822ac083688bda3030cbe738d915172f5b7afaebd1a44a1",
-        "source_original_page_count": 1,
-        "source_original_sha256": "913bcdf7ae3cc5f6c822ac083688bda3030cbe738d915172f5b7afaebd1a44a1",
-        "source_original_size_bytes": 189582,
-        "source_public_page_count": 1,
-        "source_public_size_bytes": 189582,
-        "verification_status": "published"
-      },
-      "received_date": null,
-      "recipient_id": "CZ-GFAA",
-      "reference": "MV-127234-6/OBP-2026",
-      "relations": [
-        {
-          "target_id": "doc-cz-mv-2026-10-07-mv-134798-4-so-2026",
-          "type": "navazuje_na"
-        }
-      ],
-      "submission_side": "incoming_from_state_or_public_institution",
-      "submission_side_basis": "explicit_document_authorship",
-      "title_en": "Ministry of the Interior – extension of the time limit by ten days",
-      "user_title": "Ministerstvo vnitra prodloužilo lhůtu o 10 dnů"
+      "reference": "Proti MSP-898/2026-OP-OSV/17",
+      "relations": [],
+      "submission_side": "outgoing_from_user_or_alliance",
+      "submission_side_basis": "Autor, adresát a rozklad doloženy na první straně listiny.",
+      "timeline_date": "2026-12-22",
+      "timeline_date_basis": "Datum listiny doloženo na první straně. Odeslání v témže dni uvedl autor, nezávislé doručení není doloženo.",
+      "title_en": "Administrative appeal against partial refusal of an information request – MSP-898/2026-OP-OSV/17",
+      "user_title": "Rozklad proti částečnému odmítnutí žádosti o informace – MSP-898/2026-OP-OSV/17"
     }
   ],
   "schema_version": 1
