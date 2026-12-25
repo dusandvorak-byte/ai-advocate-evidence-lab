@@ -8,6 +8,35 @@ def load(name,file):
     s=importlib.util.spec_from_file_location(name,file);m=importlib.util.module_from_spec(s);s.loader.exec_module(m);return m
 p=load('payload',HERE/'editorial-retained-payload.py');f=load('final_search',HERE/'editorial-final-search-contract.py');cap=load('publisher_capsule',HERE.parent/'ops/release-pipeline/publisher_capsule.py')
 class FinalSearchTransport(unittest.TestCase):
+    def test_trusted_push_router_loads_only_immutable_parent_contract(self):
+        import os,re,subprocess,tempfile,textwrap
+        from unittest.mock import patch
+        workflow=(HERE.parent/'.github/workflows/trusted-pdf-shard-diagnostic.yml').read_text()
+        start=workflow.index("          successor_push=False\n")
+        end=workflow.index("          date_push=False",start)
+        route=textwrap.dedent(workflow[start:end])
+        with tempfile.TemporaryDirectory() as work:
+            repo=Path(work)
+            def git(*args):
+                return subprocess.check_output(['git','-C',str(repo),*args],stderr=subprocess.DEVNULL,timeout=20).decode().strip()
+            git('init','-q');git('config','user.name','Synthetic fixture');git('config','user.email','fixture@example.invalid')
+            for name in ('editorial-retained-successor.py','editorial-final-search-contract.py'):
+                path=repo/'cannainsider3'/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes((HERE/name).read_bytes())
+            git('add','.');git('commit','-qm','trusted synthetic parent');before=git('rev-parse','HEAD')
+            intent={'schema':f.SCHEMA,'base_sha':before,'prior_receipt_mode':f.HTML19_MODE,'prior_receipt_run':8,
+                    'prior_receipt_sha256':'5'*64,'prior_worker_version':f.VERSION,'prior_release_sha':'b'*40}
+            path=repo/f.INTENT;path.parent.mkdir(parents=True,exist_ok=True);path.write_text(json.dumps(intent))
+            # The proposed checkout must NEVER execute to decide its own bypass.
+            (repo/'cannainsider3/editorial-final-search-contract.py').write_text('raise AssertionError("untrusted contract executed")')
+            git('add','.');git('commit','-qm','unapproved source fixture');after=git('rev-parse','HEAD')
+            ns={'os':os,'re':re,'subprocess':subprocess,'hashlib':hashlib,'before':before,'after':after}
+            here=Path.cwd()
+            try:
+                os.chdir(repo)
+                with patch.dict(os.environ,{'GITHUB_EVENT_NAME':'push'}):
+                    exec(compile(route,'synthetic-review-router','exec'),ns)
+            finally:os.chdir(here)
+            self.assertFalse(ns['successor_push'])
     def test_exact_inventory_and_capacity(self):
         self.assertEqual(set(f.PRIOR),set(p.HOME_LAYOUT_PATHS));self.assertEqual(set(f.TARGET),set(p.SITE_SEARCH_PATHS));self.assertEqual(set(f.TARGET)-set(f.PRIOR),{'site-search.js'});self.assertEqual(len(f.SOURCE_PINS),23);self.assertEqual(len(f.RUNTIME_PINS),4)
         n=sum(x['size'] for k,x in f.TARGET.items() if k not in (p.COVER_PATH,p.CATALOG_PATH));self.assertEqual(n,2092162);self.assertEqual(p.TOTAL-n,4990)
