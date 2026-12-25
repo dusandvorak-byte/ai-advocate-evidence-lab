@@ -49,6 +49,7 @@ const stateMeaning=new Set(['DIRECT_DECISION','DIRECT_RESPONSE','DIRECT_RESPONSE
 const ownMeaning=new Set(['PROCEDURAL_REPLY','PROCEDURAL_SUPPLEMENT','REMEDY_SUPPLEMENT','SUPERVISORY_REQUEST','FORMAL_REMEDY','JUDICIAL_CHALLENGE','PROCEDURAL_COMPLAINT','OBJECTION_TO_HANDLING','EVIDENCE_CONTEXT']);
 const IN='incoming_from_state_or_public_institution',OUT='outgoing_from_user_or_alliance';
 export function relationEvidenceLabel(source,type,target,lang=globalThis.location?.search&&new URLSearchParams(globalThis.location.search).get('lang')==='en'?'en':'cs'){
+ if(type==='priloha_k'&&source?.technicalPart&&source.technicalPart.parent===target?.id)return lang==='en'?'technical part of one source document':'technická část jedné zdrojové listiny';
  // A continuation is not automatically a response or legal remedy.
  if(type==='navazuje_na'&&lang==='en')return 'follows up on';
  const state=source?.submissionSide===IN&&target?.submissionSide===OUT?source:target?.submissionSide===IN&&source?.submissionSide===OUT?target:null;
@@ -89,12 +90,13 @@ export function publicationEvidence(doc){
 // file/reference/date nor archive position creates a parent-child relationship.
 export function attachmentContext(doc,docs){
  const byId=new Map(docs.filter(d=>!d.releaseExcluded).map(d=>[d.id,d]));
+ const sameTechnical=(a,b)=>a?.technicalPart&&a.technicalPart.parent===b?.technicalPart?.parent;
  const attachment=d=>['state_record_attachment','user_submission_attachment'].includes(d.kind);
  const parentsOf=d=>{
   if(!attachment(d))return [];
   const ids=new Set((d.registerLinks??[]).filter(r=>r.type==='priloha_k').map(r=>r.target));
   if(d.attachmentParent)ids.add(d.attachmentParent);
-  return [...ids].filter(id=>id!==d.id&&byId.has(id));
+  return [...ids].filter(id=>id!==d.id&&byId.has(id)&&!sameTechnical(d,byId.get(id)));
  };
  return {parents:parentsOf(doc).map(id=>byId.get(id)),children:[...byId.values()].filter(d=>d.id!==doc.id&&parentsOf(d).includes(doc.id))};
 }
@@ -111,6 +113,7 @@ export function evidenceRelations(doc,docs){
 export function graphProjection(center,docs,context=false){
  const byId=new Map(docs.map(x=>[x.id,x])), byOther=new Map(), missing=[];
  const add=(source,type,target)=>{
+  if(type==='priloha_k'&&byId.get(source)?.technicalPart?.parent===target)return;
   const outgoing=source===center.id, otherId=outgoing?target:source;
   const e={source,type,target,direction:outgoing?'outgoing':'incoming',label:relationEvidenceLabel(byId.get(source),type,byId.get(target))};
   if(!byId.has(otherId)){missing.push(e);return;}
@@ -123,7 +126,7 @@ export function graphProjection(center,docs,context=false){
  const explicit=new Set(byOther.keys());
  for(const item of byOther.values())item.label=item.edges.map(e=>e.direction==='incoming'?'tato listina → '+e.label+' → výchozí listina':'výchozí listina → '+e.label+' → tato listina').join('; ');
  if(context)for(const d of docs){
-  if(d.id===center.id||explicit.has(d.id))continue;
+  if(d.id===center.id||explicit.has(d.id)||(center.technicalPart&&center.technicalPart.parent===d.technicalPart?.parent))continue;
   const ids=(center.caseIds??[]).filter(id=>(d.caseIds??[]).includes(id));
   const sharedRef=center.group&&d.group===center.group?center.group:(center.reference&&d.reference===center.reference?center.reference:null);
   if(ids.length||sharedRef)byOther.set(d.id,{doc:d,mode:'reference',edges:[],label:[ids.length?'společné kanonické členství: '+ids.join(', '):'',sharedRef?'společná značka: '+sharedRef:''].filter(Boolean).join('; ')});
@@ -132,4 +135,9 @@ export function graphProjection(center,docs,context=false){
 }
 
 const graphEsc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// One shared component for exact technical composition; no actor inference.
+export function technicalPartsHtml(doc,lang='cs'){
+ const g=doc.technicalPart;if(!g)return '';const t=(cs,en)=>lang==='en'?en:cs;
+ return '<details data-technical-parts><summary>'+t('6 technických částí · 107 stran jednoho podání','6 technical parts · one 107-page submission')+'</summary><p>'+t('Nejde o samostatná podání ani nové procesní přílohy; odeslání a doručení nedoloženo.','Not separate filings or new procedural annexes; dispatch and delivery unverified.')+'</p><ul>'+g.parts.map(p=>'<li data-archive-id="'+graphEsc(p.id)+'"><button type="button" class="doc-title" data-doc="'+graphEsc(p.id)+'">'+t('Část ','Part ')+p.number+' · '+t('původní strany ','source pages ')+p.first+'–'+p.last+'</button> · <a href="'+graphEsc(p.pdf)+'" target="_blank" rel="noopener noreferrer">PDF</a></li>').join('')+'</ul></details>';
+}
 export function renderGraphEdge(e){return '<li data-edge-source="'+graphEsc(e.source)+'" data-edge-type="'+graphEsc(e.type)+'" data-edge-target="'+graphEsc(e.target)+'">'+graphEsc(e.source)+' → '+graphEsc(e.label)+' ['+graphEsc(e.type)+'] → '+graphEsc(e.target)+'</li>';}

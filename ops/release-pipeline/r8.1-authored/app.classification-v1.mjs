@@ -1,7 +1,7 @@
 import {acquire,institutionDisplay,classificationSummary,purposeSummary} from './registry.mjs';
 import {acquireThematic,renderThematic,mountThematicFilters,renderCanonicalArchive,renderCanonicalCases,renderCaseChronology,projectCaseChronology,renderV5Story,storyProjection,canonicalCaseCatalog,searchOverview,normalizeSearch,acquireArticleIndex,searchArticles,reviewedPartyContext} from './thematic.mjs';
 import {cards, articles, projectCard} from './case-cards.mjs';
-import {evidenceType, evidenceDirection, evidenceRelations, publicationEvidence, graphProjection, renderGraphEdge, attachmentContext} from './document-evidence.mjs';
+import {evidenceType, evidenceDirection, evidenceRelations, publicationEvidence, graphProjection, renderGraphEdge, attachmentContext, technicalPartsHtml} from './document-evidence.mjs';
 const SEARCH_LANG=new URL(location.href).searchParams.get('lang')==='en'?'en':'cs';
 const searchText=(cs,en)=>SEARCH_LANG==='en'?en:cs;
 const namedInstitution=d=>institutionDisplay(d,SEARCH_LANG);
@@ -104,7 +104,7 @@ function renderGraph(){
  const items=projection.items.sort((a,b)=>(a.doc[field]??'9999').localeCompare(b.doc[field]??'9999')||a.doc.id.localeCompare(b.doc.id));
 
  const out=items.map(x=>'<li class="spoke '+x.mode+'"><span class="stem" aria-hidden="true"></span><div class="spoke-content"><div class="spoke-meta"><time>'+esc(field==='date'?displayDate(x.doc):fmt(x.doc[field]))+'</time><span>'+esc(x.label)+'</span></div>'+graphNode(x.doc)+(x.edges.length?'<ul class="relation-edges">'+x.edges.map(renderGraphEdge).join('')+'</ul>':'')+'</div></li>').join('');
- $('graphNetwork').innerHTML='<div class="center-node"><p>STŘEDOVÁ LISTINA · '+esc(field==='date'?displayDate(center):fmt(center[field]))+'</p>'+graphNode(center)+'</div>'+(out?'<ul class="spokes">'+out+'</ul>':'<p class="graph-empty">Pro tuto listinu se v registru nezobrazila žádná další zaznamenaná vazba. To neznamená, že vazba neexistuje.</p>')+(projection.missing.length?'<div class="sourcebox"><strong>Evidované vazby s nedostupným cílem</strong><ul class="relation-edges">'+projection.missing.map(renderGraphEdge).join('')+'</ul><p>Cílový záznam není v načteném veřejném registru.</p></div>':'');
+ $('graphNetwork').innerHTML='<div class="center-node"><p>STŘEDOVÁ LISTINA · '+esc(field==='date'?displayDate(center):fmt(center[field]))+'</p>'+graphNode(center)+partList(center)+'</div>'+(out?'<ul class="spokes">'+out+'</ul>':'<p class="graph-empty">Pro tuto listinu se v registru nezobrazila žádná další zaznamenaná vazba. To neznamená, že vazba neexistuje.</p>')+(projection.missing.length?'<div class="sourcebox"><strong>Evidované vazby s nedostupným cílem</strong><ul class="relation-edges">'+projection.missing.map(renderGraphEdge).join('')+'</ul><p>Cílový záznam není v načteném veřejném registru.</p></div>':'');
  $('graphTimeline').innerHTML=[...items,{doc:center,label:'středová listina'}].sort((a,b)=>(a.doc[field]??'9999').localeCompare(b.doc[field]??'9999')||a.doc.id.localeCompare(b.doc.id)).map(x=>'<li>'+esc(field==='date'?displayDate(x.doc):fmt(x.doc[field]))+' · '+esc(x.doc.title)+' <small>('+esc(x.label)+')</small></li>').join('');
 }
 fillOptions('graphDoc', DOCS.map(d=>[d.id,d.pilotId+' · '+d.title]));
@@ -222,12 +222,14 @@ $('savedList').addEventListener('click',e=>{
 window.addEventListener('storage',e=>{if(e.key===savedKey||e.key===null){deleteId=null;if(page==='selected')renderSaved()}});
 
 function current(){return filterDocs({query:$('query').value,caseId:$('caseFilter').value,agency:$('agencyFilter').value,kind:$('typeFilter').value,delivery:$('dateFilter').value,availability:$('pdfFilter').value,sort:$('sortFilter').value})}
-function row(d){return '<tr><td><input type="checkbox" data-select="'+esc(d.id)+'" aria-label="Vybrat '+esc(d.id)+'" '+(sel.has(d.id)?'checked':'')+'></td><td class="mono">'+esc(displayDate(d))+'</td><td><button class="doc-title" data-doc="'+esc(d.id)+'">'+esc(SEARCH_LANG==='en'?(d.titleEn||d.title):d.title)+'</button><span class="meta">'+esc(d.pilotId)+' · '+esc(d.reference||d.caseId)+'</span></td><td>'+esc(namedInstitution(d))+'</td><td>'+badge(d)+'</td></tr>'}
+const partList=d=>technicalPartsHtml(d,SEARCH_LANG);
+function logicalRows(docs){const seen=new Set();return docs.flatMap(d=>{const p=d.technicalPart?.parent;if(!p)return [d];if(seen.has(p))return [];seen.add(p);return [DOCS.find(x=>x.id===p)??d];});}
+function row(d){return '<tr><td><input type="checkbox" data-select="'+esc(d.id)+'" aria-label="Vybrat '+esc(d.id)+'" '+(sel.has(d.id)?'checked':'')+'></td><td class="mono">'+esc(displayDate(d))+'</td><td><button class="doc-title" data-doc="'+esc(d.id)+'">'+esc(SEARCH_LANG==='en'?(d.titleEn||d.title):d.title)+'</button><span class="meta">'+esc(d.pilotId)+' · '+esc(d.reference||d.caseId)+'</span>'+partList(d)+'</td><td>'+esc(namedInstitution(d))+'</td><td>'+badge(d)+'</td></tr>'}
 function updateSelection(){const n=sel.size;$('side-count').textContent=n;$('exportTop').textContent='Export výběru ('+n+')';$('exportTop').disabled=!BATCH_OUTPUT_APPROVED||!n;$('exportSelected').disabled=!BATCH_OUTPUT_APPROVED||!n;$('printSelected').disabled=!BATCH_OUTPUT_APPROVED||!n;$('saveSelection').disabled=!n;$('clearSelected').disabled=!n;document.querySelectorAll('input[data-select]').forEach(x=>x.checked=sel.has(x.dataset.select));const docs=current();$('selectAll').textContent=docs.length&&docs.every(d=>sel.has(d.id))?searchText("Zrušit výběr výsledků","Clear result selection"):searchText("Vybrat všechny výsledky","Select all results");$('selectAll').disabled=!docs.length;const d=DOCS.find(x=>x.id===$('drawer').dataset.doc);if(d&&$('detailSelect'))$('detailSelect').textContent=sel.has(d.id)?searchText("Odebrat z výběru","Remove from selection"):searchText("Přidat do výběru","Add to selection")}
 const PAGE_SIZE=30;let resultPage=0;
-function render(){const docs=current(), pages=Math.max(1,Math.ceil(docs.length/PAGE_SIZE));
+function render(){const matches=current(),docs=logicalRows(matches), pages=Math.max(1,Math.ceil(docs.length/PAGE_SIZE));
  resultPage=Math.max(0,Math.min(resultPage,pages-1));
- $('count').textContent=docs.length+' z '+DOCS.length+' listin';
+ $('count').textContent=searchText('Zobrazeno ','Showing ')+docs.length+searchText(' položek; ',' entries; ')+matches.length+searchText(' odpovídajících evidenčních záznamů z ',' matching registered records of ')+DOCS.length;
  $('results').innerHTML=docs.slice(resultPage*PAGE_SIZE,(resultPage+1)*PAGE_SIZE).map(row).join('');
  $('empty').hidden=docs.length!==0;$('pager').hidden=pages===1;
  $('pageLabel').textContent='Strana '+(resultPage+1)+' z '+pages;
@@ -511,6 +513,7 @@ function renderPurposeEvidence(doc){
  return '<dt>'+searchText("Účel a procesní funkce","Purpose and procedural function")+'</dt><dd><strong>'+esc(p.broad)+'</strong><br><small>'+esc(p.basis)+'</small>'+verified+(p.candidates.length?'<p>'+esc(p.candidateBasis)+'</p><ul>'+p.candidates.map(c=>'<li>'+esc(c)+'</li>').join('')+'</ul>':'')+'<p>'+esc(p.outcome)+'</p></dd>';
 }
 function renderActorEvidence(doc){
+ if(doc.technicalPart&&doc.id!==doc.technicalPart.parent)return '<dt>'+searchText('Adresáti celého podání','Addressees of the whole submission')+'</dt><dd><button type="button" class="doc-title" data-doc="'+esc(doc.technicalPart.parent)+'">'+searchText('Role jsou doloženy u první části; nejde o další podání.','Roles are recorded with part 1; this is not another submission.')+'</button></dd>';
  const a=doc.actorEvidence??{},rs=a.recipients??[],names={main_recipient:searchText('Hlavní adresát','Primary addressee'),cc_recipient:searchText('Na vědomí','For information'),parallel_recipient:searchText('Současně','Simultaneous addressee'),intermediary:searchText('Prostřednictvím','Intermediary')};
  const author=SEARCH_LANG==='en'?(a.authorEn||a.authorCs):a.authorCs;
  const roles=rs.map(r=>{
@@ -523,9 +526,10 @@ function renderActorEvidence(doc){
 }
 function renderAttachmentContext(doc){
  const {parents,children}=attachmentContext(doc,DOCS);
+ if(doc.technicalPart&&!parents.length&&!children.length)return partList(doc);
  if(!parents.length&&!children.length)return '';
  const links=list=>'<ul>'+list.map(d=>'<li>'+cardLink(d.id,searchDocTitle(d),'doc-title case-source')+'</li>').join('')+'</ul>';
- return '<section class="sourcebox detail-evidence" data-attachment-context><h3>'+searchText('Přílohy a průvodní listiny','Attachments and covering records')+'</h3>'+(parents.length?'<h4>'+searchText('Průvodní listina evidovaná v registru','Covering record documented in the register')+'</h4>'+links(parents):'')+(children.length?'<h4>'+searchText('Evidované přílohy','Recorded attachments')+'</h4>'+links(children):'')+'<p class="muted">'+searchText('Jsou zobrazeny pouze výslovně evidované vztahy; úplnost příloh zde není potvrzena.','Only explicitly recorded relationships are shown; completeness of attachments is not established here.')+'</p></section>';
+ return partList(doc)+'<section class="sourcebox detail-evidence" data-attachment-context><h3>'+searchText('Přílohy a průvodní listiny','Attachments and covering records')+'</h3>'+(parents.length?'<h4>'+searchText('Průvodní listina evidovaná v registru','Covering record documented in the register')+'</h4>'+links(parents):'')+(children.length?'<h4>'+searchText('Evidované přílohy','Recorded attachments')+'</h4>'+links(children):'')+'<p class="muted">'+searchText('Jsou zobrazeny pouze výslovně evidované vztahy; úplnost příloh zde není potvrzena.','Only explicitly recorded relationships are shown; completeness of attachments is not established here.')+'</p></section>';
 }
 function renderEvidence(doc){
  const check=publicationEvidence(doc);

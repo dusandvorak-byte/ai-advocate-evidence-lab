@@ -94,10 +94,31 @@ export function godotEvidenceProjection(all){
  const valid=v=>v&&typeof v.document_id==='string'&&ID.test(v.document_id)&&/^[a-f0-9]{64}$/.test(v.pdf_sha256||'');
  return [...groups.values()].filter(x=>x?.basis==='source_page_review'&&typeof x.semantic==='string'&&/^[A-Z_]{1,60}$/.test(x.semantic)&&valid(x.witness)&&valid(x.other)&&Number.isInteger(x.witness.page)&&x.witness.page>0).map(x=>({basis:x.basis,field:x.field,related_id:x.related_id,semantic:x.semantic,witness:{document_id:x.witness.document_id,pdf_sha256:x.witness.pdf_sha256,page:x.witness.page},other:{document_id:x.other.document_id,pdf_sha256:x.other.pdf_sha256}}));
 }
+// BEGIN exact OUT-01 provenance group; shared with retained Worker renderer.
+function technicalPartGroup(rows){
+ const parent="doc-cz-2026-12-15-ks-brno-29a93-spolecne-doplneni", original="33e5db7f0c5e21b74d8220343abe50b74293513f0ddd5ee281ebd4fb05abead4";
+ const pins=[["d0dc0e3352bc59959e43feb750965e2c9a430ce97b2d34a5a69c08cd99dd836b",21],["7a56277f04c027867fc6e7fb0b45ca62068f8d946d62f9cc46fa868ceaf4dd0a",48],["b05fbba2cd61452077dc0967fe7addbee4127d47f3ad8a3aade6a206967dfcd9",63],["a4ac9b8563bb8f51ff36e1852926cfe253b5cf51dfd004691efce8a89447e463",78],["4e358291e796bbc686100ffe96a84174fc50ab95761ad43bec6b95cbcfd66349",93],["0b1c9d9c440c36353bdb6fa8e927c2b24639a96b58399295037af4e3fcc3365d",107]] .map(([sha,last],i,a)=>[parent+(i?'-part-0'+(i+1):''),'documents/2026-12-15/'+parent.slice(7)+'-part-0'+(i+1)+'.pdf',sha,i?a[i-1][1]+1:1,last]);
+ const byId=new Map(rows.map(d=>[d.id,d]));
+ const parts=pins.map(([id,pdf,sha256,first,last],i)=>{
+  const d=byId.get(id),p=d?.public;
+  if(!d||d.release_excluded===true||d.issue_date!=='2026-12-15'||d.reference!=='29 A 93/2026'||d.submission_side!=='outgoing_from_user_or_alliance'||d.institution_id!=='CZ-KS-BRN'||d.received_date!==null||
+    p?.source_original_sha256!==original||p.pdf!==pdf||p.sha256!==sha256||p.source_public_page_count!==last-first+1||
+    typeof p.approval_receipt!=='string'||!p.approval_receipt.includes('Six consecutive parts represent one source document. Part '+(i+1)+'/6, source pages '+first+'–'+last+' of 107; not an independent filing or newly appended court annex.')||
+    (i?(d.document_type!=='user_submission_attachment'||d.annex_index!==i||d.parent_document_id!==parent||d.relations?.filter(r=>r.type==='priloha_k'&&r.target_id===parent).length!==1||d.justice_slalom?.recipients?.length):(d.document_type!=='alliance_submission'||d.parent_document_id)))return null;
+  return {id,pdf:'/'+pdf,number:i+1,first,last};
+ });
+ // Exact set, no partial hiding or title-based guessing.
+ if(parts.some(p=>!p)||rows.filter(d=>d.public?.source_original_sha256===original).length!==6||rows.length!==byId.size)return null;
+ return {parent,parts,total:107};
+}
+// END exact OUT-01 provenance group
+
+export {technicalPartGroup};
 export function project(api,canonical,institutionSource=null){
   const a=index(api),b=index(canonical);
   requireValue(a.size===b.size,'Source versions disagree');
   for(const id of a.keys())requireValue(b.has(id),'Source versions disagree');
+  const group=technicalPartGroup([...b.values()]);
   const institutionNames=new Map();
   for(const [id,r] of a){const d=LABELS.get(id);if(d&&r.institution_id)institutionNames.set(r.institution_id,d.agency);}
   // Optional existing public institution labels are joined only by exact ID.
@@ -172,6 +193,7 @@ export function project(api,canonical,institutionSource=null){
       institutionId:text(r.institution_id,150),institutionNames:searchableInstitutions.get(r.institution_id)??[],
       caseIds:[...caseIds],
       submissionSide:text(m.submission_side,100),registerLinks:[...recorded.values()],
+      technicalPart:group?.parts.find(p=>p.id===id)?group:null,
       attachmentParent:['state_record_attachment','user_submission_attachment'].includes(m.document_type)&&parent?parent.id:null,
       // Project only bounded structural source-page metadata. It is not a
       // second relation registry and never creates an edge. The consumer must

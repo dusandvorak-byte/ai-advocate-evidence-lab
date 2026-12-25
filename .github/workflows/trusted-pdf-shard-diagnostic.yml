@@ -356,6 +356,23 @@ jobs:
           (cd cannainsider3 && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest -q test_retained_editorial test_retained_editorial_successor test_retained_editorial_cover test_r81_home_layout test_editorial_r498_ui_contract test_editorial_r498_p2_ui_contract)
           node --test cannainsider3/global-scroll.test.mjs
 
+      - name: Optional exact OUT01 desktop and mobile browser acceptance
+        if: ${{ hashFiles('test/out01-browser-acceptance.py') != '' }}
+        shell: bash
+        env:
+          R81_HEAD: ${{ github.event.pull_request.head.sha }}
+          R81_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          before="$(git merge-base "$R81_BASE" "$R81_HEAD")"
+          if ! git diff --name-only "$before" "$R81_HEAD" -- test/out01-browser-acceptance.py | grep -Fxq test/out01-browser-acceptance.py; then
+            echo "OUT01 browser harness not in this reviewed delta."
+            exit 0
+          fi
+          # Exit 2 = HOLD (not a green synthetic pass). No upload, install or credential.
+          python3 test/out01-browser-acceptance.py --repo .
+
+
   retained-editorial:
     needs: route
     if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.retained_editorial && !inputs.recovery && !inputs.a10_policy_readonly
