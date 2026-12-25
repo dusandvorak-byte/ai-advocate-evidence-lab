@@ -468,11 +468,11 @@ class DependencyConsumerTests(unittest.TestCase):
         publish=workflow[workflow.index("\n  publish_image:\n"):]
         self.assertEqual(hashlib.sha256(publish.encode()).hexdigest(),"e315796212901e36f4305ac0b73652a934b4ac8d5864bec189805ee4464813e7")
         begin=workflow.index("      - name: Rehearse full Inspector");end=workflow.index("      # Only a real full build")
-        # The reviewed PR-only mailto regression is the only allowed addition.
+        # Only the two exact reviewed PR-only regression commands may be removed from this digest.
         native=workflow[begin:end]
-        mailto_block='          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then\n            docker run --rm --pull=never --init --read-only --network none \\\n              --user 65534:65534 --cap-drop ALL --security-opt no-new-privileges \\\n              --memory 768m --memory-swap 768m --cpus 1 --pids-limit 32 \\\n              --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777 \\\n              --mount "type=bind,source=$GITHUB_WORKSPACE,target=/repo,readonly" \\\n              --entrypoint python "$image_id" -IB -m unittest discover -s /repo/test -p \'test_private_pdf_*mailto.py\'\n          fi\n'
-        self.assertEqual(native.count(mailto_block),1)
-        self.assertEqual(hashlib.sha256(native.replace(mailto_block,"",1).encode()).hexdigest(),"dc0aeed8be989a8c801a4e22d7f43d6662ee96f5daf1fc400de7331d7a2ab02a")
+        reviewed_block="          if [[ \"$GITHUB_EVENT_NAME\" == pull_request ]]; then\n            docker run --rm --pull=never --init --read-only --network none \\\n              --user 65534:65534 --cap-drop ALL --security-opt no-new-privileges \\\n              --memory 768m --memory-swap 768m --cpus 1 --pids-limit 32 \\\n              --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777 \\\n              --mount \"type=bind,source=$GITHUB_WORKSPACE,target=/repo,readonly\" \\\n              --entrypoint python \"$image_id\" -IB -m unittest discover -s /repo/test -p 'test_private_pdf_*mailto.py'\n            docker run --rm --pull=never --init --read-only --network none \\\n              --user 65534:65534 --cap-drop ALL --security-opt no-new-privileges \\\n              --memory 768m --memory-swap 768m --cpus 1 --pids-limit 32 \\\n              --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777 \\\n              --mount \"type=bind,source=$GITHUB_WORKSPACE,target=/repo,readonly\" \\\n              --entrypoint python \"$image_id\" -IB /repo/test/test_private_pdf_a09p1_orphan.py\n          fi\n"
+        self.assertEqual(native.count(reviewed_block),1)
+        self.assertEqual(hashlib.sha256(native.replace(reviewed_block,"",1).encode()).hexdigest(),"dc0aeed8be989a8c801a4e22d7f43d6662ee96f5daf1fc400de7331d7a2ab02a")
         self.assertIn("needs.build.outputs.build_mode == 'full-build'",workflow)
         self.assertIn("DEPENDENCY_BUILD_MODE: ${{ needs.build.outputs.build_mode }}",workflow)
         self.assertIn("Recheck reused dependency inputs in the fresh verification checkout",workflow)

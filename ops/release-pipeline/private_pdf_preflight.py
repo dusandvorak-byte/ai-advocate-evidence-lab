@@ -968,8 +968,57 @@ def signature_inventory(doc, raw_size, *, verified_absent=()):
 
 
 
-def check_raw_pdf_actions(reader, max_objects, *, allow_reviewed_legacy_uris=False, allow_mk69581_uri=False, allow_mk_annex_uri=False, allow_a06_uri=False, allow_ordinary_mailto=False, verified_classic_proof=None, verified_c2pa_proof=None):
-    require(sum((bool(allow_reviewed_legacy_uris),bool(allow_mk69581_uri),bool(allow_mk_annex_uri),bool(allow_a06_uri),bool(allow_ordinary_mailto),verified_classic_proof is not None,verified_c2pa_proof is not None))<=1,'profile exceptions cannot be combined')
+A09P1_SHA = "f80be0b481efa31011554d8354331510ba7325b60851273f3b664d3dd28aefea"
+A09P1_ORPHAN_PROFILE = "exact_a09p1_two_unreferenced_http_actions_v1"
+A09P1_LINKS = {
+    47: ("http://www.konopijelek.cz/", 3, (60.1,253.59,160.05,273.08)),
+    48: ("http://www.cannainsider.eu/", 4, (165.22,253.59,273.62,273.08)),
+}
+
+def _a09p1_orphan_bindings(reader, raw, max_objects):
+    """Only these exact detached objects in the sealed source; never allow a live HTTP link."""
+    from pypdf.generic import DictionaryObject, ArrayObject, IndirectObject
+    require(len(raw)==252583 and sha(raw)==A09P1_SHA, "A09P1 exact original identity")
+    require(not reader.is_encrypted and len(reader.pages)==13 and '/Prev' not in reader.trailer
+            and not reader.xref_objStm, "A09P1 exact single revision graph")
+    refs={(i,g) for g,objects in reader.xref.items() for i in objects if i>0}
+    require(refs=={(i,0) for i in range(1,86)} and len(refs)<=max_objects,
+            "A09P1 exact complete object inventory")
+    forbidden={(47,0),(48,0)}
+    seen=set()
+    nodes=0
+    def visit(value,depth=0):
+        nonlocal nodes
+        require(depth<=128,"A09P1 object nesting")
+        if isinstance(value,IndirectObject):
+            require((value.idnum,value.generation) not in forbidden,"A09P1 legacy URI object is referenced")
+            return
+        if not isinstance(value,(DictionaryObject,ArrayObject)):return
+        if id(value) in seen:return
+        seen.add(id(value));nodes+=1
+        require(nodes<=max_objects*16,"A09P1 graph object budget")
+        for child in (value.values() if isinstance(value,DictionaryObject) else value):visit(child,depth+1)
+    visit(reader.trailer)
+    bindings={}
+    for number,generation in sorted(refs):
+        obj=IndirectObject(number,generation,reader).get_object()
+        visit(obj)
+        if number in A09P1_LINKS:
+            uri,struct,rect=A09P1_LINKS[number]
+            require(isinstance(obj,DictionaryObject) and set(obj)=={'/A','/BS','/F','/Rect','/StructParent','/Subtype'}
+                    and str(obj['/Subtype'])=='/Link' and obj['/F']==4 and obj['/StructParent']==struct
+                    and tuple(float(x) for x in obj['/Rect'])==rect and obj['/BS']=={'/W':0},
+                    "A09P1 detached Link identity")
+            action=obj.raw_get('/A')
+            require(isinstance(action,DictionaryObject) and set(action)=={'/S','/Type','/URI'}
+                    and str(action['/S'])=='/URI' and str(action['/Type'])=='/Action'
+                    and str(action['/URI'])==uri, "A09P1 detached URI identity")
+            bindings[id(action)]=id(obj)
+    require(len(bindings)==2,"A09P1 exact detached action count")
+    return bindings
+
+def check_raw_pdf_actions(reader, max_objects, *, allow_reviewed_legacy_uris=False, allow_mk69581_uri=False, allow_mk_annex_uri=False, allow_a06_uri=False, allow_ordinary_mailto=False, verified_classic_proof=None, verified_c2pa_proof=None, exact_a09p1_raw=None):
+    require(sum((bool(allow_reviewed_legacy_uris),bool(allow_mk69581_uri),bool(allow_mk_annex_uri),bool(allow_a06_uri),bool(allow_ordinary_mailto),verified_classic_proof is not None,verified_c2pa_proof is not None,exact_a09p1_raw is not None))<=1,'profile exceptions cannot be combined')
     verified_classic_root=classic_raw_action_identity(reader,verified_classic_proof) if verified_classic_proof is not None else None
     verified_c2pa_roots=c2pa_raw_action_identity(reader,verified_c2pa_proof) if verified_c2pa_proof is not None else ()
     from pypdf.generic import (
@@ -981,7 +1030,8 @@ def check_raw_pdf_actions(reader, max_objects, *, allow_reviewed_legacy_uris=Fal
     ordinary_rows, ordinary_actions, ordinary_owners = _ordinary_mailto_raw_bindings(reader,max_objects=max_objects) if allow_ordinary_mailto else ({},{},{})
     ordinary_seen_refs = {xref: 0 for xref in ordinary_rows}
     ordinary_seen_actions = {action: 0 for action in ordinary_actions}
-    reviewed_actions = (ordinary_actions if allow_ordinary_mailto else
+    reviewed_actions = (_a09p1_orphan_bindings(reader,exact_a09p1_raw,max_objects) if exact_a09p1_raw is not None else
+                        ordinary_actions if allow_ordinary_mailto else
                         _a06_raw_uri_bindings(reader) if allow_a06_uri else
                         _mk_annex_uri_raw_bindings(reader) if allow_mk_annex_uri else
                         _mk69581_raw_bindings(reader) if allow_mk69581_uri else
@@ -2366,6 +2416,11 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
         _a06_exact(raw)
         require(revision_profile == "hybrid_xref_candidate" and prefix is not None
                 and declared_pages == 2, "A06 exact hybrid identity mismatch")
+    a09p1_enabled=(expected_sha==A09P1_SHA and publisher_poppler_free
+        and profile.get("exact_a09p1_orphan_uri_profile")==A09P1_ORPHAN_PROFILE)
+    if a09p1_enabled:
+        require(len(raw)==252583 and revision_profile=="single_revision" and prefix is None
+                and declared_pages==13,"A09P1 exact single revision input")
     # All parsers read a private immutable Linux memfd snapshot, never the
     # mutable Drive path or a copied file in public Git.
     import fcntl
@@ -2446,7 +2501,7 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
                 and any(link.get("kind") == fitz.LINK_URI and link.get("uri", "").lower().startswith("mailto:")
                         for page in doc for link in page.get_links()))
             raw_action_info = check_raw_pdf_actions(
-                reader, profile['max_objects'],allow_reviewed_legacy_uris=revision_profile=='signed_visible_in20_xref_candidate', allow_mk69581_uri=mk69581_enabled, allow_mk_annex_uri=mk_annex_uri_enabled, allow_a06_uri=a06_uri_enabled, allow_ordinary_mailto=ordinary_mailto_enabled, verified_classic_proof=classic_proof
+                reader, profile['max_objects'],allow_reviewed_legacy_uris=revision_profile=='signed_visible_in20_xref_candidate', allow_mk69581_uri=mk69581_enabled, allow_mk_annex_uri=mk_annex_uri_enabled, allow_a06_uri=a06_uri_enabled, allow_ordinary_mailto=ordinary_mailto_enabled, verified_classic_proof=classic_proof, exact_a09p1_raw=raw if a09p1_enabled else None
             )
             if prefix is not None and signed_proof is None and classic_proof is None:
                 compare_hybrid_prefix(prefix, doc)
@@ -2467,6 +2522,12 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
                 signature_info = check_signature_fields(form, len(raw))
             require(doc.embfile_count() == 0, 'embedded files')
             navigation = check_navigation(doc,allow_reviewed_legacy_uris=revision_profile=='signed_visible_in20_xref_candidate',allow_mk69581_uri=mk69581_enabled,allow_mk_annex_uri=mk_annex_uri_enabled,allow_a06_uri=a06_uri_enabled,allow_ordinary_mailto=ordinary_mailto_enabled)
+            if a09p1_enabled:
+                require(qpdf_backend=="qpdf_cli" and doc.xref_length()==86
+                        and not any(page.get_links() or list(page.annots() or []) or list(page.widgets() or []) for page in doc)
+                        and len(doc.get_toc())==0 and raw_action_info["raw_pdf_references"]==85
+                        and raw_action_info["raw_pdf_action_checks"]==4,
+                        "A09P1 native/raw detached URI identity")
             signature_objects = signature_inventory(doc, len(raw), verified_absent=classic_proof['verified_absent'] if classic_proof else ())
             if mk69581_enabled:
                 require(form is None and not signature_objects and navigation["signature_widgets"]==0 and navigation.get("reviewed_legacy_uri_links")==1 and navigation["https_links"]==0 and navigation["uri_context_review_required"] is True, "MK69581 exact navigation/signature mismatch")
@@ -2552,6 +2613,7 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
                 **({'exact_mk69581_uri_profile':MK69581_URI_PROFILE} if mk69581_enabled else {}),
                 **({'exact_mk_annex_uri_profile':MK_ANNEX_URI_PROFILE} if mk_annex_uri_enabled else {}),
                 **({'exact_a06_uri_profile':A06_URI_PROFILE} if a06_uri_enabled else {}),
+                **({'exact_a09p1_orphan_uri_profile':A09P1_ORPHAN_PROFILE,'orphan_http_uri_objects':2} if a09p1_enabled else {}),
                 **({'ordinary_mailto_profile':ORDINARY_MAILTO_PROFILE} if ordinary_mailto_enabled else {}),
 
                 **({'exact_mv144_visible_signature_profile':MV144_PROFILE} if mv144_enabled else {}),
