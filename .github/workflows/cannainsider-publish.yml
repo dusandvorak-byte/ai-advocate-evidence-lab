@@ -188,6 +188,9 @@ jobs:
       - name: Test read-only relation review and fail-closed dispatch
         working-directory: ops/release-pipeline
         run: python3 -m unittest -v test_publisher_relation_correction
+      - name: Test A11 semantic and recipient review (synthetic only)
+        if: github.event_name == 'pull_request'
+        run: node --test cannainsider3/a11-review.test.mjs
       - name: Test production Worker bundler without credentials
         if: github.event_name == 'pull_request' || github.ref == 'refs/heads/publisher/cloud-ci'
         shell: bash

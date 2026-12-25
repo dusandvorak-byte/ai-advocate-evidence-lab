@@ -33,6 +33,22 @@ function bounds(html){
  let depth=0,m;while((m=tokens.exec(html))){depth+=m[0].startsWith('</')?-1:1;if(!depth)return [start,tokens.lastIndex];}
  throw Error('Latest records section unclosed');
 }
+// A verified UI bundle, not a new filing or registry item. Fail open: keep all six cards if any exact identity or metadata is absent.
+const technicalRoot="doc-cz-2026-12-15-ks-brno-29a93-spolecne-doplneni", technicalSource="33e5db7f0c5e21b74d8220343abe50b74293513f0ddd5ee281ebd4fb05abead4";
+const technicalParts=[["d0dc0e3352bc59959e43feb750965e2c9a430ce97b2d34a5a69c08cd99dd836b",21],["7a56277f04c027867fc6e7fb0b45ca62068f8d946d62f9cc46fa868ceaf4dd0a",27],["b05fbba2cd61452077dc0967fe7addbee4127d47f3ad8a3aade6a206967dfcd9",15],["a4ac9b8563bb8f51ff36e1852926cfe253b5cf51dfd004691efce8a89447e463",15],["4e358291e796bbc686100ffe96a84174fc50ab95761ad43bec6b95cbcfd66349",15],["0b1c9d9c440c36353bdb6fa8e927c2b24639a96b58399295037af4e3fcc3365d",14]];
+export function verifiedTechnicalBundle(all,byId=null){
+ const docs=new Map(all.map(d=>[d.id,d])),ids=technicalParts.map((_,j)=>j?technicalRoot+"-part-"+String(j+1).padStart(2,"0"):technicalRoot);
+ for(let j=0;j<ids.length;j++){
+  const d=docs.get(ids[j]),[sha,pages]=technicalParts[j],path="documents/2026-12-15/2026-12-15-ks-brno-29a93-spolecne-doplneni-part-"+String(j+1).padStart(2,"0")+".pdf";
+  if(!d||d.release_excluded===true||d.issue_date!=="2026-12-15"||d.reference!=="29 A 93/2026"||d.institution_id!=="CZ-KS-BRN"||d.submission_side!=="outgoing_from_user_or_alliance"||d.document_type!==(j?"user_submission_attachment":"alliance_submission")||(j?(d.parent_document_id!==technicalRoot||d.annex_index!==j):!!d.parent_document_id)||d.public?.source_original_sha256!==technicalSource||d.public?.sha256!==sha||d.public?.source_public_page_count!==pages||safePath(d.public?.pdf,"pdf")!==path)return null;
+  if(byId&&(safePath(byId.get(d.id)?.pdf,"pdf")!==path||byId.get(d.id)?.sha256!==sha))return null;
+ }
+ return ids;
+}
+function renderLogicalCards(cards,bundle,t){
+ if(!bundle||!bundle.every(id=>cards.some(c=>c.id===id)))return cards.map(c=>c.card).join("");
+ const map=new Map(cards.map(c=>[c.id,c.card]));return cards.map(c=>c.id===bundle[0]?'<div class="latest-technical-bundle">'+c.card+'<details class="latest-record-older"><summary>'+esc(t("Dalších pět částí jednoho podání · strany 22–107","Five further parts of the same submission · pages 22–107"))+'</summary><div class="latest-record-grid">'+bundle.slice(1).map(id=>map.get(id)).join("")+'</div></details></div>':bundle.includes(c.id)?"":c.card).join("");
+}
 export function renderLatestRecords(html,documents,lang,{translations={},institutions=[],prefix='/ai-advocate-evidence-lab/',chronologyHref,publicRows}={}){
  const en=lang==='en',t=(cs,e)=>en?e:cs;
  if(!Array.isArray(documents))throw Error('Canonical records required');
@@ -44,6 +60,7 @@ export function renderLatestRecords(html,documents,lang,{translations={},institu
  }
  const byId=publicRows?new Map(publicRows.map(d=>[d.id,d])):null;
  if(byId&&(byId.size!==all.length||all.some(d=>!byId.has(d.id))))throw Error('Public canonical membership mismatch');
+ const bundle=verifiedTechnicalBundle(all,byId);
  const stateCount=all.filter(godotEligible).length;
  const newest=all.map(recordDisplayDate).filter(Boolean).sort().at(-1);
  const groups=new Map();
@@ -74,9 +91,9 @@ export function renderLatestRecords(html,documents,lang,{translations={},institu
   const redacted=/generated_public_copy_from_verified_text/.test(d.public?.verification_status||'')||/(?:verejna-kopie|public-copy)\.pdf$/i.test(pdf||'')||/redacted|redigovan/i.test(d.public?.verification_status||'');
   const label=d.public?.source_original_format==='doc'?t('Textový přepis (PDF)','Text reproduction (PDF)'):redacted?t('Veřejná kopie PDF','Public PDF copy'):t('Dokument v PDF','PDF document');
   const card='<article class="latest-record-card" data-document-id="'+esc(d.id)+'"'+(issue?' data-issue-date="'+issue+'"':'')+(attachment?' data-covering-date="'+esc(d.timeline_date)+'"':'')+'><p class="kicker">'+esc((date?dateText(date,lang):t('Datum listiny neznámé','Issue date unknown'))+' · '+kind)+'</p><h3>'+(href?'<a href="'+esc(prefix+href)+'">'+text+'</a>':text)+'</h3>'+(otherDates.length?'<p class="latest-record-dates">'+esc(otherDates.join(' · '))+'</p>':'')+'<p class="latest-record-reference">'+esc(d.reference||t('Bez samostatného č. j.','No separate reference number'))+'</p>'+(pdf?'<a class="latest-record-pdf" href="'+esc(prefix+pdf)+'" target="_blank" rel="noopener">'+label+'</a>':'<span class="latest-record-pending">'+t('PDF není veřejně dostupné','PDF is not publicly available')+'</span>')+'</article>';
-  const key=date||'';if(!groups.has(key))groups.set(key,[]);groups.get(key).push(card);
+  const key=date||'';if(!groups.has(key))groups.set(key,[]);groups.get(key).push({id:d.id,card});
  }
- const blocks=[...groups].map(([date,cards])=>'<section class="state-attachments dated-release recent-release"'+(date?' data-timeline-date="'+date+'"':' data-undated="true"')+'><h3>'+esc(date?dateText(date,lang):t('Listiny bez doloženého data','Records without a documented issue date'))+'</h3><div class="latest-record-grid">'+cards.join('')+'</div></section>');
+ const blocks=[...groups].map(([date,cards])=>'<section class="state-attachments dated-release recent-release"'+(date?' data-timeline-date="'+date+'"':' data-undated="true"')+'><h3>'+esc(date?dateText(date,lang):t('Listiny bez doloženého data','Records without a documented issue date'))+'</h3><div class="latest-record-grid">'+renderLogicalCards(cards,bundle,t)+'</div></section>');
  const known=[...groups.keys()].filter(Boolean).length,visible=Math.min(3,known);
  const archive=chronologyHref||prefix+(en?'news/04082026-010.html#chronologie':'zpravy/04082026-010.html#chronologie');
  const older=blocks.slice(visible);
