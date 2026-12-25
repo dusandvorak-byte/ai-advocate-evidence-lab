@@ -255,7 +255,8 @@ export function classifyRecord(row,{dateContext=null,verifiedIssueDate=null,publ
   const key=JSON.stringify([id,role,source]);if(seen.has(key))continue;seen.add(key);roles.push({actorId:id,role,source,support:"registry_metadata"});
  }
  const pdf=row.public?.pdf,hash=row.public?.sha256,hasPdf=typeof pdf==="string"&&typeof hash==="string"&&/^[a-f0-9]{64}$/.test(hash);
- return {originalType,family,subtype,typingBasis:authoredLetter?"explicit_authorship_basis":reviewed?"reviewed_public_copy_exact_hash":subtype?"canonical_enum":family!=="other"?"canonical_family_only":"insufficient_specific_type",
+ const purpose=purposeEvidence(row,{family,subtype,reviewed,authoredLetter});
+ return {originalType,family,subtype,purpose,typingBasis:authoredLetter?"explicit_authorship_basis":reviewed?"reviewed_public_copy_exact_hash":subtype?"canonical_enum":family!=="other"?"canonical_family_only":"insufficient_specific_type",
   direction:typeof row.submission_side==="string"?row.submission_side:null,
   roles,caseMembership:Array.isArray(row.case_ids)?row.case_ids.map(id=>({id,support:"canonical_registry_membership"})):[],
   dates:{issued:verifiedIssueDate||(!dateContext?valid(row.issue_date):null),received:valid(row.received_date),filing:null,sent:null,delivery:null,legalForce:null,
@@ -263,6 +264,60 @@ export function classifyRecord(row,{dateContext=null,verifiedIssueDate=null,publ
    publicationVerified:publicationVerification?.date??null},
   source:{pdfIdentity:hasPdf?"registered_hash":"missing_pdf_or_hash",review:"not_recorded",publication:publicationVerification?"verified_date_recorded":hasPdf?"public_link_recorded":"not_recorded"},
   events:[],relations:(Array.isArray(row.relations)?row.relations:[]).map(r=>({type:r.type,target:r.target_id??r.target,support:"registry_relation_not_independent_proof"}))};
+}
+// Purpose is a reader-facing hypothesis from recorded metadata, never a new
+// procedural event, determination, relation, or proof of dispatch. No title
+// pattern is promoted to a legal subtype or outcome.
+const purposeLabels={
+ unknown:["Účel nedoložen","Purpose not established"],
+ submit:["Předložit podání či stanovisko","Submit a filing or statement"],
+ remedy:["Napadnout či přezkoumat akt","Challenge or seek review of an act"],
+ evidence:["Připojit podklad","Attach supporting material"],
+ analysis:["Předložit autorskou analýzu","Provide an author's analysis"],
+ letter:["Sdělit autorský názor","Communicate an author's view"],
+ reply:["Poskytnout odpověď","Provide a response"],
+ authority:["Zaznamenat postup orgánu; konkrétní účel nedoložen","Record an authority's act; specific purpose unknown"],
+ court:["Zaznamenat soudní úkon; konkrétní účel nedoložen","Record a court act; specific purpose unknown"],
+ infoRequest:["Získat informace","Request information"],
+ infoResponse:["Vyřídit informační žádost","Respond to an information request"],
+ delay:["Řešit tvrzenou nečinnost nebo průtahy","Address alleged inactivity or delay"],
+ reviewRequest:["Požádat o přezkum","Request review"],
+ challenge:["Napadnout konkrétní akt","Challenge a specific act"],
+ supplement:["Doplnit podání nebo podklady","Supplement a filing or evidence"],
+ notification:["Informovat o postupu","Notify about procedural progress"],
+ decision:["Rozhodnout o věci nebo procesním kroku","Decide a matter or procedural step"]
+};
+const broadPurpose={user_submission:"submit",alliance_submission:"submit",appeal:"remedy",state_record_attachment:"evidence",user_submission_attachment:"evidence",author_analysis:"analysis",official_response:"reply",private_institution_reply:"reply",state_record:"authority",court_order:"court"};
+export function purposeEvidence(row,{family,subtype,reviewed=false,authoredLetter=false}={}){
+ const raw=typeof row?.document_type==="string"?row.document_type:null;
+ const broad=authoredLetter?"letter":reviewed&&subtype==="analysis"?"analysis":reviewed&&subtype==="cassation_complaint"?"remedy":Object.hasOwn(broadPurpose,raw)?broadPurpose[raw]:"unknown";
+ const basis=authoredLetter?"explicit_authorship_basis":reviewed?"reviewed_type_exact_hash":broad==="unknown"?"unknown":"registry_metadata";
+ // Rule applies only to explicit words in the recorded title; never references
+ // or topic membership alone. Multiple different proposed purposes are shown
+ // as separate, unconfirmed candidates, not an arbitrary winner.
+ const title=typeof row?.user_title==="string"?row.user_title.normalize("NFC").toLocaleLowerCase("cs-CZ").slice(0,800):"";
+ const outgoing=["user_submission","alliance_submission","appeal"].includes(raw)&&!authoredLetter&&family!=="author_content";
+ const incoming=["state_record","court_order","official_response","private_institution_reply"].includes(raw);
+ const candidates=[];
+ const add=(code,re)=>{if(re.test(title)&&!candidates.includes(code))candidates.push(code)};
+ if(outgoing){
+  add("infoRequest",/žádost o (?:poskytnutí )?informac|žádost podle (?:zákona )?č?\.?\s*106\/1999/u);
+  add("delay",/nečinnost|průtah/u);
+  add("reviewRequest",/žádost o (?:[^–:;]{0,40} )?přezkum|podnět k přezkum/u);
+  add("challenge",/kasační stížnost|odvolání proti|rozklad proti|námitk[ay] proti|odpor proti/u);
+  add("supplement",/doplnění (?:podání|žaloby|stížnosti|rozkladu|odvolání|návrhu)|důkazní doplnění/u);
+ }
+ if(incoming){
+  add("infoResponse",/poskytnutí informac|odmítnutí (?:části )?(?:informační )?žádosti|vyřízení informační žádosti/u);
+  add("notification",/vyrozumění|oznámení|prodloužení lhůty/u);
+  add("decision",/^rozhodnutí|^usnesení|^rozsudek/u);
+ }
+ return {broad,basis,candidates, candidateBasis:candidates.length?"title_candidate_only":"unknown",outcome:"not_established"};
+}
+export function purposeSummary(p,lang="cs"){
+ const i=lang==="en"?1:0, label=k=>(Object.hasOwn(purposeLabels,k)?purposeLabels[k]:purposeLabels.unknown)[i];
+ const basis={registry_metadata:[ "Podle evidovaného typu","From the registered type"],explicit_authorship_basis:["Podle výslovně evidovaného autorství","From explicitly recorded authorship"],reviewed_type_exact_hash:["Podle zdrojově ověřeného typu a přesného hashe; ne právní účinek","From the reviewed record type and exact hash; not legal effect"],unknown:["Bez dostatečných údajů","Insufficient evidence"]};
+ return {broad:label(p?.broad),basis:(Object.hasOwn(basis,p?.basis)?basis[p.basis]:basis.unknown)[i],candidates:(Array.isArray(p?.candidates)?p.candidates:[]).filter(k=>Object.hasOwn(purposeLabels,k)).map(label),candidateBasis:i?"Only a candidate from the title; not independently verified":"Pouze návrh z názvu; nezávisle neověřeno",outcome:i?"Actual result, dispatch and legal force not established":"Skutečný výsledek, odeslání ani právní moc nedoloženy"};
 }
 const classificationLabels={
  submission:["Podání","Submission"],remedy:["Opravné prostředky","Remedies"],authority_act:["Úkony orgánu","Authority acts"],decision:["Rozhodnutí","Decisions"],evidence:["Důkazní podklady","Evidence materials"],legal_source:["Právní zdroje","Legal sources"],author_content:["Autorský obsah","Author content"],other:["Ostatní","Other"],attachment:["Příloha","Attachment"],analysis:["Analýza","Analysis"],author_letter:["Autorský dopis","Author’s letter"],cassation_complaint:["Kasační stížnost","Cassation complaint"],other_recorded_type:["Jiný doložený typ","Other recorded type"]

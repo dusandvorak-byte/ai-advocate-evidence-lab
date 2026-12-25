@@ -3,7 +3,7 @@ import {project,verifiedPublicationDate,classifyRecord,classificationSummary} fr
 
 import {createHash} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
-const reviewedFiles=Object.freeze({"explorer/app.mjs":["97f2185961f89da815b771ae12e26231ec62b0daafe80a2d75d0869234f7d03c","c4a7ed24f78466dab8dc643cd4ab48b77b41fa651122cde25e3d453937db2e95"],"explorer/thematic.mjs":["19c64ea0d739adabacdaff2f2edee88ec8ae020ab144a6b1b25f6cda5bab18ff","41a6c1e5797c46db1ec58f55b749756f625993915aa03a54bcf125ab4506fc03"],"explorer/registry.mjs":["ced2c6774a086bdf6e7e7f51d0b259c282be6d6c99c22d46ed0877d42c25755c","385d27d24b6e445f7df4c52aad1a7ed1ccd1021158ebc8109e128f041a75fc05"],"live-dockets.js":["800044e26963c57e5860b4b5b70969b5620ec632d5aac30142a87d89cf48048d","7cadcb88d297c626af90c75b4e0930bb5347bb05f25dce5030a774638a71fd4f"],"explorer/document-evidence.mjs":["1b4bc4caeea74e1299bb3ddf8d411254d51523064fd77d15d63db2369ce8eb97","1fa4c0657846caa178f0692b06717d41c53312a7c8e96bc70e9729c97d64f494"],"explorer/case-cards.mjs":["f42c1c2f946b54ee6129bf30229c32981a7b91a915070e7bbad1fbbb89ee7ca8","74b162df12fbd668d3deda4720eb10855f51b9e98e151e5a340c9fa5654a8f3f"],"explorer/curated-labels.mjs":["7ee8e8b2bbdd90f989704e8730b9782e86070cbcf63468dc35eb9ca9748c46b9","5066ef340110a00e5de8c37f1040c3c8f837c44d2e154d6e38421e41c3fe815b"],"explorer/spisovna.css":["b16918f2569305a732a2188e2f4eeab631aa198400e5a155a126c9c9016d7390","0789fd6872bc08c6365c98bc28d6f68f334e36ae166a6ac7ca0f1e7cd2830029"]});
+const reviewedFiles=Object.freeze({"explorer/app.mjs":["2185c0c43b4481b057d1815b92b7f34ce321dee04c402078862b458d0dc48ece","fb5f72bfe2e98477d82cda802e28764a771c653c90458cb2a062ced4468700d7"],"explorer/thematic.mjs":["361e80b1fe1c32c9dad3929627baf97debca66ac57704ef4a1178b09294e2954","eb2d05fb1ac19936e906584da2be50f7e6d1cd51f21b9dd66c40326b22bf113b"],"explorer/registry.mjs":["03ac03a8917b109bbd5d5fc7051ecba2b4154a9ba504c7e95b86e73479b4e674","5c375ec73e2535bc645b321db5da06358cb30aa391c47fb2ed466421bc95df22"],"live-dockets.js":["800044e26963c57e5860b4b5b70969b5620ec632d5aac30142a87d89cf48048d","7cadcb88d297c626af90c75b4e0930bb5347bb05f25dce5030a774638a71fd4f"],"explorer/document-evidence.mjs":["1b4bc4caeea74e1299bb3ddf8d411254d51523064fd77d15d63db2369ce8eb97","1fa4c0657846caa178f0692b06717d41c53312a7c8e96bc70e9729c97d64f494"],"explorer/case-cards.mjs":["f42c1c2f946b54ee6129bf30229c32981a7b91a915070e7bbad1fbbb89ee7ca8","74b162df12fbd668d3deda4720eb10855f51b9e98e151e5a340c9fa5654a8f3f"],"explorer/curated-labels.mjs":["7ee8e8b2bbdd90f989704e8730b9782e86070cbcf63468dc35eb9ca9748c46b9","5066ef340110a00e5de8c37f1040c3c8f837c44d2e154d6e38421e41c3fe815b"],"explorer/spisovna.css":["b16918f2569305a732a2188e2f4eeab631aa198400e5a155a126c9c9016d7390","0789fd6872bc08c6365c98bc28d6f68f334e36ae166a6ac7ca0f1e7cd2830029"],"site-search.js":["9f9af08ff5b8ff3bd1ee9344b7f7cd3ade57e0f1b360f6ed708e44a04683fbfc","57175b1f6ebb2452dee84fa06945e706e1451c04f43829ed4088f7707599e4c9"]});
 const digest=b=>createHash('sha256').update(b).digest('hex');
 const expectedOptions=['--charset=utf8','--target=esnext','--legal-comments=inline','--minify'];
 const lexicalSources=new Map();
@@ -501,4 +501,73 @@ test('A11 HIGH2: invalid supplied role proof is explicit unverified, never gener
   const roles=projectRole([{...good,basis:'owner_attestation',recipient_evidence_v1:invalid},ordinary]);assert.equal(roles.length,2);assert.equal(roles[0].invalidEvidence,true);assert.equal(roles[0].sourcePage,null);assert.equal(roles[0].relatedReference,'');assert.equal(roles[1].invalidEvidence,false);assert.equal(roles[1].reference,'Y');
  }
  const ownerOnly=projectRole([{...ordinary,basis:'owner_attestation'}])[0];assert.equal(ownerOnly.invalidEvidence,false);assert.equal(ownerOnly.basis,'owner_attestation');
+});
+
+// MV/GFAA R498: sealed public six-record projection, no original PDF payloads.
+const mvId='case-cz-mv-infz-ganja-for-all-animals';
+const mvFixture=[{"id":"doc-cz-mv-2026-11-03-mv-127234-8-obp-2026","kind":"state_record","date":"2026-11-03","caseIds":["case-cz-mv-infz-ganja-for-all-animals"],"submissionSide":"incoming_from_state_or_public_institution","registerLinks":[],"publicSha":"1655282a2ca573879ab3007bb5d2e8a823e435cbcb8d286b487cb84c93027ab4","url":"/documents/2026-11-04/mv-2026-11-03-mv-127234-8-obp-2026-verejna-kopie.pdf","title":"doc-cz-mv-2026-11-03-mv-127234-8-obp-2026","titleEn":"doc-cz-mv-2026-11-03-mv-127234-8-obp-2026"},{"id":"doc-cz-uoou-2026-10-20-uoou-06760-26-4","kind":"state_record","date":"2026-10-20","caseIds":["case-cz-mv-infz-ganja-for-all-animals"],"submissionSide":"incoming_from_state_or_public_institution","registerLinks":[{"type":"navazuje_na","target":"doc-cz-mv-2026-10-07-mv-134798-4-so-2026"}],"publicSha":"788bf588db941e1daba5731e311dd8a1199e2d14eb10272f13e9d9b84dfe9519","url":"/documents/report-04082026-010/131-uoou-06760-26-4-2026-10-20-original.pdf","title":"doc-cz-uoou-2026-10-20-uoou-06760-26-4","titleEn":"doc-cz-uoou-2026-10-20-uoou-06760-26-4"},{"id":"doc-cz-mv-2026-10-12-mv-127234-6-obp-2026","kind":"state_record","date":"2026-10-12","caseIds":["case-cz-mv-infz-ganja-for-all-animals"],"submissionSide":"incoming_from_state_or_public_institution","registerLinks":[{"type":"navazuje_na","target":"doc-cz-mv-2026-10-07-mv-134798-4-so-2026"}],"publicSha":"913bcdf7ae3cc5f6c822ac083688bda3030cbe738d915172f5b7afaebd1a44a1","url":"/documents/report-04082026-010/120-mv-127234-6-obp-2026-2026-10-12.pdf","title":"doc-cz-mv-2026-10-12-mv-127234-6-obp-2026","titleEn":"doc-cz-mv-2026-10-12-mv-127234-6-obp-2026"},{"id":"doc-cz-mv-2026-10-07-mv-134798-4-so-2026","kind":"state_record","date":"2026-10-07","caseIds":["case-cz-mv-infz-ganja-for-all-animals"],"submissionSide":"incoming_from_state_or_public_institution","registerLinks":[{"type":"reakce_na","target":"doc-cz-gfaa-2026-08-12-rozklad-mv-127234-2-obp-2026"},{"type":"navazuje_na","target":"doc-cz-mv-2026-08-11-mv-127234-2-obp-2026"},{"type":"resolves","target":"doc-cz-gfaa-2026-08-12-rozklad-mv-127234-2-obp-2026"}],"publicSha":"d21135cac529860b288e6c5e7812aca464193f21153d6accb3ef105302e327ce","url":"/documents/report-04082026-010/115-mv-134798-4-so-2026-2026-10-07.pdf","title":"doc-cz-mv-2026-10-07-mv-134798-4-so-2026","titleEn":"doc-cz-mv-2026-10-07-mv-134798-4-so-2026"},{"id":"doc-cz-gfaa-2026-08-12-rozklad-mv-127234-2-obp-2026","kind":"user_submission","date":"2026-08-12","caseIds":["case-cz-mv-infz-ganja-for-all-animals"],"submissionSide":"outgoing_from_user_or_alliance","registerLinks":[{"type":"reakce_na","target":"doc-cz-mv-2026-08-11-mv-127234-2-obp-2026"}],"publicSha":"78a88b903cbebea56c29b55fafc224db03becd0826b79fb4a67c805711015ff5","url":"/documents/report-04082026-010/26-gfaa-rozklad-mv-127234-2-obp-2026-2026-08-12.pdf","title":"doc-cz-gfaa-2026-08-12-rozklad-mv-127234-2-obp-2026","titleEn":"doc-cz-gfaa-2026-08-12-rozklad-mv-127234-2-obp-2026"},{"id":"doc-cz-mv-2026-08-11-mv-127234-2-obp-2026","kind":"state_record","date":"2026-08-11","caseIds":["case-cz-mv-infz-ganja-for-all-animals"],"submissionSide":"incoming_from_state_or_public_institution","registerLinks":[],"publicSha":"c65c9cc5f12eab03f69c4ea1bf642c3078f4858153b385e80f141da6ea334a55","url":"/documents/report-04082026-010/25-mv-127234-2-obp-2026-2026-08-11.pdf","title":"doc-cz-mv-2026-08-11-mv-127234-2-obp-2026","titleEn":"doc-cz-mv-2026-08-11-mv-127234-2-obp-2026"}];
+const mvEvent=n=>mvId+'-event-'+String(n).padStart(2,'0');
+const mvDocs=()=>structuredClone(mvFixture);
+test('MV/GFAA: nine ordered events are six actual listins and three reported events, unchanged membership and unknown outcome',()=>{
+ const docs=mvDocs(),before=structuredClone(docs),p=storyProjection(mvId,docs);
+ assert.deepEqual(p.events.map(e=>e.event_id),[1,2,3,4,5,6,7,8,9].map(mvEvent));
+ assert.deepEqual(p.days.map(d=>d.date),['2026-08-04','2026-08-06','2026-08-11','2026-08-12','2026-09-17','2026-10-07','2026-10-12','2026-10-20','2026-11-03']);
+ assert.equal(p.members.length,6);assert.equal(p.context.length,0);assert.equal(p.direct.size,6);
+ assert.deepEqual(p.events.filter(e=>e.document_id===null).map(e=>e.event_id),[1,2,5].map(mvEvent));
+ assert.equal(p.events[1].date_kind,'received_date');assert.equal(p.events[4].date_kind,'received_date');
+ assert.equal(p.origin_status,'RECOUNTED_BY_AUTHORITY');assert.equal(p.outcome,'outcome_unknown');
+ assert.equal(p.held.length+p.heldEdges.length,0);assert.deepEqual(p.chapters.map(c=>c.length),[4,1,3,1]);
+ assert.deepEqual(p.events.filter(e=>e.branch==='inaction_review').map(e=>e.event_id),[5,8].map(mvEvent));
+ assert.deepEqual(docs,before);
+});
+test('MV/GFAA: 2 new proposals only; 6 existing raw edge items retained; no inferred Godot response or reverse edge',()=>{
+ const p=storyProjection(mvId,mvDocs());assert.equal(p.edges.filter(e=>e.layer==='registry').length,6);
+ const proposals=p.edges.filter(e=>e.layer==='proposal');assert.equal(proposals.length,2);
+ assert.deepEqual(proposals.map(e=>e.id),['R498-REL-01','R498-REL-02']);
+ for(const e of proposals){assert.equal(e.type,'navazuje_na');assert.equal(e.evidence.length,2);assert.equal(e.status,'SOURCE_CONFIRMED_CANDIDATE_OWNER_REVIEW');assert.ok(e.basis);assert.match(e.source,/2026-11-03/);assert.match(e.target,/2026-10-(07|12)/)}
+ assert.equal(p.edges.filter(e=>e.source.includes('uoou-2026-10-20')&&e.target.includes('2026-10-07')).length,1);
+});
+test('MV/GFAA: hash/URL/missing document/membership mismatches withhold all dependent events and proposals; restore exact inputs',()=>{
+ for(const item of mvDocs()){
+  const original=storyProjection(mvId,mvDocs()),affected=original.events.filter(e=>e.evidence.some(x=>x.document_id===item.id)).map(e=>e.event_id);
+  const links=original.edges.filter(e=>e.layer==='proposal'&&e.evidence.some(x=>x.document_id===item.id)).map(e=>e.id);
+  for(const mode of ['hash','url','missing','membership']){
+   let docs=mvDocs();if(mode==='missing')docs=docs.filter(d=>d.id!==item.id);else {const x=docs.find(d=>d.id===item.id);if(mode==='hash')x.publicSha='f'.repeat(64);if(mode==='url')x.url='/documents/other.pdf';if(mode==='membership')x.caseIds=[]}
+   const p=storyProjection(mvId,docs);for(const id of affected){assert(p.held.includes(id));assert(!p.events.some(e=>e.event_id===id))}
+   for(const id of links){assert(p.heldEdges.includes(id));assert(!p.edges.some(e=>e.id===id))}
+   assert.match(renderV5Story(mvId,docs,{mode:'axis'},'cs'),/role="alert"/);
+  }
+  assert.equal(storyProjection(mvId,mvDocs()).events.length,9);
+ }
+});
+test('MV/GFAA: future exact canonical admission does not duplicate proposal; no promotion of different type',()=>{
+ const docs=mvDocs(),p=storyProjection(mvId,docs),item=p.edges.find(e=>e.id==='R498-REL-01'),src=docs.find(d=>d.id===item.source);
+ src.registerLinks.push({type:item.type,target:item.target});
+ let v=storyProjection(mvId,docs);const exact=v.edges.filter(e=>e.source===item.source&&e.target===item.target);
+ assert.equal(exact.length,1);assert.equal(exact[0].layer,'registry');assert.equal(exact[0].reviewedProposalId,item.id);assert.equal(exact[0].evidence.length,2);
+ src.registerLinks[0].type='reakce_na';v=storyProjection(mvId,docs);assert.equal(v.edges.filter(e=>e.source===item.source&&e.target===item.target).length,2);
+ assert(v.edges.some(e=>e.id===item.id&&e.layer==='proposal'));
+});
+test('MV/GFAA: CS/EN story, axis, branch chapters, evidence inspector, map and filter output',()=>{
+ const docs=mvDocs(),p=storyProjection(mvId,docs);
+ for(const lang of ['cs','en']){
+  const axis=renderV5Story(mvId,docs,{mode:'axis',selected:mvEvent(5)},lang);
+  assert.equal((axis.match(/data-story-row=/g)||[]).length,9);assert.match(axis,/data-story-select="[^"]+-event-05"/);
+  assert(axis.includes(p.events[4].evidence[0].url+'#page=1'));
+  assert.match(axis,lang==='cs'?/Událost rekapitulovaná; originál nedohledán/:/Reported event; original not located/);
+  assert.match(axis,lang==='cs'?/Větev ÚOOÚ – nečinnost/:/ÚOOÚ branch – inaction/);
+  assert.match(axis,lang==='cs'?/Rozhodnutí ve věci samé: nedoloženo/:/Merits decision: unverified/);
+  assert.match(axis,lang==='cs'?/GFAA \/ žadatel/:/GFAA \/ applicant/);
+  assert.doesNotMatch(axis,/Dušan \/ autor/);
+  const chapter=renderV5Story(mvId,docs,{mode:'story',chapter:1},lang);assert.equal((chapter.match(/data-story-row=/g)||[]).length,1);assert.match(chapter,/event-05/);
+  const map=renderV5Story(mvId,docs,{mode:'map'},lang);assert.match(map,/data-story-semantic="navazuje_na"/);
+  assert.match(map,lang==='cs'?/Zdrojově doložený návrh; nikoli schválený registr/:/Source-backed proposal; not approved registry edge/);
+  assert(map.includes(p.edges.find(e=>e.id==='R498-REL-01').basis));
+  const filtered=renderV5Story(mvId,docs,{mode:'axis',direction:'outgoing'},lang);assert.equal((filtered.match(/data-story-row=/g)||[]).length,4);
+  const selected=renderV5Story(mvId,docs,{mode:'axis',selected:mvEvent(9)},lang);for(const e of p.events[8].evidence)assert(selected.includes(e.url+'#page='+e.page));
+ }
+});
+test('MV/GFAA: unrelated case never receives the new events or proposals',()=>{
+ const docs=mvDocs();docs.push({id:'doc-unrelated',caseIds:['other'],title:'Other',date:'2026-10-02',registerLinks:[]});
+ const p=storyProjection('other',docs);assert.equal(p.events.length,0);assert.equal(p.edges.length,0);assert.equal(p.origin,null);assert.equal(p.context.length,1);
 });
