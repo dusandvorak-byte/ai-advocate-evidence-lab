@@ -152,6 +152,12 @@ export function verifyChronologyContext(html,reg,canon,lang,grouped=false){
  assert.equal(summary[0][1],expectedSummary,'Chronology visible count differs');
  return counts;
 }
+// Only semantic failures after authenticated-version chronology GETs have
+// this typed error. Transport/status/version errors deliberately remain retryable.
+export class ChronologyContractMismatch extends Error {
+ constructor(cause){super('Chronology semantic invariant failed: '+cause.message,{cause});this.name='ChronologyContractMismatch';}
+}
+export const CHRONOLOGY_CONTRACT_EXIT=78;
 export async function verifyProduction(previous,target,{fetchImpl=fetch,stamp=String(Date.now()),timeoutMs=30000,webOnly=false,expectedRevision=null,chronologyContext=false}={}){
  const selected=selectDelta(previous,target);
  if(webOnly){assert.equal(selected.length,0,'Web-only cannot change a document');assert.ok(same(previous,target),'Web-only registry changed');assert.match(expectedRevision??'',commit);}
@@ -195,7 +201,10 @@ export async function verifyProduction(previous,target,{fetchImpl=fetch,stamp=St
   await timed('final.chronology_pair',()=>boundedReads(['cs','en'],async lang=>{
    pages[lang]=await(await get('/chronology/?lang='+lang)).text();
    assert.ok(pages[lang].includes('lang="'+lang+'"'),host+' chronology language '+lang);
-   if(chronologyContext)verifyChronologyContext(pages[lang],reg,canon,lang,grouped);
+   if(chronologyContext){
+    try{verifyChronologyContext(pages[lang],reg,canon,lang,grouped);}
+    catch(e){if(e instanceof assert.AssertionError)throw new ChronologyContractMismatch(e);throw e;}
+   }
   },2));
   for(const {d,bytes} of selected){
    const p=d.public,u=exactRow(reg.documents,d.id,host+' unified registry'),c=exactRow(canon.documents,d.id,host+' canonical registry');
@@ -238,5 +247,8 @@ async function main(){
  console.log(JSON.stringify(result));
  if(result.status==='live_readback_verified')await writeFile(output,JSON.stringify(result,null,2)+'\n',{flag:'wx'});
 }
-if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)await main();
+if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
+ try{await main();}
+ catch(e){if(e instanceof ChronologyContractMismatch){console.error(e);process.exitCode=CHRONOLOGY_CONTRACT_EXIT;}else throw e;}
+}
 

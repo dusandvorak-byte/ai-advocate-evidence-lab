@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {selectDelta,verifyProduction} from '../scripts/verify-cannainsider-production.mjs';
+import {selectDelta,verifyProduction,ChronologyContractMismatch} from '../scripts/verify-cannainsider-production.mjs';
 const bytes=Buffer.from('%PDF-1.4 synthetic public fixture'),sha=createHash('sha256').update(bytes).digest('hex');
 const d={id:'doc-test-one',user_title:'Zkušební listina',title_en:'Test document',issue_date:'2025-07-09',received_date:null,timeline_date:'2026-12-04',timeline_date_basis:'dated covering letter',institution_id:'CZ-MSP',reference:'test',document_type:'state_record_attachment',submission_side:'incoming_from_state_or_public_institution',public:{pdf:'documents/test/one.pdf',sha256:sha,source_original_sha256:sha,source_public_size_bytes:bytes.length,source_public_page_count:1,verification_status:'published'}};
 const wrap=(...documents)=>({documents});
@@ -132,8 +132,13 @@ test('OUT01 grouped chronology checks full raw membership, each exact technical 
  const opts={webOnly:true,expectedRevision:'a'.repeat(40),chronologyContext:true};
  assert.equal((await verifyProduction(canonical,canonical,{...opts,fetchImpl:fetcher()})).status,'live_readback_verified');
  for(const edit of [h=>h.replace('part-02.pdf','wrong.pdf'),h=>h.replace('22–48','23–48'),h=>h.replace('data-technical-part-id=','data-incorrect-id='),h=>h.replace('data-technical-parts','wrong'),h=>h.replace(' (2)',' (7)'),h=>h.replace('7 registered records','6 registered records'),h=>h.replace('7 evidenčních záznamů','6 evidenčních záznamů'),h=>h.replace('2 logical entries (7 registered records)','2 total'),h=>h.replace('2 položek (7 evidenčních záznamů)','2 listin')])
-  await assert.rejects(verifyProduction(canonical,canonical,{...opts,fetchImpl:fetcher({edit})}));
- await assert.rejects(verifyProduction(canonical,canonical,{...opts,fetchImpl:fetcher({homeMismatch:true})}),/markers differ/);
+  await assert.rejects(verifyProduction(canonical,canonical,{...opts,fetchImpl:fetcher({edit})}),ChronologyContractMismatch);
+ await assert.rejects(verifyProduction(canonical,canonical,{...opts,fetchImpl:fetcher({homeMismatch:true})}),e=>!(e instanceof ChronologyContractMismatch)&&/markers differ/.test(e.message));
+ const originalFetch=fetcher();
+ await assert.rejects(verifyProduction(canonical,canonical,{...opts,fetchImpl:async url=>{
+  if(new URL(url).pathname==='/chronology/')throw new TypeError('simulated network error');
+  return originalFetch(url);
+ }}),e=>!(e instanceof ChronologyContractMismatch)&&/simulated network error/.test(e.message));
  const raw=structuredClone(canonical);raw.documents[1].public.sha256='0'.repeat(64);
  await assert.rejects(verifyProduction(canonical,canonical,{...opts,fetchImpl:fetcher({raw})}),/exact public PDF identity/);
 });
