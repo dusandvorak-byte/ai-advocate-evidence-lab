@@ -1,0 +1,152 @@
+{
+  "schema": "review_only_misidentified_mv_document_metadata_v1",
+  "authorization": false,
+  "anchor_p1_canonical_sha256": "093140dcc7a13f038ea4964eece89ba5434bdf082b1c78813f4b42e5e340b4af",
+  "anchor_p1_receipt_sha256": "7828e1f0ba99b9e1653e9515a50669609582a189b39808d2e7aef7d052d30655",
+  "document_id": "doc-cz-mv-2026-07-15-mv-108890-3-tp-2026",
+  "pdf_sha256": "a37a255eafefdb32f59976422b1f75c88e020d0d44efb610f4e160c7b2066a14",
+  "bilateral_pdf_match": true,
+  "public_pages": 23,
+  "historical_manifest": {
+    "commit": "ee481d9e850b9dfa42172ff32a3d2bd119adb62b",
+    "path": "project-memory/report-04082026-010-sources.json",
+    "git_blob": "a5a32be0f706673acef82b495cd852d8df51a8fd",
+    "document_role": "follow_up_filing"
+  },
+  "page_identity_evidence": [
+    {
+      "page": 1,
+      "quote": "PODNĚT K ZAHÁJENÍ PŘEZKUMNÉHO ŘÍZENÍ",
+      "role": "outgoing main petition"
+    },
+    {
+      "page": 1,
+      "quote": "proti rozhodnutí Ministerstva vnitra ze dne 15. července 2026, č. j. MV-108890-3/TP-2026",
+      "role": "cited decision, not own reference"
+    },
+    {
+      "page": 8,
+      "quote": "DODATEK STÍŽNOSTI ZE DNE 26. ČERVNA 2026",
+      "role": "prior filing appendix with date 14 July 2026"
+    },
+    {
+      "page": 19,
+      "quote": "Přímo a současně prostřednictvím povinného subjektu",
+      "role": "prior filing appendix with date 26 June 2026"
+    }
+  ],
+  "before": {
+    "id": "doc-cz-mv-2026-07-15-mv-108890-3-tp-2026",
+    "user_title": "Rozhodnutí o stížnosti",
+    "issue_date": "2026-07-15",
+    "received_date": null,
+    "institution_id": "CZ-MV",
+    "reference": "MV-108890-3/TP-2026",
+    "case_ids": [],
+    "document_type": "state_record",
+    "topics": [],
+    "public": {
+      "html": null,
+      "pdf": "documents/report-04082026-010/podnet-uoou-prezkum-mv-ku-2026-07-15.pdf",
+      "sha256": "a37a255eafefdb32f59976422b1f75c88e020d0d44efb610f4e160c7b2066a14",
+      "verification_status": "published; publication_policy_hardened",
+      "source_manifest": "project-memory/report-04082026-010-sources.json",
+      "sha256_provenance": "public PDF introduced/restored in commit ee481d9e850b9dfa42172ff32a3d2bd119adb62b; Git blob is unchanged on current release branch; canonical SHA records the unchanged public byte identity",
+      "sha256_provenance_status": "historical-introduction-and-blob-continuity-verified",
+      "source_original_sha256": "d74cfb33b0a3ed232349693832dd2fb2374be1886c72c332e0477d62bbd7c363",
+      "source_original_page_count": 23,
+      "public_copy_note": "Public policy-hardened copy; source/original SHA is preserved in provenance metadata."
+    },
+    "relations": [],
+    "submission_side": "incoming_from_state_or_public_institution",
+    "submission_side_basis": "deterministic_document_type"
+  },
+  "proposed_after": {
+    "id": "doc-cz-mv-2026-07-15-mv-108890-3-tp-2026",
+    "user_title": "Podnět k zahájení přezkumného řízení u ÚOOÚ proti rozhodnutí MV-108890-3/TP-2026 (s dřívějšími podáními)",
+    "issue_date": "2026-07-15",
+    "received_date": null,
+    "institution_id": "CZ-EKK",
+    "reference": null,
+    "case_ids": [],
+    "document_type": "user_submission",
+    "topics": [],
+    "public": {
+      "html": null,
+      "pdf": "documents/report-04082026-010/podnet-uoou-prezkum-mv-ku-2026-07-15.pdf",
+      "sha256": "a37a255eafefdb32f59976422b1f75c88e020d0d44efb610f4e160c7b2066a14",
+      "verification_status": "published; publication_policy_hardened",
+      "source_manifest": "project-memory/report-04082026-010-sources.json",
+      "sha256_provenance": "public PDF introduced/restored in commit ee481d9e850b9dfa42172ff32a3d2bd119adb62b; Git blob is unchanged on current release branch; canonical SHA records the unchanged public byte identity",
+      "sha256_provenance_status": "historical-introduction-and-blob-continuity-verified",
+      "source_original_sha256": "d74cfb33b0a3ed232349693832dd2fb2374be1886c72c332e0477d62bbd7c363",
+      "source_original_page_count": 23,
+      "public_copy_note": "Public policy-hardened copy; source/original SHA is preserved in provenance metadata."
+    },
+    "relations": [],
+    "submission_side": "outgoing_from_user_or_alliance",
+    "submission_side_basis": "explicit_document_authorship",
+    "author_cs": "Mgr. Dušan Dvořák; Edukativní konopná klinika, z.s.",
+    "author_en": "Mgr. Dušan Dvořák; Educational Cannabis Clinic, registered association",
+    "evidence_note": "Veřejný 23stránkový soubor: str. 1–7 podnět k zahájení přezkumného řízení dle § 16b InfZ, adresovaný ÚOOÚ, datovaný 15. 7. 2026; str. 8–18 dodatek stížnosti adresovaný MV datovaný 14. 7. 2026; str. 19–23 dřívější stížnost datovaná 26. 6. 2026. MV-108890-3/TP-2026 je citované napadené rozhodnutí, nikoli vlastní číslo jednací podnětu. Skutečné odeslání/doručení ani výsledek přezkumu tímto PDF nezávisle doloženy nejsou. Stabilní historické ID a veřejné PDF zůstaly zachovány.",
+    "recipients": [
+      {
+        "institution_id": "CZ-UOOU",
+        "role": "primary",
+        "reference": "",
+        "subject_cs": "Podnět k zahájení přezkumného řízení podle § 16b InfZ",
+        "subject_en": "Request for initiation of review proceedings under Section 16b of the Freedom of Information Act",
+        "recipient_evidence_v1": {
+          "basis": "source_page_review",
+          "pdf_sha256": "a37a255eafefdb32f59976422b1f75c88e020d0d44efb610f4e160c7b2066a14",
+          "page": 1
+        }
+      }
+    ],
+    "purpose_evidence_v1": {
+      "basis": "source_page_review",
+      "pdf_sha256": "a37a255eafefdb32f59976422b1f75c88e020d0d44efb610f4e160c7b2066a14",
+      "components": [
+        {
+          "type": "reviewRequest",
+          "subtype": "information_review_initiation_request",
+          "label_cs": "Podnět k zahájení přezkumného řízení u ÚOOÚ proti rozhodnutí MV",
+          "page": 1
+        }
+      ]
+    },
+    "title_en": "Request to initiate review proceedings before the Office for Personal Data Protection against decision MV-108890-3/TP-2026 (with earlier filings)"
+  },
+  "changed_fields": [
+    "author_cs",
+    "author_en",
+    "document_type",
+    "evidence_note",
+    "institution_id",
+    "purpose_evidence_v1",
+    "recipients",
+    "reference",
+    "submission_side",
+    "submission_side_basis",
+    "title_en",
+    "user_title"
+  ],
+  "projected_effect": {
+    "canonical_count": 498,
+    "same_id_pdf_sha": true,
+    "godot_eligible_delta": -1,
+    "chronology_direction": "incoming→outgoing, same issue date",
+    "slalom_candidate": "add one main-recipient row CZ-UOOU as addressed, not dispatched; confirm exact current runtime projection before apply",
+    "attachments": "do not add coequal recipient or separate record based on included prior filings",
+    "live_relations_mentioning_id": 0
+  },
+  "p2_retract_indexes": [
+    5
+  ],
+  "p2_hold_indexes": [
+    105
+  ],
+  "separate_actual_decision_status": "HOLD_NO_AUTHENTICATED_SEPARATE_TARGET_FOUND",
+  "owner_approval_required": true,
+  "classification_basis": "user_submission: source p1 explicitly names a petition signed/submitted in author context by DD with EKK; repository already uses user_submission with institution CZ-EKK for nine comparable records. No assertion of actual dispatch. Own reference null matches 18 current canonical null references; cited decision retained only in title and evidence note. Embedded historical appendices do not create new independent recipients."
+}

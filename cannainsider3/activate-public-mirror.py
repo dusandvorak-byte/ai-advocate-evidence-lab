@@ -1607,6 +1607,10 @@ def final_search_runtime_variant(name):
     leaf=name.replace(".test.mjs",".test.source.mjs") if name.endswith(".test.mjs") else name
     raw=(HERE/"final-search-variants"/leaf).read_bytes()
     contract.pinned(raw,"after",contract.RUNTIME_PINS[name],leaf)
+    if name=="runtime-godot.mjs":
+        require(sha(raw)=="c29f729fd157d97e9691c2131b98766bdaf95d44d0104e4fdd844bdb3e1ad4a8","exact final-search Godot predecessor")
+        raw=(HERE/"runtime-godot.mv-reviewed.mjs").read_bytes()
+        require(sha(raw)=="80570ea29b6dc56bf3898864508ee4781ed9b4a8e72999705e3c781c8f875164","exact MV reclassification renderer")
     return raw
 
 def install_global_scroll(work,*,final_search=False):
@@ -5264,7 +5268,7 @@ def a11_verified_target_overlay(web,prior_receipt,prior_run,*,git_reader=git_fil
 
 def prepare_exact_reviewed_metadata_version(*,anchor,base_code_commit,prior_builder_sha,target_builder_sha,
         prior_manifest,target_manifest,prior_manifest_sha256,target_manifest_sha256,prior_module_sha256,target_module_sha256,
-        prior_overlay,target_overlay,repo,wrangler,cfg,bindings,active,latest,details,metadata,configuration,upload,guard):
+        prior_overlay,target_overlay,repo,wrangler,cfg,bindings,active,latest,details,metadata,configuration,upload,guard,same_manifest_mv=False):
     """Common inactive build/upload primitive after a typed caller has
     authenticated its exact owner capsule, protected proof and prior receipt.
     No data/capsule admission here; A10 SHA-only and A11 relation/role
@@ -5273,7 +5277,12 @@ def prepare_exact_reviewed_metadata_version(*,anchor,base_code_commit,prior_buil
     require(base_code_commit==sync.SLALOM_CODE and sync.COMMIT.fullmatch(prior_builder_sha or "")
             and sync.COMMIT.fullmatch(target_builder_sha or "") and prior_builder_sha!=target_builder_sha
             and sha(prior_manifest)==prior_manifest_sha256 and sha(target_manifest)==target_manifest_sha256
-            and prior_manifest_sha256!=target_manifest_sha256
+            and (prior_manifest_sha256!=target_manifest_sha256 and same_manifest_mv is False or
+                 same_manifest_mv is True and anchor=="df1651f6-b9fd-4a7a-8772-b9d3429b5158"
+                 and prior_builder_sha=="ce488f5ffdc177327808f8847d992333e54a3a43"
+                 and prior_module_sha256=="95966f374c461744e2d0bb37a2a445cb8f03abc3358ce529144913881d0ad9fd"
+                 and prior_manifest==target_manifest and prior_manifest_sha256==target_manifest_sha256=="e97448173abfb3032120eebfadeb4f63918accf16f0ce43ed520f4570ae8a37e"
+                 and prior_overlay==target_overlay)
             and sync.SHA.fullmatch(prior_module_sha256 or "") and sync.SHA.fullmatch(target_module_sha256 or "")
             and prior_module_sha256!=target_module_sha256 and isinstance(prior_overlay,bytes) and prior_overlay
             and isinstance(target_overlay,bytes) and target_overlay,

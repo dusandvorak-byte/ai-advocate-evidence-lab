@@ -508,6 +508,11 @@ def receipt_for(run_id,*,evidence=False):
         spec=importlib.util.spec_from_file_location("r498_protected_receipt",HERE/"r498-protected-apply.py")
         module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
         module.verify_persisted_receipt(run_id,r,trusted_artifact(run_id,"cannainsider-public-mirror-manifest","legacy-public-mirror.json",8*1024*1024))
+    if r.get("mode")=="r498_mv_worker_first_v1":
+        require(run["path"]==DIRECT_PUBLISH and run.get("event")=="workflow_dispatch","MV receipt not protected manual Publisher")
+        spec=importlib.util.spec_from_file_location("r498_mv_protected_receipt",HERE/"r498-protected-mv-apply.py")
+        module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+        module.verify_persisted_receipt(run_id,r,trusted_artifact(run_id,"cannainsider-public-mirror-manifest","legacy-public-mirror.json",8*1024*1024))
     if r.get("mode")=="r498_p2_citations_worker_first_v1":
         require(run["path"]==DIRECT_PUBLISH and run.get("event")=="workflow_dispatch","R498 P2 receipt not protected manual Publisher")
         spec=importlib.util.spec_from_file_location("r498_p2_protected_receipt",HERE/"r498-protected-p2-apply.py")
