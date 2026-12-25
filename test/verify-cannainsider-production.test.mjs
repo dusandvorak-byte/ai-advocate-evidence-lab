@@ -115,7 +115,7 @@ test('OUT01 grouped chronology checks full raw membership, each exact technical 
  const html=(lang)=>{
   const en=lang==='en',counts={all:2,state:1,out:1,private:0,unknown:0};
   const nav='<nav aria-label="'+(en?'Record direction':'Směr listin')+'" class="ci-chron-nav">'+Object.entries(counts).map(([k,n])=>'<a '+(k==='all'?'aria-current="page" ':'')+'href="/chronology/?lang='+lang+'&amp;side='+k+'">Filter ('+n+')</a>').join('')+'</nav>';
-  const summary=en?'Showing 2 records of 2 total. Sorted by the documented chronology date (issue date when it is the chronology date). ':'Zobrazeno 2 položek z 2 listin. Řazení podle doloženého data chronologie (datum vydání, pokud je datem chronologie). ';
+  const summary=en?'Showing 2 records of 2 logical entries (7 registered records). Sorted by the documented chronology date (issue date when it is the chronology date). ':'Zobrazeno 2 položek z 2 položek (7 evidenčních záznamů). Řazení podle doloženého data chronologie (datum vydání, pokud je datem chronologie). ';
   const group='<details data-technical-parts><summary>'+(en?'6 technical parts · one 107-page submission':'6 technických částí · 107 stran jednoho podání')+'</summary><p>'+(en?'Not separate filings or new procedural annexes. Dispatch and delivery are not independently established.':'Nejde o samostatná podání ani nové procesní přílohy. Odeslání ani doručení není nezávisle doloženo.')+'</p>'+parts.map(p=>'<div data-technical-part-id="'+p.id+'"'+(p.n===1?'':' id="'+p.id+'"')+'><a href="/'+p.pdf+'">'+(en?'Part ':'Část ')+p.n+' · '+(en?'source pages ':'původní strany ')+p.first+'–'+p.last+' · PDF</a> · <a href="/explorer/?lang='+lang+'&amp;view=all#'+p.id+'">'+(en?'Record':'Listina')+'</a></div>').join('')+'</details>';
   const row=(x,side,extra='')=>'<li id="'+x.id+'" data-document-id="'+x.id+'" data-direction="'+side+'"><a href="/'+x.public.pdf+'">Test</a>'+extra+'</li>';
   return '<html lang="'+lang+'"><main><h1>Test</h1><p>'+summary+'</p>'+nav+'<ol>'+row(d,'state')+row(docs[0],'out',group)+'</ol></main></html>';
@@ -131,7 +131,7 @@ test('OUT01 grouped chronology checks full raw membership, each exact technical 
  };
  const opts={webOnly:true,expectedRevision:'a'.repeat(40),chronologyContext:true};
  assert.equal((await verifyProduction(canonical,canonical,{...opts,fetchImpl:fetcher()})).status,'live_readback_verified');
- for(const edit of [h=>h.replace('part-02.pdf','wrong.pdf'),h=>h.replace('22–48','23–48'),h=>h.replace('data-technical-part-id=','data-incorrect-id='),h=>h.replace('data-technical-parts','wrong'),h=>h.replace(' (2)',' (7)')])
+ for(const edit of [h=>h.replace('part-02.pdf','wrong.pdf'),h=>h.replace('22–48','23–48'),h=>h.replace('data-technical-part-id=','data-incorrect-id='),h=>h.replace('data-technical-parts','wrong'),h=>h.replace(' (2)',' (7)'),h=>h.replace('7 registered records','6 registered records'),h=>h.replace('7 evidenčních záznamů','6 evidenčních záznamů'),h=>h.replace('2 logical entries (7 registered records)','2 total'),h=>h.replace('2 položek (7 evidenčních záznamů)','2 listin')])
   await assert.rejects(verifyProduction(canonical,canonical,{...opts,fetchImpl:fetcher({edit})}));
  await assert.rejects(verifyProduction(canonical,canonical,{...opts,fetchImpl:fetcher({homeMismatch:true})}),/markers differ/);
  const raw=structuredClone(canonical);raw.documents[1].public.sha256='0'.repeat(64);

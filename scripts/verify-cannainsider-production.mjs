@@ -143,9 +143,11 @@ export function verifyChronologyContext(html,reg,canon,lang,grouped=false){
  }
  assert.equal((nav[0].match(/<a /g)||[]).length,Object.keys(counts).length,'Chronology unexpected direction filter');
  const summary=[...html.matchAll(/<main><h1>[^<]+<\/h1><p>([^<]+)<\/p>/g)];
- const n=counts.all,expectedSummary=lang==='en'
-  ? `Showing ${n} records of ${n} total. Sorted by the documented chronology date (issue date when it is the chronology date). `
-  : `Zobrazeno ${n} položek z ${n} listin. Řazení podle doloženého data chronologie (datum vydání, pokud je datem chronologie). `;
+ // Exact grouped renderer distinguishes logical listins from registered records.
+ // Preserve the legacy wording and enforce both counts in each locale.
+ const n=counts.all,rawCount=canonicalRows.size,expectedSummary=lang==='en'
+  ? `Showing ${n} records of ${n} ${grouped?`logical entries (${rawCount} registered records)`:'total'}. Sorted by the documented chronology date (issue date when it is the chronology date). `
+  : `Zobrazeno ${n} položek z ${n} ${grouped?`položek (${rawCount} evidenčních záznamů)`:'listin'}. Řazení podle doloženého data chronologie (datum vydání, pokud je datem chronologie). `;
  assert.equal(summary.length,1,'Chronology visible count paragraph missing or duplicated');
  assert.equal(summary[0][1],expectedSummary,'Chronology visible count differs');
  return counts;
