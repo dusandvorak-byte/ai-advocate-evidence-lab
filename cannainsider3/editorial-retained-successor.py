@@ -18,6 +18,10 @@ def r498_p2_ui_contract():
     spec=importlib.util.spec_from_file_location("editorial_r498_p2_ui",Path(__file__).with_name("editorial-r498-p2-ui-contract.py"))
     out=importlib.util.module_from_spec(spec);spec.loader.exec_module(out);return out
 R498_P2_UI_SCHEMA="retained-editorial-r498-p2-ui-v1"
+OUT01_SCHEMA="retained-editorial-out01-v1"
+def out01_contract():
+    spec=importlib.util.spec_from_file_location("editorial_out01",Path(__file__).with_name("editorial-out01-contract.py"))
+    out=importlib.util.module_from_spec(spec);spec.loader.exec_module(out);return out
 INTENT=".release/cannainsider-web-successor.json"
 EXPLORER_TEST="test/spisovna-thematic.test.mjs"
 PIN=".release/cannainsider-web-source/"
@@ -283,6 +287,8 @@ def digest(b):return hashlib.sha256(b).hexdigest()
 def exact(value,fields):return isinstance(value,dict) and set(value)==fields
 def matches(pattern,x):return isinstance(x,str) and pattern.fullmatch(x) is not None
 def check_intent(intent):
+    if isinstance(intent,dict) and intent.get("schema")==OUT01_SCHEMA:
+        contract=out01_contract();contract.require_protected_bound();return contract.intent_check(intent)
     if isinstance(intent,dict) and intent.get("schema")==FINAL_SEARCH_SCHEMA:return final_search_contract().intent_check(intent)
     if isinstance(intent,dict) and intent.get("schema")==R498_UI_SCHEMA:return r498_ui_contract().intent_check(intent)
     if isinstance(intent,dict) and intent.get("schema")==R498_P2_UI_SCHEMA:return r498_p2_ui_contract().intent_check(intent)
@@ -422,6 +428,10 @@ def verify_source_delta(repo,before,after):
         require(len(d)==len(pairs),"duplicate successor intent key")
         return d
     candidate=json.loads(raw,object_pairs_hook=unique_pairs)
+    if isinstance(candidate,dict) and candidate.get("schema")==OUT01_SCHEMA:
+        require(len(raw)<=4096,"invalid OUT01 intent size")
+        contract=out01_contract();contract.require_protected_bound()
+        return contract.verify_source(repo,before,after,candidate,git,read_blob,verify_first_parent)
     if isinstance(candidate,dict) and candidate.get("schema")==FINAL_SEARCH_SCHEMA:
         require(len(raw)<=4096,"invalid final search intent size")
         return final_search_contract().verify_source(repo,before,after,candidate,git,read_blob,verify_first_parent)
@@ -535,6 +545,9 @@ def exact_charta_variant(previous_payload,previous_source,next_source):
     return previous_payload.replace(tail,block+tail,1),block
 
 def projection(paths,intent,prior_receipt,receipt_bytes,read_prior,read_pinned,read_source,immutable_reader,read_base_source=None,*,authenticated_receipt_run=None):
+    if intent.get("schema")==OUT01_SCHEMA:
+        contract=out01_contract();contract.require_protected_bound()
+        return contract.project(paths,intent,prior_receipt,receipt_bytes,read_prior,read_pinned,read_source,immutable_reader,read_base_source,authenticated_run=authenticated_receipt_run)
     if intent.get("schema")==FINAL_SEARCH_SCHEMA:
         return final_search_contract().project(paths,intent,prior_receipt,receipt_bytes,read_prior,read_pinned,read_source,immutable_reader,read_base_source,authenticated_run=authenticated_receipt_run)
     if intent.get("schema")==R498_UI_SCHEMA:
