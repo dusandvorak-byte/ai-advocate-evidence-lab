@@ -762,6 +762,135 @@ class RoutineTests(unittest.TestCase):
             for kw in ({"extra":True},{"symlink":True},{"badproof":True},{"badjob":True}):
                 with self.subTest(kw=kw),self.assertRaises(ValueError):fixture(**kw)
 
+    def test_exact_protected_a11_lineage_admits_only_all_37_regular_paths(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        baseline,retained,builder,auth=(r.A11_LINEAGE_BASE,r.A11_LINEAGE_RETAINED,
+            r.A11_LINEAGE_BUILDER,r.A11_LINEAGE_AUTH)
+        head="f"*40
+        first=r.A11_LINEAGE_INITIAL_AUTH; branch=r.A11_LINEAGE_FIX_BRANCH
+        deltas={after:pins for before,after,pins in r.A11_LINEAGE_TRANSITIONS}; deltas[branch]=r.A11_LINEAGE_FIX_DELTA
+        parents={after:before for before,after,pins in r.A11_LINEAGE_TRANSITIONS}; parents[branch]=first
+        cap={"source_sha":builder,"documents":[],"prior_release_sha":"a"*40,"prior_worker_version":"11111111-2222-3333-4444-555555555555","a11_combined_metadata_v1":{
+            "protected_review_run":r.A11_LINEAGE_REVIEW_RUN,"target_builder_sha":builder,
+            "prior_receipt_run":r.A11_LINEAGE_PRIOR_RECEIPT_RUN,
+            "prior_receipt_sha256":None,"prior_module_sha256":"a"*64,"prior_snapshot_sha256":"b"*64,"prior_manifest_sha256":"c"*64,
+            "review_ledger_sha256":r.A11_LINEAGE_LEDGER_SHA,"target_snapshot_sha256":r.A11_LINEAGE_TARGET_SNAPSHOT,
+            "target_manifest_sha256":r.A11_LINEAGE_TARGET_MANIFEST,"target_runtime_module_sha256":r.A11_LINEAGE_TARGET_MODULE,
+            "web_assets":{"source_sha":retained,"audit_run":r.A11_LINEAGE_AUDIT_RUN,"artifact_sha256":r.A11_LINEAGE_OVERLAY_ARTIFACT_SHA}}}
+        proof={"production_authority":False,"document_count":498,"metadata_changed":64,"worker_uploads":0,"r2_writes":0,"d1_writes":0}
+        receipt={"status":"live_readback_verified","mode":"a10_metadata_worker_v1","authorization_sha":r.A11_LINEAGE_PRIOR_AUTH,
+            "target_sha":cap["prior_release_sha"],"runtime_version":cap["prior_worker_version"],
+            "runtime_module_sha256":cap["a11_combined_metadata_v1"]["prior_module_sha256"],
+            "runtime_snapshot_sha256":cap["a11_combined_metadata_v1"]["prior_snapshot_sha256"],
+            "manifest_sha256":cap["a11_combined_metadata_v1"]["prior_manifest_sha256"],
+            "changed_documents":0,"downloaded_pdfs":0,"pdf_writes":0,"r2_writes":0,
+            "hosts":[{"host":h,"registry_count":498} for h in ("https://cannainsider.eu","https://www.cannainsider.eu")]}
+        receipt_sha=hashlib.sha256(json.dumps(receipt).encode()).hexdigest()
+        cap["a11_combined_metadata_v1"]["prior_receipt_sha256"]=receipt_sha
+        proof_raw=json.dumps(proof).encode(); proof_sha=hashlib.sha256(proof_raw).hexdigest()
+        cap["a11_combined_metadata_v1"]["protected_review_sha256"]=proof_sha
+        raw=json.dumps(cap).encode(); cap_sha=hashlib.sha256(raw).hexdigest(); auth_raw=b"synthetic owner authorization"
+        delta=list(r.A11_LINEAGE_FULL_DELTA)
+        self.assertEqual(len(delta),37)
+        final_receipt={"status":"live_readback_verified","mode":"a11_combined_metadata_v1","authorization_sha":auth,"source_sha":builder,
+            "capsule_sha256":cap_sha,"target_sha":r.A11_LINEAGE_APPLY_TARGET,"runtime_revision":r.A11_LINEAGE_APPLY_TARGET,
+            "runtime_version":r.A11_LINEAGE_APPLY_VERSION,"runtime_module_sha256":r.A11_LINEAGE_TARGET_MODULE,
+            "runtime_snapshot_sha256":r.A11_LINEAGE_TARGET_SNAPSHOT,"manifest_sha256":r.A11_LINEAGE_TARGET_MANIFEST,
+            "protected_review_run":r.A11_LINEAGE_REVIEW_RUN,"protected_review_sha256":proof_sha,"changed_metadata_records":64,
+            "changed_documents":0,"downloaded_pdfs":0,"pdf_writes":0,"r2_writes":0,"hosts":receipt["hosts"]}
+        final_raw=json.dumps(final_receipt).encode()
+        final_sha=hashlib.sha256(final_raw).hexdigest()
+        def fixture(*,extra_commit=None,missing_endpoint=None,wrong_blob=None,bad_mode=None,bad_parent=None,
+                    bad_run=None,bad_job=None,bad_step=None,bad_artifact=False,bad_candidate=False,bad_proof=False,bad_receipt=False,bad_final=False,missing_successor=False):
+            data={(c,path): (raw if path==r.PUBLISHER_CAPSULE else auth_raw) for c in (first,auth) for path in (r.PUBLISHER_CAPSULE,r.PUBLISHER_AUTH)}
+            trees={};current={}
+            for (_,p),(old,new) in r.A11_LINEAGE_FULL_DELTA.items():current[p]=old; trees[baseline,p]=old
+            for _,rev,_pins in r.A11_LINEAGE_TRANSITIONS:
+                for (_,p),(old,new) in deltas[rev].items():
+                    self.assertEqual(current[p],old);current[p]=new
+                trees.update({(rev,p):v for p,v in current.items()})
+            trees.update({(branch,p):trees[builder,p] for p in current})
+            trees.update({(head,p):v for p,v in current.items()})
+            def fake_git(*args):
+                if args[:3]==("rev-list","--reverse","--topo-order"):return (first+"\n"+("" if missing_successor else auth+"\n")).encode()
+                if args[:4]==("rev-list","--parents","-n","1"):
+                    p=parents[args[-1]] if args[-1]!=bad_parent else "0"*40
+                    return (f"{args[-1]} {p}"+(f" {branch}" if args[-1]==builder else "")+"\n").encode()
+                if args[:3]==("diff","--name-status","-z"):
+                    if args[-2:]==(branch,builder):return b""
+                    result=list(deltas[args[-1]])+([("A","web/extras.pdf")] if args[-1]==extra_commit else [])
+                    return b"\0".join(v.encode() for row in result for v in row)+b"\0"
+                if args[0]=="show":
+                    rev,p=args[-1].split(":",1);return data[rev,p]
+                if args[0]=="ls-tree":
+                    pair=args[1],args[-1]; h=trees[pair]
+                    if pair==wrong_blob:h="0"*40
+                    mode="120000" if pair==bad_mode else "100644"
+                    return f"{mode} blob {h}\t{args[-1]}\n".encode() if h else b""
+                raise AssertionError(args)
+            def run_checked(rid,path):
+                target=retained if rid==r.A11_LINEAGE_AUDIT_RUN else auth if rid==r.A11_LINEAGE_APPLY_RUN else builder
+                return {"id":rid,"head_sha":target,"event":"pull_request" if rid==bad_run else "workflow_dispatch","run_attempt":1}
+            def api(path):
+                if path.endswith("/artifacts?per_page=100"):
+                    if str(r.A11_LINEAGE_APPLY_RUN) in path:
+                        return {"total_count":1,"artifacts":[{"name":"cannainsider-production-receipt",
+                            "id":r.A11_LINEAGE_APPLY_ARTIFACT_ID,"expired":bad_artifact,
+                            "digest":"sha256:"+r.A11_LINEAGE_APPLY_ARTIFACT_SHA}]}
+                    return {"total_count":1,"artifacts":[{"name":"trusted-public-tree-"+retained,
+                        "id":r.A11_LINEAGE_OVERLAY_ARTIFACT_ID,"expired":bad_artifact,
+                        "digest":"sha256:"+r.A11_LINEAGE_OVERLAY_ARTIFACT_SHA}]}
+                if str(r.A11_LINEAGE_AUDIT_RUN) in path:
+                    rid=r.A11_LINEAGE_AUDIT_RUN; job="retained-editorial"; step="Verify the exact retained projection against both anchored snapshots"
+                elif str(r.A11_LINEAGE_APPLY_RUN) in path:
+                    rid=r.A11_LINEAGE_APPLY_RUN; job="final-readback"; step="Confirm exact receipt still matches both production hosts"
+                else:
+                    rid=r.A11_LINEAGE_REVIEW_RUN; job="a11-protected-review"; step="Exact A11 post-A10 protected read-only review and bundle build"
+                return {"total_count":1,"jobs":[{"name":job,"conclusion":"failure" if rid==bad_job else "success",
+                    "steps":[{"name":step,"conclusion":"skipped" if rid==bad_step else "success"}]}]}
+            def artifact(_rid,name,_filename):
+                if "proof" in name:return b"wrong proof" if bad_proof else proof_raw
+                return b"wrong capsule" if bad_candidate else raw
+            def receipt_for(rid,*,evidence):
+                self.assertTrue(evidence)
+                if rid==r.A11_LINEAGE_APPLY_RUN:
+                    return SimpleNamespace(run_id=rid,identity=(".github/workflows/cannainsider-publish.yml",auth,1,"workflow_dispatch"),raw=b"wrong" if bad_final else final_raw)
+                self.assertEqual(rid,r.A11_LINEAGE_PRIOR_RECEIPT_RUN)
+                result=receipt|({"pdf_writes":1} if bad_receipt else {})
+                return SimpleNamespace(run_id=rid,identity=(".github/workflows/cannainsider-publish.yml",r.A11_LINEAGE_PRIOR_AUTH,1,"workflow_dispatch"),raw=json.dumps(result).encode())
+            sync=SimpleNamespace(run_checked=run_checked,api=api,trusted_artifact=artifact,receipt_for=receipt_for,HOSTS=("https://cannainsider.eu","https://www.cannainsider.eu"))
+            contract=SimpleNamespace(parse=json.loads,verify_a11_capsule=lambda c,a: json.loads(c))
+            def imports(name,path):return sync if name=="a11_protected_artifact_reader" else contract
+            changes=[x for x in delta if x[1]!=missing_endpoint]
+            with patch.object(r,"git",side_effect=fake_git),patch.object(r,"import_at",side_effect=imports), \
+                    patch.object(r,"A11_LINEAGE_CAPSULE_SHA",cap_sha),patch.object(r,"A11_LINEAGE_PROOF_SHA",proof_sha), \
+                    patch.object(r,"A11_LINEAGE_PRIOR_RECEIPT_SHA",receipt_sha),patch.object(r,"A11_LINEAGE_APPLY_RECEIPT_SHA",final_sha):
+                return r.verified_publisher_handoff(baseline,head,changes)
+        verified=fixture()
+        self.assertEqual(verified,r.A11_LINEAGE_PATHS)
+        route=r.route_delta(delta,verified_publisher_paths=verified)
+        self.assertEqual(route[1][:2],(set(),set()))
+        self.assertEqual(set(r.projection_assets(route[1][2],verified_a11_paths=verified)),r.A11_PROJECTION_ASSETS)
+        self.assertEqual(len(r.A11_PROJECTION_ASSETS),7)
+        self.assertTrue({"index.html","en.html"}<=set(r.TEMPLATES))
+        with self.assertRaises(ValueError):r.projection_assets(route[1][2],verified_a11_paths=frozenset({"web/en.html"}))
+        with self.assertRaises(ValueError):r.projection_assets(route[1][2]-{"web/index.html"},verified_a11_paths=verified)
+        for extra in (("M","web/documents/existing.pdf"),("A","scripts/unreviewed.py"),("M","web/unrelated.html")):
+            with self.assertRaises(ValueError):r.route_delta(delta+[extra],verified_publisher_paths=verified)
+        with self.assertRaises(ValueError):r.route_delta(delta+[delta[0]],verified_publisher_paths=verified)
+        for rev in (*deltas,):
+            for key in ("extra_commit","bad_parent"):
+                with self.subTest(rev=rev,key=key),self.assertRaises(ValueError):fixture(**{key:rev})
+        for path in r.A11_LINEAGE_PATHS:
+            for key,val in (("missing_endpoint",path),("wrong_blob",(head,path)),("bad_mode",(head,path))):
+                with self.subTest(path=path,key=key),self.assertRaises(ValueError):fixture(**{key:val})
+        for rid in (r.A11_LINEAGE_AUDIT_RUN,r.A11_LINEAGE_REVIEW_RUN,r.A11_LINEAGE_APPLY_RUN):
+            for key in ("bad_run","bad_job","bad_step"):
+                with self.subTest(key=key,rid=rid),self.assertRaises(ValueError):fixture(**{key:rid})
+        for key in ("bad_artifact","bad_candidate","bad_proof","bad_receipt","bad_final","missing_successor"):
+            with self.subTest(key=key),self.assertRaises(ValueError):fixture(**{key:True})
+
     def test_exact_retained_snow_lineage_preserves_audit_route(self):
         # Four independently authenticated web-only releases, no source PDF
         # or canonical registry edits. Reconstruct the exact authorized bytes;
@@ -957,7 +1086,8 @@ class RoutineTests(unittest.TestCase):
         helper=SimpleNamespace(api=api,fetch=lambda *a,**kw: calls.append("fetch"))
         with patch.object(r,"import_at",return_value=helper),patch.object(r.subprocess,"run",return_value=SimpleNamespace(returncode=0)), \
              patch.object(r,"comparison_base",return_value=source),patch.object(r,"changes_between",return_value=[]):
-            prior,actual,base,plan,snow=r.find_baseline(Path("synthetic"),current)
+            prior,actual,base,plan,snow,a11=r.find_baseline(Path("synthetic"),current)
+        self.assertEqual(a11,frozenset())
         self.assertEqual(snow,frozenset())
         self.assertEqual((actual,base),(source,source))
         self.assertEqual(plan,("new",(set(),set(),set())))
