@@ -38,6 +38,7 @@ def ids(a):
     rows=a;d={x['id']:x for x in rows};req(len(d)==len(rows),'duplicate identity');return d
 def target(r):return r.get('target_id') or r.get('target')
 def check_endpoint(d,p):
+    req('source_identity_review_v1' not in d,'document identity HOLD: not eligible as a relation endpoint')
     req(d.get('release_excluded') is not True and d['id']==p['id'] and
         d['public']['pdf']==p['pdf'] and d['public']['sha256']==p['sha256'] and
         isinstance(p['sha256'],str) and SHA.fullmatch(p['sha256']) and
@@ -79,6 +80,7 @@ def verify_p2_semantic_identity(edge,endpoints,records):
     v=edge.get('semantic_identity_v2')
     req(isinstance(v,dict) and set(v)=={'review_result','review_attestation','source_citation','target_header'} and
         v['review_result']=='EXACT_DOCUMENT_IDENTITY_CONFIRMED','P2 requires separately reviewed exact semantic identity')
+    req('source_identity_review_v1' not in records[t] and 'source_identity_review_v1' not in records.get(s,{}),'document identity HOLD: not eligible as a relation endpoint')
     d=records[t]
     fields={'issuer_id':d.get('institution_id'),'issue_date':d.get('issue_date'),
         'own_reference':d.get('reference'),'document_type':d.get('document_type'),'submission_side':d.get('submission_side')}

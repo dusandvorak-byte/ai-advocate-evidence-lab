@@ -59,6 +59,7 @@ function publicHtml(value){
 }
 // Display only: canonical institution IDs remain the keys for filtering.
 export function institutionDisplay(doc,language='cs'){
+ if(doc.identityReview)return language==='en'?'Recorded institution disputed':'Evidovaná instituce je sporná';
  const value=doc.institutionDisplay;
  if(value?.cs){
   const name=language==='en'?(value.en||value.cs):value.cs;
@@ -94,8 +95,27 @@ export function godotEvidenceProjection(all){
  const valid=v=>v&&typeof v.document_id==='string'&&ID.test(v.document_id)&&/^[a-f0-9]{64}$/.test(v.pdf_sha256||'');
  return [...groups.values()].filter(x=>x?.basis==='source_page_review'&&typeof x.semantic==='string'&&/^[A-Z_]{1,60}$/.test(x.semantic)&&valid(x.witness)&&valid(x.other)&&Number.isInteger(x.witness.page)&&x.witness.page>0).map(x=>({basis:x.basis,field:x.field,related_id:x.related_id,semantic:x.semantic,witness:{document_id:x.witness.document_id,pdf_sha256:x.witness.pdf_sha256,page:x.witness.page},other:{document_id:x.other.document_id,pdf_sha256:x.other.pdf_sha256}}));
 }
+// SP03: hold whenever the field is present. Component claims require exact
+// sorted canonical JSON digest and exact ID/PDF before any detail is shown.
+const identityPins=new WeakSet();
+export async function verifyIdentityReview(canonical){
+ const claimants=canonical.documents.filter(d=>Object.hasOwn(d,'source_identity_review_v1'));
+ claimants.forEach(d=>identityPins.delete(d));
+ if(claimants.length!==1)return;
+ const d=claimants[0],v=d.source_identity_review_v1;
+ if(d.id!=='doc-cz-mv-2026-07-15-mv-108890-3-tp-2026'||d.public?.pdf!=='documents/report-04082026-010/podnet-uoou-prezkum-mv-ku-2026-07-15.pdf'||d.public?.sha256!=='a37a255eafefdb32f59976422b1f75c88e020d0d44efb610f4e160c7b2066a14'||!v)return;
+ const sorted=x=>Array.isArray(x)?'['+x.map(sorted).join(',')+']':x&&typeof x==='object'?'{'+Object.keys(x).sort().map(k=>JSON.stringify(k)+':'+sorted(x[k])).join(',')+'}':JSON.stringify(x);
+ try{const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(sorted(v))));if([...hash].map(x=>x.toString(16).padStart(2,'0')).join('')==='33f64993e0b9d12b6f7003ea499a4060b480149659c2621a1fe3c3ab3f7001cd'){const freeze=x=>{if(x&&typeof x==="object"){Object.values(x).forEach(freeze);Object.freeze(x);}};freeze(d);identityPins.add(d);}}catch{/* No source-detail claim on failure. */}
+}
+export function sourceIdentityReview(row){
+ if(!Object.hasOwn(row,'source_identity_review_v1'))return null;
+ const v=row.source_identity_review_v1,held={status:'hold',components:[]};
+ if(!v||!identityPins.has(row))return held;
+ return {...held,components:v.component_observations.map(x=>({pages:x.pages,date:x.document_date,subtype:x.subtype,recipient:x.intended_recipient})),citation:v.target_citation.reference};
+}
 export function project(api,canonical,institutionSource=null){
   const a=index(api),b=index(canonical);
+  const claimants=[...b.values()].filter(d=>Object.hasOwn(d,'source_identity_review_v1'));if(claimants.length>1)claimants.forEach(d=>identityPins.delete(d));
   requireValue(a.size===b.size,'Source versions disagree');
   for(const id of a.keys())requireValue(b.has(id),'Source versions disagree');
   const institutionNames=new Map();
@@ -109,7 +129,7 @@ export function project(api,canonical,institutionSource=null){
     if(!valid){searchableInstitutions.clear();institutionLabels.clear();}
   }
   return [...a].map(([id,r])=>{
-    const m=b.get(id), curated=LABELS.get(id);
+    const m=b.get(id), curated=LABELS.get(id), identityReview=sourceIdentityReview(m);
     const url=pdfPath(r.pdf);
     // Source API is the visibility authority, including records that deliberately lack a public PDF.
     requireValue(Boolean(url)===Boolean(m?.public?.pdf),'Sources disagree about PDF availability');
@@ -119,6 +139,7 @@ export function project(api,canonical,institutionSource=null){
     requireValue(Array.isArray(caseIds)&&caseIds.every(x=>typeof x==='string'&&CASE_ID.test(x)),'Malformed canonical case membership');
     requireValue(r.institution_id===m.institution_id,'Institution mismatch');
     requireValue(r.document_type===m.document_type,'Document type mismatch');
+    if(Object.hasOwn(r,'source_identity_hold'))requireValue(r.source_identity_hold===Boolean(identityReview),'Identity hold mismatch');
     // The unified API publishes the long canonical enum as side. Any
     // supplied alias must agree independently; missing fields are not inferred.
     for(const key of ['side','submission_side'])if(Object.hasOwn(r,key))
@@ -164,9 +185,9 @@ export function project(api,canonical,institutionSource=null){
     }
     if(m.annex_index)add('priloha_k',m.parent_document_id);
     const classification=classifyRecord(m,{dateContext,verifiedIssueDate,publicationVerification:verifiedPublicationDate(m,r)});
-    return {id,pilotId:curated?.pilotId??id,caseId:curated?.caseId??'',agency:institutionLabels.get(r.institution_id)?.cs||institutionNames.get(r.institution_id)||'Instituce neuvedena',kind:TYPES.has(r.document_type)?r.document_type:'other',classification,actorEvidence:recordActorEvidence(m,classification.roles,institutionLabels),
-      title:curated?.title??(text(r.title_cs,400)||text(r.title_en,400)||id),
-      titleCs:text(r.title_cs,400),titleEn:text(r.title_en,400),
+    return {id,...(identityReview?{identityReview,rawTitleCs:text(r.title_cs,400),rawTitleEn:text(r.title_en,400)}:{}),pilotId:curated?.pilotId??id,caseId:curated?.caseId??'',agency:institutionLabels.get(r.institution_id)?.cs||institutionNames.get(r.institution_id)||'Instituce neuvedena',kind:TYPES.has(r.document_type)?r.document_type:'other',classification,actorEvidence:recordActorEvidence(m,classification.roles,institutionLabels),
+      title:identityReview?'Sporná identita listiny – k revizi':curated?.title??(text(r.title_cs,400)||text(r.title_en,400)||id),
+      titleCs:identityReview?'Sporná identita listiny – k revizi':text(r.title_cs,400),titleEn:identityReview?'Disputed record identity – under review':text(r.title_en,400),
       topics:Array.isArray(m.topics)?m.topics.filter(x=>typeof x==='string').map(x=>text(x,250)).filter(Boolean):[],
       institutionDisplay:institutionLabels.get(r.institution_id)??null,
       institutionId:text(r.institution_id,150),institutionNames:searchableInstitutions.get(r.institution_id)??[],
@@ -218,6 +239,7 @@ export async function acquire(fetcher=globalThis.fetch){
     requireValue(api.version!==null,'Missing registry Worker version');
     const catalog=await labels;
     // Optional labels must belong to the same edition; retain stable IDs on fallback.
+    await verifyIdentityReview(canonical.data);
     const docs=project(api.data,canonical.data,catalog?.version===api.version?catalog.data:null);
     Object.defineProperty(docs,'sourceVersion',{value:api.version});
     return docs;
@@ -235,6 +257,7 @@ const classificationTypes=Object.freeze({
 const classificationRoles=Object.freeze({primary:"main_recipient",copy:"cc_recipient",simultaneous:"parallel_recipient",through:"intermediary"});
 export function classifyRecord(row,{dateContext=null,verifiedIssueDate=null,publicationVerification=null}={}){
  const originalType=typeof row.document_type==="string"?row.document_type:null;
+ const identityHold=Object.hasOwn(row,"source_identity_review_v1");
  let [family,subtype]=(Object.hasOwn(classificationTypes,originalType)?classificationTypes[originalType]:null)??["other",null];
  // This exact already-reviewed authorship basis is explicit metadata, not
  // a title heuristic. It does not establish a procedural submission.
@@ -255,14 +278,15 @@ export function classifyRecord(row,{dateContext=null,verifiedIssueDate=null,publ
   const key=JSON.stringify([id,role,source]);if(seen.has(key))continue;seen.add(key);roles.push({actorId:id,role,source,support:"registry_metadata"});
  }
  const pdf=row.public?.pdf,hash=row.public?.sha256,hasPdf=typeof pdf==="string"&&typeof hash==="string"&&/^[a-f0-9]{64}$/.test(hash);
- const purpose=purposeEvidence(row,{family,subtype,reviewed,authoredLetter});
- return {originalType,family,subtype,purpose,typingBasis:authoredLetter?"explicit_authorship_basis":reviewed?"reviewed_public_copy_exact_hash":subtype?"canonical_enum":family!=="other"?"canonical_family_only":"insufficient_specific_type",
-  direction:typeof row.submission_side==="string"?row.submission_side:null,
+ const purpose=identityHold?{broad:"unknown",basis:"unknown",candidates:[],candidateBasis:"unknown",outcome:"not_established"}:purposeEvidence(row,{family,subtype,reviewed,authoredLetter});
+ if(identityHold){family="other";subtype=null;roles.length=0;}
+ return {originalType,family,subtype,purpose,typingBasis:identityHold?"source_identity_hold":authoredLetter?"explicit_authorship_basis":reviewed?"reviewed_public_copy_exact_hash":subtype?"canonical_enum":family!=="other"?"canonical_family_only":"insufficient_specific_type",
+  direction:identityHold?null:typeof row.submission_side==="string"?row.submission_side:null,
   roles,caseMembership:Array.isArray(row.case_ids)?row.case_ids.map(id=>({id,support:"canonical_registry_membership"})):[],
   dates:{issued:verifiedIssueDate||(!dateContext?valid(row.issue_date):null),received:valid(row.received_date),filing:null,sent:null,delivery:null,legalForce:null,
    context:dateContext?{date:dateContext.date,basis:dateContext.note}:row.timeline_date?{date:valid(row.timeline_date),basis:row.timeline_date_basis??null}:null,
    publicationVerified:publicationVerification?.date??null},
-  source:{pdfIdentity:hasPdf?"registered_hash":"missing_pdf_or_hash",review:"not_recorded",publication:publicationVerification?"verified_date_recorded":hasPdf?"public_link_recorded":"not_recorded"},
+  source:{pdfIdentity:hasPdf?"registered_hash":"missing_pdf_or_hash",review:identityHold?"identity_hold":"not_recorded",publication:publicationVerification?"verified_date_recorded":hasPdf?"public_link_recorded":"not_recorded"},
   events:[],relations:(Array.isArray(row.relations)?row.relations:[]).map(r=>({type:r.type,target:r.target_id??r.target,support:"registry_relation_not_independent_proof"}))};
 }
 // Purpose is a reader-facing hypothesis from recorded metadata, never a new
@@ -344,6 +368,7 @@ const classificationLabels={
 };
 export function classificationSummary(c,lang="cs"){
  const i=lang==="en"?1:0,unknown=i?"Subtype not established":"Podtyp nedoložen";
+ if(c?.typingBasis==="source_identity_hold")return i?"Disputed identity – no procedural role assigned":"Sporná identita – bez přiřazené procesní role";
  const broad=c?.family==="other"&&["state_record","court_order"].includes(c.originalType);
  return broad?(i?"Authority act / decision – exact type not established":"Úkon orgánu / rozhodnutí – přesný typ nedoložen"):(classificationLabels[c?.family]??classificationLabels.other)[i]+" · "+(classificationLabels[c?.subtype]?.[i]??unknown);
 }
