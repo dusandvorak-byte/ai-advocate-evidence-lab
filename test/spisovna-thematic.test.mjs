@@ -3,7 +3,7 @@ import {project,verifiedPublicationDate,classifyRecord,classificationSummary} fr
 
 import {createHash} from 'node:crypto';
 import {spawnSync} from 'node:child_process';
-const reviewedFiles=Object.freeze({"explorer/app.mjs":["cd1e1c67550f8114cc3e2080739597520c8bb4ad50c953a21f552f4d05db771e","5ea8e5b4a9ee4acd5c00e45a57f56e112219d7d4405c3294a2359348e310dd50"],"explorer/thematic.mjs":["361e80b1fe1c32c9dad3929627baf97debca66ac57704ef4a1178b09294e2954","eb2d05fb1ac19936e906584da2be50f7e6d1cd51f21b9dd66c40326b22bf113b"],"explorer/registry.mjs":["cac2b838c1b9771171a878271bd87eea208d3b34f9ea276d6baa889ece4f0c8a","1c9f1f650816d58abdbe2066b2aae7827396525bb6f75d7279303195c6c49e83"],"live-dockets.js":["800044e26963c57e5860b4b5b70969b5620ec632d5aac30142a87d89cf48048d","7cadcb88d297c626af90c75b4e0930bb5347bb05f25dce5030a774638a71fd4f"],"explorer/document-evidence.mjs":["b652ed1ff45d4cf28c7b4b7b45150ca72f58b05591518a5daadc7f2a21a46732","96ca0c37bfb1bc4aafaf38cfec335f8bbeb9d3db180661db71397ced0b5b193d"],"explorer/case-cards.mjs":["f42c1c2f946b54ee6129bf30229c32981a7b91a915070e7bbad1fbbb89ee7ca8","74b162df12fbd668d3deda4720eb10855f51b9e98e151e5a340c9fa5654a8f3f"],"explorer/curated-labels.mjs":["7ee8e8b2bbdd90f989704e8730b9782e86070cbcf63468dc35eb9ca9748c46b9","5066ef340110a00e5de8c37f1040c3c8f837c44d2e154d6e38421e41c3fe815b"],"explorer/spisovna.css":["b16918f2569305a732a2188e2f4eeab631aa198400e5a155a126c9c9016d7390","0789fd6872bc08c6365c98bc28d6f68f334e36ae166a6ac7ca0f1e7cd2830029"],"site-search.js":["9f9af08ff5b8ff3bd1ee9344b7f7cd3ade57e0f1b360f6ed708e44a04683fbfc","57175b1f6ebb2452dee84fa06945e706e1451c04f43829ed4088f7707599e4c9"]});
+const reviewedFiles=Object.freeze({"explorer/app.mjs":["50216985fddb97c469f2d992208ce3a013ce29fa35deddbe9df23acdb3f3b589","ac09e1f29b453d4da38bb08175561dde176b68f8db25f4596fd3c1f662cb70a2"],"explorer/thematic.mjs":["361e80b1fe1c32c9dad3929627baf97debca66ac57704ef4a1178b09294e2954","eb2d05fb1ac19936e906584da2be50f7e6d1cd51f21b9dd66c40326b22bf113b"],"explorer/registry.mjs":["b077565536a5866a920cfdcdd3a5cfbd9873c42c58189298194faa375e05a667","97e413a65bbc35f9c3e3b2d184c89c371fc5c3583551160036918c631bcac299"],"live-dockets.js":["800044e26963c57e5860b4b5b70969b5620ec632d5aac30142a87d89cf48048d","7cadcb88d297c626af90c75b4e0930bb5347bb05f25dce5030a774638a71fd4f"],"explorer/document-evidence.mjs":["97dc78d2fc7200d1f5f20cca908d8ed5734ba9b299c478f16dd6571a150516c7","add87a014bb68d51593310cb405b2dd2ed1fb16e9ba71dae805328a75a3ebc0b"],"explorer/case-cards.mjs":["f42c1c2f946b54ee6129bf30229c32981a7b91a915070e7bbad1fbbb89ee7ca8","74b162df12fbd668d3deda4720eb10855f51b9e98e151e5a340c9fa5654a8f3f"],"explorer/curated-labels.mjs":["7ee8e8b2bbdd90f989704e8730b9782e86070cbcf63468dc35eb9ca9748c46b9","5066ef340110a00e5de8c37f1040c3c8f837c44d2e154d6e38421e41c3fe815b"],"explorer/spisovna.css":["b16918f2569305a732a2188e2f4eeab631aa198400e5a155a126c9c9016d7390","0789fd6872bc08c6365c98bc28d6f68f334e36ae166a6ac7ca0f1e7cd2830029"],"site-search.js":["9f9af08ff5b8ff3bd1ee9344b7f7cd3ade57e0f1b360f6ed708e44a04683fbfc","57175b1f6ebb2452dee84fa06945e706e1451c04f43829ed4088f7707599e4c9"]});
 const digest=b=>createHash('sha256').update(b).digest('hex');
 const expectedOptions=['--charset=utf8','--target=esnext','--legal-comments=inline','--minify'];
 const lexicalSources=new Map();
@@ -591,4 +591,25 @@ test('P1 preserves all purpose components and exact source page in CS/EN, withou
 test('P1 continuation label is directional and bilingual, not a Godot response or formal remedy',()=>{
  const a={id:'newer',submissionSide:'outgoing_from_user_or_alliance'},b={id:'older',submissionSide:'outgoing_from_user_or_alliance'};
  assert.equal(relationEvidenceLabel(a,'navazuje_na',b,'cs'),'navazuje na');assert.equal(relationEvidenceLabel(a,'navazuje_na',b,'en'),'follows up on');
+});
+import {citationProof} from '../web/explorer/document-evidence.mjs';
+test('P2 citation requires both exact source page and target page, without procedural inference',()=>{
+ const s={id:'s',url:'/documents/s.pdf',publicSha:'a'.repeat(64),publicPageCount:2,registerLinks:[{type:'odkazuje_na',target:'t'}],documentRelationEvidence:[{target_id:'t',type:'odkazuje_na',basis:'source_page_review',source_sha256:'a'.repeat(64),target_sha256:'b'.repeat(64),source_page:1,target_page:2}]};
+ const t={id:'t',url:'/documents/t.pdf',publicSha:'b'.repeat(64),publicPageCount:2,registerLinks:[]};
+ assert.match(relationEvidenceLabel(s,'odkazuje_na',t,'cs'),/Důkazní odkaz · zdroj str. 1, cíl str. 2/);
+ assert.match(relationEvidenceLabel(s,'odkazuje_na',t,'en'),/Documentary reference · source p. 1, target p. 2/);
+ assert.deepEqual(evidenceRelations(s,[s,t]).outgoing[0].targetEvidence,{url:t.url,page:2});
+ assert.deepEqual(evidenceRelations(t,[s,t]).incoming[0].sourceEvidence,{url:s.url,page:1});
+ assert.equal(graphProjection(s,[s,t],false,'citation').items[0].edges[0].type,'odkazuje_na');
+ assert.equal(graphProjection(s,[s,t],false,'other').items.length,0);
+ for(const mutate of [(a,b)=>a.documentRelationEvidence[0].source_sha256='0'.repeat(64),(a,b)=>b.releaseExcluded=true,(a,b)=>a.documentRelationEvidence.push({target_id:'t'}),(a,b)=>a.documentRelationEvidence[0].source_page=3,(a,b)=>a.registerLinks=[],(a,b)=>a.registerLinks.push({...a.registerLinks[0]}),(a,b)=>a.documentRelationEvidence[0].basis='inferred',(a,b)=>a.documentRelationEvidence[0].type='reakce_na',(a,b)=>a.documentRelationEvidence[0].target_sha256='c'.repeat(64),(a,b)=>a.documentRelationEvidence[0].target_page=0]){
+ const a=structuredClone(s),b=structuredClone(t);mutate(a,b);assert.equal(citationProof(a,b),null);assert.match(relationEvidenceLabel(a,'odkazuje_na',b,'en'),/proof unavailable/);
+ }
+});
+test('P2 graph filter is restored, shared and removed outside graph, without implicit context',async()=>{
+ const app=await readBytes(new URL('../ops/release-pipeline/r8.1-authored/app.classification-v1.mjs',import.meta.url),'utf8');
+ assert.match(app,/graphContext'\)\.disabled=kind!=='all'/);
+ assert.match(app,/searchParams\.set\('graphKind'/);
+ assert.match(app,/params\.get\('graphKind'\)/);
+ assert.match(app,/\['doc','graphDate','context','graphKind'\]\)clean\.searchParams\.delete/);
 });

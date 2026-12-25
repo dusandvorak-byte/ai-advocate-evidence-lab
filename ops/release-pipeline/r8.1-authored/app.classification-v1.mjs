@@ -100,7 +100,8 @@ function renderGraph(){
  const center=DOCS.find(d=>d.id===$('graphDoc').value);
  const field=$('graphDate').value==='receivedDate'?'receivedDate':'date';
  if(!center){$('graphNetwork').textContent='Žádná listina v aktuálním výřezu.';$('graphTimeline').replaceChildren();return;}
- const projection=graphProjection(center,DOCS,$('graphContext').checked);
+ const kind=$('graphKind').value;$('graphContext').disabled=kind!=='all';
+ const projection=graphProjection(center,DOCS,$('graphContext').checked,kind);
  const items=projection.items.sort((a,b)=>(a.doc[field]??'9999').localeCompare(b.doc[field]??'9999')||a.doc.id.localeCompare(b.doc.id));
 
  const out=items.map(x=>'<li class="spoke '+x.mode+'"><span class="stem" aria-hidden="true"></span><div class="spoke-content"><div class="spoke-meta"><time>'+esc(field==='date'?displayDate(x.doc):fmt(x.doc[field]))+'</time><span>'+esc(x.label)+'</span></div>'+graphNode(x.doc)+(x.edges.length?'<ul class="relation-edges">'+x.edges.map(renderGraphEdge).join('')+'</ul>':'')+'</div></li>').join('');
@@ -115,16 +116,18 @@ function graphURL(url){
  const doc=$('graphDoc').value;if(DOCS.some(d=>d.id===doc))url.searchParams.set('doc',doc);else url.searchParams.delete('doc');
  url.searchParams.set('graphDate',$('graphDate').value==='receivedDate'?'receivedDate':'date');
  url.searchParams.set('context',$('graphContext').checked?'1':'0');
+ url.searchParams.set('graphKind',$('graphKind').value);
 }
 function restoreGraph(params){
  const id=params.get('doc'),date=params.get('graphDate');
  $('graphDoc').value=DOCS.some(d=>d.id===id)?id:(defaultGraph?.id??DOCS[0]?.id??'');
  $('graphDate').value=date==='receivedDate'?'receivedDate':'date';
  $('graphContext').checked=params.get('context')!=='0';
+ $('graphKind').value=['citation','other'].includes(params.get('graphKind'))?params.get('graphKind'):'all';
  const origin=history.state?.ciGraphOrigin;graphOrigin=origin?.case&&storyAllowed(origin.case)?origin:null;
  const prior=history.state?.ciGraphReview;activeReview=cards.some(c=>c.key===prior)?prior:null;
 }
-for(const id of ['graphDoc','graphDate','graphContext'])$(id).addEventListener('change',()=>{renderGraph();if(page==='graph')putLocation(location.hash,true);});
+for(const id of ['graphDoc','graphDate','graphContext','graphKind'])$(id).addEventListener('change',()=>{renderGraph();if(page==='graph')putLocation(location.hash,true);});
 $('printSelected').addEventListener('click',()=>{
  if(!BATCH_OUTPUT_APPROVED)return;
  const docs=DOCS.filter(d=>sel.has(d.id));
@@ -361,7 +364,7 @@ function putLocation(hash,replace=false){
  if(view==='story'){url.searchParams.set('case',storyCase);for(const [k,v] of Object.entries(storyState))if(v!==null&&v!==undefined)url.searchParams.set('story-'+k,String(v));else url.searchParams.delete('story-'+k);}
  else{if(view!=='courts'||before!=='courts')url.searchParams.delete('case');for(const k of [...url.searchParams.keys()])if(k.startsWith('story-'))url.searchParams.delete(k);}
  if(view==='graph'){graphURL(url);state={ciGraphOrigin:graphOrigin,ciGraphReview:activeReview};}
- else for(const k of ['doc','graphDate','context'])url.searchParams.delete(k);
+ else for(const k of ['doc','graphDate','context','graphKind'])url.searchParams.delete(k);
  if(view==='all'){documentURL(url);state=documentHistoryState();}
  else for(const k of [...Object.values(filterParams),'p'])url.searchParams.delete(k);
  if(!['all','casefiles','story'].includes(view))url.searchParams.delete('q');
@@ -538,7 +541,8 @@ function renderEvidence(doc){
  const outgoingDateNote=doc.submissionSide==='outgoing_from_user_or_alliance'?'<br><small>Údaj o doručení není datum odeslání.</small>':'';
  const verifiedPublication=doc.publicationVerification?'<dt>Zveřejnění ověřeno</dt><dd><time datetime="'+esc(doc.publicationVerification.date)+'">'+fmt(doc.publicationVerification.date)+'</time> (Praha)<br><small>Ověření UTC: <time datetime="'+esc(doc.publicationVerification.at)+'">'+esc(doc.publicationVerification.at)+'</time>. Nejde o datum prvního zveřejnění.</small></dd>':'';
  const pub=check.proof?('<p><strong>Kontrola veřejné dostupnosti (nikoli datum zveřejnění):</strong> '+esc(new Intl.DateTimeFormat('cs-CZ',{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Prague'}).format(new Date(check.proof.checkedAt)))+' (Praha). Obě adresy vrátily PDF se shodným otiskem z registru.</p><details><summary>Adresy a kontrolní součet</summary><ul>'+check.proof.hosts.map(h=>'<li><a href="'+esc('https://'+h+check.proof.pdf)+'" rel="noopener noreferrer" target="_blank">'+esc(h)+'</a></li>').join('')+'</ul><p>SHA‑256: <code>'+esc(check.proof.sha256)+'</code></p></details>'):'';
- const list=x=>x.length?'<ul>'+x.map(r=>'<li><span class="pill">'+esc(r.kind)+'</span> '+(r.target?cardLink(r.target.id,r.target.title,'doc-title case-source'):'Cílový záznam není v načteném veřejném registru.')+'</li>').join('')+'</ul>':'<p class="muted">V načteném registru nejsou uvedeny.</p>';
+ const proofLink=(p,label)=>p?' <a href="'+esc(p.url+'#page='+p.page)+'" target="_blank" rel="noopener noreferrer">'+esc(label+' '+p.page)+'</a>':'';
+ const list=x=>x.length?'<ul>'+x.map(r=>'<li><span class="pill">'+esc(r.kind)+'</span> '+(r.target?cardLink(r.target.id,r.target.title,'doc-title case-source'):'Cílový záznam není v načteném veřejném registru.')+proofLink(r.sourceEvidence,searchText('Zdroj, str.','Source, p.'))+proofLink(r.targetEvidence,searchText('Cíl, str.','Target, p.'))+'</li>').join('')+'</ul>':'<p class="muted">V načteném registru nejsou uvedeny.</p>';
  return '<section class="sourcebox detail-evidence"><h3>'+searchText("Evidence listiny","Record evidence")+'</h3><dl><dt>'+searchText("Druh","Type")+'</dt><dd>'+esc(evidenceType(doc,SEARCH_LANG==='en'?(typeNamesEnglish[doc.kind]||typeNamesEnglish.other):(kinds[doc.kind]||kinds.other),SEARCH_LANG))+'</dd><dt>'+searchText("Normalizovaná klasifikace","Normalized classification")+'</dt><dd>'+esc(classificationSummary(doc.classification,SEARCH_LANG))+'<br><small>'+searchText("Typ v registru: ","Registry type: ")+esc(doc.classification?.originalType||searchText("Neuveden","Not recorded"))+'</small></dd>'+renderPurposeEvidence(doc)+renderActorEvidence(doc)+'<dt>'+searchText("Role a procesní data","Roles and procedural dates")+'</dt><dd>'+esc(searchText("Adresáti evidovaní v registru nejsou důkazem odeslání ani doručení. Podání, odeslání a právní moc zde nejsou doloženy.","Recipients recorded in the register do not prove dispatch or delivery. Filing, dispatch and legal force are not established here."))+'</dd><dt>'+searchText("Směr","Direction")+'</dt><dd>'+esc(evidenceDirection(doc,SEARCH_LANG))+'</dd><dt>'+searchText("Přiřazené kauzy podle registru","Cases assigned in the register")+'</dt><dd>'+caseLine+(doc.caseIds.length?'<ul>'+doc.caseIds.map(id=>'<li>'+esc(id)+'</li>').join('')+'</ul>':'')+'</dd><dt>'+searchText("Značky a čísla jednací v registru","Registry references")+'</dt><dd>'+relative+'</dd><dt>'+(doc.verifiedIssueDate?searchText("Datum předlohy rozkazu","Date of the underlying order"):searchText("Datum listiny v registru","Record date in the register"))+'</dt><dd>'+fmt(doc.verifiedIssueDate||(doc.dateContext?null:doc.date))+'</dd><dt>'+(doc.verifiedIssueDate?searchText("Datum evidence / doručení podle registru","Registration / receipt date in the register"):searchText("Datum doručení v registru","Receipt date in the register"))+'</dt><dd>'+fmt(doc.receivedDate)+outgoingDateNote+'</dd>'+timelineContext+'<dt>'+searchText("Datum zveřejnění","Publication date")+'</dt><dd>'+searchText("Ve veřejném registru není uvedeno","Not recorded in the public register")+'</dd>'+verifiedPublication+'<dt>'+searchText("Stav na webu","Public availability")+'</dt><dd><strong>'+esc(SEARCH_LANG==='en'?({'registered-html':'Public HTML link listed; availability not verified here','no-public-url':'No public link listed in the register','matching-readback':'Verified at both public addresses','registered-url':'Public link listed; availability not verified here'}[check.state]||check.label):check.label)+'</strong></dd></dl>'+(doc.differentFromSource?'<p>Jde o veřejnou kopii. Její kontrolní součet se liší od otisku originálu uvedeného v registru.</p>':'')+pub+'</section><section class="sourcebox detail-evidence"><h3>'+esc(searchText('Vazby evidované v registru','Links recorded in the registry'))+'</h3><h4>'+searchText("Z této listiny","From this record")+'</h4>'+list(rel.outgoing)+'<h4>'+searchText("Na tuto listinu z jiných záznamů","From other records to this one")+'</h4>'+list(rel.incoming)+'</section>';
 }
 
@@ -560,7 +564,7 @@ function applyLocation(){
  if(v){const clean=new URL(location.href),validStory=v==='story'&&storyAllowed(params.get('case'));
   if(!validStory&&v!=='courts')clean.searchParams.delete('case');
   if(!validStory)for(const k of [...clean.searchParams.keys()])if(k.startsWith('story-'))clean.searchParams.delete(k);
-  if(v!=='graph')for(const k of ['doc','graphDate','context'])clean.searchParams.delete(k);
+  if(v!=='graph')for(const k of ['doc','graphDate','context','graphKind'])clean.searchParams.delete(k);
   if(v!=='all')for(const k of [...Object.values(filterParams),'p'])clean.searchParams.delete(k);
   if(!['godot','slalom'].includes(v))for(const k of [...clean.searchParams.keys()])if(k.startsWith('theme-')||k==='record')clean.searchParams.delete(k);
   if(v!=='courts')for(const k of ['courtQ','courtType','courtTab'])clean.searchParams.delete(k);

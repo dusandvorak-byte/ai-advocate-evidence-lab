@@ -22,6 +22,16 @@ const relationNames={
  reacts_to:'reaguje na', reaction_to:'reakce na', odpoved_na:'odpověď na', follows:'navazuje na', resolves:'řeší', ma_prilohu:'má přílohu', priloha:'příloha',
 };
 export const relationLabel=t=>Object.hasOwn(relationNames,t)?relationNames[t]:'Typ v registru: '+t;
+const citationType='odkazuje_na';
+export function citationProof(source,target){
+ if(!source||!target||source.id===target.id)return null;
+ const rows=source.documentRelationEvidence,links=source.registerLinks;
+ if(!Array.isArray(rows)||!Array.isArray(links)||links.filter(x=>x?.type===citationType&&x.target===target.id).length!==1)return null;
+ const matches=rows.filter(x=>x?.target_id===target.id);
+ if(matches.length!==1)return null;
+ const x=matches[0],valid=(d,h,p)=>!d.releaseExcluded&&typeof d.url==='string'&&d.url.startsWith('/documents/')&&h===d.publicSha&&/^[a-f0-9]{64}$/.test(h||'')&&Number.isSafeInteger(p)&&p>0&&p<=10000&&(!Number.isInteger(d.publicPageCount)||p<=d.publicPageCount);
+ return x.type===citationType&&x.basis==='source_page_review'&&valid(source,x.source_sha256,x.source_page)&&valid(target,x.target_sha256,x.target_page)?x:null;
+}
 // The drawer and graph must not turn a raw Godot edge into a procedural
 // conclusion. Use the same explicit semantic vocabulary and endpoint proofs
 // as the homepage, preserving the original edge type for provenance.
@@ -48,9 +58,13 @@ const godotMeaning=Object.freeze({
 const stateMeaning=new Set(['DIRECT_DECISION','DIRECT_RESPONSE','DIRECT_RESPONSE_MULTI','PARTIAL_RESPONSE','PROCEDURAL_STEP','PARTIAL_ROUTING','ROUTING','PROCEDURAL_ACK','RECAPITULATION']);
 const ownMeaning=new Set(['PROCEDURAL_REPLY','PROCEDURAL_SUPPLEMENT','REMEDY_SUPPLEMENT','SUPERVISORY_REQUEST','FORMAL_REMEDY','JUDICIAL_CHALLENGE','PROCEDURAL_COMPLAINT','OBJECTION_TO_HANDLING','EVIDENCE_CONTEXT']);
 const IN='incoming_from_state_or_public_institution',OUT='outgoing_from_user_or_alliance';
-export function relationEvidenceLabel(source,type,target,lang=globalThis.location?.search&&new URLSearchParams(globalThis.location.search).get('lang')==='en'?'en':'cs'){
- // A continuation is not automatically a response or legal remedy.
+const english=()=>globalThis.location?.search&&new URLSearchParams(globalThis.location.search).get('lang')==='en';
+export function relationEvidenceLabel(source,type,target,lang=english()?'en':'cs'){
  if(type==='navazuje_na'&&lang==='en')return 'follows up on';
+ if(type===citationType){
+  const proof=citationProof(source,target);
+  return proof?(lang==='en'?'Documentary reference · source p. ':'Důkazní odkaz · zdroj str. ')+proof.source_page+(lang==='en'?', target p. ':', cíl str. ')+proof.target_page:(lang==='en'?'Recorded reference; source proof unavailable':'Evidovaný odkaz; zdrojový důkaz nedoložen');
+ }
  const state=source?.submissionSide===IN&&target?.submissionSide===OUT?source:target?.submissionSide===IN&&source?.submissionSide===OUT?target:null;
  const eventDate=state&&(state.verifiedIssueDate&&state.dateContext?.date?state.dateContext.date:state.date);
  if(!state||state.releaseExcluded||!['reakce_na','podani_na_ktere_organ_reaguje'].includes(type)||state.kind==='state_record_attachment'||
@@ -100,17 +114,21 @@ export function attachmentContext(doc,docs){
 }
 export function evidenceRelations(doc,docs){
  const byId=new Map(docs.map(x=>[x.id,x]));
- const outgoing=(doc.registerLinks??[]).map(x=>({kind:relationEvidenceLabel(doc,x.type,byId.get(x.target)),target:byId.get(x.target)??null}));
- const incoming=docs.flatMap(d=>(d.registerLinks??[]).filter(l=>l.target===doc.id)
-  .map(l=>({kind:relationEvidenceLabel(d,l.type,doc),target:d})));
+ const one=(source,type,target,displayTarget)=>{
+  const proof=type===citationType?citationProof(source,target):null;
+  return {kind:relationEvidenceLabel(source,type,target),target:displayTarget,...(proof?{sourceEvidence:{url:source.url,page:proof.source_page},targetEvidence:{url:target.url,page:proof.target_page}}:{})};
+ };
+ const outgoing=(doc.registerLinks??[]).map(x=>one(doc,x.type,byId.get(x.target),byId.get(x.target)??null));
+ const incoming=docs.flatMap(d=>(d.registerLinks??[]).filter(l=>l.target===doc.id).map(l=>one(d,l.type,doc,d)));
  return {outgoing,incoming};
 }
 
 // All explicit source triples, including a recorded edge to a missing target.
 // A common case membership or reference never creates an explicit edge.
-export function graphProjection(center,docs,context=false){
+export function graphProjection(center,docs,context=false,filter='all'){
  const byId=new Map(docs.map(x=>[x.id,x])), byOther=new Map(), missing=[];
  const add=(source,type,target)=>{
+  if(filter!=='all'&&(filter==='citation')!==(type===citationType))return;
   const outgoing=source===center.id, otherId=outgoing?target:source;
   const e={source,type,target,direction:outgoing?'outgoing':'incoming',label:relationEvidenceLabel(byId.get(source),type,byId.get(target))};
   if(!byId.has(otherId)){missing.push(e);return;}
@@ -121,12 +139,13 @@ export function graphProjection(center,docs,context=false){
   if(row.id===center.id||rel.target===center.id)add(row.id,rel.type,rel.target);
  }
  const explicit=new Set(byOther.keys());
- for(const item of byOther.values())item.label=item.edges.map(e=>e.direction==='incoming'?'tato listina → '+e.label+' → výchozí listina':'výchozí listina → '+e.label+' → tato listina').join('; ');
- if(context)for(const d of docs){
+ const en=english(),here=en?'related record':'tato listina',centerName=en?'central record':'výchozí listina';
+ for(const item of byOther.values())item.label=item.edges.map(e=>[e.direction==='incoming'?here:centerName,e.label,e.direction==='incoming'?centerName:here].join(' → ')).join('; ');
+ if(context&&filter==='all')for(const d of docs){
   if(d.id===center.id||explicit.has(d.id))continue;
   const ids=(center.caseIds??[]).filter(id=>(d.caseIds??[]).includes(id));
   const sharedRef=center.group&&d.group===center.group?center.group:(center.reference&&d.reference===center.reference?center.reference:null);
-  if(ids.length||sharedRef)byOther.set(d.id,{doc:d,mode:'reference',edges:[],label:[ids.length?'společné kanonické členství: '+ids.join(', '):'',sharedRef?'společná značka: '+sharedRef:''].filter(Boolean).join('; ')});
+  if(ids.length||sharedRef)byOther.set(d.id,{doc:d,mode:'reference',edges:[],label:[ids.length?(en?'shared case membership: ':'společné kanonické členství: ')+ids.join(', '):'',sharedRef?(en?'shared reference: ':'společná značka: ')+sharedRef:''].filter(Boolean).join('; ')});
  }
  return {items:[...byOther.values()],missing};
 }
