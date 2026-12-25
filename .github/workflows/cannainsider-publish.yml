@@ -6,7 +6,7 @@ on:
       operation:
         description: Authorized publication or one-time read-only configuration capture
         type: choice
-        options: [publish, capture_config, recover, resume, orphan, orphan_proof, orphan_optimized, reconcile_active, recipient_metadata_only, archive_restore, relation_review_readonly, public_copy_sha_review_readonly, a10_metadata_only, a11_metadata_review, a11_metadata_apply, a10_metadata_worker_review, a10_metadata_worker_apply, html_metadata_review, html_metadata_apply, r498_combined_review, r498_metadata_apply]
+        options: [publish, capture_config, recover, resume, orphan, orphan_proof, orphan_optimized, reconcile_active, recipient_metadata_only, archive_restore, relation_review_readonly, public_copy_sha_review_readonly, a10_metadata_only, a11_metadata_review, a11_metadata_apply, a10_metadata_worker_review, a10_metadata_worker_apply, html_metadata_review, html_metadata_apply, r498_combined_review, r498_metadata_apply, r498_citation_review]
         default: publish
         required: true
       authorization_sha:
@@ -92,6 +92,7 @@ on:
       - 'ops/release-pipeline/publisher_capsule.py'
       - 'ops/release-pipeline/publisher_html_metadata.py'
       - 'ops/release-pipeline/publisher_r498_apply.py'
+      - 'ops/release-pipeline/publisher_r498_citations_review.py'
       - 'ops/release-pipeline/publisher_date_correction.py'
       - 'ops/release-pipeline/publisher_relation_correction.py'
       - 'ops/release-pipeline/test_publisher_relation_correction.py'
@@ -166,6 +167,9 @@ jobs:
       - name: Test R498 combined protected read-only dispatch (synthetic only)
         working-directory: ops/release-pipeline
         run: python3 -m unittest -v test_publisher_r498_dispatch
+      - name: Test exact P2 documentary citation review without provider credentials
+        working-directory: ops/release-pipeline
+        run: python3 -m unittest -v test_publisher_r498_citations_review
       - name: Test existing activation and capsule adapter
         run: python3 cannainsider3/test_activate_public_mirror.py -v
       - name: Test runner-local immutable blob reuse (synthetic only)
@@ -218,7 +222,7 @@ jobs:
           PY
 
   relation-review:
-    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.operation == 'relation_review_readonly' || inputs.operation == 'r498_combined_review')
+    if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.operation == 'relation_review_readonly' || inputs.operation == 'r498_combined_review' || inputs.operation == 'r498_citation_review')
     needs: verify-contract
     runs-on: ubuntu-24.04
     timeout-minutes: 12
@@ -262,7 +266,13 @@ jobs:
             [[ "$UI_ARTIFACT_SHA" =~ ^[0-9a-f]{64}$ ]]
             test -z "$R498_COMBINED_OTHER"
           fi
-          if [[ "$PRIOR_RECEIPT_RUN" == 51769016622 ]]; then
+          if [[ "$PUBLISH_OPERATION" == r498_citation_review ]]; then
+            test "$PRIOR_RECEIPT_RUN" = 51780785592
+            test "$PRIOR_RECEIPT_SHA" = 7828e1f0ba99b9e1653e9515a50669609582a189b39808d2e7aef7d052d30655
+            test "$RELATION_REVIEW_SHA" = 3bdded8c0cdf13e488c099330f4ed1e5afcfc156a6c23360a33b6b7dfb8af888
+            test "$(sha256sum .release/cannainsider-source/r498-citation438-review.json | awk '{print $1}')" = "$RELATION_REVIEW_SHA"
+            test -z "$R498_OTHER_INPUTS"
+          elif [[ "$PRIOR_RECEIPT_RUN" == 51769016622 ]]; then
             test "$PRIOR_RECEIPT_SHA" = 3ef24cf2f5a9e64c8e34f5f8e2a3d09b4ae0ce8d8569494091d1a28a78435751
             test "$RELATION_REVIEW_SHA" = 2d8fc2f25102defa0eb2fbf175bd07217d0d6321f9f9c79d852398b60a23a3ea
             test "$(sha256sum .release/cannainsider-source/r498-core58-review.json | awk '{print $1}')" = "$RELATION_REVIEW_SHA"
@@ -278,9 +288,11 @@ jobs:
           test -z "$OTHER_INPUTS"
           test "$RECIPIENT_DRY" != true && test "$RECIPIENT_APPLY" != true && test "$RECIPIENT_RESUME" != true && test "$DIAGNOSE" != true
       - name: Prepare existing pinned read-only provider client
+        if: inputs.operation != 'r498_citation_review'
         shell: bash
         run: npm install --prefix "$RUNNER_TEMP/wrangler" --no-audit --no-fund wrangler@4.173.1
       - name: Capture authoritative D1 relation proof (GET and fixed SELECT only)
+        if: inputs.operation != 'r498_citation_review'
         env:
           CLOUDFLARE_D1_API_TOKEN: ${{ secrets.CLOUDFLARE_D1_API_TOKEN }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -324,6 +336,22 @@ jobs:
         with:
           name: cannainsider-r498-combined-readonly-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/r498-combined-readonly-proof.json
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Verify exact P2 public documentary citations (no provider credentials)
+        if: inputs.operation == 'r498_citation_review'
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 cannainsider3/r498-protected-citations-review.py
+      - name: Retain sealed P2 public documentary review (no raw D1 snapshot)
+        if: inputs.operation == 'r498_citation_review'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cannainsider-r498-citation-readonly-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/r498-citation-readonly-proof.json
           if-no-files-found: error
           retention-days: 90
 
@@ -1703,7 +1731,7 @@ jobs:
       always() && !cancelled() && github.ref == 'refs/heads/main' && !inputs.recipient_dry_run &&
       needs.create-public-revision.result == 'success' &&
       (((inputs.operation == 'a11_metadata_apply' || inputs.operation == 'a10_metadata_worker_apply' || inputs.operation == 'r498_metadata_apply') && needs.a11-protected-apply.result == 'success') ||
-       (inputs.operation != 'a11_metadata_apply' && inputs.operation != 'a10_metadata_worker_apply' && inputs.operation != 'r498_metadata_apply' && inputs.operation != 'relation_review_readonly' && inputs.operation != 'r498_combined_review' && inputs.operation != 'public_copy_sha_review_readonly' && needs.production.result == 'success'))
+       (inputs.operation != 'a11_metadata_apply' && inputs.operation != 'a10_metadata_worker_apply' && inputs.operation != 'r498_metadata_apply' && inputs.operation != 'relation_review_readonly' && inputs.operation != 'r498_combined_review' && inputs.operation != 'r498_citation_review' && inputs.operation != 'public_copy_sha_review_readonly' && needs.production.result == 'success'))
     needs: [create-public-revision, production, a11-protected-apply]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
