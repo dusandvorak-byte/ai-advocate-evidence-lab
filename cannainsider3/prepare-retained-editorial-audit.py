@@ -54,15 +54,20 @@ def build_verified_package(repo,scope,prior_read,*,successor_payload=None):
     payload.verify_artifact(body,scope,payload.digest(body),paths)
     return body
 
-def make_catalog_successor(receipt,read_previous,read_old_catalog,read_source,read_pin,git_file,*,extension=None):
+def make_catalog_successor(receipt,read_previous,read_old_catalog,read_source,read_pin,git_file,*,extension=None,replacement=False):
     old=(receipt.get("editorial_overlay") or {})
     extension=extension or payload.CATALOG_PATH
     if extension not in (payload.A35_PATH,payload.CATALOG_PATH):
         raise ValueError("unapproved retained extension")
     old_paths=payload.inventory(old.get("files",{}))
-    if payload.COVER_PATH not in old_paths or extension in old_paths:
-        raise ValueError("exact prior editorial inventory required before enrollment")
-    prior_sha=(payload.A35_PRIOR_SHA256 if extension==payload.A35_PATH else payload.CATALOG_PRIOR_SHA256)
+    if replacement:
+        if extension!=payload.CATALOG_PATH or set(old_paths)!=set(payload.SITE_SEARCH_PATHS):
+            raise ValueError("DIA catalog requires exact retained 20-path predecessor")
+        prior_sha=payload.CATALOG_SHA256
+    else:
+        if payload.COVER_PATH not in old_paths or extension in old_paths:
+            raise ValueError("exact prior editorial inventory required before enrollment")
+        prior_sha=(payload.A35_PRIOR_SHA256 if extension==payload.A35_PATH else payload.CATALOG_PRIOR_SHA256)
     if payload.digest(read_old_catalog())!=prior_sha:
         raise ValueError("exact prior shared asset bytes differ")
     out={}
@@ -71,13 +76,17 @@ def make_catalog_successor(receipt,read_previous,read_old_catalog,read_source,re
         raw=read_previous(path)
         retained=git_file(payload.GIT_PREFIX+path,old["payload_source_sha"],d["git_blob"])
         if (len(raw)!=d["size"] or payload.digest(raw)!=d["sha256"]
-                or raw!=retained or raw!=read_pin(path)):
+                or raw!=retained or (not (replacement and path==extension) and raw!=read_pin(path))):
             raise ValueError("catalog-only predecessor asset differs "+path)
+        if replacement and path==extension and payload.digest(raw)!=payload.CATALOG_SHA256:
+            raise ValueError("DIA catalog predecessor receipt bytes differ")
         out[path]=raw
     path=extension
     raw=read_source(path)
     if raw!=read_pin(path):raise ValueError("extension source and immutable pin differ")
     payload.text_or_cover(path,raw)
+    if extension==payload.CATALOG_PATH and payload.digest(raw)!=(payload.CATALOG_DIA_SHA256 if replacement else payload.CATALOG_SHA256):
+        raise ValueError("catalog successor does not match exact authorized version")
     out[path]=raw
     return out
 
@@ -161,7 +170,7 @@ def main():
             return bodies[0]
         projected=make_catalog_successor(receipt,prior,prior_extension,
             lambda p:(repo/"web"/p).read_bytes(),lambda p:(repo/payload.GIT_PREFIX/p).read_bytes(),activation.git_file,
-            extension=extension)
+            extension=extension,replacement=intent["schema"]==successor.CATALOG_DIA_SCHEMA)
         data=build_verified_package(repo,scope,prior,successor_payload=projected)
     else:
         def read_endpoint(pair):return activation.read_public(pair[0],"/snapshot/"+pair[1],anchor)[0]
