@@ -170,7 +170,7 @@ def reviewed_charta_paths(base,head,changes):
     return frozenset()
 
 
-def projection_assets(modified, *, verified_snow_paths=frozenset()):
+def projection_assets(modified, *, verified_snow_paths=frozenset(), verified_a11_paths=frozenset()):
     # Both seasonally modified source homepages already belong to TEMPLATES.
     # A full, exact retained web transaction was authenticated by the lineage
     # verifier before this point. It is not a partial Charter publication.
@@ -183,6 +183,13 @@ def projection_assets(modified, *, verified_snow_paths=frozenset()):
     else:
         snow_templates=frozenset()
     assets=set()
+    if verified_a11_paths:
+        require(verified_a11_paths==A11_LINEAGE_PATHS and verified_a11_paths<=set(modified)
+                and not verified_snow_paths and len(A11_PROJECTION_ASSETS)==7
+                and all(rel[4:] in TEMPLATES for rel in A11_HOME_TEMPLATES),
+                "invalid verified A11 projection scope")
+        snow_templates=A11_HOME_TEMPLATES
+        assets.update(A11_PROJECTION_ASSETS)
     paths={rel for _,rel in PROJECTION_RELEASE_DELTA}
     found=paths & set(modified)
     require(not found or found==paths,"incomplete reviewed projection delta")
@@ -654,6 +661,240 @@ def exact_a10_worker_source(source,parent,delta):
             and scope==transport.reviewed_scope(ledger,manifest,parent,proof),"A10 Worker source evidence differs")
     return transport,ledger,inventory_raw,manifest,parent,proof
 
+# Exact A11 protected read-only source classification after the renewed
+# ordinary #397 baseline. It is intentionally independent of live A11 apply.
+# Only this immutable, independently reviewed 27+6+2+2+2 path transaction is
+# admitted. It authorizes neither a generic source change nor any PDF edit.
+# A later source or authorization is only admitted by its separately reviewed
+# exact path/commit/blob transition; never by these historical pins alone.
+A11_LINEAGE_BASE = "b504cc8822eb60f9d4d7b541e0730638f9517c53"
+A11_LINEAGE_RETAINED = "9813cdf11d48d763e45dbb4562f8d5135edf4ffc"
+A11_LINEAGE_INITIAL_BUILDER = "b4ca6aa4f33fdba0b1df114a027035463cc41459"
+A11_LINEAGE_INITIAL_AUTH = "c5199c9263b150030695e0aa8686a6dc4a0f5508"
+A11_LINEAGE_FIX_BRANCH = "f9afdad983a25c9f7b010cb86ec7aeb402d8ba08"
+A11_LINEAGE_BUILDER = "a886cbda253212aad2c05b0a1e3ce7f55ccb6e0b"
+A11_LINEAGE_AUTH = "02a259c54c8a6e4c5fdf748cc6e03a2d43fb28e3"
+A11_LINEAGE_APPLY_RUN = 51694040563
+A11_LINEAGE_APPLY_TARGET = "8e8c7e4a38e73673e080b8f3de4013a3761595af"
+A11_LINEAGE_APPLY_VERSION = "b1ad35fe-6b99-490b-a155-97a5d026af1b"
+A11_LINEAGE_APPLY_RECEIPT_SHA = "127e089fb3bb7dbb210967e9e3f10898c4954775d31a23fd4aab9804c4fdfbd4"
+A11_LINEAGE_APPLY_ARTIFACT_ID = 17812461758
+A11_LINEAGE_APPLY_ARTIFACT_SHA = "f2f6612d7d638fb3a550c46597faaeadcbedab0503a3b039e78448a5c8d2a27b"
+A11_LINEAGE_AUDIT_RUN = 51685180304
+A11_LINEAGE_REVIEW_RUN = 51690658539
+A11_LINEAGE_PRIOR_RECEIPT_RUN = 51674639600
+A11_LINEAGE_PRIOR_AUTH = "7e3ce13d47fbf77e816fb4f52bf64e0c83ac3575"
+A11_LINEAGE_CAPSULE_SHA = "8cdc795f576a3e44fb252c33d2c6b2c622161bb5df3ff02ea1bfa2b07accf0c6"
+A11_LINEAGE_PROOF_SHA = "0d71ecf68d59388f52bbf0ac6da208f451b84fc4af4fa643f9265f605b317529"
+A11_LINEAGE_OVERLAY_ARTIFACT_ID = 17809380107
+A11_LINEAGE_OVERLAY_ARTIFACT_SHA = "9d372000d9f328a72fbeff9e7e5e90e1fea6c2c42c482c0ac5c24664710bf004"
+A11_LINEAGE_PRIOR_RECEIPT_SHA = "367837ab11a665a93e129a24a01607044096afed4ac4258ff4ad5847f34ce92e"
+A11_LINEAGE_LEDGER_SHA = "580e7e76a930973d056fe101e5ace13ffc87bac9baf90e34516fee47908f6e05"
+A11_LINEAGE_TARGET_SNAPSHOT = "adcc5cae16c639813bd58b965fbcace2d15a8619cbc2d36146ed2f40db4b1ac7"
+A11_LINEAGE_TARGET_MODULE = "c2d78381895d6b5a6a5e15822dd1d2578bffc41566aba81fc0168c33090788fb"
+A11_LINEAGE_TARGET_MANIFEST = "6c21bf952ee0debd3fe12d3057e03806ecafe3562e882bcb2a6481f3eff5161d"
+A11_LINEAGE_RETAINED_DELTA = {
+    ('M', '.release/cannainsider-web-source/en.html'): ('14ee21321605b5fe48260a7002752077d3fa49d8', 'ae1b2e5a52a92a57543815cbe8b2325b790ad33b'),
+    ('M', '.release/cannainsider-web-source/explorer/app.mjs'): ('da1fb89190d7fd557ccbfca9e418db4ed012e441', '1910c108944a0c64d8eb35ac74df856709f4dbbc'),
+    ('M', '.release/cannainsider-web-source/explorer/case-cards.mjs'): ('44ee9cbc06883226ff801b91243b1db0e33d8460', 'ab90c8aa3932699945f0c13578ea73d56498eb4e'),
+    ('M', '.release/cannainsider-web-source/explorer/curated-labels.mjs'): ('1f58ec1a3a6999e3bc8c79f221e56b6dcafe1bb6', 'bb7b700b715ca270de475795140949129cd458e9'),
+    ('M', '.release/cannainsider-web-source/explorer/document-evidence.mjs'): ('3317b9eaaf2253f5ecb05047677f61d153db5f1b', '3631b97d389d7afbda1ccce0abae835bf0af7ae8'),
+    ('M', '.release/cannainsider-web-source/explorer/registry.mjs'): ('07887a6840f263bf121946e0b8a2edd175d2bf47', '376ed25722fb28bbca32c2220e29ed79bb9738b9'),
+    ('M', '.release/cannainsider-web-source/explorer/spisovna.css'): ('0c2d0d346c42f33060be87b1eae01ddfb5df5650', '185c12ba0c0507434b07bf59e24998a79d77889d'),
+    ('M', '.release/cannainsider-web-source/explorer/thematic.mjs'): ('b991a51438e9a5d92bcd2511ef702ad8aa036383', '5052ef8041b8945de3bf308626a2790d4872aff5'),
+    ('M', '.release/cannainsider-web-source/index.html'): ('a9ff7665bc4c3724f52043c6d0c1720c0ed63028', 'ec1591476d0dd890d6ae4f24116be3805c7af5c4'),
+    ('M', '.release/cannainsider-web-successor.json'): ('e06f5fafa3d90bfe99cd15dd3917b0e2ce64a092', '3e15aa405bc08bbcfe3fbb731db4eea3f2c7f879'),
+    ('M', 'ops/release-pipeline/r8.1-authored/app.classification-v1.mjs'): ('ad1dcf11a64e38285ac5caa4ef059fe452477e06', 'af6c13863bce89169bf1812f153c20fb64fb3f92'),
+    ('A', 'ops/release-pipeline/r8.1-authored/case-cards.mjs'): (None, '44ee9cbc06883226ff801b91243b1db0e33d8460'),
+    ('A', 'ops/release-pipeline/r8.1-authored/curated-labels.mjs'): (None, '1f58ec1a3a6999e3bc8c79f221e56b6dcafe1bb6'),
+    ('A', 'ops/release-pipeline/r8.1-authored/document-evidence.mjs'): (None, '03c258224ddc83ec1c97edf1a7509d6399aad304'),
+    ('M', 'ops/release-pipeline/r8.1-authored/registry.classification-v1.mjs'): ('10e4322989b169e43e9a1a19bb77d3362c605297', '2da60f6a45a2d7c4deff4a7cadfe8ddb0120be3c'),
+    ('A', 'ops/release-pipeline/r8.1-authored/spisovna.css'): (None, '0c2d0d346c42f33060be87b1eae01ddfb5df5650'),
+    ('M', 'ops/release-pipeline/r8.1-authored/thematic.r81-04.mjs'): ('012d07826fa4d76235007f120463b0bf29677b38', '5df6df16adb0908e50188735560500d2b579b6ea'),
+    ('M', 'test/spisovna-thematic.test.mjs'): ('8c49150debcf40f8c799135d38d73c8ca4bf6c18', 'b141ae96ac22d5f4e21a48e0d0f5f1cb25e7f310'),
+    ('M', 'web/en.html'): ('486e128964d7f6dd55820aef62126f1a087b4bcd', 'b548f96fa44948300bd02d796cc8f12092c33055'),
+    ('M', 'web/explorer/app.mjs'): ('da1fb89190d7fd557ccbfca9e418db4ed012e441', '1910c108944a0c64d8eb35ac74df856709f4dbbc'),
+    ('M', 'web/explorer/case-cards.mjs'): ('44ee9cbc06883226ff801b91243b1db0e33d8460', 'ab90c8aa3932699945f0c13578ea73d56498eb4e'),
+    ('M', 'web/explorer/curated-labels.mjs'): ('1f58ec1a3a6999e3bc8c79f221e56b6dcafe1bb6', 'bb7b700b715ca270de475795140949129cd458e9'),
+    ('M', 'web/explorer/document-evidence.mjs'): ('3317b9eaaf2253f5ecb05047677f61d153db5f1b', '3631b97d389d7afbda1ccce0abae835bf0af7ae8'),
+    ('M', 'web/explorer/registry.mjs'): ('07887a6840f263bf121946e0b8a2edd175d2bf47', '376ed25722fb28bbca32c2220e29ed79bb9738b9'),
+    ('M', 'web/explorer/spisovna.css'): ('0c2d0d346c42f33060be87b1eae01ddfb5df5650', '185c12ba0c0507434b07bf59e24998a79d77889d'),
+    ('M', 'web/explorer/thematic.mjs'): ('b991a51438e9a5d92bcd2511ef702ad8aa036383', '5052ef8041b8945de3bf308626a2790d4872aff5'),
+    ('M', 'web/index.html'): ('b512bda95ae895729f82aa1ad70d1a33b3b21056', '0d7b787d2cc59131232c3333e2952211564db980'),
+}
+A11_LINEAGE_BUILDER_DELTA = {
+    ('A', 'cannainsider3/a11-review.mjs'): (None, '0aeddff5b10f094ed3b2cf9d6ccfbb3b18294f86'),
+    ('A', 'cannainsider3/a11-review.test.mjs'): (None, '32f0b03a3b671a001afa0766f298ae0ef23b8700'),
+    ('M', 'cannainsider3/runtime-godot.mjs'): ('c2a06e9d36175a3f02f18dfde4b3d72de810eca3', '2b7d0967da36fcdd0d6ccdcfc627bbf6a4058552'),
+    ('M', 'cannainsider3/runtime-justice-slalom-projection.mjs'): ('030962fd1806d27ff7ca74c7ea33d99ba99cc4fb', '72a52f7150d16b161219e4de907ded9d4c69a22f'),
+    ('M', 'cannainsider3/runtime-live-slalom-projection.mjs'): ('e3228a33e9f142a6bcd92e347d1906174ef3bee1', '9152ebcdd89d242d3e2b82aeac8f0335deca2210'),
+    ('A', 'ops/release-pipeline/a11-combined-source-ledger.json'): (None, 'ea0e92e05465f269eed178b79a54a98ab1a952fa'),
+}
+A11_LINEAGE_AUTH_DELTA = {
+    ('M', '.release/cannainsider-capsule-authorization.json'): ('e78127c6cc447026f8bc84e9d9ecc20e65d18966', '1ab9fbe886d1be94bd2ef2134063b547efc94118'),
+    ('M', '.release/cannainsider-public-capsule.json'): ('9abc8c95c72a2f9c06bd0ab49ce48ab0ad6aa719', '6ca07ba01bd750cb4d67312c89713abc6c868ae6'),
+}
+
+A11_LINEAGE_FIX_DELTA = {
+    ("M","cannainsider3/recipient-metadata-transaction.py"): ("7a57674178a92fb0a562806b1d8a7c2afbae3f7d","13863ba45ecffe5d510f98453d3bab7ebc1abff4"),
+    ("M","cannainsider3/test_a11_protected_transaction.py"): ("9846304987fb242c6de0b9c094d18d90258f6f2d","663f3927dca95ddcb4631446959f0be95a605e36"),
+}
+A11_LINEAGE_FINAL_AUTH_DELTA = {
+    ("M",".release/cannainsider-capsule-authorization.json"): ("1ab9fbe886d1be94bd2ef2134063b547efc94118","b82ffc41200ee88bee629d461d66959b0cd0d59b"),
+    ("M",".release/cannainsider-public-capsule.json"): ("6ca07ba01bd750cb4d67312c89713abc6c868ae6","aa2fe3f8f690799f632b5b44bf04ea38034a51e6"),
+}
+A11_LINEAGE_FULL_DELTA = A11_LINEAGE_RETAINED_DELTA | A11_LINEAGE_BUILDER_DELTA | A11_LINEAGE_FIX_DELTA | {
+    key:(old,A11_LINEAGE_FINAL_AUTH_DELTA[key][1]) for key,(old,_) in A11_LINEAGE_AUTH_DELTA.items()
+}
+A11_LINEAGE_TRANSITIONS = (
+    (A11_LINEAGE_BASE,A11_LINEAGE_RETAINED,A11_LINEAGE_RETAINED_DELTA),
+    (A11_LINEAGE_RETAINED,A11_LINEAGE_INITIAL_BUILDER,A11_LINEAGE_BUILDER_DELTA),
+    (A11_LINEAGE_INITIAL_BUILDER,A11_LINEAGE_INITIAL_AUTH,A11_LINEAGE_AUTH_DELTA),
+    (A11_LINEAGE_INITIAL_AUTH,A11_LINEAGE_BUILDER,A11_LINEAGE_FIX_DELTA),
+    (A11_LINEAGE_BUILDER,A11_LINEAGE_AUTH,A11_LINEAGE_FINAL_AUTH_DELTA),
+)
+A11_LINEAGE_PATHS = frozenset(rel for _, rel in A11_LINEAGE_FULL_DELTA)
+A11_PROJECTION_ASSETS = frozenset(rel[4:] for rel in A11_LINEAGE_PATHS if rel.startswith("web/explorer/"))
+A11_HOME_TEMPLATES = frozenset(("web/index.html", "web/en.html"))
+
+
+def verify_exact_a11_producer_run(sync, rid, source, workflow, job, step):
+    run=sync.run_checked(rid,workflow)
+    require(run.get("id")==rid and run.get("head_sha")==source and run.get("event")=="workflow_dispatch"
+            and run.get("run_attempt")==1,"A11 exact protected workflow producer differs")
+    jobs=sync.api(f"actions/runs/{rid}/attempts/1/jobs?per_page=100")
+    selected=[j for j in jobs["jobs"] if j["name"]==job]
+    require(jobs["total_count"]==len(jobs["jobs"])<=100 and len(selected)==1
+            and all(j["conclusion"] in ("success","skipped") for j in jobs["jobs"])
+            and selected[0]["conclusion"]=="success"
+            and any(st["name"]==step and st["conclusion"]=="success" for st in selected[0]["steps"]),
+            "A11 exact protected workflow job differs")
+
+
+def verified_a11_handoff(base,head,changes,commit,parent,raw_capsule,raw_auth,capsule_contract):
+    """Recognize this exact A11 source, protected review and owner capsule chain.
+
+    This is only legacy baseline compatibility. The original verified legacy
+    PDF inventory, policy authentication, final checks, and any subsequent
+    append's own provenance stay unchanged. It does not import live D1 rows
+    into the distinct legacy audit or confer production write authority.
+    """
+    require(base==A11_LINEAGE_BASE and commit==A11_LINEAGE_AUTH and parent==A11_LINEAGE_BUILDER,
+            "A11 is not the exact reviewed successor of the authenticated baseline")
+    for before,after,pins in A11_LINEAGE_TRANSITIONS:
+        expected=[after,before]
+        if after==A11_LINEAGE_BUILDER:
+            expected.append(A11_LINEAGE_FIX_BRANCH)
+            require(git("rev-list","--parents","-n","1",A11_LINEAGE_FIX_BRANCH).decode().split()
+                    ==[A11_LINEAGE_FIX_BRANCH,before],"A11 exact fix branch parent differs")
+            branch_delta=changes_between(before,A11_LINEAGE_FIX_BRANCH)
+            require(len(branch_delta)==len(pins) and set(branch_delta)==set(pins)
+                    and exact_reviewed_delta(before,A11_LINEAGE_FIX_BRANCH,branch_delta,pins),
+                    "A11 exact fix branch path/blob delta differs")
+            require(not changes_between(A11_LINEAGE_FIX_BRANCH,after),"A11 fix merge differs from reviewed branch")
+        require(git("rev-list","--parents","-n","1",after).decode().split()==expected,
+                "A11 exact source parent differs")
+        delta=changes_between(before,after)
+        require(len(delta)==len(pins) and set(delta)==set(pins) and exact_reviewed_delta(before,after,delta,pins),
+                "A11 exact commit path/blob delta differs")
+    # The current endpoint must still have all those exact regular-file bytes.
+    # Any other allowed audit or future append delta is checked independently.
+    related=[row for row in changes if row[1] in A11_LINEAGE_PATHS]
+    require(len(related)==len(A11_LINEAGE_FULL_DELTA)
+            and exact_reviewed_delta(base,head,related,A11_LINEAGE_FULL_DELTA),
+            "A11 exact comparison endpoint differs")
+    require(hashlib.sha256(raw_capsule).hexdigest()==A11_LINEAGE_CAPSULE_SHA,
+            "A11 exact capsule bytes differ")
+    cap=capsule_contract.verify_a11_capsule(raw_capsule,raw_auth)
+    scope=cap["a11_combined_metadata_v1"]
+    web=scope["web_assets"]
+    require(cap["source_sha"]==parent and cap["documents"]==[]
+            and scope["protected_review_run"]==A11_LINEAGE_REVIEW_RUN
+            and scope["protected_review_sha256"]==A11_LINEAGE_PROOF_SHA
+            and scope["target_builder_sha"]==parent and scope["prior_receipt_run"]==A11_LINEAGE_PRIOR_RECEIPT_RUN
+            and scope["prior_receipt_sha256"]==A11_LINEAGE_PRIOR_RECEIPT_SHA
+            and scope["review_ledger_sha256"]==A11_LINEAGE_LEDGER_SHA
+            and scope["target_snapshot_sha256"]==A11_LINEAGE_TARGET_SNAPSHOT
+            and scope["target_manifest_sha256"]==A11_LINEAGE_TARGET_MANIFEST
+            and scope["target_runtime_module_sha256"]==A11_LINEAGE_TARGET_MODULE
+            and web["source_sha"]==A11_LINEAGE_RETAINED and web["audit_run"]==A11_LINEAGE_AUDIT_RUN
+            and web["artifact_sha256"]==A11_LINEAGE_OVERLAY_ARTIFACT_SHA,
+            "A11 protected capsule scope differs")
+    sync=import_at("a11_protected_artifact_reader",ROOT/"cannainsider3/sync-public-mirrors.py")
+    verify_exact_a11_producer_run(sync,A11_LINEAGE_AUDIT_RUN,A11_LINEAGE_RETAINED,TRUSTED_WORKFLOW,
+        "retained-editorial","Verify the exact retained projection against both anchored snapshots")
+    listing=sync.api(f"actions/runs/{A11_LINEAGE_AUDIT_RUN}/artifacts?per_page=100")
+    rows=[a for a in listing["artifacts"] if a.get("name")=="trusted-public-tree-"+A11_LINEAGE_RETAINED
+          and a.get("expired") is False]
+    require(listing["total_count"]==len(listing["artifacts"])<=100 and len(rows)==1
+            and rows[0]["id"]==A11_LINEAGE_OVERLAY_ARTIFACT_ID
+            and rows[0]["digest"]=="sha256:"+A11_LINEAGE_OVERLAY_ARTIFACT_SHA,
+            "A11 retained artifact identity differs")
+    publish=".github/workflows/cannainsider-publish.yml"
+    verify_exact_a11_producer_run(sync,A11_LINEAGE_REVIEW_RUN,parent,publish,
+        "a11-protected-review","Exact A11 post-A10 protected read-only review and bundle build")
+    proof_raw=sync.trusted_artifact(A11_LINEAGE_REVIEW_RUN,f"a11-protected-proof-{A11_LINEAGE_REVIEW_RUN}-1","proof.json")
+    candidate=sync.trusted_artifact(A11_LINEAGE_REVIEW_RUN,f"a11-capsule-candidate-{A11_LINEAGE_REVIEW_RUN}-1","capsule-candidate.json")
+    require(hashlib.sha256(proof_raw).hexdigest()==A11_LINEAGE_PROOF_SHA and candidate==raw_capsule,
+            "A11 exact protected review artifact differs")
+    proof=capsule_contract.parse(proof_raw)
+    require(proof.get("production_authority") is False and proof.get("document_count")==498
+            and proof.get("metadata_changed")==64 and proof.get("worker_uploads")==proof.get("r2_writes")==proof.get("d1_writes")==0,
+            "A11 exact protected proof scope differs")
+    # The protected A11 review used this already-verified A10 production
+    # predecessor. Authenticate that exact historical receipt independently
+    # from the now-successful corrected apply. Neither confers authority
+    # to this read-only legacy audit to write the production runtime.
+    receipt_evidence=sync.receipt_for(A11_LINEAGE_PRIOR_RECEIPT_RUN,evidence=True)
+    receipt=capsule_contract.parse(receipt_evidence.raw)
+    require(receipt_evidence.run_id==A11_LINEAGE_PRIOR_RECEIPT_RUN
+            and hashlib.sha256(receipt_evidence.raw).hexdigest()==A11_LINEAGE_PRIOR_RECEIPT_SHA
+            and receipt_evidence.identity[0]==publish and receipt_evidence.identity[1]==A11_LINEAGE_PRIOR_AUTH
+            and receipt_evidence.identity[2]==1 and receipt_evidence.identity[3]=="workflow_dispatch"
+            and receipt.get("status")=="live_readback_verified" and receipt.get("mode")=="a10_metadata_worker_v1"
+            and receipt.get("authorization_sha")==A11_LINEAGE_PRIOR_AUTH
+            and receipt.get("target_sha")==cap["prior_release_sha"]
+            and receipt.get("runtime_version")==cap["prior_worker_version"]
+            and receipt.get("runtime_module_sha256")==scope["prior_module_sha256"]
+            and receipt.get("runtime_snapshot_sha256")==scope["prior_snapshot_sha256"]
+            and receipt.get("manifest_sha256")==scope["prior_manifest_sha256"]
+            and [h.get("host") for h in receipt.get("hosts",[])]==list(sync.HOSTS)
+            and all(h.get("registry_count")==498 for h in receipt["hosts"])
+            and receipt.get("changed_documents")==receipt.get("downloaded_pdfs")==receipt.get("pdf_writes")==receipt.get("r2_writes")==0,
+            "A11 exact predecessor production receipt differs")
+    # The corrected successor is now a confirmed distinct release. Verify its
+    # immutable receipt with the existing historical Publisher verifier, not
+    # with a production write or acceptance inferred from source.
+    verify_exact_a11_producer_run(sync,A11_LINEAGE_APPLY_RUN,commit,publish,
+        "final-readback","Confirm exact receipt still matches both production hosts")
+    listing=sync.api(f"actions/runs/{A11_LINEAGE_APPLY_RUN}/artifacts?per_page=100")
+    rows=[a for a in listing["artifacts"] if a.get("name")=="cannainsider-production-receipt" and a.get("expired") is False]
+    require(listing["total_count"]==len(listing["artifacts"])<=100 and len(rows)==1
+            and rows[0]["id"]==A11_LINEAGE_APPLY_ARTIFACT_ID
+            and rows[0]["digest"]=="sha256:"+A11_LINEAGE_APPLY_ARTIFACT_SHA,
+            "A11 corrected apply receipt artifact identity differs")
+    applied=sync.receipt_for(A11_LINEAGE_APPLY_RUN,evidence=True)
+    final=capsule_contract.parse(applied.raw)
+    require(applied.run_id==A11_LINEAGE_APPLY_RUN and applied.identity==(publish,commit,1,"workflow_dispatch")
+            and hashlib.sha256(applied.raw).hexdigest()==A11_LINEAGE_APPLY_RECEIPT_SHA
+            and final.get("status")=="live_readback_verified" and final.get("mode")=="a11_combined_metadata_v1"
+            and final.get("authorization_sha")==commit and final.get("source_sha")==parent
+            and final.get("capsule_sha256")==A11_LINEAGE_CAPSULE_SHA
+            and final.get("target_sha")==final.get("runtime_revision")==A11_LINEAGE_APPLY_TARGET
+            and final.get("runtime_version")==A11_LINEAGE_APPLY_VERSION
+            and final.get("runtime_module_sha256")==A11_LINEAGE_TARGET_MODULE
+            and final.get("runtime_snapshot_sha256")==A11_LINEAGE_TARGET_SNAPSHOT
+            and final.get("manifest_sha256")==A11_LINEAGE_TARGET_MANIFEST
+            and final.get("protected_review_run")==A11_LINEAGE_REVIEW_RUN
+            and final.get("protected_review_sha256")==A11_LINEAGE_PROOF_SHA
+            and final.get("changed_metadata_records")==64
+            and final.get("changed_documents")==final.get("downloaded_pdfs")==final.get("pdf_writes")==final.get("r2_writes")==0
+            and [h.get("host") for h in final.get("hosts",[])]==list(sync.HOSTS)
+            and all(h.get("registry_count")==498 for h in final["hosts"]),
+            "A11 corrected authenticated final receipt differs")
+    return A11_LINEAGE_PATHS
+
+
 def verified_publisher_handoff(base,head,changes):
     """Return only paths proven by the existing Publisher capsule contract.
 
@@ -676,6 +917,16 @@ def verified_publisher_handoff(base,head,changes):
             raw_capsule=git("show",commit+":"+PUBLISHER_CAPSULE)
             raw_auth=git("show",commit+":"+PUBLISHER_AUTH)
             typed=capsule_contract.parse(raw_capsule)
+            if "a11_combined_metadata_v1" in typed:
+                if base==A11_LINEAGE_BASE and commit==A11_LINEAGE_INITIAL_AUTH:
+                    # Do not admit anything for the failed initial attempt.
+                    # Its exact parent, two blobs and final endpoints are
+                    # authenticated ONLY by the corrected complete chain.
+                    continue
+                admitted=verified_a11_handoff(base,head,changes,commit,parent,raw_capsule,raw_auth,capsule_contract)
+                covered.update(admitted)
+                relevant.update(admitted)
+                continue
             if "public_copy_sha_reconciliation_worker_20_v1" in typed:
                 require(parent==typed.get("source_sha"),"A10 Worker authorization is not immediate source child")
                 source_parents=git("rev-list","--parents","-n","1",parent).decode().split()
@@ -1313,6 +1564,8 @@ def find_baseline(root,current):
             a10_a11_joint_paths=reviewed_a10_a11_joint_paths(base,current["source_commit"],full_delta,verified_handoff)
             verified_snow_paths=(frozenset(SNOW_PATHS) if base==SNOW_BASE and
                                  frozenset(SNOW_PATHS)<=verified_handoff else frozenset())
+            verified_a11_paths=(A11_LINEAGE_PATHS if base==A11_LINEAGE_BASE and
+                                A11_LINEAGE_PATHS<=verified_handoff else frozenset())
             plan=route_delta(delta,verified_publisher_paths=verified_handoff|a10_a11_joint_paths|reviewed_capsule_paths(base,current["source_commit"],delta)|reviewed_publisher_technical_paths(base,current["source_commit"],delta)|reviewed_charta_paths(base,current["source_commit"],delta)|reviewed_a10_same_worker_paths(base,current["source_commit"],delta)|reviewed_a10_generated_fixture_paths(base,current["source_commit"],full_delta)|reviewed_p1_stage2_paths(base,current["source_commit"],full_delta,verified_handoff),reviewed_web_only_infra=exact_reviewed_delta(base,current["source_commit"],delta,WEB_ONLY_INFRA_DELTA),experimental_cleanup=cleanup,
                 reviewed_presentation=is_reviewed_presentation(base,current["source_commit"],delta),
                 reviewed_current_nav_repair=exact_reviewed_delta(base,current["source_commit"],delta,CURRENT_NAV_REPAIR_DELTA),
@@ -1338,7 +1591,7 @@ def find_baseline(root,current):
                               "source_sha":source,"reason":str(exc)}),flush=True)
             continue
         helper.fetch(root,"prior",rid,source,artifacts,allowed_events=("push","workflow_dispatch"))
-        return root/"prior",source,base,plan,verified_snow_paths
+        return root/"prior",source,base,plan,verified_snow_paths,verified_a11_paths
     raise ValueError("no compatible verified ancestor tree; explicit recovery required")
 
 def verify_baseline(prior,source):
@@ -1558,7 +1811,7 @@ def main():
     temp=Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)
     require(not temp.is_relative_to(ROOT),"unsafe runner directory")
     with tempfile.TemporaryDirectory(prefix="routine-publication-",dir=temp) as work:
-        prior,source,base,plan,verified_snow_paths=find_baseline(Path(work),current)
+        prior,source,base,plan,verified_snow_paths,verified_a11_paths=find_baseline(Path(work),current)
         tree,before,hard,historic=verify_baseline(prior,source)
         lane,delta=plan
         rows=[]
@@ -1569,7 +1822,7 @@ def main():
             rows,payloads,manifest=read_additions(base,delta,before)
             require(not set(payloads)&set(historic),"historical PDF overwrite forbidden")
             registry=merge_registry(before,rows,manifest)
-        asset_paths=projection_assets(delta[2],verified_snow_paths=verified_snow_paths)
+        asset_paths=projection_assets(delta[2],verified_snow_paths=verified_snow_paths,verified_a11_paths=verified_a11_paths)
         templates={rel:(ROOT/"web"/rel).read_bytes() for rel in (*TEMPLATES,*asset_paths)}
         for rel in asset_paths:
             require((ROOT/"web"/rel).is_file() and not (ROOT/"web"/rel).is_symlink(),
