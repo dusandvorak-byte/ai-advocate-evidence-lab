@@ -227,6 +227,14 @@ jobs:
             --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777 \
             --mount "type=bind,source=$GITHUB_WORKSPACE,target=/repo,readonly" \
             --entrypoint python "$image_id" -IB /repo/test/test_exact_out49_c2pa_profile.py
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            docker run --rm --pull=never --init --read-only --network none \
+              --user 65534:65534 --cap-drop ALL --security-opt no-new-privileges \
+              --memory 768m --memory-swap 768m --cpus 1 --pids-limit 32 \
+              --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777 \
+              --mount "type=bind,source=$GITHUB_WORKSPACE,target=/repo,readonly" \
+              --entrypoint python "$image_id" -IB -m unittest discover -s /repo/test -p 'test_private_pdf_*mailto.py'
+          fi
           python3 ops/release-pipeline/rehearse_inspector_ci.py \
             --image-id "$image_id" --archive-sha256 "$EXPECTED_ARCHIVE" \
             --development-without-poppler --output "$RUNNER_TEMP/inspector-poppler-free-ci.json"

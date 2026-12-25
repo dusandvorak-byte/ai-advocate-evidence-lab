@@ -5,6 +5,7 @@ runner result, not from an untrusted file that presents itself as a receipt.
 import argparse
 import hashlib
 import json
+import re
 from pathlib import Path
 
 def sha(raw):
@@ -13,6 +14,10 @@ def sha(raw):
 def exact(value, expected, label):
     if value != expected or type(value) is not type(expected):
         raise ValueError(f"{label} mismatch")
+
+# Exact predecessor/successor policy pairs; do not accept mixed pairs.
+_A06_PREDECESSOR = ("8aaf3b61c08291a44b6c75e28cf6fc633e3b1324bcf194147031a271383dc937", "668a7d937cac7e874427761bd1bb8d00d698a037cc8b1c0a3ae70b19e171347a")
+_A06_SUCCESSOR = ("5e4d873a9e6d381c24f83fb0ac254384c669e63be5bf1f69bd0893d9ea682642", "b75e0739127c504929894fad9be3a6bf25ab457001dda2a8c35f3a9b49c55d20")
 
 def check_receipt(receipt_raw, intake_raw, *, receipt_sha256, intake_sha256,
                   binding_raw, binding_sha256, config_sha256):
@@ -69,7 +74,7 @@ def check_receipt(receipt_raw, intake_raw, *, receipt_sha256, intake_sha256,
         exact(r["document_id"],"doc-cz-mk-2024-09-05-mk-69581-2024-socns","MK69581 document identity")
         if (b["module_sha256"], b["policy_sha256"]) not in {
             ("6b960e07220c298c664f64ba33cc4ae37707240b095004fcf4170b74d2622012", "447ef08ce5d06e54280b749a97364cfc566d7965b2003e3bec5ba0ea05027960"),
-            ("8aaf3b61c08291a44b6c75e28cf6fc633e3b1324bcf194147031a271383dc937", "668a7d937cac7e874427761bd1bb8d00d698a037cc8b1c0a3ae70b19e171347a"),
+            _A06_PREDECESSOR, _A06_SUCCESSOR,
         }:
             raise ValueError("MK69581 exact module/policy mismatch")
         exact(r["revision_profile"],"single_revision","MK69581 revision")
@@ -97,8 +102,8 @@ def check_receipt(receipt_raw, intake_raw, *, receipt_sha256, intake_sha256,
         exact(r["candidate_size_bytes"], size, "MK annex size")
         exact(r["pages"], pages, "MK annex pages")
         exact(r["document_id"], document_id, "MK annex document identity")
-        exact(b["module_sha256"], "8aaf3b61c08291a44b6c75e28cf6fc633e3b1324bcf194147031a271383dc937", "MK annex exact module")
-        exact(b["policy_sha256"], "668a7d937cac7e874427761bd1bb8d00d698a037cc8b1c0a3ae70b19e171347a", "MK annex exact policy")
+        if (b["module_sha256"], b["policy_sha256"]) not in {_A06_PREDECESSOR, _A06_SUCCESSOR}:
+            raise ValueError("MK annex exact module/policy mismatch")
         exact(r["revision_profile"], "single_revision", "MK annex revision")
         exact(r["qpdf_backend"], "qpdf_cli", "MK annex strict QPDF backend")
         expected = {"exact_mk_annex_uri_profile": "exact_mk73197_mk34460_single_revision_official_mailto_v1",
@@ -111,6 +116,48 @@ def check_receipt(receipt_raw, intake_raw, *, receipt_sha256, intake_sha256,
         for k, v in expected.items(): exact(nav[k], v, k)
         if "qpdf_exact_linearization_warning_reviewed" in r["checks"]:
             raise ValueError("mixed MK annex exception markers")
+    elif ("exact_a06_uri_profile" in nav or
+          r["candidate_sha256"] == "90f2fa574bb8032e0736d8f49ff096545f69105104ae39fdbae481a431ce16f3"):
+        exact(r["candidate_sha256"], "90f2fa574bb8032e0736d8f49ff096545f69105104ae39fdbae481a431ce16f3", "A06 exact identity")
+        exact(r["candidate_size_bytes"], 134654, "A06 size")
+        exact(r["pages"], 2, "A06 pages")
+        exact(r["document_id"], "doc-cz-dec25-a-06-90f2fa574bb8", "A06 document identity")
+        exact((b["module_sha256"], b["policy_sha256"]), _A06_SUCCESSOR, "A06 exact module/policy")
+        exact(r["revision_profile"], "hybrid_xref_candidate", "A06 exact hybrid revision")
+        exact(r["qpdf_backend"], "qpdf_cli", "A06 strict QPDF backend")
+        expected = {"exact_a06_uri_profile": "exact_a06_hybrid_three_reviewed_mailto_v1",
+                    "reviewed_legacy_uri_links": 3, "https_links": 0, "outline_entries": 0,
+                    "signature_widgets": 0, "signature_fields": 0, "signed_values": 0,
+                    "signature_objects": [], "signature_trust_review_required": False,
+                    "uri_context_review_required": True, "raw_pdf_action_checks": 6,
+                    "raw_pdf_references": 139, "raw_pdf_action_checks_completed": True}
+        exact(set(nav), set(expected), "A06 closed navigation fields")
+        for k, v in expected.items(): exact(nav[k], v, k)
+        if "qpdf_exact_linearization_warning_reviewed" in r["checks"]:
+            raise ValueError("A06 mixed exception markers")
+    elif (r.get("revision_profile") == "single_revision_visible_bare_mailto_v1" or
+          any(k.startswith("ordinary_mailto_") for k in nav)):
+        exact((b["module_sha256"], b["policy_sha256"]), _A06_SUCCESSOR, "ordinary mailto bound module/policy")
+        exact(r["revision_profile"], "single_revision_visible_bare_mailto_v1", "ordinary mailto strict revision")
+        exact(r["qpdf_backend"], "qpdf_cli", "ordinary mailto strict QPDF backend")
+        expected = {"ordinary_mailto_profile": "single_revision_visible_bare_mailto_v1",
+                    "signature_widgets": 0, "signature_fields": 0, "signed_values": 0,
+                    "signature_objects": [], "signature_trust_review_required": False,
+                    "uri_context_review_required": True, "raw_pdf_action_checks_completed": True}
+        counters = {"https_links", "outline_entries", "raw_pdf_action_checks", "raw_pdf_references",
+                    "ordinary_mailto_links", "ordinary_mailto_raw_links"}
+        digests = {"ordinary_mailto_link_set_sha256", "ordinary_mailto_raw_link_set_sha256"}
+        exact(set(nav), set(expected) | counters | digests, "ordinary mailto closed navigation fields")
+        for k, value in expected.items(): exact(nav[k], value, k)
+        for k in counters:
+            if type(nav[k]) is not int or nav[k] < 0: raise ValueError("ordinary mailto invalid navigation counter")
+        for k in digests:
+            if type(nav[k]) is not str or re.fullmatch(r"[0-9a-f]{64}", nav[k]) is None: raise ValueError("ordinary mailto invalid comparison digest")
+        if not (0 < nav["ordinary_mailto_links"] == nav["ordinary_mailto_raw_links"] <= nav["raw_pdf_references"]
+                and nav["raw_pdf_action_checks"] >= 2 * nav["ordinary_mailto_links"]):
+            raise ValueError("ordinary mailto raw/native count mismatch")
+        exact(nav["ordinary_mailto_link_set_sha256"], nav["ordinary_mailto_raw_link_set_sha256"], "ordinary mailto raw/native identity")
+        if "qpdf_exact_linearization_warning_reviewed" in r["checks"]: raise ValueError("ordinary mailto mixed exception markers")
     elif (r.get("revision_profile") == "signed_visible_in20_xref_candidate"
             or "reviewed_legacy_uri_links" in nav or "reviewed_horizontal_rule_overlap_pixels" in nav):
         exact(r["revision_profile"],"signed_visible_in20_xref_candidate","reviewed IN20 profile")
@@ -180,8 +227,8 @@ def check_receipt(receipt_raw, intake_raw, *, receipt_sha256, intake_sha256,
         exact(r["document_id"],"doc-cz-mv-2026-10-12-mv-127234-6-obp-2026","MV144 document")
         exact(r["candidate_size_bytes"],189582,"MV144 size")
         exact(r["pages"],1,"MV144 pages")
-        exact(b["module_sha256"],"8aaf3b61c08291a44b6c75e28cf6fc633e3b1324bcf194147031a271383dc937","MV144 exact module")
-        exact(b["policy_sha256"],"668a7d937cac7e874427761bd1bb8d00d698a037cc8b1c0a3ae70b19e171347a","MV144 exact policy")
+        if (b["module_sha256"], b["policy_sha256"]) not in {_A06_PREDECESSOR, _A06_SUCCESSOR}:
+            raise ValueError("MV144 exact module/policy mismatch")
         exact(r["qpdf_backend"],"qpdf_cli","MV144 strict QPDF backend")
         expected={"exact_mv144_visible_signature_profile":"exact_mv144_visible_xref_stream_signature_v1",
                   "raw_pdf_action_checks_completed":True,"raw_pdf_action_checks":2,"raw_pdf_references":177,

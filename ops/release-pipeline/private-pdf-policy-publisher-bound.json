@@ -41,6 +41,7 @@
     "unsupported": "hold affected candidate; never downgrade to a successful inspection",
     "revision_profiles": [
       "single_revision",
+      "single_revision_visible_bare_mailto_v1",
       "hybrid_xref_candidate",
       "signed_xref_stream_candidate",
       "signed_visible_xref_candidate",
@@ -59,6 +60,8 @@
     "exact_linearized_signed_profile": "exact_adobe_linearized_signed_hint_warning_v1",
     "exact_c2pa_append_profile": "exact_out49_c2pa_append_v1",
     "exact_mk69581_uri_profile": "exact_mk69581_single_revision_one_official_historical_mailto_v1",
+    "ordinary_mailto_profile": "single_revision_visible_bare_mailto_v1",
+    "exact_a06_uri_profile": "exact_a06_hybrid_three_reviewed_mailto_v1",
     "exact_mk_annex_uri_profile": "exact_mk73197_mk34460_single_revision_official_mailto_v1",
     "exact_mv144_visible_signature_profile": "exact_mv144_visible_xref_stream_signature_v1"
   },
