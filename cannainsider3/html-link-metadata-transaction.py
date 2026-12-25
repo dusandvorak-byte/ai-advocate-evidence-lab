@@ -133,6 +133,56 @@ def diagnose_html_body(ordinal, expected_sha, actual_sha, size):
     print(json.dumps({'event':'html19_public_body_mismatch','ordinal':ordinal,'field':'sha256','variant':variant,
       'actual_sha256':actual_sha,'actual_bytes':size,'expected_sha256':expected,'raw_archive_sha256':raw},separators=(',',':')),file=sys.stderr,flush=True)
 
+# Same provider tag admitted by existing protected capture #334 in the
+# Publisher Explorer verifier. This exact typed HTML19 lane also pins the
+# expected rendered application body. Not an alternate transport or HTML
+# normalization contract; the complete scroll-preserving core must match.
+HTML19_EXACT_RUM_SHA256='8145d92c4eba0d04a147026653b971b44ce2dbec200264c94a232ce7d651a409'
+HTML19_EXACT_RUM_SIZE=366
+
+def exact_html_core_identity(a,body,expected_sha):
+    """Return canonical application digest, wire digest, exact inserted bytes."""
+    wire=sha(body)
+    if wire==expected_sha:return wire,wire,0
+    end=b'</body></html>'
+    if (not body.endswith(end) or body.count(end)!=1 or body.count(b'</body>')!=1
+        or getattr(a,'EXPLORER_EXACT_RUM_SHA256',None)!=HTML19_EXACT_RUM_SHA256
+        or getattr(a,'EXPLORER_EXACT_RUM_SIZE',None)!=HTML19_EXACT_RUM_SIZE):
+        return wire,wire,0
+    for extra in (HTML19_EXACT_RUM_SIZE,HTML19_EXACT_RUM_SIZE+1):
+        offset=len(body)-len(end)-extra
+        if offset<0:continue
+        pinned=body[offset:offset+HTML19_EXACT_RUM_SIZE]
+        trailing=body[offset+HTML19_EXACT_RUM_SIZE:-len(end)]
+        if trailing not in (b'',b'\n') or sha(pinned)!=HTML19_EXACT_RUM_SHA256:continue
+        core=body[:offset]+end
+        if pinned not in core and sha(core)==expected_sha:
+            return expected_sha,wire,extra
+    return wire,wire,0
+
+def log_exact_html_rum(ordinal,core,wire,added):
+    # Only public identities; never the provider element, body or headers.
+    req(type(ordinal) is int and 1<=ordinal<=38 and added in (HTML19_EXACT_RUM_SIZE,HTML19_EXACT_RUM_SIZE+1)
+        and h.HEX.fullmatch(core or '') and h.HEX.fullmatch(wire or '') and core!=wire,'HTML19 RUM proof identity differs')
+    print(json.dumps({'event':'html19_exact_pinned_rum','ordinal':ordinal,'core_sha256':core,
+        'wire_sha256':wire,'rum_sha256':HTML19_EXACT_RUM_SHA256,'inserted_bytes':added},
+        separators=(',',':')),file=sys.stderr,flush=True)
+
+def unpinned_terminal_rum_identity(body,expected_sha):
+    # Diagnostic only, never changes return/acceptance of the exact verifier.
+    # An unrecognized tag is reportable only when removing that single fixed
+    # sized terminal segment would leave the complete sealed core unchanged.
+    end=b'</body></html>'
+    if not body.endswith(end) or body.count(end)!=1 or body.count(b'</body>')!=1:return None
+    for extra in (HTML19_EXACT_RUM_SIZE,HTML19_EXACT_RUM_SIZE+1):
+        offset=len(body)-len(end)-extra
+        if offset<0:continue
+        pinned=body[offset:offset+HTML19_EXACT_RUM_SIZE]
+        trailing=body[offset+HTML19_EXACT_RUM_SIZE:-len(end)]
+        if trailing in (b'',b'\n') and sha(body[:offset]+end)==expected_sha:
+            return sha(pinned),extra
+    return None
+
 def public_readback(a,ledger_raw):
     ledger=h.read_ledger(ledger_raw);public={k:{} for k in h.HOSTS};observed=[]
     ordinals={(host,'/'+x['after_public_html']):(hi*19+i,x['html_body_sha256']) for hi,host in enumerate(h.HOSTS) for i,x in enumerate(ledger['rows'],1)}
@@ -143,17 +193,25 @@ def public_readback(a,ledger_raw):
         req(headers.get('X-CannaInsider-Version')==h.PRIOR_WORKER,'HTML19 public readback Worker differs')
         if key is not None:
             req(len(body)<=8*1024*1024,'HTML19 public JSON too large');load(body)
-            return host,key,body,len(body)
+            return host,key,body,len(body),None,0,None
         mime=headers.get('Content-Type','').split(';')[0].strip().lower()
         req(0<len(body)<=512*1024 and mime=='text/html','HTML19 historical HTML response shape differs')
-        return host,None,{'host':host,'path':path,'sha256':sha(body),'version':h.PRIOR_WORKER,'status':200,'mime':mime},len(body)
+        ordinal,expected=ordinals[(host,path)]
+        # Scope is the exact sealed 19-row ledger; known public core only.
+        core,wire,added=exact_html_core_identity(a,body,expected)
+        unknown=unpinned_terminal_rum_identity(body,expected) if core!=expected else None
+        return host,None,{'host':host,'path':path,'sha256':core,'version':h.PRIOR_WORKER,'status':200,'mime':mime},len(body),wire,added,unknown
     # Independent read-only GETs, bounded by existing Publisher timeout.
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
-        for host,key,value,size in pool.map(get,jobs):
+        for host,key,value,size,wire,added,unknown in pool.map(get,jobs):
             if key is None:
                 observed.append(value)
                 ordinal,expected=ordinals[(host,value['path'])]
-                if value['sha256']!=expected:diagnose_html_body(ordinal,expected,value['sha256'],size)
+                if added:log_exact_html_rum(ordinal,value['sha256'],wire,added)
+                if unknown:
+                    print(json.dumps({'event':'html19_unpinned_terminal_candidate','ordinal':ordinal,
+                      'candidate_sha256':unknown[0],'inserted_bytes':unknown[1]},separators=(',',':')),file=sys.stderr,flush=True)
+                if value['sha256']!=expected:diagnose_html_body(ordinal,expected,wire,size)
             else:public[host][key]=value
     h.verify_html_observations(ledger,observed)
     return public,observed
