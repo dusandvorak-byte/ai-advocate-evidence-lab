@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updated_on": "2026-10-06",
+  "updated_on": "2026-12-25",
   "institutions": [
     {
       "id": "CZ-GIBS",
@@ -536,6 +536,14 @@
       "name": "Městský úřad Konice",
       "short_name": "MÚ Konice",
       "name_en": "Konice Municipal Office"
+    },
+    {
+      "id": "CZ-DIA",
+      "country": "CZ",
+      "type": "public_institution",
+      "name": "Digitální a informační agentura",
+      "short_name": "DIA",
+      "name_en": "Digital and Information Agency"
     }
   ]
 }
