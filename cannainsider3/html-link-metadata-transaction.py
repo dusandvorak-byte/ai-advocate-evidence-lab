@@ -144,17 +144,81 @@ def provider(a,sync,shared,env,auth,target=None):
         return a.recipient_read_d1_release(account,d1_token,db,revision,allow_missing=allow_missing)
     return cfg,wrangler,account,d1_token,db,guard,verify,pointer,row
 
+# Fixed stage and reason IDs only. Never log exception messages, response
+# bodies, raw D1, SQL, file paths, headers, IDs, secrets, or even mismatching hashes.
+REVIEW_STAGES=frozenset(('environment','source_identity','prior_receipt','provider_setup','provider_verify_before',
+    'pointer_before','pointer_identity','raw_snapshot_fetch','public_readback','derive_proof','provider_verify_after',
+    'pointer_recheck','capsule_candidate','proof_artifact'))
+REVIEW_REASONS={
+    'HTML19 public readback Worker differs':'public_worker',
+    'HTML19 public JSON too large':'public_json_size',
+    'duplicate JSON key':'json_duplicate_key',
+    'HTML19 historical HTML response shape differs':'html_body_mime_or_size',
+    'HTML19 scoped HTML readback inventory differs':'html_observation_inventory',
+    'HTML19 exact HTML receipt fields differ':'html_observation_fields',
+    'HTML19 scoped HTML readback differs':'html_observation_identity',
+    'HTML19 exact D1 row shape differs':'raw_d1_row_shape',
+    'HTML19 exact pointer fields differ':'raw_d1_pointer_shape',
+    'HTML19 exact D1 identity differs':'raw_d1_identity',
+    'HTML19 exact raw D1 digest/shape differs':'raw_d1_digest_or_shape',
+    'authenticated raw D1 snapshot differs':'raw_d1_snapshot',
+    'raw D1 canonical identity differs':'raw_d1_canonical',
+    'raw predecessor row differs':'raw_d1_source_row',
+    'raw target canonical differs':'raw_d1_target',
+    'HTML19 protected raw/public projection differs':'raw_public_projection',
+    'HTML19 public host bytes differ':'public_host_bytes',
+    'prior public bytes differ':'public_pinned_bytes',
+    'prior retained manifest differs':'prior_manifest',
+    'prior observations differ':'pinned_observations',
+    'registry identity changed':'registry_identity',
+    'retained manifest source differs':'retained_manifest_source',
+    'manifest membership changed':'manifest_membership',
+    'readback inventory differs':'pinned_observation_inventory',
+    'observed response version/status differs':'pinned_observation_version',
+    'observed predecessor moved':'pinned_observation_predecessor',
+    'historical source identity differs':'historical_identity',
+    'public historical HTML bytes differ':'pinned_html_bytes',
+    'target canonical differs':'public_target_canonical',
+    'unrelated public transport change':'public_unrelated_transport',
+    'HTML19 protected pointer changed during review':'pointer_changed',
+    'HTML19 exact provider module differs':'provider_module',
+    'HTML19 provider config differs':'provider_config',
+    'HTML19 provider active/latest moved':'provider_version',
+    'HTML19 source main moved':'source_moved',
+    'HTML19 prior pointer differs':'prior_pointer',
+}
+
+def review_check(stage,fn,*args,**kwargs):
+    req(stage in REVIEW_STAGES,'HTML19 unknown review diagnostic stage')
+    try:result=fn(*args,**kwargs)
+    except Exception as exc:
+        category=('value' if isinstance(exc,ValueError) else 'key' if isinstance(exc,KeyError)
+                  else 'type' if isinstance(exc,TypeError) else 'io' if isinstance(exc,OSError)
+                  else 'subprocess' if isinstance(exc,subprocess.SubprocessError) else 'other')
+        reason=(REVIEW_REASONS.get(exc.args[0],'unclassified') if type(exc) is ValueError and len(exc.args)==1 and type(exc.args[0]) is str else 'unclassified')
+        print(json.dumps({'event':'html19_review_phase','stage':stage,'status':'hold','category':category,'reason':reason},separators=(',',':')),file=sys.stderr,flush=True)
+        raise
+    print(json.dumps({'event':'html19_review_phase','stage':stage,'status':'pass'},separators=(',',':')),file=sys.stderr,flush=True)
+    return result
+
 def review_phase(sync,shared,a,env):
-    source=check_env(env,'review');ledger,evidence=exact_source(sync,shared,source);receipt,manifest=prior_receipt(sync)
-    _cfg,_wrangler,_account,_token,_db,guard,verify,pointer,row=provider(a,sync,shared,env,source)
-    verify();before=pointer();req(before==h.fixed_prior_pointer(),'HTML19 prior pointer differs')
-    old=row(h.PRIOR_REV);public,observed=public_readback(a,ledger)
-    proof,parts=h.derive_protected(ledger_raw=ledger,review_evidence_raw=evidence,receipt_raw=receipt,manifest_raw=manifest,
+    source=review_check('environment',check_env,env,'review')
+    ledger,evidence=review_check('source_identity',exact_source,sync,shared,source)
+    receipt,manifest=review_check('prior_receipt',prior_receipt,sync)
+    _cfg,_wrangler,_account,_token,_db,guard,verify,pointer,row=review_check('provider_setup',provider,a,sync,shared,env,source)
+    review_check('provider_verify_before',verify)
+    before=review_check('pointer_before',pointer);review_check('pointer_identity',req,before==h.fixed_prior_pointer(),'HTML19 prior pointer differs')
+    old=review_check('raw_snapshot_fetch',row,h.PRIOR_REV)
+    public,observed=review_check('public_readback',public_readback,a,ledger)
+    proof,parts=review_check('derive_proof',h.derive_protected,ledger_raw=ledger,review_evidence_raw=evidence,receipt_raw=receipt,manifest_raw=manifest,
         prior_row=old,prior_public=public,html_observations=observed,source_sha=source,run_id=positive(env,'GITHUB_RUN_ID'),run_attempt=positive(env,'GITHUB_RUN_ATTEMPT'))
-    verify();req(pointer()==before and row(h.PRIOR_REV)==old,'HTML19 protected pointer changed during review')
-    proof_raw=enc(proof)+b'\n';candidate=h.capsule_candidate(proof_raw)
-    out=Path(env['RUNNER_TEMP'])/'html19-review';out.mkdir(mode=0o700,exist_ok=False)
-    artifact(out/'proof.json',proof_raw);artifact(out/'capsule-candidate.json',enc(candidate)+b'\n')
+    review_check('provider_verify_after',verify)
+    review_check('pointer_recheck',lambda:req(pointer()==before and row(h.PRIOR_REV)==old,'HTML19 protected pointer changed during review'))
+    proof_raw=enc(proof)+b'\n';candidate=review_check('capsule_candidate',h.capsule_candidate,proof_raw)
+    def write_proof():
+        out=Path(env['RUNNER_TEMP'])/'html19-review';out.mkdir(mode=0o700,exist_ok=False)
+        artifact(out/'proof.json',proof_raw);artifact(out/'capsule-candidate.json',enc(candidate)+b'\n')
+    review_check('proof_artifact',write_proof)
     return {'status':proof['status'],'proof_sha256':sha(proof_raw),'changed_metadata_records':19,'production_authority':False}
 
 def git_phase(sync,shared,a,env,phase):
