@@ -1,39 +1,40 @@
 {
   "documents": [
     {
-      "author_cs": "Mgr. Dušan Dvořák",
-      "author_en": "Mgr. Dušan Dvořák",
-      "document_type": "appeal",
-      "id": "doc-cz-dec25-a-04-24f1ac0162a6",
-      "institution_id": "CZ-MSP",
+      "author_cs": "Mgr. Dušan Dvořák a zastupované organizace",
+      "author_en": "Mgr. Dušan Dvořák and represented organisations",
+      "document_type": "alliance_submission",
+      "id": "doc-cz-dec25-a-06-90f2fa574bb8",
+      "institution_id": "CZ-DIA",
       "issue_date": "2026-12-22",
       "justice_slalom": {
         "recipients": [
           {
-            "institution_id": "CZ-MSP",
+            "institution_id": "CZ-DIA",
+            "reference": "DIA-18969-2/OSEG-2026; DIA-19822-2/OSEG-2026",
             "role": "primary"
           }
         ]
       },
       "public": {
-        "approval_receipt": "Authenticated owner selected the exact 205922-byte final VONS PDF on 2026-12-25 and instructed publication; SHA-256 24f1ac0162a6211974d20150c6fdba3a435ee127fa87c9036579231d65bb3f42. Authenticated isolated private structural run 51817433593 passed; compatible bound receipt, eight pages individually context-reviewed, three HTTPS links reviewed; no cryptographic signature asserted. Original bytes preserved.",
-        "pdf": "documents/2026-12-22/msp-898-2026-op-osv-17-rozklad.pdf",
-        "public_copy_note": "Bitově totožný dodaný finální PDF export ze dne 22. 12. 2026. Listina je rozkladem proti rozhodnutí MSp, nikoli rozhodnutím nebo důkazem doručení. Uváděné číslo jednací patří napadenému rozhodnutí.",
-        "sha256": "24f1ac0162a6211974d20150c6fdba3a435ee127fa87c9036579231d65bb3f42",
-        "source_original_sha256": "24f1ac0162a6211974d20150c6fdba3a435ee127fa87c9036579231d65bb3f42",
-        "source_public_page_count": 8,
-        "source_public_size_bytes": 205922,
+        "approval_receipt": "Authenticated owner approved exact A-06 original SHA-256 90f2fa574bb8032e0736d8f49ff096545f69105104ae39fdbae481a431ce16f3; exact isolated private run 51824428584 and bound verifier passed; two pages and three owner/represented-organisation mailto links context reviewed; no cryptographic signature asserted. Original bytes preserved.",
+        "pdf": "documents/2026-12-22/dia-stiznost-na-e-mailove-notifikace-datovych-schranek.pdf",
+        "public_copy_note": "Bitově totožný dodaný finální PDF export ze dne 22. 12. 2026. Stížnost na doručování notifikací, nikoli rozhodnutí či důkaz o doručení vlastní stížnosti. Příloha je obsažena v původní listině. Čísla jednací označují věci, k nimž stížnost směřuje.",
+        "sha256": "90f2fa574bb8032e0736d8f49ff096545f69105104ae39fdbae481a431ce16f3",
+        "source_original_sha256": "90f2fa574bb8032e0736d8f49ff096545f69105104ae39fdbae481a431ce16f3",
+        "source_public_page_count": 2,
+        "source_public_size_bytes": 134654,
         "verification_status": "published"
       },
       "received_date": null,
-      "reference": "Proti MSP-898/2026-OP-OSV/17",
+      "reference": "K č. j. DIA-18969-2/OSEG-2026; DIA-19822-2/OSEG-2026",
       "relations": [],
       "submission_side": "outgoing_from_user_or_alliance",
-      "submission_side_basis": "Autor, adresát a rozklad doloženy na první straně listiny.",
+      "submission_side_basis": "Adresát, stěžovatelé a stížnost podle § 175 doloženy na první straně.",
       "timeline_date": "2026-12-22",
       "timeline_date_basis": "Datum listiny doloženo na první straně. Odeslání v témže dni uvedl autor, nezávislé doručení není doloženo.",
-      "title_en": "Administrative appeal against partial refusal of an information request – MSP-898/2026-OP-OSV/17",
-      "user_title": "Rozklad proti částečnému odmítnutí žádosti o informace – MSP-898/2026-OP-OSV/17"
+      "title_en": "Complaint under Section 175 of the Administrative Procedure Code about unresolved data-box email notifications",
+      "user_title": "Stížnost podle § 175 správního řádu na neopravené e-mailové notifikace datových schránek"
     }
   ],
   "schema_version": 1
