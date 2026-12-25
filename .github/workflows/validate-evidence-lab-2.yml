@@ -107,6 +107,11 @@ jobs:
           python3 -m pip install --disable-pip-version-check --timeout 20 --retries 1 pymupdf==2.1
           python3 scripts/evaluate-canonical-pdf-provenance.py
 
+      - name: Verify private semantic intake and V1.1 review-only contracts (synthetic only)
+        if: ${{ hashFiles('ops/release-pipeline/test_private_semantic_vocab_v11.py') != '' }}
+        working-directory: ops/release-pipeline
+        run: python3 -m unittest -v test_private_semantic_review test_private_semantic_vocab_v11
+
       - name: Upload canonical SHA provenance evaluation
         uses: actions/upload-artifact@v4
         with:
