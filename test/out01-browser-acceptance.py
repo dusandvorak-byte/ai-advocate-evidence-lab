@@ -6,7 +6,7 @@ A missing browser/fixture is a HOLD (exit 2), never a synthetic PASS.
 """
 import argparse, contextlib, hashlib, http.server, json, mimetypes, os
 import pathlib, re, shutil, socket, subprocess, sys, tempfile, threading, time
-import urllib.parse, urllib.request
+import urllib.parse, urllib.request, urllib.error
 PINS={
  '/api/registry':'386deb6340e3f0cab28f59656f6c722b69e8ad64ae14d9c30ff1a24bb75bbbed',
  '/api/release':'2602fd314469f0a097959d3423fa33efb5b66a9e2fef2649ba4900c83877b23c',
@@ -49,12 +49,24 @@ def load_fixture(directory=None):
     data=p.read_bytes()
    else:
     try:
-     req=urllib.request.Request('https://'+host+path,headers={'Accept':'application/json','Cache-Control':'no-cache','Accept-Encoding':'identity'})
+     url='https://'+host+path
+     # Same honest identification already used by the existing Publisher's
+     # read_host_raw/read_public transport for these exact public readbacks.
+     # No credentials, cookies, redirect, impersonation, or retry on denial.
+     req=urllib.request.Request(url,method='GET',headers={'Cache-Control':'no-cache','User-Agent':'CannaInsider-public-sync-readback/1.0'})
      with opener.open(req,timeout=12) as res:
-      if res.status!=200 or res.headers.get_content_type()!='application/json' or res.headers.get('x-cannainsider-version')!=VERSION:raise Hold('Current live fixture not exact prior version: '+path)
+      if res.status!=200 or res.geturl()!=url or res.headers.get_content_type()!='application/json' or res.headers.get('x-cannainsider-version')!=VERSION:raise Hold('Current live fixture not exact prior version: '+path)
       data=res.read(LIMIT+1)
     except Hold:raise
-    except Exception as e:raise Hold('Public fixture unavailable: '+path+' '+type(e).__name__)
+    except urllib.error.HTTPError as e:
+     # Report only status/allowlisted host+path and validated CF-Ray. Do not
+     # read an error body (which may be access restriction), change identity,
+     # try another origin, or automatically retry denied credentials.
+     ray=(e.headers.get('CF-Ray','') if e.headers else '')
+     ray=ray if re.fullmatch(r'[a-fA-F0-9]{12,24}-[A-Z]{3}',ray) else None
+     status=int(e.code);e.close()
+     raise Hold('Public fixture HTTP '+str(status)+' '+host+path+(' CF-Ray '+ray if ray else ''))
+    except Exception as e:raise Hold('Public fixture unavailable: '+host+path+' '+type(e).__name__)
    if len(data)>LIMIT or digest(data)!=pin:raise Hold('Exact #553 fixture drift: '+path)
    json.loads(data);values.append(data)
   require(values[0]==values[1],'Bilateral source differs');fixtures[path]=values[0]
