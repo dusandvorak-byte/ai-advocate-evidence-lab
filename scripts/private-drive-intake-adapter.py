@@ -302,6 +302,18 @@ def review_exact_semantic_v11(claim_raw, canonical_raw, vocabulary_raw, extracti
         v1=v1,local_review=False,trusted=resolved["binding"])
 
 
+def review_shadow_semantic_v12(bundle_raw, *, stage, review_locator, authenticated_source_lookup, authenticated_review_lookup, pinned_structural_lookup):
+    """Explicit private shadow-only V1.2 review seam. Existing protected
+    reviewer transport must independently authenticate all lookup outputs.
+    No default producer, fixture path, approval, writer or P2 admission.
+    This helper is not called by legacy publication runtime.
+    """
+    spec=importlib.util.spec_from_file_location("private_semantic_shadow_v12",ROOT/"ops/release-pipeline/private_semantic_shadow_v12.py")
+    mod=importlib.util.module_from_spec(spec);spec.loader.exec_module(mod)
+    return mod.shadow(bundle_raw,stage=stage,locator=review_locator,source_lookup=authenticated_source_lookup,
+        review_lookup=authenticated_review_lookup,structural_lookup=pinned_structural_lookup,fixture_only=False)
+
+
 def github_handoff_transport():
     # Reuse the public-only contract and existing authenticated GitHub CLI.
     # This never receives or exports the Drive access token.
