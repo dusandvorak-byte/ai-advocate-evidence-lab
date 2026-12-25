@@ -1,40 +1,98 @@
 {
   "documents": [
     {
-      "author_cs": "Mgr. Dušan Dvořák a zastupované organizace",
-      "author_en": "Mgr. Dušan Dvořák and represented organisations",
-      "document_type": "alliance_submission",
-      "id": "doc-cz-dec25-a-06-90f2fa574bb8",
-      "institution_id": "CZ-DIA",
-      "issue_date": "2026-12-22",
+      "author_cs": "Mgr. Dušan Dvořák",
+      "author_en": "Mgr. Dušan Dvořák",
+      "document_type": "user_submission",
+      "id": "doc-cz-dec25-a-09-cff213cf22d4",
+      "institution_id": "CZ-MK",
+      "issue_date": "2026-12-25",
       "justice_slalom": {
         "recipients": [
           {
-            "institution_id": "CZ-DIA",
-            "reference": "DIA-18969-2/OSEG-2026; DIA-19822-2/OSEG-2026",
+            "institution_id": "CZ-MK",
+            "recipient_evidence_v1": {
+              "basis": "source_page_review",
+              "page": 1,
+              "pdf_sha256": "cff213cf22d41c523affe131e709f196f09c01ffb17c81c9f32642c9f00adb56"
+            },
+            "reference": "MK 73952/2026 SOCNS; MK 85617/2026 SOCNS",
             "role": "primary"
+          },
+          {
+            "institution_id": "CZ-UOOU",
+            "recipient_evidence_v1": {
+              "basis": "source_page_review",
+              "page": 1,
+              "pdf_sha256": "cff213cf22d41c523affe131e709f196f09c01ffb17c81c9f32642c9f00adb56"
+            },
+            "role": "primary"
+          },
+          {
+            "institution_id": "CZ-MS-PHA",
+            "recipient_evidence_v1": {
+              "basis": "source_page_review",
+              "page": 1,
+              "pdf_sha256": "cff213cf22d41c523affe131e709f196f09c01ffb17c81c9f32642c9f00adb56"
+            },
+            "reference": "9 A 84/2026",
+            "role": "copy"
           }
         ]
       },
       "public": {
-        "approval_receipt": "Authenticated owner approved exact A-06 original SHA-256 90f2fa574bb8032e0736d8f49ff096545f69105104ae39fdbae481a431ce16f3; exact isolated private run 51824428584 and bound verifier passed; two pages and three owner/represented-organisation mailto links context reviewed; no cryptographic signature asserted. Original bytes preserved.",
-        "pdf": "documents/2026-12-22/dia-stiznost-na-e-mailove-notifikace-datovych-schranek.pdf",
-        "public_copy_note": "Bitově totožný dodaný finální PDF export ze dne 22. 12. 2026. Stížnost na doručování notifikací, nikoli rozhodnutí či důkaz o doručení vlastní stížnosti. Příloha je obsažena v původní listině. Čísla jednací označují věci, k nimž stížnost směřuje.",
-        "sha256": "90f2fa574bb8032e0736d8f49ff096545f69105104ae39fdbae481a431ce16f3",
-        "source_original_sha256": "90f2fa574bb8032e0736d8f49ff096545f69105104ae39fdbae481a431ce16f3",
-        "source_public_page_count": 2,
-        "source_public_size_bytes": 134654,
+        "approval_receipt": "Owner approved exact original PDF and source-bound editorial scope. Authenticated isolated private run 51855732461 and exact bound verification passed; original PDF bytes preserved.",
+        "pdf": "documents/2026-12-25/stiznost-bozi-hod-2026.pdf",
+        "public_copy_note": "Bitově totožný dodaný PDF originál. Podání obsahuje více právních požadavků; hlavními adresáty jsou MK a ÚOOÚ, Městský soud v Praze je uveden na vědomí. Nezávislé doručení nedoloženo.",
+        "sha256": "cff213cf22d41c523affe131e709f196f09c01ffb17c81c9f32642c9f00adb56",
+        "source_original_sha256": "cff213cf22d41c523affe131e709f196f09c01ffb17c81c9f32642c9f00adb56",
+        "source_public_page_count": 4,
+        "source_public_size_bytes": 206034,
         "verification_status": "published"
       },
       "received_date": null,
-      "reference": "K č. j. DIA-18969-2/OSEG-2026; DIA-19822-2/OSEG-2026",
+      "reference": "MK 73952/2026 SOCNS; MK 85617/2026 SOCNS; 9 A 84/2026",
       "relations": [],
       "submission_side": "outgoing_from_user_or_alliance",
-      "submission_side_basis": "Adresát, stěžovatelé a stížnost podle § 175 doloženy na první straně.",
-      "timeline_date": "2026-12-22",
-      "timeline_date_basis": "Datum listiny doloženo na první straně. Odeslání v témže dni uvedl autor, nezávislé doručení není doloženo.",
-      "title_en": "Complaint under Section 175 of the Administrative Procedure Code about unresolved data-box email notifications",
-      "user_title": "Stížnost podle § 175 správního řádu na neopravené e-mailové notifikace datových schránek"
+      "submission_side_basis": "Podatel a adresáti doloženi na str. 1 a 4.",
+      "timeline_date": "2026-12-25",
+      "timeline_date_basis": "Datum uvedeno na první straně; nezávislé doručení nedoloženo.",
+      "title_en": "Christmas Day complaint – request for action against inactivity and objection to discriminatory treatment",
+      "user_title": "Stížnost ze dne Božího hodu – žádost o opatření proti nečinnosti a námitka diskriminačního postupu"
+    },
+    {
+      "annex_index": 1,
+      "author_cs": "Mgr. Dušan Dvořák",
+      "author_en": "Mgr. Dušan Dvořák",
+      "document_type": "user_submission_attachment",
+      "id": "doc-cz-dec25-a-09-p1-f80be0b481ef",
+      "institution_id": "CZ-DD",
+      "issue_date": "2026-12-25",
+      "parent_document_id": "doc-cz-dec25-a-09-cff213cf22d4",
+      "public": {
+        "approval_receipt": "Owner approved exact original PDF and source-bound editorial scope. Authenticated isolated private run 51855732461 and exact bound verification passed; original PDF bytes preserved.",
+        "pdf": "documents/2026-12-25/charta-77-50-let-cesta-ke-svobode-nekonci-priloha.pdf",
+        "public_copy_note": "Bitově totožný dodaný autorský dopis signatářům Charty 77. Autor jej zařadil k A-09 jako redakční přílohu; nejde o další samostatné právní podání ani o nezávislý důkaz jeho odeslání nebo doručení.",
+        "sha256": "f80be0b481efa31011554d8354331510ba7325b60851273f3b664d3dd28aefea",
+        "source_original_sha256": "f80be0b481efa31011554d8354331510ba7325b60851273f3b664d3dd28aefea",
+        "source_public_page_count": 13,
+        "source_public_size_bytes": 252583,
+        "verification_status": "published"
+      },
+      "received_date": null,
+      "reference": null,
+      "relations": [
+        {
+          "target_id": "doc-cz-dec25-a-09-cff213cf22d4",
+          "type": "priloha_k"
+        }
+      ],
+      "submission_side": "unclassified",
+      "submission_side_basis": "Autorský dopis signatářům; příslušnost k A-09 potvrzena autorem, nikoli odvozena z podobnosti textu.",
+      "timeline_date": "2026-12-25",
+      "timeline_date_basis": "Datum 25. 12. 2026 potvrdil autor. Datum setkání 6. 1. 2027 není datum listiny.",
+      "title_en": "A-09 attachment: Charter 77 – 50 Years On – The Road to Freedom Continues",
+      "user_title": "Příloha A-09: Charta 77 – 50 let poté – Cesta ke svobodě nekončí"
     }
   ],
   "schema_version": 1
