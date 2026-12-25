@@ -134,6 +134,147 @@ class RestoreTests(unittest.TestCase):
             m.restore(root)
         self.assertEqual(attempted,[101])
 
+    def owner_fixture(self):
+        origin={"run_id":999,"source_commit":"d"*40}
+        actor={"login":m.OWNER,"id":m.OWNER_ID}
+        repo={"full_name":m.REPO,"id":m.REPO_ID,"owner":actor.copy()}
+        run={"id":123,"head_sha":"a"*40,"head_branch":"main","path":m.WORKFLOW,"workflow_id":m.WORKFLOW_ID,
+             "event":"workflow_dispatch","status":"completed","conclusion":"success","run_attempt":1,
+             "actor":actor.copy(),"triggering_actor":actor.copy(),"repository":repo.copy(),"head_repository":repo.copy()}
+        provenance={"id":123,"repository_id":m.REPO_ID,"head_repository_id":m.REPO_ID,"head_branch":"main","head_sha":"a"*40}
+        names=[m.OWNER_SEED_PREFIX+run["head_sha"],"trusted-public-tree-"+run["head_sha"],
+               "evidence-lab-pdf-shard-diagnostic-"+run["head_sha"]]
+        listing={"total_count":3,"artifacts":[{"id":i+1,"name":name,"size_in_bytes":256,
+            "expired":False,"digest":"sha256:"+"f"*64,"workflow_run":provenance.copy()} for i,name in enumerate(names)]}
+        names=["Refresh audited public tree with append-only changes","Reverify canonical PDF provenance on exact staged tree",
+               "Reuse verified PDF facts; scan only missing exact identities","Verify all fragments are present and assemble",
+               "Upload prepared public tree and hardening report","Upload sanitized release evidence",m.SEAL_STEP,m.UPLOAD_STEP]
+        steps=[{"name":n,"conclusion":"success"} for n in names]+[
+            {"name":"Emergency full reconstruction (explicit manual recovery only)","conclusion":"skipped"}]
+        jobs={"total_count":3,"jobs":[{"name":"audit","conclusion":"success","steps":steps},
+            {"name":"retained-editorial","conclusion":"skipped"},{"name":"a10-policy-readonly","conclusion":"skipped"}]}
+        return run,origin,listing,jobs
+
+    def test_owner_manual_seed_exact_producer_and_pair(self):
+        run,origin,listing,jobs=self.owner_fixture()
+        with patch.object(m,"api",return_value=jobs):
+            self.assertEqual(m.verify_owner_manual_seed(run,origin,listing),listing["artifacts"][0])
+        def reject(mutator):
+            run,origin,listing,jobs=self.owner_fixture()
+            mutator(run,origin,listing,jobs)
+            with patch.object(m,"api",return_value=jobs):
+                self.assertIsNone(m.verify_owner_manual_seed(run,origin,listing))
+        for key,val in (("actor",{"login":"someone","id":m.OWNER_ID}),("triggering_actor",{"login":m.OWNER,"id":12}),
+                        ("event","push"),("run_attempt",2),("status","in_progress"),("conclusion","failure"),
+                        ("head_branch","other"),("head_sha",origin["source_commit"]),("path","wrong"),("workflow_id",1),
+                        ("repository",{"full_name":m.REPO,"id":1}),("id",origin["run_id"])):
+            with self.subTest(key=key):
+                reject(lambda r,o,l,j:r.update({key:val}))
+        for index in range(3):
+            for key,val in (("expired",True),("digest","sha256:bad"),("name","wrong"),("workflow_run",{}),("id",0),("size_in_bytes",0)):
+                with self.subTest(index=index,key=key):
+                    reject(lambda r,o,l,j:l["artifacts"][index].update({key:val}))
+            reject(lambda r,o,l,j:l["artifacts"].pop(index))
+        reject(lambda r,o,l,j:l.update(total_count=1000))
+        reject(lambda r,o,l,j:l["artifacts"][1].update(id=1))
+        reject(lambda r,o,l,j:l["artifacts"].append(l["artifacts"][0].copy()))
+        for index in range(9):
+            with self.subTest(step=index):
+                reject(lambda r,o,l,j:j["jobs"][0]["steps"][index].update(conclusion="failure"))
+        reject(lambda r,o,l,j:j["jobs"][0]["steps"].reverse())
+        reject(lambda r,o,l,j:j["jobs"][0]["steps"].pop())
+        reject(lambda r,o,l,j:j["jobs"][0].update(conclusion="failure"))
+        reject(lambda r,o,l,j:j["jobs"][1].update(conclusion="success"))
+        reject(lambda r,o,l,j:j["jobs"][2].update(conclusion="success"))
+        reject(lambda r,o,l,j:j.update(total_count=1000))
+
+    def test_seed_only_authenticates_own_origin_no_relabelling(self):
+        exact={"repository":m.REPO,"workflow":m.WORKFLOW,"run_id":123,"run_attempt":1,"source_commit":"a"*40}
+        a=self.entry("e"*64,mutate=lambda p:p.update(origin=exact))
+        self.entry("f"*64)  # MAC valid but belongs to different run.
+        self.entry("1"*64,mutate=lambda p:p.update(origin={**exact,"run_attempt":2}))
+        self.entry("2"*64,mutate=lambda p:p.update(origin={**exact,"source_commit":"b"*40}))
+        self.assertEqual(m.import_entries(self.source,self.ledger,expected_origin=exact),1)
+        self.assertEqual((self.ledger.entries/a.name).read_bytes(),a.read_bytes())
+        self.assertEqual(len(list(self.ledger.entries.iterdir())),1)
+
+    def test_manual_export_requires_fresh_owner_and_private_marker(self):
+        from pdf_audit_ledger import Ledger
+        root=self.root/"manual"
+        key=b"x"*32
+        origin={"repository":m.REPO,"workflow":m.WORKFLOW,"run_id":123,"run_attempt":1,"source_commit":"a"*40}
+        env={"GITHUB_EVENT_NAME":"workflow_dispatch","GITHUB_ACTOR":m.OWNER,"GITHUB_ACTOR_ID":str(m.OWNER_ID),
+             "GITHUB_TRIGGERING_ACTOR":m.OWNER,"GITHUB_REPOSITORY_ID":str(m.REPO_ID),
+             "GITHUB_REPOSITORY_OWNER":m.OWNER,"GITHUB_REPOSITORY_OWNER_ID":str(m.OWNER_ID),
+             "EVIDENCE_LAB_OWNER_SEED_ORDINARY":"true","EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_HMAC_KEY":"synthetic"}
+        ledger=Ledger(root,key,m.ROOT)
+        a=self.entry("e"*64,mutate=lambda p:p.update(origin=origin))
+        payload=json.loads(a.read_bytes())["payload"]
+        envelope={"payload":payload,"hmac_sha256":ledger._mac(payload)}
+        (ledger.entries/a.name).write_bytes(l.canonical(envelope))
+        (root/"cache-ready").write_text(origin["source_commit"]+"\n")
+        with patch.object(m,"trusted_origin",return_value=origin),patch.object(m,"private_store",return_value=root),patch.object(m,"derived_key",return_value=key),patch.dict(m.os.environ,env,clear=True):
+            m.verify_owner_seed_export(root)
+            for name in env:
+                if name=="EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_HMAC_KEY":continue
+                with self.subTest(name=name),patch.dict(m.os.environ,{name:"wrong"}),self.assertRaises(ValueError):
+                    m.verify_owner_seed_export(root)
+            with patch.object(m,"trusted_origin",return_value={**origin,"run_attempt":2}),self.assertRaises(ValueError):
+                m.verify_owner_seed_export(root)
+            payload["origin"]={**origin,"run_id":456}
+            envelope["hmac_sha256"]=ledger._mac(payload)
+            (ledger.entries/a.name).write_bytes(l.canonical(envelope))
+            with self.assertRaises(ValueError):
+                m.verify_owner_seed_export(root)
+            (root/"cache-ready").write_text("wrong")
+            with self.assertRaises(ValueError):
+                m.verify_owner_seed_export(root)
+
+    def test_restore_manual_archive_full_pipeline_and_no_manual_hits(self):
+        import zipfile
+        from io import BytesIO
+        run,origin,listing,jobs=self.owner_fixture()
+        key=b"x"*32
+        exact={"repository":m.REPO,"workflow":m.WORKFLOW,"run_id":run["id"],"run_attempt":1,"source_commit":run["head_sha"]}
+        from pdf_audit_ledger import Ledger
+        signing=Ledger(self.root/"signing",key,m.ROOT)
+        path=self.entry("e"*64,mutate=lambda p:p.update(origin=exact))
+        base=json.loads(path.read_bytes())["payload"]
+        def archive(wrong_origin):
+            payload=dict(base)
+            if wrong_origin:payload["origin"]={**exact,"run_attempt":2}
+            raw=l.canonical({"payload":payload,"hmac_sha256":signing._mac(payload)})
+            buf=BytesIO()
+            with zipfile.ZipFile(buf,"w") as z:z.writestr(path.name,raw)
+            return buf.getvalue(),raw
+        def replay(label,wrong_origin=False,manual=False):
+            data,raw=archive(wrong_origin)
+            root=self.root/label
+            listing["artifacts"][0].update(digest="sha256:"+hashlib.sha256(data).hexdigest(),size_in_bytes=len(data))
+            def api(path):
+                if path.endswith("/artifacts?per_page=100"):return listing
+                if path.endswith("/attempts/1/jobs?per_page=100"):return jobs
+                if path==f"actions/runs/{run['id']}":return run
+                raise AssertionError(path)
+            def process(args,**kw):
+                if args[0]=="git":return type("Result",(),{"returncode":0})()
+                self.assertEqual(args[0],"gh")
+                kw["stdout"].write(data)
+            env={"GITHUB_EVENT_NAME":"workflow_dispatch" if manual else "push","EVIDENCE_LAB_PRIVATE_REDACTION_POLICY_HMAC_KEY":"synthetic"}
+            with patch.object(m,"api",side_effect=api),patch.object(m,"trusted_origin",return_value=origin), \
+                patch.object(m,"private_store",return_value=root),patch.object(m,"derived_key",return_value=key), \
+                patch.object(m,"available_runs",return_value=[run]),patch.object(m.subprocess,"run",side_effect=process),patch.dict(m.os.environ,env):
+                m.restore(root)
+            if wrong_origin or manual:self.assertEqual(list((root/"entries").iterdir()),[])
+            else:self.assertEqual((root/"entries"/path.name).read_bytes(),raw)
+        # Separate parent directories because retained sibling is created once.
+        # The real workflow only invokes restore once per job.
+        replay("good")
+        import shutil
+        shutil.rmtree(self.root/"incremental-pdf-facts-retained")
+        replay("wrong",wrong_origin=True)
+        replay("manual",manual=True)
+
     def test_byte_budget(self):
         self.entry("e"*64)
         with patch.object(m,"MAX_ARCHIVE",1):
