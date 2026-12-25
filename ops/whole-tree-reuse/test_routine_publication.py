@@ -16,6 +16,83 @@ class RoutineTests(unittest.TestCase):
         self.s="project-memory/documents-2026-supplement-2026-12-15.json"
         self.p="web/documents/2026-12-15/approved-copy.pdf"
         self.delta=[("A",self.s),("A",self.p),("M",r.MANIFEST),("M",r.TRANSLATIONS)]
+    def test_p2_426_exact_restore_keeps_review_history_and_old_tree(self):
+        base,src,stop,merged=r.R498_P2_426_BASE,r.R498_P2_426_REVIEW_SOURCE,r.R498_P2_426_STOP_BRANCH,r.R498_P2_426_STOP_MERGE
+        reviewed,head="e"*40,"f"*40
+        ui,guard=r.R498_P2_426_UI_DELTA,r.R498_P2_426_STOP_DELTA
+        audit=[("M",r.R498_P2_426_ROUTINE),("M",r.R498_P2_426_TEST)]
+        recovery=list(ui)+audit;net=list(guard)+audit
+        self.assertEqual(len(ui),17);self.assertEqual(len(guard),3)
+        parents={src:[base],stop:[src],merged:[src,stop],reviewed:[merged],head:[merged,reviewed]}
+        diffs={(base,src):list(ui),(src,stop):list(guard),(src,merged):list(guard),(stop,merged):[],
+               (merged,reviewed):recovery,(merged,head):recovery,(reviewed,head):[],(base,head):net}
+        endpoint={base:{p:v[0] for (_,p),v in (ui|guard).items()}}
+        endpoint[base].update({r.R498_P2_426_ROUTINE:r.R498_P2_426_OLD_ROUTINE,
+                               r.R498_P2_426_TEST:r.R498_P2_426_OLD_TEST})
+        endpoint[src]=endpoint[base]|{p:v[1] for (_,p),v in ui.items()}
+        endpoint[stop]=endpoint[src]|{p:v[1] for (_,p),v in guard.items()}
+        endpoint[merged]=endpoint[stop].copy()
+        endpoint[reviewed]=endpoint[merged]|{p:v[0] for (_,p),v in ui.items()}
+        endpoint[reviewed].update({r.R498_P2_426_ROUTINE:"1"*40,r.R498_P2_426_TEST:r.R498_P2_426_NEW_TEST})
+        endpoint[head]=endpoint[reviewed].copy()
+        zero=b'R498_P2_426_ROUTINE_NORMALIZED_SHA256 = "'+b'0'*64+b'"\n'
+        norm_digest=hashlib.sha256(zero).hexdigest();candidate=zero.replace(b'0'*64,norm_digest.encode())
+        old_intent={"production_authority":False,"schema":"retained-editorial-r498-p2-ui-v1",
+                    "r498_target_canonical_sha256":"abcd603180b639ca01a66005e09d937fd9c57342ffaa30c59bf205954357e7c6"}
+        def verify(rows=net,prior=base,target=head,rid=r.R498_P2_426_BASE_RUN,
+                   artifacts=r.R498_P2_426_BASE_ARTIFACTS,bad_mode=None,bad_blob=None,bad_parent=None,
+                   bad_delta=None,payload=candidate,intent=old_intent):
+            def fake_git(*args):
+                if args[:4]==("rev-list","--parents","-n","1"):
+                    rev=args[-1];p=list(parents[rev]);p[0]="0"*40 if rev==bad_parent else p[0]
+                    return (" ".join([rev,*p])+"\n").encode()
+                if args[0]=="diff":
+                    pair=args[-2:];d=list(diffs[pair])
+                    if pair==bad_delta:d.append(("A","web/unreviewed.pdf"))
+                    return b"\0".join(v.encode() for row in d for v in row)+b"\0" if d else b""
+                if args[0]=="ls-tree":
+                    rev,path=args[1],args[-1];blob=endpoint[rev].get(path)
+                    if (rev,path)==bad_blob:blob="0"*40
+                    mode="120000" if (rev,path)==bad_mode else "100644"
+                    return f"{mode} blob {blob}\t{path}\n".encode() if blob else b""
+                if args[0]=="show":
+                    rev,path=args[-1].split(":",1)
+                    if (rev,path)==(src,".release/cannainsider-web-successor.json"):
+                        return json.dumps(intent).encode()
+                    self.assertIn(rev,(reviewed,head));self.assertEqual(path,r.R498_P2_426_ROUTINE)
+                    return payload
+                raise AssertionError(args)
+            with patch.object(r,"git",side_effect=fake_git),patch.object(r,"R498_P2_426_ROUTINE_NORMALIZED_SHA256",norm_digest):
+                return r.reviewed_r498_p2_426_restore_paths(prior,target,rows,rid,artifacts)
+        verified=verify()
+        self.assertEqual(verified,r.R498_P2_426_SCOPE)
+        plan=r.route_delta(net,verified_publisher_paths=verified)
+        self.assertEqual(plan,("new",(set(),set(),{p for _,p in net})))
+        self.assertEqual(r.projection_assets(plan[1][2]),())
+        # No P2 source asset can enter ordinary project_templates. Existing
+        # P1 and ordinary append admission remain identical.
+        self.assertFalse(any(p.startswith(("web/",".release/")) for p in plan[1][2]))
+        self.assertEqual(verify(prior="d"*40),frozenset())
+        self.assertEqual(r.route_delta(self.delta),r.route_delta(self.delta,verified_publisher_paths=verified))
+        for kw in ({"target":merged,"rows":list(ui)+list(guard)},{"rid":1},{"artifacts":{}},
+                   {"payload":candidate+b"x"},{"intent":{**old_intent,"production_authority":True}},
+                   {"rows":net+list(ui)},{"rows":net+[("A","web/unreviewed.pdf")]},
+                   {"rows":net+[("M",r.PUBLISHER_AUTH)]},{"rows":net+[("M","project-memory/documents-2026.json")]},
+                   {"bad_parent":src},{"bad_parent":stop},{"bad_parent":merged},{"bad_parent":reviewed},{"bad_parent":head},
+                   {"bad_delta":(base,src)},{"bad_delta":(src,stop)},{"bad_delta":(stop,merged)},
+                   {"bad_delta":(merged,reviewed)},{"bad_delta":(merged,head)},{"bad_delta":(reviewed,head)}):
+            with self.subTest(kw=kw),self.assertRaises(ValueError):verify(**kw)
+        for _,path in ui:
+            for rev in (base,src,merged,reviewed,head):
+                with self.subTest(rev=rev,path=path),self.assertRaises(ValueError):verify(bad_blob=(rev,path))
+                with self.subTest(rev=rev,path=path),self.assertRaises(ValueError):verify(bad_mode=(rev,path))
+        for _,path in guard:
+            with self.assertRaises(ValueError):verify(bad_blob=(head,path))
+            with self.assertRaises(ValueError):verify(bad_blob=(stop,path))
+        # Also allow the exact reviewed direct-child restoration; no side-parent.
+        parents[head]=[merged]
+        self.assertEqual(verify(),verified)
+
     def test_exact_p2_420_review_only_code_ledger_successor(self):
         base,branch,merge,ledger=r.R498_P2_420_BASE,r.R498_P2_608_BRANCH,r.R498_P2_608_MERGE,r.R498_P2_LEDGER_CHILD
         repair,head="e"*40,"f"*40

@@ -2015,6 +2015,112 @@ def reviewed_r498_p2_combined_code_paths(base,head,full_delta,run_id,artifacts):
     return R498_P2_COMBINED_SCOPE
 
 
+# #426 ordinary audit recovery: owner withdrew P2 publication authority.
+# Retain the immutable UI review commit in Git, restore its 17 source paths
+# byte-for-byte to the authenticated #423 source, and retain the three exact
+# semantic-stop code changes from #611. This is not a P2 projection.
+R498_P2_426_BASE = "7b452454baab973a0b7de7763d54cd898a067e14"
+R498_P2_426_BASE_RUN = 51785921172
+R498_P2_426_BASE_ARTIFACTS = {
+    "tree": (17847944574, "c043a05862d09c8afa3d8a1b19cdde9b951e5f2d648d83ff9a73bb36bf5715a7"),
+    "report": (17848419834, "bb1d5dd71fac7aaf19673124306418264cafb31032c4a48d8a3200225d3eb026"),
+}
+R498_P2_426_REVIEW_SOURCE = "238eb9f807335693db7a505d2fc8a6e6ed356e2d"
+R498_P2_426_STOP_BRANCH = "3d18b2c4138a93cace289099d91ddeff6dc2009f"
+R498_P2_426_STOP_MERGE = "5f355f54132cb5d2a1c3e628cbd73609233d3f69"
+R498_P2_426_UI_DELTA = {
+    ('M', '.release/cannainsider-web-source/en.html'): ('50fee3bc4140d1bd43d76ffe8c9b920b48c37add', 'a4e61e0dd622895d15d9b111b06ee20c2088c29e'),
+    ('M', '.release/cannainsider-web-source/explorer/app.mjs'): ('f5fc169aeab2d0a888fb8e2f914440449a1c72fe', 'cd9ea559b3186be8f82847681b01283f5ad6a142'),
+    ('M', '.release/cannainsider-web-source/explorer/document-evidence.mjs'): ('b7880fbcb6055c41223cbee4848ae114d0e4e953', '490078f719c0d46b0a2242a99de77490a8b3380f'),
+    ('M', '.release/cannainsider-web-source/explorer/index.html'): ('973d034c55555eec4bd3bc0116ca6ef9b1d74bd5', '1b57d59b05090848a147e422165adf6ade460a84'),
+    ('M', '.release/cannainsider-web-source/explorer/registry.mjs'): ('8fd9790c5d3b3f1c9c24f49c5ef19671f3d675ac', 'fcafeb559fa0f1ab89e13dd97d12d2cc8365d952'),
+    ('M', '.release/cannainsider-web-source/index.html'): ('b5fda6772fcc485bbbd19b441d073f9eaac8d9a0', 'efe5668ce12a67645d851fc272c5328519da0245'),
+    ('M', '.release/cannainsider-web-successor.json'): ('3de40bbacbb6fa977846bcad1a3e60bdad924a16', 'ceb7e49d1895b0f21e6113a9fce303d5d39c23d5'),
+    ('M', 'ops/release-pipeline/r8.1-authored/app.classification-v1.mjs'): ('1cfbd2675c3f23ebbb78638bb68600173068beca', 'e144a561af19ba411f6be2ea160c2b990f869bd0'),
+    ('M', 'ops/release-pipeline/r8.1-authored/document-evidence.mjs'): ('9398c6b5406e5d7c1ceba96dfb14602b653427f3', '4ba103d66d9d81806257c934c2ef5c9f3b09b139'),
+    ('M', 'ops/release-pipeline/r8.1-authored/registry.classification-v1.mjs'): ('97a11b2b7ba2c46ed11504efadd1f3a243dcf971', '4a37981f20a8e8cf42010f8e6e8dc619f83cfb96'),
+    ('M', 'test/spisovna-thematic.test.mjs'): ('d26f7bc6486804a904d04c9772bda72f7480c7c0', '0c88d1d0e251892faad51f0c03081032fcb7fbd0'),
+    ('M', 'web/en.html'): ('a6748b94e9387883e4357a6e5c35d6ea8afce8fa', '7423d01f9a4762c93f6a0e6a419d883874de0000'),
+    ('M', 'web/explorer/app.mjs'): ('f5fc169aeab2d0a888fb8e2f914440449a1c72fe', 'cd9ea559b3186be8f82847681b01283f5ad6a142'),
+    ('M', 'web/explorer/document-evidence.mjs'): ('b7880fbcb6055c41223cbee4848ae114d0e4e953', '490078f719c0d46b0a2242a99de77490a8b3380f'),
+    ('M', 'web/explorer/index.html'): ('973d034c55555eec4bd3bc0116ca6ef9b1d74bd5', '1b57d59b05090848a147e422165adf6ade460a84'),
+    ('M', 'web/explorer/registry.mjs'): ('8fd9790c5d3b3f1c9c24f49c5ef19671f3d675ac', 'fcafeb559fa0f1ab89e13dd97d12d2cc8365d952'),
+    ('M', 'web/index.html'): ('b76dd9363a88dd8b6e4b17c57b8a8cfc470f277c', '11a3380113085742ef8eeadb05a70c8b727bbc63'),
+}
+R498_P2_426_STOP_DELTA = {
+    ('M', 'ops/release-pipeline/publisher_r498_p2_combined.py'): ('f389f8343ccc869ea43a27f7d0cb89bb80c4e7b0', '83e03db3b2892ef99fe485456272e5bfee426337'),
+    ('M', 'ops/release-pipeline/publisher_r498_review.py'): ('f475a017d449fb53413f15a7f1413571334039e2', '970a8d6f7d9ed86b368b2dd4c5fe7fdac9dbefba'),
+    ('M', 'ops/release-pipeline/test_publisher_r498_p2_combined.py'): ('12f33073ced8b473b469b98f18e9e690a2ae64ed', 'aa36a35a3c4593366e20a7ce083315220efc0efe'),
+}
+R498_P2_426_SCOPE = frozenset(rel for _,rel in R498_P2_426_STOP_DELTA)
+R498_P2_426_ROUTINE = "scripts/routine_publication.py"
+R498_P2_426_TEST = "ops/whole-tree-reuse/test_routine_publication.py"
+R498_P2_426_OLD_ROUTINE = "85bb8b37f8f7ed57b2e23299dc93fb7899e73294"
+R498_P2_426_OLD_TEST = "1ba0838f24030e3fafce8fe85c3fea921f58fe00"
+R498_P2_426_NEW_TEST = "fb605c900dcc194bf89778d0258f6896bd1db25d"
+R498_P2_426_ROUTINE_NORMALIZED_SHA256 = "2fa423be20d399613609cc6708f7014b7bcf8a46af1276e8ec5f4da36ef2c1af"
+
+def reviewed_r498_p2_426_restore_paths(base,head,full_delta,run_id,artifacts):
+    if base!=R498_P2_426_BASE or not any(rel in R498_P2_426_SCOPE for _,rel in full_delta):
+        return frozenset()
+    require(run_id==R498_P2_426_BASE_RUN and artifacts==R498_P2_426_BASE_ARTIFACTS
+            and SHA.fullmatch(head),"#426 exact ordinary audit baseline differs")
+    audit={("M",R498_P2_426_ROUTINE),("M",R498_P2_426_TEST)}
+    # All 17 source paths must be restored. Only semantic stop and this audit
+    # guard/test may differ from #423. No publication overlay, ledger or PDF.
+    expected=set(R498_P2_426_STOP_DELTA)|audit
+    require(len(full_delta)==len(expected) and set(full_delta)==expected
+            and exact_reviewed_delta(base,head,full_delta,R498_P2_426_STOP_DELTA),
+            "#426 source-only candidate must be restored; exact stop/audit paths differ")
+    source,branch,merged=R498_P2_426_REVIEW_SOURCE,R498_P2_426_STOP_BRANCH,R498_P2_426_STOP_MERGE
+    def exact_step(old,new,pins):
+        delta=changes_between(old,new)
+        require(len(delta)==len(pins) and set(delta)==set(pins)
+                and exact_reviewed_delta(old,new,delta,pins),"#426 exact historical path/blob/mode scope differs")
+    require(git("rev-list","--parents","-n","1",source).decode().split()==[source,base]
+            and git("rev-list","--parents","-n","1",branch).decode().split()==[branch,source]
+            and git("rev-list","--parents","-n","1",merged).decode().split()==[merged,source,branch]
+            and not changes_between(branch,merged),"#426 immutable source/stop ancestry differs")
+    exact_step(base,source,R498_P2_426_UI_DELTA)
+    exact_step(source,branch,R498_P2_426_STOP_DELTA)
+    exact_step(source,merged,R498_P2_426_STOP_DELTA)
+    intent=git_json(source,".release/cannainsider-web-successor.json")
+    require(intent.get("production_authority") is False
+            and intent.get("schema")=="retained-editorial-r498-p2-ui-v1"
+            and intent.get("r498_target_canonical_sha256")=="abcd603180b639ca01a66005e09d937fd9c57342ffaa30c59bf205954357e7c6",
+            "#426 prior candidate intent is not exact revoked P2 review-only source")
+    parents=git("rev-list","--parents","-n","1",head).decode().split()
+    if parents==[head,merged]:
+        reviewed=head
+    else:
+        require(len(parents)==3 and parents[:2]==[head,merged] and SHA.fullmatch(parents[2]),
+                "#426 restoration ancestry differs")
+        reviewed=parents[2]
+        require(git("rev-list","--parents","-n","1",reviewed).decode().split()==[reviewed,merged]
+                and not changes_between(reviewed,head),"#426 restoration merge differs from exact reviewed branch")
+    restore={key:(new,old) for key,(old,new) in R498_P2_426_UI_DELTA.items()}
+    for rev in {reviewed,head}:
+        delta=changes_between(merged,rev)
+        require(len(delta)==len(restore)+len(audit) and set(delta)==set(restore)|audit
+                and exact_reviewed_delta(merged,rev,delta,restore),"#426 exact 17-path restoration differs")
+        for (_,path),(old,_) in R498_P2_426_UI_DELTA.items():
+            require(git("ls-tree",rev,"--",path)==f"100644 blob {old}\t{path}\n".encode(),
+                    "#426 candidate source still present in ordinary tree")
+        require(git("ls-tree",rev,"--",R498_P2_426_TEST)==f"100644 blob {R498_P2_426_NEW_TEST}\t{R498_P2_426_TEST}\n".encode()
+                and re.fullmatch(rb"100644 blob [a-f0-9]{40}\t"+re.escape(R498_P2_426_ROUTINE.encode())+rb"\n",
+                    git("ls-tree",rev,"--",R498_P2_426_ROUTINE)),"#426 audit restore code or mode differs")
+        raw=git("show",rev+":"+R498_P2_426_ROUTINE)
+        normalized,count=re.subn(rb'(?m)^R498_P2_426_ROUTINE_NORMALIZED_SHA256 = "[a-f0-9]{64}"$',
+                        b'R498_P2_426_ROUTINE_NORMALIZED_SHA256 = "'+b'0'*64+b'"',raw)
+        require(count==1 and sha(normalized)==R498_P2_426_ROUTINE_NORMALIZED_SHA256,
+                "#426 exact audit guard identity differs")
+    for rev in (base,source,branch,merged):
+        for path,blob in ((R498_P2_426_ROUTINE,R498_P2_426_OLD_ROUTINE),(R498_P2_426_TEST,R498_P2_426_OLD_TEST)):
+            require(git("ls-tree",rev,"--",path)==f"100644 blob {blob}\t{path}\n".encode(),
+                    "#426 historical audit guard identity differs")
+    # Keep prior trusted tree, projection assets and PDF inventory unchanged.
+    return R498_P2_426_SCOPE
+
 def verified_publisher_handoff(base,head,changes):
     """Return only paths proven by the existing Publisher capsule contract.
 
@@ -2713,12 +2819,13 @@ def find_baseline(root,current):
                 verified_handoff=verified_publisher_handoff(base,current["source_commit"],delta)
             r498_combined_paths=reviewed_r498_combined_code_paths(base,current["source_commit"],full_delta,rid,artifacts)
             p2_combined_paths=reviewed_r498_p2_combined_code_paths(base,current["source_commit"],full_delta,rid,artifacts)
+            p2_426_restore_paths=reviewed_r498_p2_426_restore_paths(base,current["source_commit"],full_delta,rid,artifacts)
             a10_a11_joint_paths=reviewed_a10_a11_joint_paths(base,current["source_commit"],full_delta,verified_handoff)
             verified_snow_paths=(frozenset(SNOW_PATHS) if base==SNOW_BASE and
                                  frozenset(SNOW_PATHS)<=verified_handoff else frozenset())
             verified_a11_paths=(A11_LINEAGE_PATHS if base==A11_LINEAGE_BASE and
                                 A11_LINEAGE_PATHS<=verified_handoff else frozenset())
-            plan=route_delta(delta,verified_publisher_paths=verified_handoff|r498_combined_paths|p2_combined_paths|a10_a11_joint_paths|reviewed_capsule_paths(base,current["source_commit"],delta)|reviewed_publisher_technical_paths(base,current["source_commit"],delta)|reviewed_charta_paths(base,current["source_commit"],delta)|reviewed_a10_same_worker_paths(base,current["source_commit"],delta)|reviewed_a10_generated_fixture_paths(base,current["source_commit"],full_delta)|reviewed_p1_stage2_paths(base,current["source_commit"],full_delta,verified_handoff),reviewed_web_only_infra=exact_reviewed_delta(base,current["source_commit"],delta,WEB_ONLY_INFRA_DELTA),experimental_cleanup=cleanup,
+            plan=route_delta(delta,verified_publisher_paths=verified_handoff|r498_combined_paths|p2_combined_paths|p2_426_restore_paths|a10_a11_joint_paths|reviewed_capsule_paths(base,current["source_commit"],delta)|reviewed_publisher_technical_paths(base,current["source_commit"],delta)|reviewed_charta_paths(base,current["source_commit"],delta)|reviewed_a10_same_worker_paths(base,current["source_commit"],delta)|reviewed_a10_generated_fixture_paths(base,current["source_commit"],full_delta)|reviewed_p1_stage2_paths(base,current["source_commit"],full_delta,verified_handoff),reviewed_web_only_infra=exact_reviewed_delta(base,current["source_commit"],delta,WEB_ONLY_INFRA_DELTA),experimental_cleanup=cleanup,
                 reviewed_presentation=is_reviewed_presentation(base,current["source_commit"],delta),
                 reviewed_current_nav_repair=exact_reviewed_delta(base,current["source_commit"],delta,CURRENT_NAV_REPAIR_DELTA),
                 reviewed_attachment_dates=exact_reviewed_delta(base,current["source_commit"],delta,ATTACHMENT_DATE_DELTA),
