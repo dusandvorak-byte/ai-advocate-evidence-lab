@@ -1636,6 +1636,43 @@ def install_global_scroll(work,*,final_search=False):
         with (work/rel).open("xb") as f:f.write(final_search_runtime_variant(Path(rel).name) if final_search else (HERE/Path(rel).name).read_bytes())
     return files
 
+OUT01_GROUP_MARKER=b'<meta name="ci-chronology-technical-parts" content="out01-v1">'
+OUT01_GROUP_HELPER='// BEGIN exact OUT-01 provenance group; shared with retained Worker renderer.\nfunction technicalPartGroup(rows){\n const parent="doc-cz-2026-12-15-ks-brno-29a93-spolecne-doplneni", original="33e5db7f0c5e21b74d8220343abe50b74293513f0ddd5ee281ebd4fb05abead4";\n const pins=[["d0dc0e3352bc59959e43feb750965e2c9a430ce97b2d34a5a69c08cd99dd836b",21],["7a56277f04c027867fc6e7fb0b45ca62068f8d946d62f9cc46fa868ceaf4dd0a",48],["b05fbba2cd61452077dc0967fe7addbee4127d47f3ad8a3aade6a206967dfcd9",63],["a4ac9b8563bb8f51ff36e1852926cfe253b5cf51dfd004691efce8a89447e463",78],["4e358291e796bbc686100ffe96a84174fc50ab95761ad43bec6b95cbcfd66349",93],["0b1c9d9c440c36353bdb6fa8e927c2b24639a96b58399295037af4e3fcc3365d",107]] .map(([sha,last],i,a)=>[parent+(i?\'-part-0\'+(i+1):\'\'),\'documents/2026-12-15/\'+parent.slice(7)+\'-part-0\'+(i+1)+\'.pdf\',sha,i?a[i-1][1]+1:1,last]);\n const byId=new Map(rows.map(d=>[d.id,d]));\n const parts=pins.map(([id,pdf,sha256,first,last],i)=>{\n  const d=byId.get(id),p=d?.public;\n  if(!d||d.release_excluded===true||d.issue_date!==\'2026-12-15\'||d.reference!==\'29 A 93/2026\'||d.submission_side!==\'outgoing_from_user_or_alliance\'||d.institution_id!==\'CZ-KS-BRN\'||d.received_date!==null||\n    p?.source_original_sha256!==original||p.pdf!==pdf||p.sha256!==sha256||p.source_public_page_count!==last-first+1||\n    typeof p.approval_receipt!==\'string\'||!p.approval_receipt.includes(\'Six consecutive parts represent one source document. Part \'+(i+1)+\'/6, source pages \'+first+\'–\'+last+\' of 107; not an independent filing or newly appended court annex.\')||\n    (i?(d.document_type!==\'user_submission_attachment\'||d.annex_index!==i||d.parent_document_id!==parent||d.relations?.filter(r=>r.type===\'priloha_k\'&&r.target_id===parent).length!==1||d.justice_slalom?.recipients?.length):(d.document_type!==\'alliance_submission\'||d.parent_document_id)))return null;\n  return {id,pdf:\'/\'+pdf,number:i+1,first,last};\n });\n // Exact set, no partial hiding or title-based guessing.\n if(parts.some(p=>!p)||rows.filter(d=>d.public?.source_original_sha256===original).length!==6||rows.length!==byId.size)return null;\n return {parent,parts,total:107};\n}\n// END exact OUT-01 provenance group\n'
+
+def install_out01_group(work,editorial_module):
+    if not editorial_module or OUT01_GROUP_MARKER.replace(b'"',b'\\"') not in editorial_module:return
+    require(actor_chronology_enabled(editorial_module),"OUT01 grouping requires actor chronology")
+    lines=[x for x in editorial_module.splitlines() if x.startswith(b"export const editorialFiles=")]
+    # Decode using the existing context parser convention rather than trusting
+    # a substring alone. A partial or repeated home opt-in is rejected.
+    require(editorial_module.endswith(editorial_payload.COVER_MODULE_MARKER),"OUT01 grouping requires retained editorial generation")
+    require(len(lines)==1 and lines[0].endswith(b";"),"OUT01 retained inventory invalid")
+    files=json.loads(lines[0].split(b"=",1)[1][:-1])
+    require(isinstance(files,dict) and set(files) in tuple(map(set,editorial_payload.CURRENT_PATHS)),"OUT01 retained inventory differs")
+    counts={p:raw.count(OUT01_GROUP_MARKER.decode('ascii')) for p,raw in files.items()}
+    require({p for p,n in counts.items() if n}==CONTEXT_CHRONOLOGY_HOMES and all(counts[p]==1 for p in CONTEXT_CHRONOLOGY_HOMES),"OUT01 opt-in requires both sealed homes")
+    worker=work/"cannainsider3/unified-preview-worker.mjs"
+    src=worker.read_text()
+    pairs=(
+      ("function entry(d,lang){",OUT01_GROUP_HELPER+"""function partLinks(d,lang){
+       const g=d.technicalParts;if(!g)return '';
+       return '<details data-technical-parts><summary>'+ (lang==='en'?'6 technical parts · one 107-page submission':'6 technických částí · 107 stran jednoho podání')+'</summary><p>'+(lang==='en'?'Not separate filings or new procedural annexes. Dispatch and delivery are not independently established.':'Nejde o samostatná podání ani nové procesní přílohy. Odeslání ani doručení není nezávisle doloženo.')+'</p>'+g.parts.map(p=>'<div data-technical-part-id="'+esc(p.id)+'"'+(p.number===1?'':' id="'+esc(p.id)+'"')+'><a href="'+esc(p.pdf)+'">'+(lang==='en'?'Part ':'Část ')+p.number+' · '+(lang==='en'?'source pages ':'původní strany ')+p.first+'–'+p.last+' · PDF</a> · <a href="/explorer/?lang='+lang+'&amp;view=all#'+encodeURIComponent(p.id)+'">'+(lang==='en'?'Record':'Listina')+'</a></div>').join('')+'</details>';
+      }
+      function entry(d,lang){"""),
+      ("const records=reg.documents.map(d=>({...d,...dates.get(d.id)}))","const group=technicalPartGroup(canonical.documents);\n const records=reg.documents.map(d=>({...d,...dates.get(d.id),technicalParts:group?.parts.find(p=>p.id===d.id)?group:null})).filter(d=>!d.technicalParts||d.id===d.technicalParts.parent)"),
+      ("+dates.join(' · ')+'</small></li>';","+dates.join(' · ')+'</small>'+partLinks(d,lang)+'</li>';"),
+    )
+    for old,new in pairs:
+        require(src.count(old)==1,"OUT01 chronology boundary differs")
+        src=src.replace(old,new,1)
+    # Keep original bilingual sorting copy while distinguishing logical entries.
+    old="${records.length} ${en?'total. Sorted by the documented chronology date (issue date when it is the chronology date).':'listin. Řazení podle doloženého data chronologie (datum vydání, pokud je datem chronologie).'}"
+    new="${records.length} ${en?'logical entries ('+reg.documents.length+' registered records). Sorted by the documented chronology date (issue date when it is the chronology date).':'položek ('+reg.documents.length+' evidenčních záznamů). Řazení podle doloženého data chronologie (datum vydání, pokud je datem chronologie).'}"
+    require(src.count(old)==1,"OUT01 logical count boundary differs")
+    src=src.replace(old,new,1)
+    worker.write_text(src)
+
+
 @sync.timed("worker.build")
 def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_CODE,*,editorial_module=None):
     """Build only the proven runtime plus the new manifest, never the asset tree."""
@@ -1659,6 +1696,7 @@ def build_keep_assets_bundle(repo,wrangler,cfg,candidate_bytes,code_commit=BOOT_
             thematic_files=(install_live_thematic_views(work,code_commit,date_runtime=date_runtime,final_search=True) if final_search else install_live_thematic_views(work,code_commit,date_runtime=date_runtime))
             install_cover_chronology(work,code_commit,editorial_module)
             install_context_chronology(work,editorial_module,ch_revised=ch01_ch02_revised_manifest(candidate_bytes))
+            install_out01_group(work,editorial_module)
             restoration_manifest=json.loads(candidate_bytes,object_pairs_hook=sync.capsule_contract.unique)
             # Exact A10 marker, if present, follows the existing retained
             # manifest across future builds. No marker means the historical
@@ -3972,9 +4010,25 @@ def verify_party_chronology_html(raw, canonical, changes,lang):
     en=lang=="en"
     rows=re.findall(r'<li id="(doc-[a-z0-9-]+)" data-document-id="(doc-[a-z0-9-]+)" data-direction="(state|out|private|unknown)">(.*?)</li>',text,re.S)
     by_id=sync.capsule_contract.by_id(canonical)
-    require(len(rows)==len(by_id) and len({i for i,_,_,_ in rows})==len(rows)
-            and all(i==j and i in by_id for i,j,_,_ in rows),"party chronology membership differs")
     by_row={i:body for i,_,_,body in rows}
+    parts=re.findall(r'<div data-technical-part-id="(doc-[a-z0-9-]+)"(?: id="(doc-[a-z0-9-]+)")?>(.*?)</div>',text,re.S)
+    # Strictly scoped presentation change. The canonical record inventory
+    # remains authoritative; only this exact six-part source may be nested.
+    nested_ids=set()
+    if parts:
+        parent="doc-cz-2026-12-15-ks-brno-29a93-spolecne-doplneni"
+        ids=[parent]+[parent+"-part-0"+str(i) for i in range(2,7)]
+        expected_ranges=[(1,21),(22,48),(49,63),(64,78),(79,93),(94,107)]
+        require([i for i,_,_ in parts]==ids and all(i in by_id for i in ids) and parent in by_row,"OUT01 grouped chronology membership differs")
+        for idx,(i,anchor,body) in enumerate(parts):
+            record=by_id[i];pub=record["public"];first,last=expected_ranges[idx]
+            require(anchor==("" if idx==0 else i) and pub.get("source_original_sha256")=="33e5db7f0c5e21b74d8220343abe50b74293513f0ddd5ee281ebd4fb05abead4"
+                    and pub.get("source_public_page_count")==last-first+1 and (not idx or record.get("parent_document_id")==parent)
+                    and body.count('<a href="/'+escape(pub["pdf"].lstrip("/"),quote=True)+'">')==1 and str(first)+"–"+str(last) in body,
+                    "OUT01 grouped chronology evidence differs")
+            if idx:nested_ids.add(i);by_row[i]=body
+    require(len(rows)+len(nested_ids)==len(by_id) and len({i for i,_,_,_ in rows})==len(rows)
+            and not nested_ids.intersection(i for i,_,_,_ in rows) and all(i==j and i in by_id for i,j,_,_ in rows),"party chronology membership differs")
     for change in changes:
         record=by_id[change["id"]];body=by_row[change["id"]]
         wanted=[r["institution_id"] for r in change.get("recipients",(record.get("justice_slalom") or {}).get("recipients",[]))]
