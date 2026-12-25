@@ -16,6 +16,46 @@ class RoutineTests(unittest.TestCase):
         self.s="project-memory/documents-2026-supplement-2026-12-15.json"
         self.p="web/documents/2026-12-15/approved-copy.pdf"
         self.delta=[("A",self.s),("A",self.p),("M",r.MANIFEST),("M",r.TRANSLATIONS)]
+    def test_exact_owner_manual_cache_seed_transport_only(self):
+        base=r.OWNER_MANUAL_CACHE_SEED_BASE; head="f"*40
+        path="scripts/routine_publication.py"
+        delta=list(r.OWNER_MANUAL_CACHE_SEED_DELTA)+[("M",path)]
+        normalized=b'OWNER_MANUAL_SEED_ROUTINE_NORMALIZED_SHA256 = "'+b'0'*64+b'"\n'
+        norm_digest=hashlib.sha256(normalized).hexdigest()
+        candidate=normalized.replace(b'0'*64,norm_digest.encode())
+        def check(changes=delta, bad_blob=None, bad_mode=None, payload=candidate, source=base):
+            def git(*args):
+                if args[0]=="show":
+                    self.assertEqual(args[-1],head+":"+path)
+                    return payload
+                if args[0]=="ls-tree":
+                    rev,rel=args[1],args[-1]
+                    if rel==path:
+                        digest=r.OWNER_MANUAL_SEED_ROUTINE_BASE_BLOB if rev==base else "e"*40
+                    else:
+                        old,new=r.OWNER_MANUAL_CACHE_SEED_DELTA[("M",rel)]
+                        digest=old if rev==base else new
+                    if bad_blob==(rev,rel):digest="0"*40
+                    mode="120000" if bad_mode==(rev,rel) else "100644"
+                    return f"{mode} blob {digest}\t{rel}\n".encode()
+                raise AssertionError(args)
+            with patch.object(r,"git",side_effect=git),patch.object(r,"OWNER_MANUAL_SEED_ROUTINE_NORMALIZED_SHA256",norm_digest):
+                return r.exact_owner_manual_cache_seed(source,head,changes)
+        self.assertTrue(check())
+        self.assertEqual(r.route_delta(delta,reviewed_owner_manual_cache_seed=True)[1],(set(),set(),{p for _,p in delta}))
+        with self.assertRaises(ValueError):r.route_delta(delta)
+        with self.assertRaises(ValueError):r.route_delta(delta+[("M","web/unreviewed.pdf")],reviewed_owner_manual_cache_seed=True)
+        for row in delta:
+            self.assertFalse(check(changes=[v for v in delta if v!=row]))
+            self.assertFalse(check(changes=[("D",row[1]) if v==row else v for v in delta]))
+            for rev in (base,head):
+                self.assertFalse(check(bad_mode=(rev,row[1])))
+                if row[1]!=path or rev==base:
+                    self.assertFalse(check(bad_blob=(rev,row[1])))
+        self.assertFalse(check(source="d"*40))
+        self.assertFalse(check(payload=candidate+b"unreviewed=true"))
+        self.assertFalse(check(payload=candidate+candidate))
+
     def test_append_and_no_change(self):
         self.assertEqual(r.classify_delta(self.delta)[:2],({self.s},{self.p}))
         self.assertEqual(r.classify_delta([]),(set(),set(),set()))

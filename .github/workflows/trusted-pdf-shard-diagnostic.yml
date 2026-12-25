@@ -790,6 +790,28 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+      # Only a successfully completed, fresh ordinary owner-manual audit can
+      # seed future exact-context push reuse; manual audit itself remains cold.
+      # Never seed recovery, editorial, policy-only or rerun attempts.
+      - name: Seal authenticated owner manual fresh machine facts
+        id: owner_seed
+        if: github.event_name == 'workflow_dispatch' && !inputs.recovery && !inputs.retained_editorial && !inputs.a10_policy_readonly && github.actor == 'dusandvorak-byte' && github.actor_id == '306335470' && github.triggering_actor == 'dusandvorak-byte' && github.repository_owner_id == '306335470' && github.run_attempt == 1 && steps.incremental_scan.outputs.cache_ready == '1'
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          EVIDENCE_LAB_OWNER_SEED_ORDINARY: 'true'
+        run: python3 ops/release-pipeline/restore_machine_facts.py --verify-owner-seed "$RUNNER_TEMP/incremental-pdf-facts"
+
+      - name: Upload authenticated owner manual fresh machine facts
+        if: steps.owner_seed.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: incremental-pdf-machine-facts-owner-seed-${{ github.sha }}
+          path: ${{ runner.temp }}/incremental-pdf-facts/entries/*.json
+          if-no-files-found: error
+          retention-days: 30
+
   a10-policy-readonly:
     if: github.repository == 'dusandvorak-byte/ai-advocate-evidence-lab' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.a10_policy_readonly && !inputs.recovery && !inputs.retained_editorial
     needs: route
