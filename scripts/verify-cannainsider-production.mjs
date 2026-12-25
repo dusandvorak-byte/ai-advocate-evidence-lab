@@ -71,25 +71,66 @@ function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;',
 function date(d){return d.document_type==='state_record_attachment'&&d.timeline_date_basis&&d.timeline_date?d.timeline_date:d.issue_date??null;}
 // The context generation has an exact semantic readback, using the existing
 // two chronology responses only. Older retained generations are unaffected.
-export function verifyChronologyContext(html,reg,canon,lang){
+const out01Marker='<meta name="ci-chronology-technical-parts" content="out01-v1">';
+const out01Parent='doc-cz-2026-12-15-ks-brno-29a93-spolecne-doplneni';
+const out01Original='33e5db7f0c5e21b74d8220343abe50b74293513f0ddd5ee281ebd4fb05abead4';
+const out01Pins=[
+ ['d0dc0e3352bc59959e43feb750965e2c9a430ce97b2d34a5a69c08cd99dd836b',21],
+ ['7a56277f04c027867fc6e7fb0b45ca62068f8d946d62f9cc46fa868ceaf4dd0a',48],
+ ['b05fbba2cd61452077dc0967fe7addbee4127d47f3ad8a3aade6a206967dfcd9',63],
+ ['a4ac9b8563bb8f51ff36e1852926cfe253b5cf51dfd004691efce8a89447e463',78],
+ ['4e358291e796bbc686100ffe96a84174fc50ab95761ad43bec6b95cbcfd66349',93],
+ ['0b1c9d9c440c36353bdb6fa8e927c2b24639a96b58399295037af4e3fcc3365d',107]
+];
+function exactTechnicalParts(canonicalRows,unifiedRows){
+ const parts=out01Pins.map(([hash,last],i)=>{
+  const id=out01Parent+(i?'-part-0'+(i+1):''),first=i?out01Pins[i-1][1]+1:1;
+  const pdf='documents/2026-12-15/'+out01Parent.slice(7)+'-part-0'+(i+1)+'.pdf';
+  const d=canonicalRows.get(id),u=unifiedRows.get(id),p=d?.public;
+  assert.ok(d&&d.release_excluded!==true&&d.issue_date==='2026-12-15'&&d.reference==='29 A 93/2026'&&d.submission_side==='outgoing_from_user_or_alliance'&&d.institution_id==='CZ-KS-BRN'&&d.received_date===null,'OUT01 exact source identity '+id);
+  assert.ok(p?.source_original_sha256===out01Original&&p.pdf===pdf&&p.sha256===hash&&p.source_public_page_count===last-first+1&&u?.pdf==='/'+pdf&&u.registry_sha256===hash,'OUT01 exact public PDF identity '+id);
+  assert.ok(typeof p.approval_receipt==='string'&&p.approval_receipt.includes('Six consecutive parts represent one source document. Part '+(i+1)+'/6, source pages '+first+'–'+last+' of 107; not an independent filing or newly appended court annex.'),'OUT01 source pages '+id);
+  assert.ok(i?d.document_type==='user_submission_attachment'&&d.annex_index===i&&d.parent_document_id===out01Parent&&d.relations?.filter(r=>r.type==='priloha_k'&&r.target_id===out01Parent).length===1&&!d.justice_slalom?.recipients?.length:d.document_type==='alliance_submission'&&!d.parent_document_id,'OUT01 source membership '+id);
+  return {id,pdf:'/'+pdf,number:i+1,first,last};
+ });
+ assert.equal([...canonicalRows.values()].filter(d=>d.public?.source_original_sha256===out01Original).length,6,'OUT01 exact source membership count');
+ return parts;
+}
+function exactTechnicalMarkup(parts,lang){
+ const en=lang==='en';
+ return '<details data-technical-parts><summary>'+(en?'6 technical parts · one 107-page submission':'6 technických částí · 107 stran jednoho podání')+'</summary><p>'+(en?'Not separate filings or new procedural annexes. Dispatch and delivery are not independently established.':'Nejde o samostatná podání ani nové procesní přílohy. Odeslání ani doručení není nezávisle doloženo.')+'</p>'+parts.map(p=>'<div data-technical-part-id="'+esc(p.id)+'"'+(p.number===1?'':' id="'+esc(p.id)+'"')+'><a href="'+esc(p.pdf)+'">'+(en?'Part ':'Část ')+p.number+' · '+(en?'source pages ':'původní strany ')+p.first+'–'+p.last+' · PDF</a> · <a href="/explorer/?lang='+lang+'&amp;view=all#'+encodeURIComponent(p.id)+'">'+(en?'Record':'Listina')+'</a></div>').join('')+'</details>';
+}
+export function verifyChronologyContext(html,reg,canon,lang,grouped=false){
  const direction=d=>d.submission_side==='incoming_from_state_or_public_institution'?'state':
   d.submission_side==='outgoing_from_user_or_alliance'?'out':
   d.submission_side==='incoming_from_private_institution'?'private':'unknown';
  const canonicalRows=registryMap(canon),unifiedRows=new Map(reg.documents.map(d=>[d.id,d]));
  assert.equal(unifiedRows.size,reg.documents.length,'Chronology unified duplicate ID');
  assert.deepEqual([...canonicalRows.keys()].sort(),[...unifiedRows.keys()].sort(),'Chronology registry membership differs');
- const counts={all:canonicalRows.size,state:0,out:0,private:0,unknown:0};
+ const parts=grouped?exactTechnicalParts(canonicalRows,unifiedRows):[];
+ const continuations=new Set(parts.slice(1).map(p=>p.id));
+ const logicalIds=[...canonicalRows.keys()].filter(id=>!continuations.has(id));
+ const counts={all:logicalIds.length,state:0,out:0,private:0,unknown:0};
  const rows=[...html.matchAll(/<li id="(doc-[a-z0-9-]+)" data-document-id="(doc-[a-z0-9-]+)" data-direction="(state|out|private|unknown)">([\s\S]*?)<\/li>/g)];
- assert.equal(rows.length,canonicalRows.size,'Chronology row count');
+ assert.equal(rows.length,logicalIds.length,'Chronology row count');
  assert.equal((html.match(/data-document-id=/g)||[]).length,rows.length,'Chronology extra context rows');
  const seen=new Set();
  for(const [,id,declared,side,body] of rows){
   assert.equal(id,declared,'Chronology unstable row ID');
-  assert.ok(canonicalRows.has(id)&&!seen.has(id),'Chronology unknown/duplicate ID '+id);seen.add(id);
+  assert.ok(canonicalRows.has(id)&&!continuations.has(id)&&!seen.has(id),'Chronology unknown/duplicate ID '+id);seen.add(id);
   assert.equal(side,direction(canonicalRows.get(id)),'Chronology direction differs '+id);counts[side]++;
   const d=unifiedRows.get(id),path=d.pdf||d.html;
   if(path)assert.ok(body.includes('<a href="'+esc(path)+'">'),'Chronology original record link differs '+id);
   else assert.ok(!body.includes('<a href="'),'Chronology invents document link '+id);
+ }
+ assert.deepEqual([...seen].sort(),logicalIds.sort(),'Chronology logical membership differs');
+ const technical=[...html.matchAll(/<details data-technical-parts>[\s\S]*?<\/details>/g)];
+ assert.equal(technical.length,grouped?1:0,'Chronology technical group count');
+ assert.equal((html.match(/data-technical-part-id=/g)||[]).length,parts.length,'Chronology exact nested membership count');
+ if(grouped){
+  const main=rows.find(row=>row[1]===out01Parent);
+  assert.ok(main&&main[4].includes(exactTechnicalMarkup(parts,lang)),'OUT01 exact links, ranges and parent placement');
+  assert.equal(technical[0][0],exactTechnicalMarkup(parts,lang),'OUT01 exact technical markup');
  }
  const nav=(html.match(/<nav aria-label="(?:Record direction|Směr listin)" class="ci-chron-nav">[\s\S]*?<\/nav>/g)||[]);
  assert.equal(nav.length,1,'Chronology direction navigation missing');
@@ -138,11 +179,21 @@ export async function verifyProduction(previous,target,{fetchImpl=fetch,stamp=St
    assert.equal(release.runtime_revision,expectedRevision,host+' D1 revision changed');
    assert.match(release.runtime_snapshot_sha256??'',sha,host+' D1 snapshot hash');
   }
+  // The protected retained home assets are separately byte verified before this
+  // final gate. Read both actual snapshot markers, never infer grouping from a
+  // reduced row count; a missing/partial group fails closed.
+  let grouped=false;
+  if(chronologyContext){
+   const homes=await boundedReads(['/snapshot/index.html','/snapshot/en.html'],async p=>(await get(p)).text(),2);
+   const markers=homes.map(x=>x.split(out01Marker).length-1);
+   assert.ok(markers[0]===markers[1]&&markers[0]<=1,'Chronology retained grouping markers differ');
+   grouped=markers[0]===1;
+  }
   const pages={};
   await timed('final.chronology_pair',()=>boundedReads(['cs','en'],async lang=>{
    pages[lang]=await(await get('/chronology/?lang='+lang)).text();
    assert.ok(pages[lang].includes('lang="'+lang+'"'),host+' chronology language '+lang);
-   if(chronologyContext)verifyChronologyContext(pages[lang],reg,canon,lang);
+   if(chronologyContext)verifyChronologyContext(pages[lang],reg,canon,lang,grouped);
   },2));
   for(const {d,bytes} of selected){
    const p=d.public,u=exactRow(reg.documents,d.id,host+' unified registry'),c=exactRow(canon.documents,d.id,host+' canonical registry');
