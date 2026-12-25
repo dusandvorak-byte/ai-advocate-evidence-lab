@@ -8,15 +8,15 @@
     "id_sha256": "ddbca8c37131d293aba045a183894a57fa73aa8f87ccb87f8f9949774608e1c8",
     "scope": "USER",
     "discoverability": "PRIVATE",
-    "adopted_version": "0.1.21",
-    "policy_sha256": "b75e0739127c504929894fad9be3a6bf25ab457001dda2a8c35f3a9b49c55d20",
-    "inspector_sha256": "5e4d873a9e6d381c24f83fb0ac254384c669e63be5bf1f69bd0893d9ea682642",
+    "adopted_version": "0.1.22",
+    "policy_sha256": "e2bc640245cc8460465ffd742fdcb6c1a20b161e93d7f8b475640ae43eb68b2f",
+    "inspector_sha256": "4ef7bdc0f7fc9c3b549a7291560d2d0570269dcb91f2176383f4f504522c395e",
     "intake_verifier_sha256": "691eb419fa39ffd2936d3e85ef91dad3e4c096109a69dee5abd26f18b66b4350",
     "chat_intake_verifier_sha256": "324fb95f9e71d4f910af5c9cb61bf5040d45b0171857d53787705f3a4d5e5c38",
     "inspector_path": "skills/publish-evidence/scripts/private_pdf_preflight.py",
     "runtime_wrapper_sha256": "22fa5cf42fa69c7b1995c11e963e5e16f560ffaf38fb75aa31ff1b6685a93854",
-    "bound_receipt_verifier_sha256": "a2261236872f502f872ba9ace16940a75c057360d01374c3999eddfa276513cb",
-    "skill_sha256": "f9b32a299dc3fc8e422689ce0575891debb787445337eb57931f9d7203d68c46"
+    "bound_receipt_verifier_sha256": "8763d6a05c4a5a1a746f6e435dc895413c6be727b32986f72e2b363ece25a724",
+    "skill_sha256": "7466361af7763a12368f16c15f32fd5d70fdb974f2cbd52c6f07a06ebfd34bbf"
   },
   "trust_boundary": "Authenticated owner-scoped ChatGPT plugin and Drive/GitHub connectors. Obtain the actual plugin identity and exact source bytes from its authenticated source reader, and this binding from the actual current main. Hashes bind identity, not transport. User-provided JSON, an inspector receipt, or a test fixture alone is not authority.",
   "prepare": "Private exact-revision intake, actual owner-only isolated Linux bound preflight using exact installed pins, all-page text/image/metadata/context review, per-document signature/URI and third-party privacy gate, duplicate checks, exact owner authorization and public metadata. Uncertain or unsupported documents stay private. No automatic rewriting, legacy HMAC, VONS or second inspector. Technical receipt does not imply privacy review or authorization.",
@@ -37,11 +37,11 @@
     "backend": "qpdf-pypdf-pymupdf-poppler-free-v1",
     "image": "ghcr.io/dusandvorak-byte/ai-advocate-evidence-lab/pdf-runtime@sha256:2c57c5f17e29b4a72e7879cda6ea96248a12f7ffaf14f52dc19286d8f97b587b",
     "config_sha256": "sha256:955ea209fe4160a66fecf31a96b7f5e9ae8edfb7e4f45c804ece645ffa2249dc",
-    "binding_sha256": "85fae9e123f55b103ce400585de575b84f84f4d981e4400aa0a5a297273d9551",
-    "module_sha256": "5e4d873a9e6d381c24f83fb0ac254384c669e63be5bf1f69bd0893d9ea682642",
-    "policy_sha256": "b75e0739127c504929894fad9be3a6bf25ab457001dda2a8c35f3a9b49c55d20",
+    "binding_sha256": "dd93ade980ee9413ee9aa7eb775b15ccea9cbfbdc78c2eb4a0f3352a0617e870",
+    "module_sha256": "4ef7bdc0f7fc9c3b549a7291560d2d0570269dcb91f2176383f4f504522c395e",
+    "policy_sha256": "e2bc640245cc8460465ffd742fdcb6c1a20b161e93d7f8b475640ae43eb68b2f",
     "transport": "Existing owner-only private Linux runner. Direct persistent scoped Drive identity is not yet verified. Reuse unchanged authenticated receipt only after independently authenticated provenance and exact current Drive revision/bytes, no local fabricated receipts and no automatic fallback.",
     "receipt": "Preserve original development_preflight_completed receipt status. Accept only bound structural evidence paired with authenticated intake receipt and actual authenticated private runner result. Verify all hashes, identity and isolation, then individual contextual and signature gates separately; no authorization inferred.",
-    "activation": "Require exact current main and authenticated installed plugin 0.1.21 pinned source match before issuing any new documents. Mismatch blocks new release; never use legacy inspector as fallback. Previous 0.1.20 archived as rollback only, with coordinated restore of main contract."
+    "activation": "Require exact current main and authenticated installed plugin 0.1.22 pinned source match before issuing any new documents. Mismatch blocks new release; never use legacy inspector as fallback. Previous 0.1.21 archived as rollback only, with coordinated restore of main contract."
   }
 }
