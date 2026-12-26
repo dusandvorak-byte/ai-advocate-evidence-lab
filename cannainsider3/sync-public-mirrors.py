@@ -1073,20 +1073,79 @@ def direct_guard(auth,target,*,recovery_head=None):
 def git_object_sha(data):
     return hashlib.sha1(b"blob "+str(len(data)).encode()+b"\x00"+data).hexdigest()
 
+def fresh_phase_receipt_and_live(run_id,authorization_reads,phase):
+    """Two independent read-only inputs after exact normal authorization.
+    Both futures must complete successfully before any caller sees either
+    result. No memo, no cross-phase snapshot, no write, no fallback on failure.
+    Existing resolve_direct_anchor and all pre-write fresh guards remain.
+    """
+    require(type(authorization_reads) is _AuthorizationReads
+            and authorization_reads.identity[0]==phase and authorization_reads.calls==1
+            and type(run_id) is int and run_id>0,
+            "parallel receipt/live inputs require exact current-phase authorization")
+    receipt_evidence,live=parallel_reads(lambda fn:fn(),(
+        lambda:receipt_for(run_id,evidence=True),live_registry),workers=2)
+    require(type(receipt_evidence) is _ReceiptEvidence and receipt_evidence.run_id==run_id,
+            "parallel phase receipt evidence differs")
+    return receipt_evidence,live
+
 def date_ledger_for_capsule(raw_capsule):
     cap=capsule_contract.parse(raw_capsule)
     if "date_corrections" not in cap:return None
     require(COMMIT.fullmatch(cap.get("source_sha") or ""),"invalid date source ref")
     return capsule_contract.date_ledger_from_inventory(raw(capsule_contract.DATE_SOURCE_PATH,cap["source_sha"]),cap)
 
+class _AuthorizationReads:
+    """One CLI phase only: memoize immutable exact-commit GET responses.
+    Never stores a main ref, receipt, live registry, provider or policy result.
+    Every direct_authorization call still verifies the fresh protected ref and
+    reruns all authorization checks against its exact immutable Git inputs.
+    """
+    def __init__(self,phase,auth,capsule):
+        require(phase in ("sync-plan","sync-stage","activate-plan","activate-prepare","activate-commit")
+                and COMMIT.fullmatch(auth),"invalid phase authorization read identity")
+        self.identity=(phase,auth,digest(capsule))
+        self.values={}
+        self.calls=0
+
+    def begin(self,phase,auth,capsule):
+        require(self.identity==(phase,auth,digest(capsule)) and self.calls<2,
+                "authorization immutable reads cannot cross phase or capsule")
+        self.calls+=1
+
+    def read(self,key,fetch):
+        require((len(key)==3 and key[0]=="raw" and key[1] in (AUTH_PATH,CAPSULE_PATH) and COMMIT.fullmatch(key[2]))
+                or (len(key)==2 and key[0]=="api" and re.fullmatch(r"(?:git/commits/[0-9a-f]{40}|compare/[0-9a-f]{40}\.\.\.[0-9a-f]{40})",key[1])),
+                "nonimmutable authorization read cannot be memoized")
+        if key not in self.values:
+            require(len(self.values)<8,"unexpected authorization immutable read count")
+            self.values[key]=fetch()
+        return self.values[key]
+
+def _normal_document_authorization_reads(phase,auth,raw_capsule):
+    typed=capsule_contract.parse(raw_capsule)
+    if typed.get("documents") and not any(k in typed for k in ("recipient_corrections","date_corrections","archive_restoration_v1","web_assets")):
+        return _AuthorizationReads(phase,auth,raw_capsule)
+    return None
+
 @timed("github.authorization")
-def direct_authorization(auth,raw_capsule,*,recovery_head=None,recipient_git_plan=False,recipient_git_recovery=False,archive_restoration_plan=False):
+def direct_authorization(auth,raw_capsule,*,recovery_head=None,recipient_git_plan=False,recipient_git_recovery=False,archive_restoration_plan=False,immutable_reads=None,phase=None):
     require(COMMIT.fullmatch(auth) and branch("main")== (recovery_head or auth),"authorization is not current protected main")
+    if immutable_reads is not None:
+        require(type(immutable_reads) is _AuthorizationReads and not any((recovery_head,recipient_git_plan,recipient_git_recovery,archive_restoration_plan)),
+                "immutable authorization reads require normal same-head documents")
+        immutable_reads.begin(phase,auth,raw_capsule)
+    def exact_raw(path,commit):
+        require(COMMIT.fullmatch(commit),"nonimmutable authorization content ref")
+        return raw(path,commit) if immutable_reads is None else immutable_reads.read(("raw",path,commit),lambda:raw(path,commit))
+    def exact_api(path):
+        return api(path) if immutable_reads is None else immutable_reads.read(("api",path),lambda:api(path))
     if recovery_head:
         require(COMMIT.fullmatch(recovery_head) and api("compare/"+auth+"..."+recovery_head)["status"] in ("identical","ahead"),"original authorization not retained on protected main")
-    auth_bytes=raw(AUTH_PATH,auth)
-    require(raw(CAPSULE_PATH,auth)==raw_capsule,"capsule differs from exact main authorization")
+    auth_bytes=exact_raw(AUTH_PATH,auth)
+    require(exact_raw(CAPSULE_PATH,auth)==raw_capsule,"capsule differs from exact main authorization")
     typed=capsule_contract.parse(raw_capsule)
+    require(immutable_reads is None or (typed.get("documents") and not any(k in typed for k in ("recipient_corrections","date_corrections","archive_restoration_v1","web_assets"))),"non-document authorization cannot reuse immutable reads")
     date_mode="date_corrections" in typed
     require(not date_mode or recipient_git_plan or recipient_git_recovery,
             "date metadata may only use the protected manual metadata lane")
@@ -1100,10 +1159,10 @@ def direct_authorization(auth,raw_capsule,*,recovery_head=None,recipient_git_pla
         require(not recipient_git_plan and not recipient_git_recovery and recovery_head is None and not cap["documents"],
                 "restoration plan requires current-head independent authorization")
         source=cap["source_sha"]
-        auth_commit=api("git/commits/"+auth)
+        auth_commit=exact_api("git/commits/"+auth)
         require([p["sha"] for p in auth_commit["parents"]]==[source],
                 "restoration authorization must directly descend from exact reviewed main")
-        change=api("compare/"+source+"..."+auth)
+        change=exact_api("compare/"+source+"..."+auth)
         require(change.get("status")=="ahead" and change.get("total_commits")==1 and
                 {f["filename"] for f in change["files"]}=={AUTH_PATH,CAPSULE_PATH} and
                 all(f["status"] in ("added","modified") for f in change["files"]),
@@ -1116,14 +1175,14 @@ def direct_authorization(auth,raw_capsule,*,recovery_head=None,recipient_git_pla
     require(not recipient_git_recovery or (recipient_mode and not recipient_git_plan and recovery_head is not None),
             "not an exact read-only recipient correction recovery")
     source=cap["source_sha"]
-    auth_commit=api("git/commits/"+auth)
+    auth_commit=exact_api("git/commits/"+auth)
     parents=[p["sha"] for p in auth_commit["parents"]]
     require(len(parents)==1,"authorization must have one protected-main parent")
     web_only=(not cap["documents"] and cap.get("web_assets") is not None)
     authorization_base=parents[0] if web_only else source
     if not web_only:
         require(parents==[source],"authorization must be the immediate source commit child")
-    change=api("compare/"+authorization_base+"..."+auth)
+    change=exact_api("compare/"+authorization_base+"..."+auth)
     require(change.get("status")=="ahead" and change.get("total_commits")==1 and
             {f["filename"] for f in change["files"]}=={AUTH_PATH,CAPSULE_PATH} and
             all(f["status"] in ("added","modified") for f in change["files"]),
@@ -1131,9 +1190,9 @@ def direct_authorization(auth,raw_capsule,*,recovery_head=None,recipient_git_pla
     if web_only:
         require(cap["web_assets"]["source_sha"]==source,"web-only source differs from trusted web anchor")
     else:
-        src=api("git/commits/"+source)
+        src=exact_api("git/commits/"+source)
         require(len(src["parents"])==1,"source handoff must be one isolated commit")
-        changes=api("compare/"+src["parents"][0]["sha"]+"..."+source)
+        changes=exact_api("compare/"+src["parents"][0]["sha"]+"..."+source)
         if date_mode:
             require(changes.get("status")=="ahead" and changes.get("total_commits")==1
                     and len(changes["files"])==1 and changes["files"][0]["filename"]==capsule_contract.DATE_SOURCE_PATH
@@ -1262,13 +1321,13 @@ def direct_archive_restoration_plan(auth,raw_capsule,receipt_run,prior_manifest_
 
 
 @timed("github.direct_inputs")
-def direct_inputs(auth,raw_capsule,receipt_run=None,*,recovery_snapshot=None,recovery_head=None,validated_snapshot=None,receipt_evidence=None):
+def direct_inputs(auth,raw_capsule,receipt_run=None,*,recovery_snapshot=None,recovery_head=None,validated_snapshot=None,receipt_evidence=None,immutable_reads=None,phase=None):
     recovery_head=recovery_head or dispatch_recovery_head(auth)
     restoring=archive_restoration_mode(raw_capsule)
     if restoring:
         archive_restoration_protected(auth)
         cap,auth_bytes=direct_authorization(auth,raw_capsule,archive_restoration_plan=True)
-    else:cap,auth_bytes=direct_authorization(auth,raw_capsule,recovery_head=recovery_head)
+    else:cap,auth_bytes=direct_authorization(auth,raw_capsule,recovery_head=recovery_head,immutable_reads=immutable_reads,phase=phase)
     if receipt_evidence is not None:
         require(receipt_run is not None,"receipt evidence requires exact run id")
         rr,receipt=receipt_run,reuse_checked_receipt(receipt_run,receipt_evidence)
@@ -1693,13 +1752,20 @@ def main():
         capsule_bytes=args.capsule.read_bytes()
         restoring=archive_restoration_mode(capsule_bytes)
         if restoring:archive_restoration_protected(args.authorization_ref)
+        authorization_head=None if restoring else dispatch_recovery_head(args.authorization_ref)
+        authorization_phase="sync-stage" if args.stage_r2 else "sync-plan"
+        authorization_reads=None if restoring or authorization_head or args.verify_staged_r2 else _normal_document_authorization_reads(authorization_phase,args.authorization_ref,capsule_bytes)
         capsule,authorization_bytes=direct_authorization(args.authorization_ref,capsule_bytes,
-             recovery_head=None if restoring else dispatch_recovery_head(args.authorization_ref),
-             archive_restoration_plan=restoring)
+             recovery_head=authorization_head,archive_restoration_plan=restoring,
+             immutable_reads=authorization_reads,phase=authorization_phase)
         rr=args.receipt_run
-        receipt_evidence=receipt_for(rr,evidence=True) if not args.verify_staged_r2 else None
-        receipt=json.loads(receipt_evidence.raw) if receipt_evidence is not None else receipt_for(rr)
-        live_version,live_c,live_u=live_registry()
+        if authorization_reads is not None:
+            receipt_evidence,(live_version,live_c,live_u)=fresh_phase_receipt_and_live(rr,authorization_reads,authorization_phase)
+            receipt=json.loads(receipt_evidence.raw)
+        else:
+            receipt_evidence=receipt_for(rr,evidence=True) if not args.verify_staged_r2 else None
+            receipt=json.loads(receipt_evidence.raw) if receipt_evidence is not None else receipt_for(rr)
+            live_version,live_c,live_u=live_registry()
         receipt=resolve_direct_anchor(receipt,live_version,live_c,live_u)
         manifest_bytes=prior_manifest_bytes(rr,receipt,args.prior_manifest_ref)
         manifest=json.loads(manifest_bytes)
@@ -1731,7 +1797,7 @@ def main():
     require(COMMIT.fullmatch(source) and read("web/.source-commit").decode().strip()==source,"source identity mismatch")
     if args.direct_capsule:
         cap,checked_rr,checked_receipt,status,expected_target,base,entries,_=direct_inputs(
-            args.authorization_ref,capsule_bytes,rr,validated_snapshot=(live_version,live_c,live_u),receipt_evidence=receipt_evidence)
+            args.authorization_ref,capsule_bytes,rr,validated_snapshot=(live_version,live_c,live_u),receipt_evidence=receipt_evidence,immutable_reads=authorization_reads,phase=authorization_phase)
         require(status in ("prepared","web_only") and checked_receipt==receipt and checked_rr==rr and cap==capsule,"direct plan changed")
         if status=="prepared":
             verify_direct_revision(args.authorization_ref,commit,receipt["target_sha"],base,entries)

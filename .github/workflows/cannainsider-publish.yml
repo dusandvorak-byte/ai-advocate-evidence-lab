@@ -179,6 +179,9 @@ jobs:
       - name: Test runner-local immutable blob reuse (synthetic only)
         if: github.event_name == 'pull_request'
         run: python3 cannainsider3/test_same_run_immutable_blob_cache.py
+      - name: Test exact same-phase authorization and parallel read-only guards (synthetic only)
+        if: github.event_name == 'pull_request'
+        run: python3 cannainsider3/test_same_phase_authorization_reads.py
       - name: Test exact historical public copy correction
         run: |
           python3 cannainsider3/test_public_copy_contract.py -v

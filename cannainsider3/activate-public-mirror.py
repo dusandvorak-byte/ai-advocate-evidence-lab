@@ -4148,6 +4148,8 @@ def cloud_ci_plan(args):
     recovery_head=head if recovering else None
     web_resume_renewal=None
     restoring=bool(args.direct_capsule and sync.archive_restoration_mode(args.capsule.read_bytes()))
+    authorization_phase="activate-commit" if args.activate_prepared else "activate-prepare" if args.prepare_version else "activate-plan"
+    authorization_reads=None
     if args.direct_capsule:
         if restoring:
             sync.archive_restoration_protected(args.authorization_ref)
@@ -4160,7 +4162,13 @@ def cloud_ci_plan(args):
         elif recovering and args.authorization_ref!=head:
             capsule=sync.verify_recovery_approval(args.authorization_ref,args.capsule.read_bytes(),head)
             auth=sync.raw(sync.AUTH_PATH,args.authorization_ref)
-        else:capsule,auth=sync.direct_authorization(args.authorization_ref,args.capsule.read_bytes(),recovery_head=sync.dispatch_recovery_head(args.authorization_ref))
+        else:
+            raw_capsule=args.capsule.read_bytes()
+            authorization_head=sync.dispatch_recovery_head(args.authorization_ref)
+            if not (recovering or orphan or authorization_head):
+                authorization_reads=sync._normal_document_authorization_reads(authorization_phase,args.authorization_ref,raw_capsule)
+            capsule,auth=sync.direct_authorization(args.authorization_ref,raw_capsule,recovery_head=authorization_head,
+                                                 immutable_reads=authorization_reads,phase=authorization_phase)
     else:
         auth=git_file(".release/cannainsider-capsule-authorization.json",args.authorization_ref)
         capsule=sync.capsule_contract.verify_capsule(args.capsule.read_bytes(),auth)
@@ -4196,12 +4204,16 @@ def cloud_ci_plan(args):
     require(receipt["source_gh_pages_commit"]==target and receipt["source_main_commit"]==capsule["source_sha"],"public source moved")
     # Normal direct phases reuse only their own fresh fully verified receipt.
     # Recovery and orphan modes retain their independent full chain checks.
-    receipt_evidence=sync.receipt_for(receipt["prior_receipt_run"],evidence=True) if args.direct_capsule and not recovering and not orphan else None
-    prior_receipt=json.loads(receipt_evidence.raw) if receipt_evidence is not None else sync.receipt_for(receipt["prior_receipt_run"])
-    if recovering:
-        c,u=context["canonical"],context["unified"]
+    if authorization_reads is not None:
+        receipt_evidence,(version,c,u)=sync.fresh_phase_receipt_and_live(receipt["prior_receipt_run"],authorization_reads,authorization_phase)
+        prior_receipt=json.loads(receipt_evidence.raw)
     else:
-        version,c,u=sync.live_registry()
+        receipt_evidence=sync.receipt_for(receipt["prior_receipt_run"],evidence=True) if args.direct_capsule and not recovering and not orphan else None
+        prior_receipt=json.loads(receipt_evidence.raw) if receipt_evidence is not None else sync.receipt_for(receipt["prior_receipt_run"])
+        if recovering:
+            c,u=context["canonical"],context["unified"]
+        else:
+            version,c,u=sync.live_registry()
     require(receipt["live_version"]==(recovered_attempt["prior_version"] if recovering else version) and receipt["live_documents"]==len(c["documents"]),
             "live registry changed since staging")
     config=args.config.resolve()
@@ -4287,7 +4299,7 @@ def cloud_ci_plan(args):
     b=read("data/documents-2026.json")
     require(b==read("web/data/documents-2026.json"),"registry aliases differ")
     if args.direct_capsule:
-        cap,rr,checked,status,expected,base,entries,_=sync.direct_inputs(args.authorization_ref,args.capsule.read_bytes(),receipt["prior_receipt_run"],recovery_snapshot=(anchor,c,u) if recovering else None,recovery_head=recovery_head,validated_snapshot=None if recovering else (version,c,u),receipt_evidence=receipt_evidence)
+        cap,rr,checked,status,expected,base,entries,_=sync.direct_inputs(args.authorization_ref,args.capsule.read_bytes(),receipt["prior_receipt_run"],recovery_snapshot=(anchor,c,u) if recovering else None,recovery_head=recovery_head,validated_snapshot=None if recovering else (version,c,u),receipt_evidence=receipt_evidence,immutable_reads=authorization_reads,phase=authorization_phase)
         require(cap==capsule and checked==prior_receipt and status in ("prepared","web_only") and expected==json.loads(b),
                 "direct revision differs from authorized plan")
         if status=="prepared":
