@@ -1,44 +1,14 @@
 {
   "documents": [
     {
-      "id": "doc-cz-dec25-b-01-5818ae46f1d6",
-      "pdf": "documents/2026-12-25/nsz-sin-55-2026-104-vyrizeni-zadosti.pdf",
-      "sha256": "eb6ff48db1a7204ca6077263c9bc27cbfe2007f9e4b131fd844174744dbd835f",
-      "size": 233805
-    },
-    {
-      "id": "doc-cz-dec25-b-01-p1-a3afeacf995f",
-      "pdf": "documents/2026-12-25/nsz-sin-55-2026-104-dorucenka-priloha.pdf",
-      "sha256": "3d26872a24887fe585467fea4d2b04c10866d9731ed50716cfb4f11c1886cce2",
-      "size": 45699
-    },
-    {
-      "id": "doc-cz-dec25-b-01-p2-e0535e6d05d7",
-      "pdf": "documents/2026-12-25/nsz-sin-55-2026-104-pripis-msz-priloha.pdf",
-      "sha256": "c0be5fe1235f816c2f6c8fd346315d80fb1b4387b8c358123f059e67a77b4b97",
-      "size": 44871
-    },
-    {
-      "id": "doc-cz-dec25-b-05-146e1aac5207",
-      "pdf": "documents/2026-12-25/mk-85617-2026-socns-odpoved.pdf",
-      "sha256": "07708d115969717b5c3b040ebb7c3383061da90fbb48b58efb90f467887a3165",
-      "size": 178403
-    },
-    {
-      "id": "doc-cz-dec25-b-11-5b18366b4581",
-      "pdf": "documents/2026-12-25/ct-lp-1151-2025-odpoved-gdpr.pdf",
-      "sha256": "59e624bfa8bc615a81423141ffa11dddd4da037d9fac2f1fd21512f4883c5c38",
-      "size": 300194
-    },
-    {
-      "id": "doc-cz-dec25-b-11-p1-fbcfaffc71d9",
-      "pdf": "documents/2026-12-25/ct-338889-2025-seznam-dokumentu-priloha.pdf",
-      "sha256": "fbcfaffc71d9f93e77b7aeb5379f17d2a5e3765d932b62b5749e7487b5ae8e68",
-      "size": 277308
+      "id": "doc-cz-dec25-b-10-e82a59f64ca1",
+      "pdf": "documents/2026-12-25/msp-898-2026-op-osv-17-rozhodnuti.pdf",
+      "sha256": "d7d465068e5bd0727860894de51e59e178ed072c20824226bb36bad6b470ce44",
+      "size": 340373
     }
   ],
-  "prior_release_sha": "78c9adeb912753f60ac558a62d738d9c08c9b6b9",
-  "prior_worker_version": "da8ed140-d585-493c-9918-36b6e08971fc",
+  "prior_release_sha": "b8a56d994fa8a86414443c74a18ae4ec216f96b7",
+  "prior_worker_version": "24a2f284-6081-45b4-9654-8210e1b3d62f",
   "schema_version": 1,
-  "source_sha": "b48858deaf1ffb8cdec0be31a2179fe95ce9ee05"
+  "source_sha": "918f9e928ba728b6d4700269269c60f66292c4bd"
 }
