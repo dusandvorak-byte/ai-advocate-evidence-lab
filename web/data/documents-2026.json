@@ -25392,6 +25392,58 @@
       "timeline_date_basis": "parent_document_issue_date",
       "title_en": "Czech Television attachment: list of documents held under CT 338889/2025",
       "user_title": "Příloha ČT: seznam dokumentů vedených pod CT 338889/2025"
+    },
+    {
+      "author_cs": "Ministerstvo spravedlnosti",
+      "author_en": "Ministry of Justice",
+      "document_type": "state_record",
+      "evidence_note": "Str. 1 popisuje přijetí žádosti 11. 10. a její dílčí vyřízení, s věcnou návazností na otázky podání ze 10. 10. 2026; údaj o přijetí je sdělením orgánu. Právní účinky ani datum doručení nejsou samostatně prokázány.",
+      "godot_relation_evidence_v1": [
+        {
+          "basis": "source_page_review",
+          "field": "reaction",
+          "other": {
+            "document_id": "doc-cz-dd-2026-10-10-ns-nsz-msp-mv-ppr-infz-tp",
+            "pdf_sha256": "6c706aeb32f913b9e5bdc959c3d11b25cf5c92efeca4e2e978bb530d56fb4b98"
+          },
+          "related_id": "doc-cz-dd-2026-10-10-ns-nsz-msp-mv-ppr-infz-tp",
+          "semantic": "PARTIAL_RESPONSE",
+          "witness": {
+            "document_id": "doc-cz-dec25-b-10-e82a59f64ca1",
+            "page": 1,
+            "pdf_sha256": "d7d465068e5bd0727860894de51e59e178ed072c20824226bb36bad6b470ce44"
+          }
+        }
+      ],
+      "id": "doc-cz-dec25-b-10-e82a59f64ca1",
+      "institution_id": "CZ-MSP",
+      "issue_date": "2026-12-15",
+      "public": {
+        "approval_receipt": "Owner approved exact faithful public copy V2 after authenticated isolated private run 51896269785 and exact bound verification passed; supplied source retained privately.",
+        "pdf": "documents/2026-12-25/msp-898-2026-op-osv-17-rozhodnuti.pdf",
+        "public_copy_note": "Věrná veřejná kopie; všech šest stran textově a vizuálně zachováno včetně zobrazené podpisové grafiky. Kryptografický podpis není reprodukován; odstraněno pouze zbytkové technické oprávnění Adobe UR3. Originál zůstává soukromě zachován.",
+        "sha256": "d7d465068e5bd0727860894de51e59e178ed072c20824226bb36bad6b470ce44",
+        "source_original_sha256": "e82a59f64ca1aa6ee3cac27b60a64fbe6e281b1646e44605476a08e892d6e0d4",
+        "source_public_page_count": 6,
+        "source_public_size_bytes": 340373,
+        "verification_status": "published"
+      },
+      "received_date": null,
+      "recipient_cs": "Mgr. Dušan Dvořák",
+      "recipient_en": "Mgr. Dušan Dvořák",
+      "reference": "MSP-898/2026-OP-OSV/17",
+      "relations": [
+        {
+          "target_id": "doc-cz-dd-2026-10-10-ns-nsz-msp-mv-ppr-infz-tp",
+          "type": "reakce_na"
+        }
+      ],
+      "submission_side": "incoming_from_state_or_public_institution",
+      "submission_side_basis": "Orgán a adresát uvedeni v listině; doručení této odpovědi samostatně nedoloženo.",
+      "timeline_date": "2026-12-15",
+      "timeline_date_basis": "Datum listiny, nikoli datum doručení či zveřejnění.",
+      "title_en": "Ministry of Justice – decision on information request (partial response)",
+      "user_title": "Ministerstvo spravedlnosti – rozhodnutí o žádosti o informace (dílčí odpověď)"
     }
   ],
   "reconciliation": {
