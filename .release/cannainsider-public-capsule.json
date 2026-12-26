@@ -1,38 +1,44 @@
 {
   "documents": [
     {
-      "id": "doc-cz-dec25-b-03-ca616cbcab97",
-      "pdf": "documents/2026-12-25/rrtv-12319-2026-odpoved-gdpr.pdf",
-      "sha256": "38ef6738bae077e8fce96f0141905d040540aa9cc50f3e40383d4c26ef192ef4",
-      "size": 54604
+      "id": "doc-cz-dec25-b-01-5818ae46f1d6",
+      "pdf": "documents/2026-12-25/nsz-sin-55-2026-104-vyrizeni-zadosti.pdf",
+      "sha256": "eb6ff48db1a7204ca6077263c9bc27cbfe2007f9e4b131fd844174744dbd835f",
+      "size": 233805
     },
     {
-      "id": "doc-cz-dec25-b-06-749255870578",
-      "pdf": "documents/2026-12-25/ms-praha-9-a-84-2026-21-opravne-usneseni.pdf",
-      "sha256": "0b80ea0b0f3e8d74c2e6ae70084c0abba322e7190b3ebf6e9e25ac1383c15031",
-      "size": 148866
+      "id": "doc-cz-dec25-b-01-p1-a3afeacf995f",
+      "pdf": "documents/2026-12-25/nsz-sin-55-2026-104-dorucenka-priloha.pdf",
+      "sha256": "3d26872a24887fe585467fea4d2b04c10866d9731ed50716cfb4f11c1886cce2",
+      "size": 45699
     },
     {
-      "id": "doc-cz-dec25-b-08-33a60989d2fa",
-      "pdf": "documents/2026-12-25/os-praha4-10-c-69-2026-110-rozsudek.pdf",
-      "sha256": "9525672e27a16da754135d9b354fa770bf1967b823b9b3ab9b58d68fdeba82c4",
-      "size": 221337
+      "id": "doc-cz-dec25-b-01-p2-e0535e6d05d7",
+      "pdf": "documents/2026-12-25/nsz-sin-55-2026-104-pripis-msz-priloha.pdf",
+      "sha256": "c0be5fe1235f816c2f6c8fd346315d80fb1b4387b8c358123f059e67a77b4b97",
+      "size": 44871
     },
     {
-      "id": "doc-cz-dec25-b-09-p1-0db7379c29c3",
-      "pdf": "documents/2026-12-25/nss-21-as-192-2026-31-informace-o-rizeni.pdf",
-      "sha256": "88a361a59a343523accd8fa21cbfe3a8dadc1e564450a79e5e3b1507e174b2a0",
-      "size": 147386
+      "id": "doc-cz-dec25-b-05-146e1aac5207",
+      "pdf": "documents/2026-12-25/mk-85617-2026-socns-odpoved.pdf",
+      "sha256": "07708d115969717b5c3b040ebb7c3383061da90fbb48b58efb90f467887a3165",
+      "size": 178403
     },
     {
-      "id": "doc-cz-dec25-b-09-p2-e8f0f3d43a44",
-      "pdf": "documents/2026-12-25/nss-21-as-192-2026-28-usneseni-o-poplatcich-a-zastupci.pdf",
-      "sha256": "9aa8746833858daf5b751f2f98071b8d63644c862411fd5e2584f81a2a5ac3b2",
-      "size": 164291
+      "id": "doc-cz-dec25-b-11-5b18366b4581",
+      "pdf": "documents/2026-12-25/ct-lp-1151-2025-odpoved-gdpr.pdf",
+      "sha256": "59e624bfa8bc615a81423141ffa11dddd4da037d9fac2f1fd21512f4883c5c38",
+      "size": 300194
+    },
+    {
+      "id": "doc-cz-dec25-b-11-p1-fbcfaffc71d9",
+      "pdf": "documents/2026-12-25/ct-338889-2025-seznam-dokumentu-priloha.pdf",
+      "sha256": "fbcfaffc71d9f93e77b7aeb5379f17d2a5e3765d932b62b5749e7487b5ae8e68",
+      "size": 277308
     }
   ],
-  "prior_release_sha": "e04102777845c94113443d2b1b3ced63290715e6",
-  "prior_worker_version": "e8230037-fe92-4609-94b1-9fc95bd09aef",
+  "prior_release_sha": "78c9adeb912753f60ac558a62d738d9c08c9b6b9",
+  "prior_worker_version": "da8ed140-d585-493c-9918-36b6e08971fc",
   "schema_version": 1,
-  "source_sha": "72221e951b8bbc1aaf7e10c1f06f288d8f0255f3"
+  "source_sha": "1d754a395c24452ba40a25735ff15981399652ac"
 }
