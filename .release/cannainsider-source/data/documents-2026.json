@@ -101,8 +101,8 @@
           "type": "priloha_k"
         }
       ],
-      "submission_side": "unclassified",
-      "submission_side_basis": "Doložená příloha hlavní listiny; nikoli samostatné nové podání.",
+      "submission_side": "incoming_from_state_or_public_institution",
+      "submission_side_basis": "Doložená příloha odpovědi orgánu; není samostatnou procesní událostí. Datum samostatné listiny nedoloženo.",
       "timeline_date": "2026-12-22",
       "timeline_date_basis": "parent_document_issue_date",
       "title_en": "Attachment to NSZ response: data-box delivery record of 14 May 2026",
@@ -279,8 +279,8 @@
           "type": "priloha_k"
         }
       ],
-      "submission_side": "unclassified",
-      "submission_side_basis": "Doložená příloha hlavní listiny; nikoli samostatné nové podání.",
+      "submission_side": "incoming_from_state_or_public_institution",
+      "submission_side_basis": "Doložená příloha odpovědi orgánu; není samostatnou procesní událostí. Datum samostatné listiny nedoloženo.",
       "timeline_date": "2026-12-18",
       "timeline_date_basis": "parent_document_issue_date",
       "title_en": "Czech Television attachment: list of documents held under CT 338889/2025",
