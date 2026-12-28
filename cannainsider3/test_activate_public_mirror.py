@@ -2280,6 +2280,62 @@ class BoundedEditorialParallelReadbackTests(unittest.TestCase):
         self.assertEqual(stats["active"],0)
 
 
+class BoundedSpecialEditorialReadbackTests(unittest.TestCase):
+    def run_fixture(self, selected, wrong=None):
+        import collections, threading, time, types
+        p=types.SimpleNamespace(COVER_PATH='cover.webp',CATALOG_PATH='catalog.json',A35_PATH='a35.js',HOME_LAYOUT_PATH='layout.css',SITE_SEARCH_PATH='search.js',PATHS=())
+        assets=(p.COVER_PATH,p.CATALOG_PATH,p.A35_PATH,p.HOME_LAYOUT_PATH,p.SITE_SEARCH_PATH)
+        bodies={x:x.encode() for x in assets}
+        mimes=dict(zip(assets,('image/webp','application/json','application/javascript','text/css','application/javascript')))
+        p.inventory=lambda files:set(files)
+        def text_or_cover(path,raw):
+            if raw!=bodies[path]:raise ValueError('wrong bytes')
+        p.text_or_cover=text_or_cover
+        hosts=a.sync.HOSTS;link=b'<link id="approved">';calls=collections.Counter();lock=threading.Lock();active=peak=0
+        expected=collections.Counter()
+        for host in hosts:
+            for i,asset in enumerate(assets):
+                if asset not in selected:continue
+                for prefix in (('', '/web/', '/snapshot/') if i<2 else ('','/web/','/ai-advocate-evidence-lab/','/snapshot/')):
+                    expected[host,(prefix or '/')+asset]+=1
+                expected[host,'/snapshot/web/'+asset]+=1
+            if p.HOME_LAYOUT_PATH in selected:
+                for name in ('index.html','en.html'):
+                    for prefix in ('/','/snapshot/'):expected[host,prefix+name]+=1
+            if p.A35_PATH in selected:
+                for name in ('index.html','en.html'):expected[host,'/kc/'+name]+=1
+        def read(host,path,version):
+            nonlocal active,peak
+            self.assertEqual(version,NEW)
+            with lock:calls[host,path]+=1;active+=1;peak=max(peak,active)
+            try:
+                time.sleep(.002);name=path.split('/')[-1]
+                if path.startswith('/kc/'):
+                    lang,label=('cs','Státu lásky čas: ověřený přehled') if name=='index.html' else ('en','State Love Time: verified overview')
+                    raw=('<article><span>GODOT ONLINE</span><h3><a href="/explorer/?view=godot&amp;lang='+lang+'">'+label+'</a></h3></article>').encode();headers={}
+                elif name in ('index.html','en.html'):raw=link;headers={'Content-Type':'text/html'}
+                else:raw=bodies[name];headers={'Content-Type':mimes[name],'X-Content-Type-Options':'nosniff'}
+                return (b'bad' if wrong==(host,path) else raw),headers
+            finally:
+                with lock:active-=1
+        probes={(h,'/snapshot/'+path):a.sha(bodies[path]) for h in hosts for path in selected}
+        desc={'files':{path:{'size':len(bodies[path]),'sha256':a.sha(bodies[path])} for path in selected}}
+        with patch.object(a,'editorial_payload',p),patch.object(a,'editorial_target_probes',return_value=probes),patch.object(a,'verify_web_readback'),patch.object(a,'scroll_enabled',return_value=False),patch.object(a,'editorial_successor_live_validator',return_value=types.SimpleNamespace(HOME_LAYOUT_LINK=link)):
+            if wrong is None:a.editorial_readback(probes,NEW,desc,read=read)
+            else:
+                with self.assertRaises(ValueError):a.editorial_readback(probes,NEW,desc,read=read)
+        self.assertEqual(active,0);self.assertLessEqual(peak,4)
+        if wrong is None:self.assertEqual(calls,expected)
+        return expected,peak
+    def test_all_optional_scopes_and_every_corrupt_route(self):
+        assets=('cover.webp','catalog.json','a35.js','layout.css','search.js')
+        for flags in range(32):
+            with self.subTest(flags=flags):self.run_fixture([x for i,x in enumerate(assets) if flags&(1<<i)])
+        expected,peak=self.run_fixture(assets);self.assertEqual(sum(expected.values()),58);self.assertGreaterEqual(peak,2)
+        for wrong in expected:
+            with self.subTest(route=wrong):self.run_fixture(assets,wrong)
+
+
 class DeterministicChronologyRetryTests(unittest.TestCase):
     def test_exact_semantic_failure_rolls_back_after_one_read(self):
         state=[OLD];deployments=[];reads=[];waits=[];rollbacks=[]

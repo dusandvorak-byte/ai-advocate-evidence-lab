@@ -2371,56 +2371,57 @@ def editorial_readback(probes,version,descriptor,*,read=None,scroll_peer=None):
     paths=editorial_payload.inventory(descriptor["files"])
     verify_web_readback({k:v for k,v in probes.items() if not k[1].endswith(("/"+editorial_payload.COVER_PATH,"/"+editorial_payload.CATALOG_PATH,"/"+editorial_payload.A35_PATH,"/"+editorial_payload.HOME_LAYOUT_PATH,"/"+editorial_payload.SITE_SEARCH_PATH))},
                         version,web={"paths":list(editorial_payload.PATHS)},read=read,global_scroll=scroll_enabled(descriptor))
-    if editorial_payload.COVER_PATH in paths:
-        cover=editorial_payload.COVER_PATH
+    # Fresh independent reads within this verified version phase. Preserve
+    # the exact original inventory order, including per-host composite probes.
+    special_tasks=[]
+    cover=editorial_payload.COVER_PATH
+    catalog=editorial_payload.CATALOG_PATH
+    layout=editorial_payload.HOME_LAYOUT_PATH
+    a35=editorial_payload.A35_PATH
+    site_search=editorial_payload.SITE_SEARCH_PATH
+    def common_aliases(asset):
+        path="/"+asset
+        return (path,"/web"+path,"/ai-advocate-evidence-lab"+path,"/snapshot"+path)
+    for asset in (cover,catalog,layout,a35,site_search):
+        if asset not in paths:continue
+        aliases=("/"+asset,"/web/"+asset,"/snapshot/"+asset) if asset in (cover,catalog) else common_aliases(asset)
         for host in sync.HOSTS:
-            for path in ("/"+cover,"/web/"+cover,"/snapshot/"+cover):
-                data,head=read(host,path,version)
-                editorial_payload.text_or_cover(cover,data)
-                require(head.get("Content-Type","").split(";",1)[0].strip().lower()=="image/webp",
-                        "approved Charter cover MIME mismatch")
-    if editorial_payload.CATALOG_PATH in paths:
-        catalog=editorial_payload.CATALOG_PATH
-        for host in sync.HOSTS:
-            for path in ("/"+catalog,"/web/"+catalog,"/snapshot/"+catalog):
-                data,head=read(host,path,version)
-                editorial_payload.text_or_cover(catalog,data)
-                require(head.get("Content-Type","").split(";",1)[0].strip().lower()=="application/json",
-                        "approved institution catalog MIME mismatch")
-    if editorial_payload.HOME_LAYOUT_PATH in paths:
-        path="/"+editorial_payload.HOME_LAYOUT_PATH
-        for host in sync.HOSTS:
-            for alias in (path,"/web"+path,"/ai-advocate-evidence-lab"+path,"/snapshot"+path):
-                data,head=read(host,alias,version)
-                editorial_payload.text_or_cover(editorial_payload.HOME_LAYOUT_PATH,data)
-                require(head.get("Content-Type","").split(";",1)[0].strip().lower()=="text/css",
-                        "shared home layout MIME differs")
-            for name in ("index.html","en.html"):
-                for alias in ("/"+name,"/snapshot/"+name):
-                    html,_=read(host,alias,version)
-                    require(html.count(editorial_successor_live_validator().HOME_LAYOUT_LINK)==1 and b'<style id="ci-v7-home-layout">' not in html,
-                            "shared home layout is absent or duplicated")
-    if editorial_payload.A35_PATH in paths:
-        path="/"+editorial_payload.A35_PATH
-        for host in sync.HOSTS:
-            for alias in (path,"/web"+path,"/ai-advocate-evidence-lab"+path,"/snapshot"+path):
-                data,head=read(host,alias,version)
-                editorial_payload.text_or_cover(editorial_payload.A35_PATH,data)
-                require("javascript" in head.get("Content-Type","").lower(),"A35 script MIME differs")
-            for name,lang,label,stale in (("index.html","cs","Státu lásky čas: ověřený přehled","197 státních a veřejných listin"),
-                                          ("en.html","en","State Love Time: verified overview","197 state and public-institution records")):
-                live,_=read(host,"/kc/"+name,version)
-                article='<article><span>GODOT ONLINE</span><h3>'
-                expected=(article+'<a href="/explorer/?view=godot&amp;lang='+lang+'">'+label+'</a></h3></article>').encode()
-                obsolete=(article+stale+'</h3></article>').encode()
-                require(live.count(expected)==1 and obsolete not in live,"A35 live KC count-free card differs")
-    if editorial_payload.SITE_SEARCH_PATH in paths:
-        path="/"+editorial_payload.SITE_SEARCH_PATH
-        for host in sync.HOSTS:
-            for alias in (path,"/web"+path,"/ai-advocate-evidence-lab"+path,"/snapshot"+path):
-                raw,headers=read(host,alias,version)
-                editorial_payload.text_or_cover(editorial_payload.SITE_SEARCH_PATH,raw)
-                require(headers.get("Content-Type","").split(";",1)[0].strip().lower() in ("application/javascript","text/javascript") and headers.get("X-Content-Type-Options","").lower()=="nosniff","site-search MIME/nosniff differs")
+            special_tasks.extend(("asset",host,alias,asset) for alias in aliases)
+            if asset==layout:
+                special_tasks.extend(("home",host,alias,None) for name in ("index.html","en.html") for alias in ("/"+name,"/snapshot/"+name))
+            if asset==a35:
+                special_tasks.extend(("kc",host,"/kc/"+name,(lang,label,stale)) for name,lang,label,stale in (
+                    ("index.html","cs","Státu lásky čas: ověřený přehled","197 státních a veřejných listin"),
+                    ("en.html","en","State Love Time: verified overview","197 state and public-institution records")))
+    def check_special(task):
+        kind,host,path,detail=task
+        raw,headers=read(host,path,version)
+        if kind=="home":
+            require(raw.count(editorial_successor_live_validator().HOME_LAYOUT_LINK)==1 and b'<style id="ci-v7-home-layout">' not in raw,"shared home layout is absent or duplicated")
+            return
+        if kind=="kc":
+            lang,label,stale=detail
+            article='<article><span>GODOT ONLINE</span><h3>'
+            expected=(article+'<a href="/explorer/?view=godot&amp;lang='+lang+'">'+label+'</a></h3></article>').encode()
+            obsolete=(article+stale+'</h3></article>').encode()
+            require(raw.count(expected)==1 and obsolete not in raw,"A35 live KC count-free card differs")
+            return
+        require(kind=="asset","unexpected retained editorial probe")
+        editorial_payload.text_or_cover(detail,raw)
+        content_type=headers.get("Content-Type","")
+        mime=content_type.split(";",1)[0].strip().lower()
+        if detail==cover:
+            require(mime=="image/webp","approved Charter cover MIME mismatch")
+        elif detail==catalog:
+            require(mime=="application/json","approved institution catalog MIME mismatch")
+        elif detail==layout:
+            require(mime=="text/css","shared home layout MIME differs")
+        elif detail==a35:
+            require("javascript" in content_type.lower(),"A35 script MIME differs")
+        elif detail==site_search:
+            require(mime in ("application/javascript","text/javascript") and headers.get("X-Content-Type-Options","").lower()=="nosniff","site-search MIME/nosniff differs")
+        else:raise ValueError("unexpected retained editorial asset")
+    sync.parallel_reads(check_special,special_tasks,workers=4)
     # Historical aliases obey the same independent version, digest and MIME
     # checks, but need not wait for unrelated host/path pairs.
     def check_historical(item):
