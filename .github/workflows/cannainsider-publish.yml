@@ -206,6 +206,9 @@ jobs:
       - name: Test read-only relation review and fail-closed dispatch
         working-directory: ops/release-pipeline
         run: python3 -m unittest -v test_publisher_relation_correction
+      - name: Test exact R516 four-relation review (synthetic only)
+        if: github.event_name == 'pull_request' || (inputs.operation == 'relation_review_readonly' && inputs.prior_receipt_run == '51896684738')
+        run: python3 cannainsider3/test_r516_four_relations_review.py
       - name: Test production Worker bundler without credentials
         if: github.event_name == 'pull_request' || github.ref == 'refs/heads/publisher/cloud-ci'
         shell: bash
@@ -288,6 +291,12 @@ jobs:
             test "$RELATION_REVIEW_SHA" = 3bdded8c0cdf13e488c099330f4ed1e5afcfc156a6c23360a33b6b7dfb8af888
             test "$(sha256sum .release/cannainsider-source/r498-citation438-review.json | awk '{print $1}')" = "$RELATION_REVIEW_SHA"
             test -z "$R498_OTHER_INPUTS"
+          elif [[ "$PRIOR_RECEIPT_RUN" == 51896684738 ]]; then
+            test "$PUBLISH_OPERATION" = relation_review_readonly
+            test "$PRIOR_RECEIPT_SHA" = b5a4a0a71436169a52100c3fbde4fbf7cca2962887a038c897afd8636908ecb2
+            test "$RELATION_REVIEW_SHA" = 387a7a6e221063c01a379ace22193a2b515ffbe826c3a70cd212b1f09c7d00fb
+            test "$(sha256sum .release/cannainsider-source/r516-four-relations-review.json | awk '{print $1}')" = "$RELATION_REVIEW_SHA"
+            test -z "$R498_OTHER_INPUTS"
           elif [[ "$PRIOR_RECEIPT_RUN" == 51769016622 ]]; then
             test "$PRIOR_RECEIPT_SHA" = 3ef24cf2f5a9e64c8e34f5f8e2a3d09b4ae0ce8d8569494091d1a28a78435751
             test "$RELATION_REVIEW_SHA" = 2d8fc2f25102defa0eb2fbf175bd07217d0d6321f9f9c79d852398b60a23a3ea
@@ -325,6 +334,11 @@ jobs:
           fi
           if [[ "$PUBLISH_OPERATION" == r498_combined_review ]]; then
             python3 cannainsider3/r498-protected-combined.py
+            exit 0
+          fi
+          if [[ "$PRIOR_RECEIPT_RUN" == 51896684738 ]]; then
+            test "$PUBLISH_OPERATION" = relation_review_readonly
+            python3 cannainsider3/r516-four-relations-review.py
             exit 0
           fi
           if [[ "$PRIOR_RECEIPT_RUN" == 51769016622 ]]; then
