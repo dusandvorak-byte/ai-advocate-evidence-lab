@@ -1,0 +1,261 @@
+{
+  "status": "REVIEW_ONLY_NOT_APPROVED_FOR_WRITE",
+  "source_sha": "d8e5b85ac58f609b49f0e4d6859e5cf7b8dfeec7",
+  "canonical_sha256": "e7e2526ca7e9d6ad4b11faf9dd71e2d7a56146d4455bc7ab3b86a17422156355",
+  "receipt_run": 51896684738,
+  "receipt_sha256": "b5a4a0a71436169a52100c3fbde4fbf7cca2962887a038c897afd8636908ecb2",
+  "document_count": 516,
+  "proposals": [
+    {
+      "source_id": "doc-cz-dec25-a-04-24f1ac0162a6",
+      "target_id": "doc-cz-dec25-b-10-e82a59f64ca1",
+      "semantic": "FORMAL_REMEDY",
+      "assertion_scope": "A04 explicitly challenges B10; not independent filing/delivery, finality or legal outcome evidence",
+      "evidence": [
+        {
+          "id": "doc-cz-dec25-a-04-24f1ac0162a6",
+          "url": "https://cannainsider.eu/documents/2026-12-22/msp-898-2026-op-osv-17-rozklad.pdf",
+          "sha256": "24f1ac0162a6211974d20150c6fdba3a435ee127fa87c9036579231d65bb3f42",
+          "page": 1,
+          "verbatim_quote": "proti rozhodnutí ze dne 15. 12. 2026, č. j. MSP-898/2026-OP-OSV/17",
+          "both_hosts_exact": true
+        },
+        {
+          "id": "doc-cz-dec25-b-10-e82a59f64ca1",
+          "url": "https://cannainsider.eu/documents/2026-12-25/msp-898-2026-op-osv-17-rozhodnuti.pdf",
+          "sha256": "d7d465068e5bd0727860894de51e59e178ed072c20824226bb36bad6b470ce44",
+          "page": 1,
+          "verbatim_quote": "č. j. MSP-898/2026-OP-OSV/17",
+          "both_hosts_exact": true
+        }
+      ],
+      "changes": [
+        {
+          "id": "doc-cz-dec25-a-04-24f1ac0162a6",
+          "field": "relations",
+          "before": [],
+          "append": {
+            "type": "reakce_na",
+            "target_id": "doc-cz-dec25-b-10-e82a59f64ca1"
+          }
+        },
+        {
+          "id": "doc-cz-dec25-b-10-e82a59f64ca1",
+          "field": "godot_relation_evidence_v1",
+          "before": [
+            {
+              "basis": "source_page_review",
+              "field": "reaction",
+              "other": {
+                "document_id": "doc-cz-dd-2026-10-10-ns-nsz-msp-mv-ppr-infz-tp",
+                "pdf_sha256": "6c706aeb32f913b9e5bdc959c3d11b25cf5c92efeca4e2e978bb530d56fb4b98"
+              },
+              "related_id": "doc-cz-dd-2026-10-10-ns-nsz-msp-mv-ppr-infz-tp",
+              "semantic": "PARTIAL_RESPONSE",
+              "witness": {
+                "document_id": "doc-cz-dec25-b-10-e82a59f64ca1",
+                "page": 1,
+                "pdf_sha256": "d7d465068e5bd0727860894de51e59e178ed072c20824226bb36bad6b470ce44"
+              }
+            }
+          ],
+          "append": {
+            "field": "remedy",
+            "related_id": "doc-cz-dec25-a-04-24f1ac0162a6",
+            "semantic": "FORMAL_REMEDY",
+            "basis": "source_page_review",
+            "witness": {
+              "document_id": "doc-cz-dec25-a-04-24f1ac0162a6",
+              "pdf_sha256": "24f1ac0162a6211974d20150c6fdba3a435ee127fa87c9036579231d65bb3f42",
+              "page": 1
+            },
+            "other": {
+              "document_id": "doc-cz-dec25-b-10-e82a59f64ca1",
+              "pdf_sha256": "d7d465068e5bd0727860894de51e59e178ed072c20824226bb36bad6b470ce44"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "source_id": "doc-cs-dd-2026-08-24-slalom-augsep-023",
+      "target_id": "doc-cz-pcr-krpt-2026-08-20-krpt-203594-8-cj-2026-0700kr",
+      "semantic": "FORMAL_REMEDY",
+      "assertion_scope": "document identifies challenged handling/decision; no independent proof of receipt or legal outcome",
+      "evidence": [
+        {
+          "id": "doc-cs-dd-2026-08-24-slalom-augsep-023",
+          "url": "https://cannainsider.eu/documents/justice-slalom/2026-08/023-podani-2026-08-24.pdf",
+          "sha256": "b08afaaae1fc179339c136adcb5b200f180db3936de91e02aae85e80491d8a8a",
+          "page": 1,
+          "verbatim_quote": "proti rozhodnutí ze dne 20. srpna 2026, č. j. KRPT-203594-8/ČJ-2026-0700KR",
+          "quote_normalization": "layout extraction whitespace only",
+          "both_hosts_exact": true
+        },
+        {
+          "id": "doc-cz-pcr-krpt-2026-08-20-krpt-203594-8-cj-2026-0700kr",
+          "url": "https://cannainsider.eu/documents/report-04082026-010/70-krpt-203594-8-cj-2026-0700kr-2026-08-20.pdf",
+          "sha256": "09a0dd54a8f84417d294f41195f06d562f13b743fadf109e3b2926d8767cbf45",
+          "page": 1,
+          "verbatim_quote": "Č. j. KRPT-203594-8/ČJ-2026-0700KR Ostrava 20. srpna 2026",
+          "quote_normalization": "layout extraction whitespace only",
+          "both_hosts_exact": true
+        }
+      ],
+      "changes": [
+        {
+          "id": "doc-cs-dd-2026-08-24-slalom-augsep-023",
+          "field": "relations",
+          "before": [],
+          "append": {
+            "type": "reakce_na",
+            "target_id": "doc-cz-pcr-krpt-2026-08-20-krpt-203594-8-cj-2026-0700kr"
+          }
+        },
+        {
+          "id": "doc-cz-pcr-krpt-2026-08-20-krpt-203594-8-cj-2026-0700kr",
+          "field": "godot_relation_evidence_v1",
+          "before": [],
+          "append": {
+            "field": "remedy",
+            "related_id": "doc-cs-dd-2026-08-24-slalom-augsep-023",
+            "semantic": "FORMAL_REMEDY",
+            "basis": "source_page_review",
+            "witness": {
+              "document_id": "doc-cs-dd-2026-08-24-slalom-augsep-023",
+              "pdf_sha256": "b08afaaae1fc179339c136adcb5b200f180db3936de91e02aae85e80491d8a8a",
+              "page": 1
+            },
+            "other": {
+              "document_id": "doc-cz-pcr-krpt-2026-08-20-krpt-203594-8-cj-2026-0700kr",
+              "pdf_sha256": "09a0dd54a8f84417d294f41195f06d562f13b743fadf109e3b2926d8767cbf45"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "source_id": "doc-cz-batch-2026-11-24-10-stiznost-castecne-poskytnuti-informaci",
+      "target_id": "doc-cz-pcr-pp-2026-11-04-ppr-53675-9-cj-2026-990810",
+      "semantic": "PROCEDURAL_COMPLAINT",
+      "assertion_scope": "document identifies challenged handling/decision; no independent proof of receipt or legal outcome",
+      "evidence": [
+        {
+          "id": "doc-cz-batch-2026-11-24-10-stiznost-castecne-poskytnuti-informaci",
+          "url": "https://cannainsider.eu/documents/2026-11-06/10-stiznost-castecne-poskytnuti-informaci-verejna-kopie.pdf",
+          "sha256": "edc83689b1ef8d40e7f9c2bdf9549e1b6f0ae98a838ff57905c88699cb3e002e",
+          "page": 1,
+          "verbatim_quote": "NAPADENÉ Č. j. PPR-53675-9/ČJ-2026-990810, datované 4. 11. 2026",
+          "quote_normalization": "layout extraction whitespace only",
+          "both_hosts_exact": true
+        },
+        {
+          "id": "doc-cz-pcr-pp-2026-11-04-ppr-53675-9-cj-2026-990810",
+          "url": "https://cannainsider.eu/documents/2026-11-04/pcr-pp-2026-11-04-ppr-53675-9-cj-2026-990810-verejna-kopie.pdf",
+          "sha256": "631afe9170487479e1848547e350f7fce0a2bdc4491186bdbaadf57f30553983",
+          "page": 1,
+          "verbatim_quote": "Č. j. PPR-53675-9/ČJ-2026-990810 Praha 4. listopadu 2026",
+          "quote_normalization": "layout extraction whitespace only",
+          "both_hosts_exact": true
+        }
+      ],
+      "changes": [
+        {
+          "id": "doc-cz-batch-2026-11-24-10-stiznost-castecne-poskytnuti-informaci",
+          "field": "relations",
+          "before": [],
+          "append": {
+            "type": "reakce_na",
+            "target_id": "doc-cz-pcr-pp-2026-11-04-ppr-53675-9-cj-2026-990810"
+          }
+        },
+        {
+          "id": "doc-cz-pcr-pp-2026-11-04-ppr-53675-9-cj-2026-990810",
+          "field": "godot_relation_evidence_v1",
+          "before": [],
+          "append": {
+            "field": "remedy",
+            "related_id": "doc-cz-batch-2026-11-24-10-stiznost-castecne-poskytnuti-informaci",
+            "semantic": "PROCEDURAL_COMPLAINT",
+            "basis": "source_page_review",
+            "witness": {
+              "document_id": "doc-cz-batch-2026-11-24-10-stiznost-castecne-poskytnuti-informaci",
+              "pdf_sha256": "edc83689b1ef8d40e7f9c2bdf9549e1b6f0ae98a838ff57905c88699cb3e002e",
+              "page": 1
+            },
+            "other": {
+              "document_id": "doc-cz-pcr-pp-2026-11-04-ppr-53675-9-cj-2026-990810",
+              "pdf_sha256": "631afe9170487479e1848547e350f7fce0a2bdc4491186bdbaadf57f30553983"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "source_id": "doc-cz-dd-2026-07-14-slalom-11",
+      "target_id": "doc-cz-pcr-ku-2026-06-25-ku-4139-5-cj-2026-2305km",
+      "semantic": "REMEDY_SUPPLEMENT",
+      "assertion_scope": "document identifies challenged handling/decision; no independent proof of receipt or legal outcome",
+      "evidence": [
+        {
+          "id": "doc-cz-dd-2026-07-14-slalom-11",
+          "url": "https://cannainsider.eu/documents/justice-slalom/2026-07/11-podani-2026-07-14.pdf",
+          "sha256": "8ddb54a90616d00d589d456c8d1712c76541445fd5358bb87f6fb77f7b886cd0",
+          "page": 1,
+          "verbatim_quote": "při vyřízení žádosti o informace ze dne 27. května 2026 přípisem ze dne 25. června 2026, č. j. KU-4139-5/ČJ- 2026-2305KM",
+          "quote_normalization": "layout extraction whitespace only",
+          "both_hosts_exact": true
+        },
+        {
+          "id": "doc-cz-pcr-ku-2026-06-25-ku-4139-5-cj-2026-2305km",
+          "url": "https://cannainsider.eu/documents/report-27072026-008/06-ku-4139-5-2026-2305km-2026-06-25.pdf",
+          "sha256": "b75e4acb9149a5dfd12ee27652f37c53cfd4bde7a411abeeffdc506d3125f3b1",
+          "page": 1,
+          "verbatim_quote": "Č. j. KU-4139-5/ČJ-2026-2305KM Praha 25. června 2026",
+          "quote_normalization": "layout extraction whitespace only",
+          "both_hosts_exact": true
+        }
+      ],
+      "changes": [
+        {
+          "id": "doc-cz-dd-2026-07-14-slalom-11",
+          "field": "relations",
+          "before": [],
+          "append": {
+            "type": "reakce_na",
+            "target_id": "doc-cz-pcr-ku-2026-06-25-ku-4139-5-cj-2026-2305km"
+          }
+        },
+        {
+          "id": "doc-cz-pcr-ku-2026-06-25-ku-4139-5-cj-2026-2305km",
+          "field": "godot_relation_evidence_v1",
+          "before": [],
+          "append": {
+            "field": "remedy",
+            "related_id": "doc-cz-dd-2026-07-14-slalom-11",
+            "semantic": "REMEDY_SUPPLEMENT",
+            "basis": "source_page_review",
+            "witness": {
+              "document_id": "doc-cz-dd-2026-07-14-slalom-11",
+              "pdf_sha256": "8ddb54a90616d00d589d456c8d1712c76541445fd5358bb87f6fb77f7b886cd0",
+              "page": 1
+            },
+            "other": {
+              "document_id": "doc-cz-pcr-ku-2026-06-25-ku-4139-5-cj-2026-2305km",
+              "pdf_sha256": "b75e4acb9149a5dfd12ee27652f37c53cfd4bde7a411abeeffdc506d3125f3b1"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "held": [
+    {
+      "source_id": "doc-cz-2026-12-13-cak-dodatek-stiznosti-necinnost",
+      "target_id": "doc-cz-2026-12-02-cak-0014-vyzva",
+      "reason": "Page 1 recalls the response to invitation and requests review of overall procedure; direct challenge of the invitation itself not established. Documentary context only; no process edge."
+    }
+  ],
+  "unchanged_pdf_fields": 516,
+  "changed_rows": 8
+}
