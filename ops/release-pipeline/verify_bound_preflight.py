@@ -21,6 +21,8 @@ _A06_SUCCESSOR = ("5e4d873a9e6d381c24f83fb0ac254384c669e63be5bf1f69bd0893d9ea682
 
 _A09P1_SUCCESSOR = ("4ef7bdc0f7fc9c3b549a7291560d2d0570269dcb91f2176383f4f504522c395e", "e2bc640245cc8460465ffd742fdcb6c1a20b161e93d7f8b475640ae43eb68b2f")
 
+_IN71_SUCCESSOR = ('829a5c7439ac402efd22c14be14f69a2f7c9a30dffbef775efddb336cd7973ef', '02bc5e5f36eea51da1f60b24b7424828a2dff9f18ff3b149b4b47c17da112f6b')
+
 def check_receipt(receipt_raw, intake_raw, *, receipt_sha256, intake_sha256,
                   binding_raw, binding_sha256, config_sha256):
     exact(sha(receipt_raw), receipt_sha256, "authenticated structural receipt")
@@ -76,7 +78,7 @@ def check_receipt(receipt_raw, intake_raw, *, receipt_sha256, intake_sha256,
         exact(r["document_id"],"doc-cz-mk-2024-09-05-mk-69581-2024-socns","MK69581 document identity")
         if (b["module_sha256"], b["policy_sha256"]) not in {
             ("6b960e07220c298c664f64ba33cc4ae37707240b095004fcf4170b74d2622012", "447ef08ce5d06e54280b749a97364cfc566d7965b2003e3bec5ba0ea05027960"),
-            _A06_PREDECESSOR, _A06_SUCCESSOR, _A09P1_SUCCESSOR,
+            _A06_PREDECESSOR, _A06_SUCCESSOR, _A09P1_SUCCESSOR, _IN71_SUCCESSOR,
         }:
             raise ValueError("MK69581 exact module/policy mismatch")
         exact(r["revision_profile"],"single_revision","MK69581 revision")
@@ -104,7 +106,7 @@ def check_receipt(receipt_raw, intake_raw, *, receipt_sha256, intake_sha256,
         exact(r["candidate_size_bytes"], size, "MK annex size")
         exact(r["pages"], pages, "MK annex pages")
         exact(r["document_id"], document_id, "MK annex document identity")
-        if (b["module_sha256"], b["policy_sha256"]) not in {_A06_PREDECESSOR, _A06_SUCCESSOR, _A09P1_SUCCESSOR}:
+        if (b["module_sha256"], b["policy_sha256"]) not in {_A06_PREDECESSOR, _A06_SUCCESSOR, _A09P1_SUCCESSOR, _IN71_SUCCESSOR}:
             raise ValueError("MK annex exact module/policy mismatch")
         exact(r["revision_profile"], "single_revision", "MK annex revision")
         exact(r["qpdf_backend"], "qpdf_cli", "MK annex strict QPDF backend")
@@ -124,7 +126,7 @@ def check_receipt(receipt_raw, intake_raw, *, receipt_sha256, intake_sha256,
         exact(r["candidate_size_bytes"], 134654, "A06 size")
         exact(r["pages"], 2, "A06 pages")
         exact(r["document_id"], "doc-cz-dec25-a-06-90f2fa574bb8", "A06 document identity")
-        if (b["module_sha256"], b["policy_sha256"]) not in {_A06_SUCCESSOR,_A09P1_SUCCESSOR}: raise ValueError("A06 exact module/policy mismatch")
+        if (b["module_sha256"], b["policy_sha256"]) not in {_A06_SUCCESSOR,_A09P1_SUCCESSOR, _IN71_SUCCESSOR}: raise ValueError("A06 exact module/policy mismatch")
         exact(r["revision_profile"], "hybrid_xref_candidate", "A06 exact hybrid revision")
         exact(r["qpdf_backend"], "qpdf_cli", "A06 strict QPDF backend")
         expected = {"exact_a06_uri_profile": "exact_a06_hybrid_three_reviewed_mailto_v1",
@@ -143,7 +145,7 @@ def check_receipt(receipt_raw, intake_raw, *, receipt_sha256, intake_sha256,
         exact(r["candidate_size_bytes"],252583,"A09P1 size")
         exact(r["pages"],13,"A09P1 pages")
         exact(r["document_id"],"doc-cz-dec25-a-09-p1-f80be0b481ef","A09P1 document identity")
-        exact((b["module_sha256"],b["policy_sha256"]),_A09P1_SUCCESSOR,"A09P1 bound source/policy")
+        if (b["module_sha256"],b["policy_sha256"]) not in {_A09P1_SUCCESSOR,_IN71_SUCCESSOR}: raise ValueError("A09P1 bound source/policy mismatch")
         exact(r["revision_profile"],"single_revision","A09P1 strict revision")
         exact(r["qpdf_backend"],"qpdf_cli","A09P1 strict QPDF")
         expected={"exact_a09p1_orphan_uri_profile":"exact_a09p1_two_unreferenced_http_actions_v1",
@@ -156,7 +158,7 @@ def check_receipt(receipt_raw, intake_raw, *, receipt_sha256, intake_sha256,
         if "qpdf_exact_linearization_warning_reviewed" in r["checks"]: raise ValueError("A09P1 mixed exception markers")
     elif (r.get("revision_profile") == "single_revision_visible_bare_mailto_v1" or
           any(k.startswith("ordinary_mailto_") for k in nav)):
-        if (b["module_sha256"], b["policy_sha256"]) not in {_A06_SUCCESSOR,_A09P1_SUCCESSOR}: raise ValueError("ordinary mailto bound module/policy mismatch")
+        if (b["module_sha256"], b["policy_sha256"]) not in {_A06_SUCCESSOR,_A09P1_SUCCESSOR, _IN71_SUCCESSOR}: raise ValueError("ordinary mailto bound module/policy mismatch")
         exact(r["revision_profile"], "single_revision_visible_bare_mailto_v1", "ordinary mailto strict revision")
         exact(r["qpdf_backend"], "qpdf_cli", "ordinary mailto strict QPDF backend")
         expected = {"ordinary_mailto_profile": "single_revision_visible_bare_mailto_v1",
@@ -246,7 +248,7 @@ def check_receipt(receipt_raw, intake_raw, *, receipt_sha256, intake_sha256,
         exact(r["document_id"],"doc-cz-mv-2026-10-12-mv-127234-6-obp-2026","MV144 document")
         exact(r["candidate_size_bytes"],189582,"MV144 size")
         exact(r["pages"],1,"MV144 pages")
-        if (b["module_sha256"], b["policy_sha256"]) not in {_A06_PREDECESSOR, _A06_SUCCESSOR, _A09P1_SUCCESSOR}:
+        if (b["module_sha256"], b["policy_sha256"]) not in {_A06_PREDECESSOR, _A06_SUCCESSOR, _A09P1_SUCCESSOR, _IN71_SUCCESSOR}:
             raise ValueError("MV144 exact module/policy mismatch")
         exact(r["qpdf_backend"],"qpdf_cli","MV144 strict QPDF backend")
         expected={"exact_mv144_visible_signature_profile":"exact_mv144_visible_xref_stream_signature_v1",
@@ -258,6 +260,40 @@ def check_receipt(receipt_raw, intake_raw, *, receipt_sha256, intake_sha256,
         for k,v in expected.items(): exact(nav[k],v,k)
         if "qpdf_exact_linearization_warning_reviewed" in r["checks"]:
             raise ValueError("MV144 warning exception prohibited")
+    in71_marker=(r.get("revision_profile")=="exact_msp19_34_five_classic_visible_signature_v1"
+                or r["candidate_sha256"]=="26a94f103343a867e531b8de2466c8e39be21906dd298d966c1412d8ef74286e"
+                or any(k.startswith("in71_") or k in {"exact_in71_five_revision_profile","exact_in71_size_warning_profile"} for k in nav)
+                or "qpdf_exact_in71_historical_size_warnings_reviewed" in r["checks"])
+    in71_required={}
+    if in71_marker:
+        exact(r["revision_profile"],"exact_msp19_34_five_classic_visible_signature_v1","IN71 revision")
+        exact(r["candidate_sha256"],"26a94f103343a867e531b8de2466c8e39be21906dd298d966c1412d8ef74286e","IN71 exact identity")
+        exact(r["candidate_size_bytes"],473210,"IN71 size")
+        exact(r["document_id"],"doc-cz-msp-2026-12-07-msp-19-2026-odka-roz-34","IN71 exact document ID")
+        exact(r["pages"],8,"IN71 pages")
+        exact((b["module_sha256"],b["policy_sha256"]),_IN71_SUCCESSOR,"IN71 exact paired binding")
+        exact(r["qpdf_backend"],"qpdf_cli","IN71 protected native backend")
+        exact(set(r["checks"]), required | {"qpdf_exact_in71_historical_size_warnings_reviewed"},"IN71 exact check set")
+        expected={"exact_in71_five_revision_profile":"exact_msp19_34_five_classic_visible_signature_v1",
+                  "exact_in71_size_warning_profile":"exact_two_in71_immutable_prefix_size_warnings_v1",
+                  "in71_native_prefix_count":5,"in71_strict_native_prefix_count":3,
+                  "in71_warning_prefix_count":2,"in71_warning_native_command_count":8,
+                  "in71_final_qpdf_exit_code":0,"in71_final_qpdf_strict_pass":True,"in71_all_prefixes_strict_pass":False,
+                  "in71_exact_warning_prefixes":[
+                    {"prefix_bytes":359818,"prefix_sha256":"0eacdead00df0e68215b5774ab4d55176138bcc637468ea384d859e2e305b65b","qpdf_exit_code":3,"reported_size":105,"highest_indexed":103,"warning_count":1},
+                    {"prefix_bytes":370444,"prefix_sha256":"8f520b0c7bd8f910d347f1afee5fe31166a209868954e1678d83778f75fb087b","qpdf_exit_code":3,"reported_size":112,"highest_indexed":110,"warning_count":1}],
+                  "in71_verified_absent_xref_count":3,
+                  "in71_usage_rights_signature_xref":112,"in71_document_signature_xref":114,
+                  "in71_usage_rights_trust_review_required":True,
+                  "https_links":0,"outline_entries":1,"signature_widgets":2,
+                  "uri_context_review_required":False,"signature_trust_review_required":True,
+                  "raw_pdf_action_checks_completed":True,"raw_pdf_action_checks":8,"raw_pdf_references":124,
+                  "signature_fields":2,"signed_values":1,
+                  "signature_objects":[{"xref":112,"byte_range":[0,380422,392654,556],"covers_document_end":False},
+                                       {"xref":114,"byte_range":[0,403811,436581,36629],"covers_document_end":True}]}
+        exact(set(nav),set(expected),"IN71 exact navigation fields")
+        for k,v in expected.items(): exact(nav[k],v,k)
+        in71_required={k:nav[k] for k in ("in71_all_prefixes_strict_pass","in71_final_qpdf_strict_pass","in71_exact_warning_prefixes","in71_usage_rights_trust_review_required")}
     c2pa_marker = (r.get("revision_profile")=="exact_out49_c2pa_append_v1" or
                    r["candidate_sha256"]=="ff64c35f15aaebf60ab7f2df236ee6ac907bff4ef747f8936d74544168e1055c" or
                    any(k.startswith(("verified_c2pa_","c2pa_")) for k in nav))
@@ -300,6 +336,7 @@ def check_receipt(receipt_raw, intake_raw, *, receipt_sha256, intake_sha256,
                 "qpdf_linearization_warning_sha256":nav["qpdf_linearization_warning_sha256"]}
                if r.get("revision_profile")=="exact_adobe_linearized_signed_hint_warning_v1" else {}),
             **c2pa_required,
+            **in71_required,
             "contextual_review_required":True,"production_ready":False,
             "publication_authorized":False,"published":False}
 

@@ -2336,6 +2336,187 @@ def c2pa_check_attachments(inventory):
         'streams':{'/F':{'checksum':None,'creationdate':None,'mimetype':'application/c2pa','modificationdate':None}}}},
         'exact C2PA QPDF attachment disagreement')
 
+
+# Individually pinned IN71; only exact original, five sealed native revisions; three strict, two exact historical warnings.
+IN71_PROFILE = "exact_msp19_34_five_classic_visible_signature_v1"
+IN71_SHA = "26a94f103343a867e531b8de2466c8e39be21906dd298d966c1412d8ef74286e"
+IN71_REVISIONS = (
+    (349961, 347721, '3fbef812fae79a29e7618a9a679606f6b038fb62335544d62886ce1795e0b063', '8819e909b2f9977ce75b98e57b0122ee95be3a9f90fded54f268cc88455ccc5b', (4,), 104, 892236, 102),
+    (359818, 359607, '0eacdead00df0e68215b5774ab4d55176138bcc637468ea384d859e2e305b65b', '1c0c58dc94639a65a39e19b75d9f82316cacb27a8a4b2748e6f983d4e53018f7', (4,), 104, 894774, 102),
+    (370444, 370087, '8f520b0c7bd8f910d347f1afee5fe31166a209868954e1678d83778f75fb087b', '30177e2ee80c3b709b45c93ff42f614a2627597e583497b86cc11c5daba5438c', (4,104), 111, 894774, 108),
+    (393210, 392932, '7df4fa51c95d41bc62e6e72a4c638b798ec0bb49de552ff4d3c377d50ecb7bc4', '5349755a1c440568b2512521174ed4d92a5bb10c239faeb4ac1eecfa8d0bb832', (4,104,111), 114, 894774, 110),
+    (473210, 472576, IN71_SHA, '477aaf5475eaec7e2da32d48e02e8f13cd2981bb0f5ff7c696cfbee50011b53d', (4,104,111), 128, 1151834, 124),
+)
+IN71_SIGS = [{"xref":112,"byte_range":[0,380422,392654,556],"covers_document_end":False},
+            {"xref":114,"byte_range":[0,403811,436581,36629],"covers_document_end":True}]
+
+def in71_exact_revision_proof(raw, profile):
+    # A pinned graph is an integrity proof, not a certificate trust proof.
+    require(sha(raw)==IN71_SHA and len(raw)==473210, 'IN71 exact identity')
+    boundaries=list(re.finditer(rb'(?:\A|(?<=[\r\n]))startxref[ \t]*[\r\n]+[ \t]*(\d+)[ \t]*[\r\n]+%%EOF[ \t]*(?:\r\n|\r|\n|\Z)',raw))
+    require([(m.end(),int(m.group(1))) for m in boundaries]==[(r[0],r[1]) for r in IN71_REVISIONS], 'IN71 exact revision boundaries')
+    earlier=None;previous_xref=None;proof=[]
+    try:
+        for ordinal,(end,off,prefix_sha,graph_sha,absent,n,decoded_bytes,refs) in enumerate(IN71_REVISIONS):
+            prefix=raw[:end]
+            require(sha(prefix)==prefix_sha and prefix[off:off+4]==b'xref','IN71 exact prefix/classic xref')
+            reader=PdfReader(io.BytesIO(prefix),strict=True)
+            doc=fitz.open(stream=prefix,filetype='pdf')
+            try:
+                require(not reader.is_encrypted and not doc.is_encrypted and not doc.is_repaired
+                        and len(reader.pages)==len(doc)==8<=profile["max_pages"]
+                        and doc.xref_length()==n<=profile["max_objects"], 'IN71 parser/page/object disagreement')
+                require(doc.xref_get_key(-1,'Prev')==(('null','null') if previous_xref is None else ('int',str(previous_xref))),'IN71 exact Prev')
+                require(not doc.embfile_count() and not doc.get_ocgs(), 'IN71 embedded/optional content')
+                offsets=reader.xref.get(0,{})
+                require(not reader.xref_objStm and set(offsets)==set(range(1,n))-set(absent)
+                        and len(offsets)==refs and sha(json.dumps(offsets,sort_keys=True,separators=(',',':')).encode())==IN71_OFFSET_MAP_SHA[end],'IN71 independent strict sparse xref')
+                # Only three fixed slots may be absent, and only if strict
+                # pypdf and the pinned prefix agree. Native QPDF must agree later.
+                graph={};total=0
+                for i in range(1,n):
+                    if i in absent:
+                        try:o=doc.xref_object(i,compressed=True)
+                        except RuntimeError:o='null'
+                        require(o in ('','null'),'IN71 absent slot became an object')
+                        continue
+                    o=doc.xref_object(i,compressed=True);require(o and o!='null','IN71 indexed object missing')
+                    keys=set(doc.xref_get_keys(i)) if o.lstrip().startswith("<<") else set()
+                    names={re.sub(r'#([0-9A-Fa-f]{2})',lambda m:chr(int(m.group(1),16)),v)
+                           for v in re.findall(r'/([^\s/<>()\[\]{}%]+)',o)}
+                    require(not (keys & ACTIVE_KEYS) and not (names & ACTIVE_KEYS)
+                            and not ({'/'+v for v in names}&ACTIVE_VALUES),'IN71 historical active object')
+                    st=doc.xref_stream_raw(i) if doc.xref_is_stream(i) else b''
+                    de=doc.xref_stream(i) if doc.xref_is_stream(i) else b''
+                    total+=len(de);require(total<=profile["max_decoded_bytes"],'IN71 decoded budget')
+                    graph[i]={"dict_sha256":sha(o.encode()),"raw_stream_sha256":sha(st),"decoded_sha256":sha(de),
+                              "type":doc.xref_get_key(i,'Type')[1],"subtype":doc.xref_get_key(i,'Subtype')[1],
+                              "raw_size":len(st),"decoded_size":len(de)}
+                require(total==decoded_bytes and sha(json.dumps(graph,sort_keys=True,separators=(',',':'),ensure_ascii=False).encode())==graph_sha,'IN71 exact graph/streams')
+                require(check_raw_pdf_actions(reader,profile["max_objects"])=={"raw_pdf_action_checks_completed":True,"raw_pdf_action_checks":8,"raw_pdf_references":refs},'IN71 historical actions')
+                nav=check_navigation(doc)
+                require(nav=={"https_links":0,"outline_entries":1,"signature_widgets":[0,0,1,1,2][ordinal],
+                              "uri_context_review_required":False,"signature_trust_review_required":ordinal>=2},'IN71 historical navigation')
+                form=reader.trailer['/Root'].get('/AcroForm')
+                require((form is None and ordinal<2) or (form is not None and
+                        check_signature_fields(form,len(prefix))=={"signature_fields":[0,0,1,1,2][ordinal],"signed_values":int(ordinal==4)}),'IN71 historical signature fields')
+                sigs=signature_inventory(doc,len(prefix),verified_absent=absent)
+                expect=[] if ordinal<3 else ([{**IN71_SIGS[0],"covers_document_end":True}] if ordinal==3 else IN71_SIGS)
+                require(sigs==expect,'IN71 exact signature ranges')
+                if ordinal>=3:
+                    perms=reader.trailer['/Root']['/Perms'];require(set(perms)=={'/UR3'} and signed_xref_ref(perms.raw_get('/UR3'))==112,'IN71 Adobe usage-rights binding')
+                    sig=perms['/UR3'];require(str(sig['/SubFilter'])=='/adbe.pkcs7.detached','IN71 usage-rights signature kind')
+                if ordinal==4:
+                    finalform=reader.trailer['/Root']['/AcroForm'];fields=[a.get_object() for a in finalform['/Fields']]
+                    vals=[signed_xref_ref(v.raw_get('/V')) for v in fields if '/V' in v and isinstance(v.raw_get('/V'),IndirectObject)]
+                    require(vals==[114],'IN71 actual signer distinct from UR3')
+                    require(str(fields[-1]['/V']['/SubFilter'])=='/adbe.pkcs7.detached','IN71 actual signer kind')
+                for i,p in enumerate(doc):
+                    require(not list(p.annots() or []) and 0<p.rect.width<=10000 and 0<p.rect.height<=10000
+                            and p.rect.width*p.rect.height<=20000000,'IN71 page bounds/annotation')
+                    if earlier is None:continue
+                    a=earlier[i];require(a.rect==p.rect and a.rotation==p.rotation,'IN71 historical page geometry')
+                    require(a.get_pixmap(annots=False,alpha=False).samples==p.get_pixmap(annots=False,alpha=False).samples,'IN71 underlying page changed')
+                    x=a.get_pixmap(alpha=False);y=p.get_pixmap(alpha=False)
+                    if ordinal!=4 or i!=7:
+                        require(x.samples==y.samples and a.get_text()==p.get_text(),'IN71 historical rendered page changed')
+                    else:
+                        w=list(p.widgets() or []);require(len(w)==1 and w[0].xref==121 and w[0].field_type_string=='Signature','IN71 visible widget')
+                        rect=w[0].rect;require(rect==fitz.Rect(330,713.9199829101562,519,776.9199829101562),'IN71 exact visible widget rectangle')
+                        require(set(a.get_pixmap(clip=rect,alpha=False).samples)=={255},'IN71 prior widget region not white')
+                        ox,oy,ex,ey=rect.irect;old=x.samples;new=y.samples;nchanged=0
+                        for py in range(x.height):
+                            start=py*x.width*3;stop=start+x.width*3
+                            if oy<=py<ey:
+                                left=start+ox*3;right=start+ex*3
+                                require(old[start:left]==new[start:left] and old[right:stop]==new[right:stop],'IN71 pixels outside widget')
+                                nchanged+=sum(old[q:q+3]!=new[q:q+3] for q in range(left,right,3))
+                            else:require(old[start:stop]==new[start:stop],'IN71 pixels outside widget')
+                        require(nchanged==3932,'IN71 exact visible delta')
+                        old_words={(v[:4],v[4]) for v in a.get_text('words')}
+                        new_words={(v[:4],v[4]) for v in p.get_text('words')}
+                        require(old_words<=new_words and all(rect.contains(fitz.Rect(v[0])) for v in new_words-old_words),'IN71 signature text outside widget')
+                proof.append((end,dict(offsets),tuple(absent)))
+                previous_xref=off
+            except BaseException:doc.close();raise
+            if earlier is not None:earlier.close()
+            earlier=doc
+    finally:
+        if earlier is not None:earlier.close()
+    return proof
+
+# Exactly the two immutable intermediate prefixes with one independently
+# verified classic trailer Size warning each. Final and every other prefix
+# remain strict exit 0 without stderr. Never use as general warning adapter.
+IN71_WARNING_PREFIXES = {359818:(105,103),370444:(112,110)}
+IN71_OFFSET_MAP_SHA={
+  349961:'f3cbd4ad2f2802aa4cb3b379857d8ecab4ad445217ee11fb2607598fc1cc21e3',
+  359818:'dbe5e6f1e74a0d490f7cfe3d68987694d52f51638e610d8b7a1deaeeaf08fd10',
+  370444:'90bae5ada93fd4a1600ba7352a5be67c3d6cf210e6d2aa5a0dd907fa9af6b82f',
+  393210:'b72d03bea94e5f76d87c44806881cc103ffdac70cab79395139e58d8c0193e01',
+  473210:'4cfcf17e7527c40364f31b7f16dc44b1a3e291385ba86657aeb960bb11fec66f'}
+IN71_WARNING_PREFIX_ROWS = [
+    {"prefix_bytes":359818,"prefix_sha256":IN71_REVISIONS[1][2],"qpdf_exit_code":3,
+     "reported_size":105,"highest_indexed":103,"warning_count":1},
+    {"prefix_bytes":370444,"prefix_sha256":IN71_REVISIONS[2][2],"qpdf_exit_code":3,
+     "reported_size":112,"highest_indexed":110,"warning_count":1},
+]
+
+def in71_qpdf_result(code,stdout,stderr,path,end,offsets):
+    match=[r for r in IN71_REVISIONS if r[0]==end]
+    require(len(match)==1 and sha(Path(path).read_bytes())==match[0][2]
+            and set(offsets)==set(range(1,match[0][5]))-set(match[0][4])
+            and sha(json.dumps(offsets,sort_keys=True,separators=(',',':')).encode())==IN71_OFFSET_MAP_SHA[end],
+            'IN71 QPDF result exact prefix or inventory identity')
+    if end not in IN71_WARNING_PREFIXES:
+        require(code==0 and not stderr.strip(),'IN71 strict QPDF rejected or warned')
+        return stdout
+    reported,highest=IN71_WARNING_PREFIXES[end]
+    require(max(offsets)==highest and reported==highest+2,'IN71 expected sparse Size warning inventory')
+    expected=(f"WARNING: {path}: reported number of objects ({reported}) is not one plus the highest object number ({highest})\n"
+              "qpdf: operation succeeded with warnings\n").encode()
+    require(code==3 and stderr==expected,'IN71 unexpected exact prefix diagnostic')
+    return stdout
+
+def in71_native_proof(raw, proof, seals):
+    import fcntl
+    require(sha(raw)==IN71_SHA and len(proof)==5,'IN71 native proof exact identity')
+    checked=[]
+    for end,offsets,absent in proof:
+        fd=os.memfd_create('cannainsider-in71-prefix',os.MFD_ALLOW_SEALING|getattr(os,'MFD_CLOEXEC',0))
+        try:
+            with os.fdopen(os.dup(fd),'wb') as f:f.write(raw[:end])
+            fcntl.fcntl(fd,getattr(fcntl,'F_ADD_SEALS',1033),seals)
+            require(fcntl.fcntl(fd,getattr(fcntl,'F_GET_SEALS',1034))&seals==seals,'IN71 prefix not sealed')
+            path=f'/proc/{os.getpid()}/fd/{fd}'
+            require(Path(path).read_bytes()==raw[:end],'IN71 sealed bytes mismatch')
+            # Same bounded runner as ordinary QPDF. A warning is not a strict
+            # PASS, and the exact message is admitted only after graph proof.
+            def invoke(args):
+                return in71_qpdf_result(*run_bounded(['qpdf',*args,path],timeout=30,
+                    stdout_limit=16*1024*1024,stderr_limit=1024*1024),path,end,offsets)
+            invoke(['--check'])
+            rows={}
+            for line in invoke(['--show-xref']).decode('ascii').splitlines():
+                m=re.fullmatch(r'(\d+)/0: uncompressed; offset = (\d+)',line)
+                require(m is not None,'IN71 unexpected QPDF xref row')
+                i,offset=map(int,m.groups());require(i not in rows,'IN71 duplicate QPDF row');rows[i]=offset
+            require(rows==offsets and not set(rows)&set(absent),'IN71 native strict xref mismatch')
+            require(invoke(['--show-npages']).strip()==b'8','IN71 native prefix page count')
+            inv=json.loads(invoke(['--json','--json-key=attachments']))
+            require(inv.get('version')==2 and inv.get('attachments')=={},'IN71 native prefix attachments')
+            checked.append(end)
+        finally:os.close(fd)
+    require(checked==[r[0] for r in IN71_REVISIONS],'IN71 native checked exact revision set')
+    return {"in71_native_prefix_count":5,"in71_strict_native_prefix_count":3,
+            "in71_exact_warning_prefixes":IN71_WARNING_PREFIX_ROWS,
+            "in71_warning_prefix_count":2,"in71_warning_native_command_count":8,
+            "in71_final_qpdf_exit_code":0,"in71_final_qpdf_strict_pass":True,
+            "in71_all_prefixes_strict_pass":False}
+
+
+
+
 def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
                       policy_sha, policy_path=POLICY, qpdf_library=None,
                       development_without_poppler=False, publisher_poppler_free=False):
@@ -2383,10 +2564,20 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
         and MV144_PROFILE in profile.get('revision_profiles',[]))
     if expected_sha==MV144_SHA:
         require(mv144_enabled and declared_pages==1,'MV144 exact profile not authorized by bound policy')
+    in71_enabled=(publisher_poppler_free and expected_sha==IN71_SHA
+        and profile.get('exact_in71_five_revision_profile')==IN71_PROFILE
+        and profile.get('exact_in71_size_warning_profile')=='exact_two_in71_immutable_prefix_size_warnings_v1'
+        and IN71_PROFILE in profile.get('revision_profiles',[]))
+    if expected_sha==IN71_SHA:
+        require(in71_enabled and declared_pages==8,'IN71 exact policy not authorized')
     try:
+        if in71_enabled: raise ValueError('IN71 exact profile')
         revision_profile, prefix = revision_envelope(raw)
     except ValueError:
-        if linearized_enabled:
+        if in71_enabled:
+            prefix=raw[:IN71_REVISIONS[-2][0]]
+            revision_profile=IN71_PROFILE
+        elif linearized_enabled:
             prefix=None
             revision_profile=LINEARIZED_SIGNED_PROFILE
         elif classic_enabled:
@@ -2444,7 +2635,13 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
         require(prefix is not None or '/Prev' not in reader.trailer,
                 'unexpected incremental PDF')
         signed_proof=None; classic_proof=None; linearized_proof=None
-        if revision_profile==LINEARIZED_SIGNED_PROFILE:
+        in71_proof=None; in71_native=None
+        if in71_enabled:
+            require(Path(path).read_bytes()==raw and revision_profile==IN71_PROFILE,'IN71 sealed exact identity')
+            in71_proof=in71_exact_revision_proof(raw,profile)
+            in71_native=in71_native_proof(raw,in71_proof,seals)
+            qpdf_backend='qpdf_cli'
+        elif revision_profile==LINEARIZED_SIGNED_PROFILE:
             linearized_proof=exact_linearized_signed_validate(raw,path,reader)
             qpdf_backend=exact_linearized_qpdf(path,linearized_proof)
         elif revision_profile=='exact_itext_visible_classic_signature_v1':
@@ -2503,7 +2700,7 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
             raw_action_info = check_raw_pdf_actions(
                 reader, profile['max_objects'],allow_reviewed_legacy_uris=revision_profile=='signed_visible_in20_xref_candidate', allow_mk69581_uri=mk69581_enabled, allow_mk_annex_uri=mk_annex_uri_enabled, allow_a06_uri=a06_uri_enabled, allow_ordinary_mailto=ordinary_mailto_enabled, verified_classic_proof=classic_proof, exact_a09p1_raw=raw if a09p1_enabled else None
             )
-            if prefix is not None and signed_proof is None and classic_proof is None:
+            if prefix is not None and signed_proof is None and classic_proof is None and in71_proof is None:
                 compare_hybrid_prefix(prefix, doc)
                 if a06_uri_enabled:
                     # The prior classic trailer intentionally lacks XRefStm;
@@ -2528,7 +2725,7 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
                         and len(doc.get_toc())==0 and raw_action_info["raw_pdf_references"]==85
                         and raw_action_info["raw_pdf_action_checks"]==4,
                         "A09P1 native/raw detached URI identity")
-            signature_objects = signature_inventory(doc, len(raw), verified_absent=classic_proof['verified_absent'] if classic_proof else ())
+            signature_objects = signature_inventory(doc, len(raw), verified_absent=classic_proof['verified_absent'] if classic_proof else (in71_proof[-1][2] if in71_proof else ()))
             if mk69581_enabled:
                 require(form is None and not signature_objects and navigation["signature_widgets"]==0 and navigation.get("reviewed_legacy_uri_links")==1 and navigation["https_links"]==0 and navigation["uri_context_review_required"] is True, "MK69581 exact navigation/signature mismatch")
             if mk_annex_uri_enabled:
@@ -2568,7 +2765,7 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
             # Textual values, metadata, all visible pages and image content are
             # still reviewed in context privately by the publisher.
             for i in range(1, doc.xref_length()):
-                if classic_proof and i in classic_proof['verified_absent']: continue
+                if (classic_proof and i in classic_proof['verified_absent']) or (in71_proof and i in in71_proof[-1][2]): continue
                 obj = doc.xref_object(i, compressed=False)
                 if not obj or obj == 'null': continue
                 keys = set(doc.xref_get_keys(i)) if obj.lstrip().startswith('<<') else set()
@@ -2608,7 +2805,7 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
                 require(bool(text.strip()) == bool(text_pages), 'text extraction disagreement')
                 crosscheck = 'poppler_text_and_structure'
             require(sha(Path(path).read_bytes()) == expected_sha, 'sealed bytes differ')
-            return {'schema':'cannainsider-cloud-simple-pdf-preflight-v1','status':'development_preflight_completed','candidate_sha256':expected_sha,'candidate_size_bytes':len(raw),'qpdf_backend':qpdf_backend,'policy_sha256':policy_sha,'pages':pages,'decoded_streams':streams,'metadata_streams':metadata_streams,'decoded_bytes':total_decoded,'text_pages':text_pages,'revision_profile':ORDINARY_MAILTO_PROFILE if ordinary_mailto_enabled else revision_profile,'checks':['qpdf_check','pypdf_strict','pymupdf_no_repair',crosscheck,'sealed_exact_bytes']+(['qpdf_exact_linearization_warning_reviewed'] if linearized_proof else []),'navigation':{
+            return {'schema':'cannainsider-cloud-simple-pdf-preflight-v1','status':'development_preflight_completed','candidate_sha256':expected_sha,'candidate_size_bytes':len(raw),'qpdf_backend':qpdf_backend,'policy_sha256':policy_sha,'pages':pages,'decoded_streams':streams,'metadata_streams':metadata_streams,'decoded_bytes':total_decoded,'text_pages':text_pages,'revision_profile':ORDINARY_MAILTO_PROFILE if ordinary_mailto_enabled else revision_profile,'checks':['qpdf_check','pypdf_strict','pymupdf_no_repair',crosscheck,'sealed_exact_bytes']+(['qpdf_exact_linearization_warning_reviewed'] if linearized_proof else [])+(['qpdf_exact_in71_historical_size_warnings_reviewed'] if in71_enabled else []),'navigation':{
                 **navigation,
                 **({'exact_mk69581_uri_profile':MK69581_URI_PROFILE} if mk69581_enabled else {}),
                 **({'exact_mk_annex_uri_profile':MK_ANNEX_URI_PROFILE} if mk_annex_uri_enabled else {}),
@@ -2617,6 +2814,9 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
                 **({'ordinary_mailto_profile':ORDINARY_MAILTO_PROFILE} if ordinary_mailto_enabled else {}),
 
                 **({'exact_mv144_visible_signature_profile':MV144_PROFILE} if mv144_enabled else {}),
+                **({'exact_in71_five_revision_profile':IN71_PROFILE,'exact_in71_size_warning_profile':'exact_two_in71_immutable_prefix_size_warnings_v1',**in71_native,
+                    'in71_verified_absent_xref_count':3,'in71_usage_rights_signature_xref':112,
+                    'in71_document_signature_xref':114,'in71_usage_rights_trust_review_required':True} if in71_enabled else {}),
                 **({'reviewed_horizontal_rule_overlap_pixels':signed_proof['reviewed_horizontal_rule_overlap_pixels']}
                    if revision_profile=='signed_visible_in20_xref_candidate' else {}),
                 **({'verified_classic_internal_destination':True,'verified_classic_absent_xref_count':len(classic_proof['verified_absent'])} if classic_proof else {}),
