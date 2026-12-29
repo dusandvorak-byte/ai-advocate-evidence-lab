@@ -1,0 +1,258 @@
+{
+  "MK-context": {
+    "kind": "relation",
+    "code": "context_related_document",
+    "source": {
+      "kind": "document",
+      "record_id": "doc-cz-2026-11-27-mk-74550-2026-socns",
+      "page_from": 1,
+      "page_to": 2
+    },
+    "target": {
+      "kind": "document",
+      "record_id": "doc-cz-2026-11-26-mk-73952-2026-socns",
+      "page_from": 1,
+      "page_to": 6
+    },
+    "raw_edge": "souvisi",
+    "witnesses": {
+      "mk-own": {
+        "record_id": "doc-cz-2026-11-27-mk-74550-2026-socns",
+        "role": "own_identity",
+        "page": 1,
+        "quote_sha256": "e5723c2dc806b5a4faff9e2aa73a302d0031203955f19cc5b793f3abceb55578"
+      },
+      "mk-date": {
+        "record_id": "doc-cz-2026-11-27-mk-74550-2026-socns",
+        "role": "displayed_document_date",
+        "page": 2,
+        "quote_sha256": "10e720b73938c943e42fc506f55f292d8c76c424d3e38cd325206dbddc465581"
+      },
+      "mk-context": {
+        "record_id": "doc-cz-2026-11-27-mk-74550-2026-socns",
+        "role": "explicit_context_scope",
+        "page": 1,
+        "quote_sha256": "e7b6059557f4acf80445949eeb859489aa8f8652a6ff474271fc420d00c4ad03"
+      },
+      "mk-target-own": {
+        "record_id": "doc-cz-2026-11-26-mk-73952-2026-socns",
+        "role": "target_own_identity",
+        "page": 1,
+        "quote_sha256": "f728e57dbe00bc55ebbcb4e930840f375a8a0eeb29143c72dffbcdc3408812c6"
+      },
+      "mk-target-role": {
+        "record_id": "doc-cz-2026-11-26-mk-73952-2026-socns",
+        "role": "target_role",
+        "page": 1,
+        "quote_sha256": "1224de9f1dda8436db430be4a1614ed724b778c50c0a6dabc58fd271717e288e"
+      },
+      "mk-target-context": {
+        "record_id": "doc-cz-2026-11-26-mk-73952-2026-socns",
+        "role": "target_context",
+        "page": 4,
+        "quote_sha256": "89c5d3e65ff445a8b4eaab3ac8bd4c4bca7d71a0b64472e7e92288f46ed94d88"
+      },
+      "mk-target-date": {
+        "record_id": "doc-cz-2026-11-26-mk-73952-2026-socns",
+        "role": "target_displayed_document_date",
+        "page": 6,
+        "quote_sha256": "8b889ec9cb40808f9367d4575f6acb821918532522d438a7f249f3ee5508b462"
+      }
+    }
+  },
+  "MK-purpose": {
+    "kind": "purpose",
+    "code": "infoResponse:information_provision",
+    "source": {
+      "kind": "document",
+      "record_id": "doc-cz-2026-11-27-mk-74550-2026-socns",
+      "page_from": 1,
+      "page_to": 2
+    },
+    "target": null,
+    "raw_edge": null,
+    "witnesses": {
+      "mk-own": {
+        "record_id": "doc-cz-2026-11-27-mk-74550-2026-socns",
+        "role": "own_identity",
+        "page": 1,
+        "quote_sha256": "e5723c2dc806b5a4faff9e2aa73a302d0031203955f19cc5b793f3abceb55578"
+      },
+      "mk-date": {
+        "record_id": "doc-cz-2026-11-27-mk-74550-2026-socns",
+        "role": "displayed_document_date",
+        "page": 2,
+        "quote_sha256": "10e720b73938c943e42fc506f55f292d8c76c424d3e38cd325206dbddc465581"
+      },
+      "mk-purpose": {
+        "record_id": "doc-cz-2026-11-27-mk-74550-2026-socns",
+        "role": "explicit_purpose_span",
+        "page": 1,
+        "quote_sha256": "f1e0c95905a5071657098ebe83f7a1a4aab4bfd3870e18398d8cfa7593507469"
+      }
+    }
+  },
+  "NSZ-remedy": {
+    "kind": "relation",
+    "code": "challenges",
+    "source": {
+      "kind": "document",
+      "record_id": "doc-cz-2026-11-18-uoou-nsz-sin-55-2026-51-odvolani",
+      "page_from": 1,
+      "page_to": 3
+    },
+    "target": {
+      "kind": "document",
+      "record_id": "doc-cz-2026-11-29-selected-nsz-sin55-51",
+      "page_from": 1,
+      "page_to": 17
+    },
+    "raw_edge": "reakce_na",
+    "witnesses": {
+      "nsz-own": {
+        "record_id": "doc-cz-2026-11-18-uoou-nsz-sin-55-2026-51-odvolani",
+        "role": "own_identity",
+        "page": 1,
+        "quote_sha256": "2e41f81946ca336817217c1e704adb87f53395815f5bf2a6f132a8a8d7451a93"
+      },
+      "nsz-date": {
+        "record_id": "doc-cz-2026-11-18-uoou-nsz-sin-55-2026-51-odvolani",
+        "role": "displayed_document_date",
+        "page": 1,
+        "quote_sha256": "74ada1121b6b55c36f04df7c006ce9569c6ccc1938fd39b0e6e1c90f7f5a8b0c"
+      },
+      "nsz-challenge": {
+        "record_id": "doc-cz-2026-11-18-uoou-nsz-sin-55-2026-51-odvolani",
+        "role": "explicit_challenged_act",
+        "page": 1,
+        "quote_sha256": "805398263db036290d12407b507887bf5936c33b8369f05354d9d0a9112d0aed"
+      },
+      "nsz-remedy": {
+        "record_id": "doc-cz-2026-11-18-uoou-nsz-sin-55-2026-51-odvolani",
+        "role": "formal_remedy_scope",
+        "page": 3,
+        "quote_sha256": "3167c349f110514bccf10f38475aec927d60ef41df62c114649fcb8c5f4b7589"
+      },
+      "nsz-target-own": {
+        "record_id": "doc-cz-2026-11-29-selected-nsz-sin55-51",
+        "role": "target_own_identity",
+        "page": 1,
+        "quote_sha256": "72995ff690f9774c62f2dc2ab6bd120ece8cbe4de07d4788a0f80bfbf80ad2d6"
+      },
+      "nsz-target-date": {
+        "record_id": "doc-cz-2026-11-29-selected-nsz-sin55-51",
+        "role": "target_displayed_document_date",
+        "page": 17,
+        "quote_sha256": "bbcf312a594d2f0ef7d0e011ff2ca9c9d58db7f2c4147adb54ad6d2e692b3b84"
+      }
+    }
+  },
+  "NSZ-genre": {
+    "kind": "document_classification",
+    "code": "information_refusal_appeal",
+    "source": {
+      "kind": "document",
+      "record_id": "doc-cz-2026-11-18-uoou-nsz-sin-55-2026-51-odvolani",
+      "page_from": 1,
+      "page_to": 3
+    },
+    "target": null,
+    "raw_edge": null,
+    "witnesses": {
+      "nsz-own": {
+        "record_id": "doc-cz-2026-11-18-uoou-nsz-sin-55-2026-51-odvolani",
+        "role": "own_identity",
+        "page": 1,
+        "quote_sha256": "2e41f81946ca336817217c1e704adb87f53395815f5bf2a6f132a8a8d7451a93"
+      },
+      "nsz-date": {
+        "record_id": "doc-cz-2026-11-18-uoou-nsz-sin-55-2026-51-odvolani",
+        "role": "displayed_document_date",
+        "page": 1,
+        "quote_sha256": "74ada1121b6b55c36f04df7c006ce9569c6ccc1938fd39b0e6e1c90f7f5a8b0c"
+      },
+      "nsz-challenge": {
+        "record_id": "doc-cz-2026-11-18-uoou-nsz-sin-55-2026-51-odvolani",
+        "role": "explicit_challenged_act",
+        "page": 1,
+        "quote_sha256": "805398263db036290d12407b507887bf5936c33b8369f05354d9d0a9112d0aed"
+      },
+      "nsz-remedy": {
+        "record_id": "doc-cz-2026-11-18-uoou-nsz-sin-55-2026-51-odvolani",
+        "role": "formal_remedy_scope",
+        "page": 3,
+        "quote_sha256": "3167c349f110514bccf10f38475aec927d60ef41df62c114649fcb8c5f4b7589"
+      }
+    }
+  },
+  "OS3104-genre": {
+    "kind": "document_classification",
+    "code": "procedural_request_notice",
+    "source": {
+      "kind": "document",
+      "record_id": "doc-cz-2026-12-11-os-pro-3104-nutna-obhajoba",
+      "page_from": 1,
+      "page_to": 1
+    },
+    "target": null,
+    "raw_edge": null,
+    "witnesses": {
+      "notice-own": {
+        "record_id": "doc-cz-2026-12-11-os-pro-3104-nutna-obhajoba",
+        "role": "own_identity",
+        "page": 1,
+        "quote_sha256": "175a5443aaa3f3f3b9d678fd104bfd2c8c68accfd35de57a770fa7956623adac"
+      },
+      "notice-date": {
+        "record_id": "doc-cz-2026-12-11-os-pro-3104-nutna-obhajoba",
+        "role": "displayed_document_date",
+        "page": 1,
+        "quote_sha256": "c65686dfa984c2c987e64cfcb6627b2061f61479df44c8dc393b30f83239dc57"
+      },
+      "notice-meaning": {
+        "record_id": "doc-cz-2026-12-11-os-pro-3104-nutna-obhajoba",
+        "role": "explicit_procedural_request",
+        "page": 1,
+        "quote_sha256": "0601e84c16cd1b097f0b15cde8edf299fdac292dff3f0ac23679fc2b8294e832"
+      }
+    }
+  },
+  "MS9A84-genre": {
+    "kind": "document_classification",
+    "code": "procedural_motion",
+    "source": {
+      "kind": "document",
+      "record_id": "doc-cz-2026-12-13-ms-praha-9-a-84-2026-odstraneni-vady",
+      "page_from": 1,
+      "page_to": 2
+    },
+    "target": null,
+    "raw_edge": null,
+    "witnesses": {
+      "motion-own": {
+        "record_id": "doc-cz-2026-12-13-ms-praha-9-a-84-2026-odstraneni-vady",
+        "role": "own_identity",
+        "page": 1,
+        "quote_sha256": "b10bebbe175c52c13ef578ca175707db7926e80c610e2f5a7feb02296dc67fef"
+      },
+      "motion-date": {
+        "record_id": "doc-cz-2026-12-13-ms-praha-9-a-84-2026-odstraneni-vady",
+        "role": "displayed_document_date",
+        "page": 1,
+        "quote_sha256": "6fe677b3d5af6c27acf7beca1b857080264a5650118e9248ae55d5b408b944d3"
+      },
+      "motion-meaning": {
+        "record_id": "doc-cz-2026-12-13-ms-praha-9-a-84-2026-odstraneni-vady",
+        "role": "explicit_procedural_motion",
+        "page": 2,
+        "quote_sha256": "c8601e65f4666445d4b96e888a973b066f65270cb4156aa457b3b8188d70b5c9"
+      },
+      "motion-context": {
+        "record_id": "doc-cz-2026-12-13-ms-praha-9-a-84-2026-odstraneni-vady",
+        "role": "not_new_action",
+        "page": 2,
+        "quote_sha256": "5119f9b5c9d48b2a13e9776a223f9a7c488fb678e366b21e7aafcdbdbaa04643"
+      }
+    }
+  }
+}
