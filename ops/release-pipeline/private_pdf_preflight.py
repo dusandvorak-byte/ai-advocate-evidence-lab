@@ -2417,7 +2417,7 @@ def exact_in71_validate(raw, profile):
      actual=(f'WARNING: {path}: reported number of objects ({DECLARED[idx]}) is not one plus the highest object number ({max(set(range(1,DECLARED[idx]))-ABSENT[idx])})\nqpdf: operation succeeded with warnings\n').encode()
      require(code==3 and stderr==actual,'IN71 unexpected historical QPDF diagnostic')
      return {'qpdf_exit':3,'strict_pass':False,'warning_sha256':sha(stderr.replace(os.fsencode(path),b'<sealed-prefix>'))}
-    def sealed_check(raw,idx,run_bounded):
+    def sealed_check(raw,idx,index,run_bounded):
      seals=0x000f
      fd=os.memfd_create('in71-historical-revision',os.MFD_ALLOW_SEALING|os.MFD_CLOEXEC)
      try:
@@ -2425,7 +2425,20 @@ def exact_in71_validate(raw, profile):
       fcntl.fcntl(fd,getattr(fcntl,'F_ADD_SEALS',1033),seals)
       path=f'/proc/{os.getpid()}/fd/{fd}'
       require(fcntl.fcntl(fd,getattr(fcntl,'F_GET_SEALS',1034))&seals==seals and Path(path).read_bytes()==raw,'IN71 sealed prefix binding')
-      return check_warning(*run_bounded(['qpdf','--check',path], timeout=30,stdout_limit=16*1024*1024,stderr_limit=1024*1024),path,idx)
+      def invoke(args):
+       code,stdout,stderr=run_bounded(['qpdf',*args,path],timeout=30,stdout_limit=16*1024*1024,stderr_limit=1024*1024)
+       return stdout,check_warning(code,stdout,stderr,path,idx)
+      _,outcome=invoke(['--check'])
+      rows={}
+      for line in invoke(['--show-xref'])[0].decode('ascii').splitlines():
+       m=re.fullmatch(r'(\d+)/0: uncompressed; offset = (\d+)',line)
+       require(m is not None,'IN71 native xref row')
+       n,pos=map(int,m.groups());require(n not in rows,'IN71 duplicate native xref row');rows[n]=pos
+      require(rows==index,'IN71 QPDF exact independently resolved xref disagreement')
+      require(invoke(['--show-npages'])[0].strip()==b'8','IN71 historical QPDF page count')
+      attachments=json.loads(invoke(['--json','--json-key=attachments'])[0])
+      require(attachments.get('version')==2 and attachments.get('attachments')=={},'IN71 historical attachments')
+      return {**outcome,'native_xref_match':True,'native_page_count':8,'native_attachments':0}
      finally:os.close(fd)
     def ref(v,n):return isinstance(v,IndirectObject) and (v.idnum,v.generation)==(n,0)
     def validate_signed_ranges(raw,reader,idx):
@@ -2449,8 +2462,9 @@ def exact_in71_validate(raw, profile):
        require('/Reference' not in s and '/V' not in s,'IN71 unexpected signer transform')
        widget=IndirectObject(121,0,reader).get_object(); require(ref(widget.raw_get('/V'),114) and ref(widget.raw_get('/P'),20),'IN71 visible signature binding')
     def compare_page(a,b,idx,page):
-     require(a.rect==b.rect and 0<a.rect.width<=10000 and 0<a.rect.height<=10000 and a.rect.width*a.rect.height<=20000000,'IN71 page geometry')
+     require(a.rect==b.rect and a.rotation==b.rotation and 0<a.rect.width<=10000 and 0<a.rect.height<=10000 and a.rect.width*a.rect.height<=20000000,'IN71 page geometry')
      require(a.xref==b.xref and a.get_links()==b.get_links(),'IN71 page/links changed')
+     require(a.get_pixmap(annots=False,alpha=False).samples==b.get_pixmap(annots=False,alpha=False).samples,'IN71 underlying page altered')
      p,q=a.get_pixmap(alpha=False),b.get_pixmap(alpha=False)
      require((p.width,p.height,p.n)==(q.width,q.height,q.n) and p.n==3,'IN71 render geometry')
      aa,bb=p.samples,q.samples
@@ -2487,7 +2501,7 @@ def exact_in71_validate(raw, profile):
        action=helpers.check_raw_pdf_actions(reader,profile['max_objects'])
        require(action['raw_pdf_action_checks']==8 and action['raw_pdf_references']==len(index),'IN71 action graph')
        with fitz.open(stream=b,filetype='pdf') as d:
-        require(not d.is_repaired and not d.is_encrypted and d.xref_length()==max(index)+1 and len(d)==8 and d.embfile_count()==0,'IN71 native integrity')
+        require(not d.is_repaired and not d.is_encrypted and d.xref_length()==max(index)+1 and len(d)==8 and d.embfile_count()==0 and not d.get_ocgs(),'IN71 native integrity')
         native=helpers.check_navigation(d)
         require(native['https_links']==0 and native['outline_entries']==1 and native['signature_widgets']==(0 if idx<2 else 1 if idx<4 else 2) and not native['uri_context_review_required'],'IN71 native navigation')
         form=reader.trailer['/Root'].get('/AcroForm')
@@ -2522,7 +2536,7 @@ def exact_in71_validate(raw, profile):
         if previous is not None:previous.close()
         previous=fitz.open(stream=b,filetype='pdf')
        prev_index=index
-       result.append({'revision':idx+1,'sha256':DIGESTS[idx],'size':len(b),'objects':len(index),'absent':sorted(ABSENT[idx]),'signatures':signatures,**sealed_check(b,idx,helpers.run_bounded)})
+       result.append({'revision':idx+1,'sha256':DIGESTS[idx],'size':len(b),'objects':len(index),'absent':sorted(ABSENT[idx]),'signatures':signatures,**sealed_check(b,idx,index,helpers.run_bounded)})
      finally:
       if previous is not None:previous.close()
      return {'profile':PROFILE,'sha256':DIGESTS[-1],'historical_qpdf':result,'verified_absent':sorted(ABSENT[-1]),'strict_final_pass':True,'signature_trust_review_required':True}
