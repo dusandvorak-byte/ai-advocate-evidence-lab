@@ -21,6 +21,8 @@ _A06_SUCCESSOR = ("5e4d873a9e6d381c24f83fb0ac254384c669e63be5bf1f69bd0893d9ea682
 
 _A09P1_SUCCESSOR = ("4ef7bdc0f7fc9c3b549a7291560d2d0570269dcb91f2176383f4f504522c395e", "e2bc640245cc8460465ffd742fdcb6c1a20b161e93d7f8b475640ae43eb68b2f")
 
+_IN71_SUCCESSOR = ('7eff1c126a81f6cb7203daeca529c5dc0d20196daeba42f3bccde0573384fe7d', 'b797ae83044ea97dfcfea1b93c9074d2040cbb63cad286e160b4e067c1b89b33')
+
 def check_receipt(receipt_raw, intake_raw, *, receipt_sha256, intake_sha256,
                   binding_raw, binding_sha256, config_sha256):
     exact(sha(receipt_raw), receipt_sha256, "authenticated structural receipt")
@@ -76,7 +78,7 @@ def check_receipt(receipt_raw, intake_raw, *, receipt_sha256, intake_sha256,
         exact(r["document_id"],"doc-cz-mk-2024-09-05-mk-69581-2024-socns","MK69581 document identity")
         if (b["module_sha256"], b["policy_sha256"]) not in {
             ("6b960e07220c298c664f64ba33cc4ae37707240b095004fcf4170b74d2622012", "447ef08ce5d06e54280b749a97364cfc566d7965b2003e3bec5ba0ea05027960"),
-            _A06_PREDECESSOR, _A06_SUCCESSOR, _A09P1_SUCCESSOR,
+            _A06_PREDECESSOR, _A06_SUCCESSOR, _A09P1_SUCCESSOR, _IN71_SUCCESSOR,
         }:
             raise ValueError("MK69581 exact module/policy mismatch")
         exact(r["revision_profile"],"single_revision","MK69581 revision")
@@ -104,7 +106,7 @@ def check_receipt(receipt_raw, intake_raw, *, receipt_sha256, intake_sha256,
         exact(r["candidate_size_bytes"], size, "MK annex size")
         exact(r["pages"], pages, "MK annex pages")
         exact(r["document_id"], document_id, "MK annex document identity")
-        if (b["module_sha256"], b["policy_sha256"]) not in {_A06_PREDECESSOR, _A06_SUCCESSOR, _A09P1_SUCCESSOR}:
+        if (b["module_sha256"], b["policy_sha256"]) not in {_A06_PREDECESSOR, _A06_SUCCESSOR, _A09P1_SUCCESSOR, _IN71_SUCCESSOR}:
             raise ValueError("MK annex exact module/policy mismatch")
         exact(r["revision_profile"], "single_revision", "MK annex revision")
         exact(r["qpdf_backend"], "qpdf_cli", "MK annex strict QPDF backend")
@@ -124,7 +126,7 @@ def check_receipt(receipt_raw, intake_raw, *, receipt_sha256, intake_sha256,
         exact(r["candidate_size_bytes"], 134654, "A06 size")
         exact(r["pages"], 2, "A06 pages")
         exact(r["document_id"], "doc-cz-dec25-a-06-90f2fa574bb8", "A06 document identity")
-        if (b["module_sha256"], b["policy_sha256"]) not in {_A06_SUCCESSOR,_A09P1_SUCCESSOR}: raise ValueError("A06 exact module/policy mismatch")
+        if (b["module_sha256"], b["policy_sha256"]) not in {_A06_SUCCESSOR,_A09P1_SUCCESSOR,_IN71_SUCCESSOR}: raise ValueError("A06 exact module/policy mismatch")
         exact(r["revision_profile"], "hybrid_xref_candidate", "A06 exact hybrid revision")
         exact(r["qpdf_backend"], "qpdf_cli", "A06 strict QPDF backend")
         expected = {"exact_a06_uri_profile": "exact_a06_hybrid_three_reviewed_mailto_v1",
@@ -143,7 +145,7 @@ def check_receipt(receipt_raw, intake_raw, *, receipt_sha256, intake_sha256,
         exact(r["candidate_size_bytes"],252583,"A09P1 size")
         exact(r["pages"],13,"A09P1 pages")
         exact(r["document_id"],"doc-cz-dec25-a-09-p1-f80be0b481ef","A09P1 document identity")
-        exact((b["module_sha256"],b["policy_sha256"]),_A09P1_SUCCESSOR,"A09P1 bound source/policy")
+        if (b["module_sha256"],b["policy_sha256"]) not in {_A09P1_SUCCESSOR,_IN71_SUCCESSOR}: raise ValueError("A09P1 bound source/policy mismatch")
         exact(r["revision_profile"],"single_revision","A09P1 strict revision")
         exact(r["qpdf_backend"],"qpdf_cli","A09P1 strict QPDF")
         expected={"exact_a09p1_orphan_uri_profile":"exact_a09p1_two_unreferenced_http_actions_v1",
@@ -156,7 +158,7 @@ def check_receipt(receipt_raw, intake_raw, *, receipt_sha256, intake_sha256,
         if "qpdf_exact_linearization_warning_reviewed" in r["checks"]: raise ValueError("A09P1 mixed exception markers")
     elif (r.get("revision_profile") == "single_revision_visible_bare_mailto_v1" or
           any(k.startswith("ordinary_mailto_") for k in nav)):
-        if (b["module_sha256"], b["policy_sha256"]) not in {_A06_SUCCESSOR,_A09P1_SUCCESSOR}: raise ValueError("ordinary mailto bound module/policy mismatch")
+        if (b["module_sha256"], b["policy_sha256"]) not in {_A06_SUCCESSOR,_A09P1_SUCCESSOR,_IN71_SUCCESSOR}: raise ValueError("ordinary mailto bound module/policy mismatch")
         exact(r["revision_profile"], "single_revision_visible_bare_mailto_v1", "ordinary mailto strict revision")
         exact(r["qpdf_backend"], "qpdf_cli", "ordinary mailto strict QPDF backend")
         expected = {"ordinary_mailto_profile": "single_revision_visible_bare_mailto_v1",
@@ -246,7 +248,7 @@ def check_receipt(receipt_raw, intake_raw, *, receipt_sha256, intake_sha256,
         exact(r["document_id"],"doc-cz-mv-2026-10-12-mv-127234-6-obp-2026","MV144 document")
         exact(r["candidate_size_bytes"],189582,"MV144 size")
         exact(r["pages"],1,"MV144 pages")
-        if (b["module_sha256"], b["policy_sha256"]) not in {_A06_PREDECESSOR, _A06_SUCCESSOR, _A09P1_SUCCESSOR}:
+        if (b["module_sha256"], b["policy_sha256"]) not in {_A06_PREDECESSOR, _A06_SUCCESSOR, _A09P1_SUCCESSOR, _IN71_SUCCESSOR}:
             raise ValueError("MV144 exact module/policy mismatch")
         exact(r["qpdf_backend"],"qpdf_cli","MV144 strict QPDF backend")
         expected={"exact_mv144_visible_signature_profile":"exact_mv144_visible_xref_stream_signature_v1",
@@ -258,6 +260,21 @@ def check_receipt(receipt_raw, intake_raw, *, receipt_sha256, intake_sha256,
         for k,v in expected.items(): exact(nav[k],v,k)
         if "qpdf_exact_linearization_warning_reviewed" in r["checks"]:
             raise ValueError("MV144 warning exception prohibited")
+    in71_marker = (r.get("revision_profile") == "exact_in71_five_classic_revisions_v1"
+        or r["candidate_sha256"]=="26a94f103343a867e531b8de2466c8e39be21906dd298d966c1412d8ef74286e"
+        or any(k.startswith(("in71_","exact_in71_")) for k in nav))
+    if in71_marker:
+        exact(r["revision_profile"],"exact_in71_five_classic_revisions_v1","IN71 exact profile")
+        exact(r["candidate_sha256"],"26a94f103343a867e531b8de2466c8e39be21906dd298d966c1412d8ef74286e","IN71 identity")
+        exact(r["document_id"],"doc-cz-msp-2026-12-07-msp-19-2026-odka-roz-34","IN71 document")
+        exact(r["candidate_size_bytes"],473210,"IN71 size")
+        exact(r["pages"],8,"IN71 pages")
+        exact((b["module_sha256"],b["policy_sha256"]),_IN71_SUCCESSOR,"IN71 binding")
+        exact(r["qpdf_backend"],"qpdf_cli","IN71 strict final native check")
+        if "qpdf_exact_linearization_warning_reviewed" in r["checks"]: raise ValueError("IN71 mixed profile")
+        expected = {'https_links': 0, 'outline_entries': 1, 'signature_widgets': 2, 'uri_context_review_required': False, 'signature_trust_review_required': True, 'exact_in71_revision_profile': 'exact_in71_five_classic_revisions_v1', 'in71_historical_qpdf': [{'revision': 1, 'sha256': '3fbef812fae79a29e7618a9a679606f6b038fb62335544d62886ce1795e0b063', 'size': 349961, 'objects': 102, 'absent': [4], 'signatures': [], 'qpdf_exit': 0, 'strict_pass': True, 'native_xref_match': True, 'native_page_count': 8, 'native_attachments': 0}, {'revision': 2, 'sha256': '0eacdead00df0e68215b5774ab4d55176138bcc637468ea384d859e2e305b65b', 'size': 359818, 'objects': 102, 'absent': [4, 104], 'signatures': [], 'qpdf_exit': 3, 'strict_pass': False, 'warning_sha256': 'ed18d88460a09758960130ec03694d4c0d2e7b3846efc65824d0e4b8e6e6e549', 'native_xref_match': True, 'native_page_count': 8, 'native_attachments': 0}, {'revision': 3, 'sha256': '8f520b0c7bd8f910d347f1afee5fe31166a209868954e1678d83778f75fb087b', 'size': 370444, 'objects': 108, 'absent': [4, 104, 111], 'signatures': [], 'qpdf_exit': 3, 'strict_pass': False, 'warning_sha256': 'b99bdbf5b1c9943b810d4b7333162b825208031cff8217a973143d5316840019', 'native_xref_match': True, 'native_page_count': 8, 'native_attachments': 0}, {'revision': 4, 'sha256': '7df4fa51c95d41bc62e6e72a4c638b798ec0bb49de552ff4d3c377d50ecb7bc4', 'size': 393210, 'objects': 110, 'absent': [4, 104, 111], 'signatures': [{'xref': 112, 'byte_range': [0, 380422, 392654, 556], 'covers_document_end': True}], 'qpdf_exit': 0, 'strict_pass': True, 'native_xref_match': True, 'native_page_count': 8, 'native_attachments': 0}, {'revision': 5, 'sha256': '26a94f103343a867e531b8de2466c8e39be21906dd298d966c1412d8ef74286e', 'size': 473210, 'objects': 124, 'absent': [4, 104, 111], 'signatures': [{'xref': 112, 'byte_range': [0, 380422, 392654, 556], 'covers_document_end': False}, {'xref': 114, 'byte_range': [0, 403811, 436581, 36629], 'covers_document_end': True}], 'qpdf_exit': 0, 'strict_pass': True, 'native_xref_match': True, 'native_page_count': 8, 'native_attachments': 0}], 'in71_strict_final_pass': True, 'in71_absent_xrefs': [4, 104, 111], 'raw_pdf_action_checks_completed': True, 'raw_pdf_action_checks': 8, 'raw_pdf_references': 124, 'signature_fields': 2, 'signed_values': 1, 'signature_objects': [{'xref': 112, 'byte_range': [0, 380422, 392654, 556], 'covers_document_end': False}, {'xref': 114, 'byte_range': [0, 403811, 436581, 36629], 'covers_document_end': True}]}
+        exact(set(nav),set(expected),"IN71 closed navigation fields")
+        for k,value in expected.items(): exact(nav[k],value,k)
     c2pa_marker = (r.get("revision_profile")=="exact_out49_c2pa_append_v1" or
                    r["candidate_sha256"]=="ff64c35f15aaebf60ab7f2df236ee6ac907bff4ef747f8936d74544168e1055c" or
                    any(k.startswith(("verified_c2pa_","c2pa_")) for k in nav))
