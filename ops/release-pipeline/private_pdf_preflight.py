@@ -2336,6 +2336,200 @@ def c2pa_check_attachments(inventory):
         'streams':{'/F':{'checksum':None,'creationdate':None,'mimetype':'application/c2pa','modificationdate':None}}}},
         'exact C2PA QPDF attachment disagreement')
 
+
+# Separately pinned IN71 profile: exact source and independently closed historical graph.
+IN71_SHA='26a94f103343a867e531b8de2466c8e39be21906dd298d966c1412d8ef74286e'
+IN71_PROFILE='exact_in71_five_classic_revisions_v1'
+def exact_in71_validate(raw, profile):
+    import fcntl
+    PROFILE = 'exact_in71_five_classic_revisions_v1'
+    SIZES = (349961,359818,370444,393210,473210)
+    DIGESTS = (
+     '3fbef812fae79a29e7618a9a679606f6b038fb62335544d62886ce1795e0b063',
+     '0eacdead00df0e68215b5774ab4d55176138bcc637468ea384d859e2e305b65b',
+     '8f520b0c7bd8f910d347f1afee5fe31166a209868954e1678d83778f75fb087b',
+     '7df4fa51c95d41bc62e6e72a4c638b798ec0bb49de552ff4d3c377d50ecb7bc4',
+     '26a94f103343a867e531b8de2466c8e39be21906dd298d966c1412d8ef74286e')
+    OFFSETS=(347721,359607,370087,392932,472576)
+    DECLARED=(104,105,112,114,128)
+    ABSENT=({4},{4,104},{4,104,111},{4,104,111},{4,104,111})
+    CHANGED=(set(range(1,104))-{4},{2,103},{1,2,13,*range(105,111)},{1,2,105,112,113},{1,2,3,20,103,105,107,*range(114,128)})
+    XMP=('9a147d47b237ee76045905d14eecfae3d6b04b62274ca402a82fc01999db23aa',
+         '0a77f7ececacba7db1caf5ab6fe7573e3bc2d7edc5eb3b94a409d3a4307823e6',
+         'aac6d67863c9afd21d73d9cb993f0b95b575028a7ae37ca2bed10ab7edf7b271',
+         'e998ecb02e61e673f63f6fd25d353cba452f5841820613397c1d89b2913aa171',
+         '34f5dc2d0ee51f42b818c6b87b7310e93dde85fdc3d3c2f690871e53a531df41')
+    ALLOWED_KEYS=({}, {2:{'Length'},103:{'Producer','ModDate'}},
+     {1:{'AcroForm'},13:{'Annots'},2:{'Length'}},
+     {1:{'Perms','Version'},105:{'SigFlags'},2:{'Length'}},
+     {1:set(),2:{'Length'},3:{'ITXT'},20:{'Annots','Resources'},103:{'Producer'},105:{'DA','Fields'},107:{'XObject'}})
+    def require(v,m):
+     if not v: raise ValueError(m)
+    def sha(b):return hashlib.sha256(b).hexdigest()
+    def identity(raw):
+     require(len(raw)==SIZES[-1] and sha(raw)==DIGESTS[-1],'IN71 exact original mismatch')
+     return [raw[:n] for n in SIZES]
+    def parse_table(raw,idx,previous):
+     ends=list(re.finditer(rb'(?m)^startxref\s+(\d+)\s+%%EOF',raw))
+     require([int(e[1]) for e in ends]==list(OFFSETS[:idx+1]) and not raw[ends[-1].end():].strip(),'IN71 EOF history')
+     offset=OFFSETS[idx]; lines=raw[offset:ends[-1].start()].splitlines()
+     require(lines.pop(0)==b'xref','IN71 classic xref')
+     entries={}
+     while lines and lines[0]!=b'trailer':
+      m=re.fullmatch(rb'(\d+) (\d+) *',lines.pop(0)); require(m is not None,'IN71 xref subsection')
+      start,count=map(int,m.groups()); require(0<count<=128,'IN71 xref budget')
+      for n in range(start,start+count):
+       m=re.fullmatch(rb'(\d{10}) (\d{5}) ([nf]) *',lines.pop(0)); require(m and n not in entries,'IN71 duplicate/bad xref')
+       entries[n]=(int(m[1]),int(m[2]),m[3])
+     require(lines.pop(0)==b'trailer' and len(lines)==1,'IN71 xref trailer')
+     free={k:v for k,v in entries.items() if v[2]==b'f'}
+     require(free==({0:(0,65535,b'f'),4:(0,0,b'f')} if idx==0 else {0:(0,65535,b'f')} if idx==4 else {}),'IN71 exact free entries')
+     active={k:v[0] for k,v in entries.items() if v[2]==b'n'}
+     require(set(active)==CHANGED[idx] and all(entries[n][1]==0 for n in active),'IN71 indexed changes')
+     begin=SIZES[idx-1] if idx else 0
+     for n,pos in active.items():
+      require(begin<=pos<offset and re.match(rb'%d 0 obj\b'%n,raw[pos:]) is not None,'IN71 xref object header')
+     physical=[(int(m[1]),begin+m.start(1)) for m in re.finditer(rb'(?:\A|(?<=[\r\n]))(\d+) 0 obj\b',raw[begin:offset])]
+     require(len(physical)==len(active) and dict(physical)==active,'IN71 unindexed physical object')
+     merged={**previous,**active}
+     require(set(merged)==set(range(1,DECLARED[idx]))-ABSENT[idx] and len(set(merged.values()))==len(merged),'IN71 resolved xref inventory')
+     return merged
+    def all_refs(reader,index):
+     seen=set()
+     def visit(v,depth=0):
+      require(depth<=128,'IN71 graph depth')
+      if isinstance(v,IndirectObject):
+       require(v.generation==0 and v.idnum in index,'IN71 unresolved raw reference')
+       if v.idnum in seen:return
+       seen.add(v.idnum);v=v.get_object()
+      if isinstance(v,DictionaryObject):
+       for c in v.values():visit(c,depth+1)
+      elif isinstance(v,ArrayObject):
+       for c in v:visit(c,depth+1)
+     visit(reader.trailer)
+     for k in index:visit(IndirectObject(k,0,reader))
+     require(seen==set(index),'IN71 graph closure')
+    def check_warning(code, stdout, stderr, path, idx):
+     # Never claim prefix 2/3 are strict PASS.
+     if idx not in (1,2):
+      require(code==0 and not stderr.strip(),'IN71 strict QPDF failed')
+      return {'qpdf_exit':0,'strict_pass':True}
+     actual=(f'WARNING: {path}: reported number of objects ({DECLARED[idx]}) is not one plus the highest object number ({max(set(range(1,DECLARED[idx]))-ABSENT[idx])})\nqpdf: operation succeeded with warnings\n').encode()
+     require(code==3 and stderr==actual,'IN71 unexpected historical QPDF diagnostic')
+     return {'qpdf_exit':3,'strict_pass':False,'warning_sha256':sha(stderr.replace(os.fsencode(path),b'<sealed-prefix>'))}
+    def sealed_check(raw,idx,run_bounded):
+     seals=0x000f
+     fd=os.memfd_create('in71-historical-revision',os.MFD_ALLOW_SEALING|os.MFD_CLOEXEC)
+     try:
+      with os.fdopen(os.dup(fd),'wb') as out:out.write(raw)
+      fcntl.fcntl(fd,getattr(fcntl,'F_ADD_SEALS',1033),seals)
+      path=f'/proc/{os.getpid()}/fd/{fd}'
+      require(fcntl.fcntl(fd,getattr(fcntl,'F_GET_SEALS',1034))&seals==seals and Path(path).read_bytes()==raw,'IN71 sealed prefix binding')
+      return check_warning(*run_bounded(['qpdf','--check',path], timeout=30,stdout_limit=16*1024*1024,stderr_limit=1024*1024),path,idx)
+     finally:os.close(fd)
+    def ref(v,n):return isinstance(v,IndirectObject) and (v.idnum,v.generation)==(n,0)
+    def validate_signed_ranges(raw,reader,idx):
+     expected = [(112,(0,380422,392654,556))] if idx==3 else [(112,(0,380422,392654,556)),(114,(0,403811,436581,36629))] if idx==4 else []
+     if not expected:return
+     root=reader.trailer['/Root']
+     require(ref(root.raw_get('/Perms'),113),'IN71 permissions root')
+     perms=root['/Perms']; require(set(perms)=={'/UR3'} and ref(perms.raw_get('/UR3'),112),'IN71 rights signature link')
+     for n,br in expected:
+      s=IndirectObject(n,0,reader).get_object()
+      require(s['/Type']=='/Sig' and s['/Filter']=='/Adobe.PPKLite' and s['/SubFilter']=='/adbe.pkcs7.detached' and tuple(map(int,s['/ByteRange']))==br,'IN71 signature shape or range')
+      end=br[2]+br[3]; pos=reader.xref[0][n]
+      require(end==(SIZES[3] if n==112 else SIZES[4]) and pos<br[1]<br[2]<end,'IN71 signature revision coverage')
+      require(re.fullmatch(rb'<[0-9A-Fa-f]+>',raw[br[1]:br[2]]) is not None and bytes.fromhex(raw[br[1]+1:br[2]-1].decode())==bytes(s['/Contents']),'IN71 signature excluded bytes')
+      require(re.search(rb'/Contents\s*\Z',raw[pos:br[1]]) is not None,'IN71 Contents binding')
+      if n==112:
+       refs=s['/Reference']; require(len(refs)==1,'IN71 UR3 transform count')
+       r=refs[0]; require(set(r)=={'/Type','/TransformMethod','/TransformParams','/Data'} and r['/Type']=='/SigRef' and r['/TransformMethod']=='/UR3' and ref(r.raw_get('/Data'),1),'IN71 UR3 reference')
+       t=r['/TransformParams']; require(set(t)=={'/Type','/V','/Document','/Form','/Signature','/P'} and t['/Type']=='/TransformParams' and t['/V']=='/2.2' and list(t['/Document'])==['/FullSave'] and list(t['/Form'])==['/FillIn','/Add','/Delete'] and list(t['/Signature'])==['/Modify'] and t['/P'].value is False,'IN71 exact reader rights, not signing authority')
+      else:
+       require('/Reference' not in s and '/V' not in s,'IN71 unexpected signer transform')
+       widget=IndirectObject(121,0,reader).get_object(); require(ref(widget.raw_get('/V'),114) and ref(widget.raw_get('/P'),20),'IN71 visible signature binding')
+    def compare_page(a,b,idx,page):
+     require(a.rect==b.rect and 0<a.rect.width<=10000 and 0<a.rect.height<=10000 and a.rect.width*a.rect.height<=20000000,'IN71 page geometry')
+     require(a.xref==b.xref and a.get_links()==b.get_links(),'IN71 page/links changed')
+     p,q=a.get_pixmap(alpha=False),b.get_pixmap(alpha=False)
+     require((p.width,p.height,p.n)==(q.width,q.height,q.n) and p.n==3,'IN71 render geometry')
+     aa,bb=p.samples,q.samples
+     wa,wb=a.get_text('words'),b.get_text('words')
+     if idx!=4 or page!=7:
+      require(aa==bb and wa==wb,'IN71 historical page content changed')
+     else:
+      rect=fitz.Rect(330,713,519,777)
+      require(all(w in wb for w in wa) and all((fitz.Rect(w[:4])&rect).is_empty for w in wa) and all(not (fitz.Rect(w[:4])&rect).is_empty for w in wb if w not in wa),'IN71 existing text overlap')
+      stride=p.width*p.n; n=0
+      for y in range(p.height):
+       off=y*stride; x=aa[off:off+stride]; z=bb[off:off+stride]
+       if 713<=y<777:
+        require(x[:990]==z[:990] and x[1557:]==z[1557:],'IN71 signature outside area')
+        n+=sum(x[j:j+3]!=z[j:j+3] for j in range(990,1557,3))
+       else:require(x==z,'IN71 signature outside area')
+      require(n==3932,'IN71 exact signature raster count')
+      require(all(aa[y*stride+990:y*stride+1557]==b'\xff'*567 for y in range(713,777)),'IN71 prior signature location not blank')
+    def validate(raw,helpers,profile):
+     chunks=identity(raw); prev_index={}; previous=None; previous_text=None; result=[]
+     try:
+      for idx,b in enumerate(chunks):
+       require(sha(b)==DIGESTS[idx],'IN71 prefix identity')
+       index=parse_table(b,idx,prev_index)
+       reader=PdfReader(io.BytesIO(b),strict=True)
+       require(not reader.is_encrypted and not reader.xref_objStm and set(reader.xref)=={0,65535} and not reader.xref[65535] and reader.xref[0]==index and len(reader.pages)==8,'IN71 strict parser/xref disagreement')
+       require(set(reader.trailer)==({'/Root','/Info','/Size','/ID'}|({'/Prev'} if idx else set())) and int(reader.trailer['/Size'])==DECLARED[idx] and (idx==0 or int(reader.trailer['/Prev'])==OFFSETS[idx-1]) and ref(reader.trailer.raw_get('/Root'),1) and ref(reader.trailer.raw_get('/Info'),103),'IN71 trailer fields')
+       all_refs(reader,index)
+       extracted=[p.extract_text() for p in reader.pages]
+       require(sum(len(x.encode('utf-8')) for x in extracted)<=16*1024*1024,'IN71 text budget')
+       if previous_text is not None:
+        require(extracted==previous_text,'IN71 independent historical text')
+       previous_text=extracted
+       action=helpers.check_raw_pdf_actions(reader,profile['max_objects'])
+       require(action['raw_pdf_action_checks']==8 and action['raw_pdf_references']==len(index),'IN71 action graph')
+       with fitz.open(stream=b,filetype='pdf') as d:
+        require(not d.is_repaired and not d.is_encrypted and d.xref_length()==max(index)+1 and len(d)==8 and d.embfile_count()==0,'IN71 native integrity')
+        native=helpers.check_navigation(d)
+        require(native['https_links']==0 and native['outline_entries']==1 and native['signature_widgets']==(0 if idx<2 else 1 if idx<4 else 2) and not native['uri_context_review_required'],'IN71 native navigation')
+        form=reader.trailer['/Root'].get('/AcroForm')
+        fields=helpers.check_signature_fields(form.get_object(),len(b)) if form is not None else {'signature_fields':0,'signed_values':0}
+        require(fields=={'signature_fields':0 if idx<2 else 1 if idx<4 else 2,'signed_values':1 if idx==4 else 0},'IN71 signature field inventory')
+        signatures=helpers.signature_inventory(d,len(b),verified_absent=ABSENT[idx])
+        require([(r['xref'],r['covers_document_end']) for r in signatures]==([] if idx<3 else [(112,True)] if idx==3 else [(112,False),(114,True)]),'IN71 native signature inventory')
+        validate_signed_ranges(b,reader,idx)
+        decoded=0
+        for n in index:
+         obj=d.xref_object(n,compressed=False)
+         require(obj and obj!='null','IN71 native missing object')
+         keys=set(d.xref_get_keys(n)) if obj.lstrip().startswith('<<') else set()
+         names={re.sub(r'#([0-9A-Fa-f]{2})',lambda m:chr(int(m.group(1),16)),v) for v in re.findall(r'/([^\s/<>()\[\]{}%]+)',obj)}
+         require(not ((keys|names)&helpers.ACTIVE_KEYS) and not ({'/'+v for v in names}&helpers.ACTIVE_VALUES),'IN71 active object')
+         if d.xref_is_stream(n):
+          data=d.xref_stream(n);require(data is not None,'IN71 undecodable stream');decoded+=len(data)
+          require(decoded<=profile['max_decoded_bytes'],'IN71 decoded stream budget')
+        if previous is not None:
+         require(previous.get_toc()==d.get_toc(),'IN71 historical outline changed')
+         for n in prev_index:
+          x,y=previous.xref_object(n),d.xref_object(n)
+          if n not in CHANGED[idx]:require(x==y,'IN71 unexpected historical dictionary change')
+          else:
+           k=set(previous.xref_get_keys(n));l=set(d.xref_get_keys(n));allow=ALLOWED_KEYS[idx].get(n,set())
+           require(k-allow==l-allow and all(previous.xref_get_key(n,key)==d.xref_get_key(n,key) for key in k-allow),'IN71 historical dictionary scope')
+          require(previous.xref_is_stream(n)==d.xref_is_stream(n),'IN71 stream type altered')
+          if previous.xref_is_stream(n) and n!=2:require(previous.xref_stream(n)==d.xref_stream(n),'IN71 historical content stream altered')
+         for i in range(8):compare_page(previous[i],d[i],idx,i)
+        require(sha(d.xref_stream(2))==XMP[idx],'IN71 exact XMP stream')
+        require(all(not list(p.annots() or []) for p in d),'IN71 unsupported annotation')
+        if previous is not None:previous.close()
+        previous=fitz.open(stream=b,filetype='pdf')
+       prev_index=index
+       result.append({'revision':idx+1,'sha256':DIGESTS[idx],'size':len(b),'objects':len(index),'absent':sorted(ABSENT[idx]),'signatures':signatures,**sealed_check(b,idx,helpers.run_bounded)})
+     finally:
+      if previous is not None:previous.close()
+     return {'profile':PROFILE,'sha256':DIGESTS[-1],'historical_qpdf':result,'verified_absent':sorted(ABSENT[-1]),'strict_final_pass':True,'signature_trust_review_required':True}
+
+    from types import SimpleNamespace
+    return validate(raw,SimpleNamespace(**globals()),profile)
+
 def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
                       policy_sha, policy_path=POLICY, qpdf_library=None,
                       development_without_poppler=False, publisher_poppler_free=False):
@@ -2368,6 +2562,10 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
         require(publisher_poppler_free and profile.get('exact_c2pa_append_profile')==C2PA_OUT49_PROFILE
                 and C2PA_OUT49_PROFILE in profile.get('revision_profiles',[]),'exact C2PA profile not authorized by bound policy')
         return c2pa_inspect_structure(raw,declared_pages=declared_pages,profile=profile,policy_sha=policy_sha)
+    in71_enabled=(expected_sha==IN71_SHA and publisher_poppler_free and
+        profile.get('exact_in71_revision_profile')==IN71_PROFILE and IN71_PROFILE in profile.get('revision_profiles',[]))
+    if expected_sha==IN71_SHA:
+        require(in71_enabled and declared_pages==8,'IN71 exact profile not authorized by bound policy')
     signed_xref_enabled=(publisher_poppler_free and profile.get('signed_incremental_profile')=='one_inactive_xref_stream_signature_v1'
         and 'signed_xref_stream_candidate' in profile.get('revision_profiles',[]))
     visible_enabled=(publisher_poppler_free and profile.get('signed_visible_incremental_profile')==VISIBLE_PROFILE
@@ -2386,7 +2584,10 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
     try:
         revision_profile, prefix = revision_envelope(raw)
     except ValueError:
-        if linearized_enabled:
+        if in71_enabled:
+            prefix=None
+            revision_profile=IN71_PROFILE
+        elif linearized_enabled:
             prefix=None
             revision_profile=LINEARIZED_SIGNED_PROFILE
         elif classic_enabled:
@@ -2398,6 +2599,8 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
             revision_profile=(MV144_PROFILE if mv144_enabled else
                               'signed_visible_in20_xref_candidate' if visible_in20_enabled else
                               'signed_visible_xref_candidate' if visible_enabled else 'signed_xref_stream_candidate')
+    if in71_enabled:
+        require(revision_profile==IN71_PROFILE and prefix is None,'IN71 exact revision route')
     if mv144_enabled:
         require(revision_profile==MV144_PROFILE and prefix is not None, 'MV144 exact signed revision route')
     mk69581_enabled=(expected_sha==MK69581_SHA and publisher_poppler_free and profile.get("exact_mk69581_uri_profile")==MK69581_URI_PROFILE)
@@ -2441,10 +2644,14 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
         path = f'/proc/{os.getpid()}/fd/{fd}'
         reader = PdfReader(path, strict=True)
         require(not reader.is_encrypted, 'encrypted PDF')
-        require(prefix is not None or '/Prev' not in reader.trailer,
+        require(prefix is not None or in71_enabled or '/Prev' not in reader.trailer,
                 'unexpected incremental PDF')
-        signed_proof=None; classic_proof=None; linearized_proof=None
-        if revision_profile==LINEARIZED_SIGNED_PROFILE:
+        signed_proof=None; classic_proof=None; linearized_proof=None; in71_proof=None
+        if in71_enabled:
+            require(Path(path).read_bytes()==raw,'IN71 sealed final mismatch')
+            in71_proof=exact_in71_validate(raw,profile)
+            qpdf_backend=qpdf_check(path)
+        elif revision_profile==LINEARIZED_SIGNED_PROFILE:
             linearized_proof=exact_linearized_signed_validate(raw,path,reader)
             qpdf_backend=exact_linearized_qpdf(path,linearized_proof)
         elif revision_profile=='exact_itext_visible_classic_signature_v1':
@@ -2528,7 +2735,7 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
                         and len(doc.get_toc())==0 and raw_action_info["raw_pdf_references"]==85
                         and raw_action_info["raw_pdf_action_checks"]==4,
                         "A09P1 native/raw detached URI identity")
-            signature_objects = signature_inventory(doc, len(raw), verified_absent=classic_proof['verified_absent'] if classic_proof else ())
+            signature_objects = signature_inventory(doc, len(raw), verified_absent=classic_proof['verified_absent'] if classic_proof else in71_proof['verified_absent'] if in71_proof else ())
             if mk69581_enabled:
                 require(form is None and not signature_objects and navigation["signature_widgets"]==0 and navigation.get("reviewed_legacy_uri_links")==1 and navigation["https_links"]==0 and navigation["uri_context_review_required"] is True, "MK69581 exact navigation/signature mismatch")
             if mk_annex_uri_enabled:
@@ -2569,6 +2776,7 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
             # still reviewed in context privately by the publisher.
             for i in range(1, doc.xref_length()):
                 if classic_proof and i in classic_proof['verified_absent']: continue
+                if in71_proof and i in in71_proof['verified_absent']: continue
                 obj = doc.xref_object(i, compressed=False)
                 if not obj or obj == 'null': continue
                 keys = set(doc.xref_get_keys(i)) if obj.lstrip().startswith('<<') else set()
@@ -2621,6 +2829,7 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
                    if revision_profile=='signed_visible_in20_xref_candidate' else {}),
                 **({'verified_classic_internal_destination':True,'verified_classic_absent_xref_count':len(classic_proof['verified_absent'])} if classic_proof else {}),
                 **({'exact_linearized_xref_rows':linearized_proof['xref_rows'],'exact_linearized_full_signed_range':True,'qpdf_final_exit_code':3,'qpdf_linearization_warning_count':linearized_proof['warning_count'],'qpdf_linearization_warning_sha256':linearized_proof['warning_sha256'],'qpdf_strict_final_pass':False} if linearized_proof else {}),
+                **({'exact_in71_revision_profile':IN71_PROFILE,'in71_historical_qpdf':in71_proof['historical_qpdf'],'in71_strict_final_pass':True,'in71_absent_xrefs':in71_proof['verified_absent']} if in71_proof else {}),
                 **raw_action_info,
                 **signature_info,
                 'signature_objects':signature_objects,

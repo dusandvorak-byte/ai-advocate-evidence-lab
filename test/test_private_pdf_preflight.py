@@ -384,6 +384,55 @@ class MV144ExactVisibleSignatureTests(unittest.TestCase):
   with self.assertRaisesRegex(ValueError,'missing validated signed xref proof'):
    PRE.signed_xref_qpdf_result(3,b'',b'warning','/tmp/synthetic.pdf',{'profile':PRE.MV144_PROFILE,'reported_object_count':178,'highest_indexed_object':177})
 
+
+class IN71ExactFiveRevisionTests(unittest.TestCase):
+ def test_unrelated_original_bytes_rejected(self):
+  for data in (b'',bytes(473210),b'%PDF-1.7'+bytes(473202),fixture(visible=True)):
+   with self.subTest(length=len(data)),self.assertRaisesRegex(ValueError,'IN71 exact original mismatch'):
+    PRE.exact_in71_validate(data,{})
+ def test_policy_exact_not_general(self):
+  policy=SOURCE.with_name('private-pdf-policy-publisher-bound.json')
+  p=json.loads(policy.read_bytes())['simple_pdf_profile']
+  self.assertEqual(p['exact_in71_revision_profile'],PRE.IN71_PROFILE)
+  self.assertIn(PRE.IN71_PROFILE,p['revision_profiles'])
+  with tempfile.TemporaryDirectory() as d:
+   path=Path(d)/'different.pdf';path.write_bytes(fixture(visible=True)); raw=path.read_bytes()
+   from unittest.mock import patch
+   with patch.object(PRE,'exact_in71_validate',side_effect=AssertionError('unexpected exact route')):
+    with self.assertRaises((ValueError,RuntimeError)):
+     PRE.inspect_structure(path,expected_sha=PRE.sha(raw),expected_size=len(raw),declared_pages=1,policy_sha=PRE.sha(policy.read_bytes()),policy_path=policy,publisher_poppler_free=True)
+ def test_receipt_rejects_mixed_and_falsified_historical_facts(self):
+  from copy import deepcopy
+  path=SOURCE.with_name('verify_bound_preflight.py')
+  spec=importlib.util.spec_from_file_location('bound_receipt',path); verifier=importlib.util.module_from_spec(spec);spec.loader.exec_module(verifier)
+  binding={"schema":"cannainsider-publisher-runtime-binding-v1","backend":"qpdf-pypdf-pymupdf-poppler-free-v1","image":"synthetic-not-an-image","module_sha256":PRE.sha(SOURCE.read_bytes()),"policy_sha256":PRE.sha(SOURCE.with_name('private-pdf-policy-publisher-bound.json').read_bytes())}
+  dump=lambda x:json.dumps(x,sort_keys=True).encode()
+  br=dump(binding); ident="doc-cz-msp-2026-12-07-msp-19-2026-odka-roz-34"
+  intake={"schema":"cannainsider-private-cloud-intake-v1","status":"intake_bytes_verified","connector_snapshot_match":True,"materialized_bytes_verified":True,"publication_authorized":False,"published":False,"document_id":ident,"declared_page_count":8,"candidate":{"sha256":PRE.IN71_SHA,"size_bytes":473210,"revision_id":"synthetic"}}
+  ir=dump(intake); navigation={'https_links': 0, 'outline_entries': 1, 'signature_widgets': 2, 'uri_context_review_required': False, 'signature_trust_review_required': True, 'exact_in71_revision_profile': 'exact_in71_five_classic_revisions_v1', 'in71_historical_qpdf': [{'revision': 1, 'sha256': '3fbef812fae79a29e7618a9a679606f6b038fb62335544d62886ce1795e0b063', 'size': 349961, 'objects': 102, 'absent': [4], 'signatures': [], 'qpdf_exit': 0, 'strict_pass': True}, {'revision': 2, 'sha256': '0eacdead00df0e68215b5774ab4d55176138bcc637468ea384d859e2e305b65b', 'size': 359818, 'objects': 102, 'absent': [4, 104], 'signatures': [], 'qpdf_exit': 3, 'strict_pass': False, 'warning_sha256': 'ed18d88460a09758960130ec03694d4c0d2e7b3846efc65824d0e4b8e6e6e549'}, {'revision': 3, 'sha256': '8f520b0c7bd8f910d347f1afee5fe31166a209868954e1678d83778f75fb087b', 'size': 370444, 'objects': 108, 'absent': [4, 104, 111], 'signatures': [], 'qpdf_exit': 3, 'strict_pass': False, 'warning_sha256': 'b99bdbf5b1c9943b810d4b7333162b825208031cff8217a973143d5316840019'}, {'revision': 4, 'sha256': '7df4fa51c95d41bc62e6e72a4c638b798ec0bb49de552ff4d3c377d50ecb7bc4', 'size': 393210, 'objects': 110, 'absent': [4, 104, 111], 'signatures': [{'xref': 112, 'byte_range': [0, 380422, 392654, 556], 'covers_document_end': True}], 'qpdf_exit': 0, 'strict_pass': True}, {'revision': 5, 'sha256': '26a94f103343a867e531b8de2466c8e39be21906dd298d966c1412d8ef74286e', 'size': 473210, 'objects': 124, 'absent': [4, 104, 111], 'signatures': [{'xref': 112, 'byte_range': [0, 380422, 392654, 556], 'covers_document_end': False}, {'xref': 114, 'byte_range': [0, 403811, 436581, 36629], 'covers_document_end': True}], 'qpdf_exit': 0, 'strict_pass': True}], 'in71_strict_final_pass': True, 'in71_absent_xrefs': [4, 104, 111], 'raw_pdf_action_checks_completed': True, 'raw_pdf_action_checks': 8, 'raw_pdf_references': 124, 'signature_fields': 2, 'signed_values': 1, 'signature_objects': [{'xref': 112, 'byte_range': [0, 380422, 392654, 556], 'covers_document_end': False}, {'xref': 114, 'byte_range': [0, 403811, 436581, 36629], 'covers_document_end': True}]}
+  r={"schema":"cannainsider-cloud-simple-pdf-preflight-v1","status":"development_preflight_completed","development_candidate":True,"contextual_review_required":True,"policy_authenticated":False,"publication_authorized":False,"published":False,"document_id":ident,"candidate_sha256":PRE.IN71_SHA,"candidate_size_bytes":473210,"source_revision_id":"synthetic","pages":8,"policy_sha256":binding["policy_sha256"],"revision_profile":PRE.IN71_PROFILE,"qpdf_backend":"qpdf_cli","checks":["qpdf_check","pypdf_strict","pymupdf_no_repair","qpdf_pypdf_text_and_structure_bound","sealed_exact_bytes"],"navigation":navigation,"publisher_runtime_binding":{"schema":"cannainsider-publisher-bound-structural-evidence-v1","binding_sha256":PRE.sha(br),"image":binding["image"],"local_image_id":"synthetic","module_sha256":binding["module_sha256"],"intake_sha256":PRE.sha(ir),"backend":binding["backend"],"production_ready":False,"publication_authorized":False}}
+  def check(row):
+   rr=dump(row);return verifier.check_receipt(rr,ir,receipt_sha256=PRE.sha(rr),intake_sha256=PRE.sha(ir),binding_raw=br,binding_sha256=PRE.sha(br),config_sha256="synthetic")
+  result=check(r)
+  self.assertEqual(result["status"],"bound_structural_receipt_compatible")
+  self.assertFalse(result["publication_authorized"])
+  self.assertFalse(result["production_ready"])
+  for change in (
+   lambda x:x["navigation"]["in71_historical_qpdf"][1].update(strict_pass=True),
+   lambda x:x["navigation"]["in71_historical_qpdf"][2].update(qpdf_exit=0),
+   lambda x:x["navigation"]["in71_historical_qpdf"][1].update(warning_sha256="0"*64),
+   lambda x:x["navigation"].update(in71_absent_xrefs=[4]),
+   lambda x:x["navigation"].update(in71_strict_final_pass=False),
+   lambda x:x["navigation"].update(signature_trust_review_required=False),
+   lambda x:x["navigation"].update(signature_objects=[]),
+   lambda x:x["navigation"].update(ordinary_mailto_links=1),
+   lambda x:x.update(revision_profile="single_revision"),
+   lambda x:x.update(qpdf_backend="qpdf_job_c_api"),
+   lambda x:x.update(candidate_sha256="0"*64),
+   lambda x:x.update(published=True)):
+   candidate=deepcopy(r);change(candidate)
+   with self.assertRaises(ValueError):check(candidate)
+
 if __name__ == '__main__':
     unittest.main()
 
