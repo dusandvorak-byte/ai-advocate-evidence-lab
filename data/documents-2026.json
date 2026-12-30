@@ -25444,6 +25444,77 @@
       "timeline_date_basis": "Datum listiny, nikoli datum doručení či zveřejnění.",
       "title_en": "Ministry of Justice – decision on information request (partial response)",
       "user_title": "Ministerstvo spravedlnosti – rozhodnutí o žádosti o informace (dílčí odpověď)"
+    },
+    {
+      "author_cs": "Ministerstvo spravedlnosti",
+      "author_en": "Ministry of Justice",
+      "case_ids": [
+        "case-cz-ms-praha-18a23-2026"
+      ],
+      "document_type": "state_record",
+      "evidence_note": "Vyjádření žalovaného Ministerstva spravedlnosti k řízení u NSS, v němž str. 2 body 1–2 výslovně odkazují na kasační stížnost ze dne 30. 10. 2026 proti usnesení 18 A 23/2026-209 ze dne 12. 10. 2026. Ministerstvo uvádí, že ji obdrželo 27. 11. a reaguje na výzvu NSS č. j. 10 As 210/2026-28. Na str. 8 navrhuje kasační stížnost zamítnout; jde o stanovisko žalovaného, nikoli rozhodnutí NSS. Přílohy jsou na str. 1 vyjmenovány, ale nejsou součástí tohoto PDF.",
+      "godot_relation_evidence_v1": [
+        {
+          "basis": "source_page_review",
+          "field": "reaction",
+          "other": {
+            "document_id": "doc-cz-dd-2026-10-30-kasacni-msp-18a23",
+            "pdf_sha256": "6dd8a3d4902eed49b1b20da14282fbc994e14685dcdaebf9c140cd6a6de69586"
+          },
+          "related_id": "doc-cz-dd-2026-10-30-kasacni-msp-18a23",
+          "semantic": "PROCEDURAL_REPLY",
+          "witness": {
+            "document_id": "doc-cz-msp-2026-12-07-msp-19-2026-odka-roz-34",
+            "page": 2,
+            "pdf_sha256": "26a94f103343a867e531b8de2466c8e39be21906dd298d966c1412d8ef74286e"
+          }
+        }
+      ],
+      "id": "doc-cz-msp-2026-12-07-msp-19-2026-odka-roz-34",
+      "institution_id": "CZ-MSP",
+      "issue_date": "2026-12-07",
+      "public": {
+        "approval_receipt": "Owner approved the exact original for publication after authenticated isolated preflight and bound verification; the original PDF is unchanged.",
+        "pdf": "documents/2026-12-28/msp-19-2026-odka-roz-34-vyjadreni-ke-kasacni-stiznosti.pdf",
+        "public_copy_note": "Zveřejněn nezměněný dodaný originál včetně elektronických podpisů a původních revizí. SHA-256 veřejného PDF je totožný s dodaným originálem.",
+        "sha256": "26a94f103343a867e531b8de2466c8e39be21906dd298d966c1412d8ef74286e",
+        "source_original_page_count": 8,
+        "source_original_sha256": "26a94f103343a867e531b8de2466c8e39be21906dd298d966c1412d8ef74286e",
+        "source_original_size_bytes": 473210,
+        "source_public_page_count": 8,
+        "source_public_size_bytes": 473210,
+        "verification_status": "published"
+      },
+      "received_date": null,
+      "recipient_cs": "Nejvyšší správní soud",
+      "recipient_en": "Supreme Administrative Court",
+      "recipients": [
+        {
+          "institution_id": "CZ-NSS",
+          "reference": "10 As 210/2026",
+          "role": "primary"
+        }
+      ],
+      "reference": "MSP-19/2026-ODKA-ROZ/34; 10 As 210/2026",
+      "relations": [
+        {
+          "target_id": "doc-cz-dd-2026-10-30-kasacni-msp-18a23",
+          "type": "reakce_na"
+        }
+      ],
+      "submission_side": "incoming_from_state_or_public_institution",
+      "submission_side_basis": "Autor a adresát uvedeni na str. 1. Datum doručení této listiny stěžovateli není samostatně doloženo.",
+      "timeline_date": "2026-12-07",
+      "timeline_date_basis": "Datum na listině, nikoli datum podpisu (9. 12.) ani doručení nebo zveřejnění.",
+      "title_en": "Ministry of Justice – defendant’s statement on the cassation appeal (10 As 210/2026)",
+      "topics": [
+        "kasační stížnost",
+        "vyjádření žalovaného",
+        "Ministerstvo spravedlnosti",
+        "správní soudnictví",
+        "18 A 23/2026"
+      ],
+      "user_title": "Ministerstvo spravedlnosti – vyjádření žalovaného ke kasační stížnosti (10 As 210/2026)"
     }
   ],
   "reconciliation": {
