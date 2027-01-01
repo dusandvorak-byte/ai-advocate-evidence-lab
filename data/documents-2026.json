@@ -25836,6 +25836,76 @@
       "timeline_date_basis": "Datum v těle žádosti; doručení nezávisle neověřeno.",
       "title_en": "Application for full exemption from court fees and appointment of counsel – 9 A 84/2026",
       "user_title": "Žádost o úplné osvobození od soudních poplatků a ustanovení advokáta – 9 A 84/2026"
+    },
+    {
+      "author_cs": "Mgr. Dušan Dvořák",
+      "author_en": "Mgr. Dušan Dvořák",
+      "case_ids": [
+        "case-cz-os-pro-2t104-2010-obnova",
+        "case-cz-os-pro-2t65-2011-obnova"
+      ],
+      "document_type": "user_submission",
+      "evidence_note": "Návrh podle § 25 a § 30–31 trestního řádu; tvrzení a návrhy autora, nikoli rozhodnutí o vyloučení či delegaci nebo zjištění viny.",
+      "id": "doc-cz-jan01-n-4-4b49fee14002",
+      "institution_id": "CZ-OS-PRO",
+      "issue_date": "2027-01-01",
+      "public": {
+        "approval_receipt": "Owner explicitly authorized publication of the exact complete original and attested affected persons consent; publication requires authenticated isolated preflight and bound verification; original PDF unchanged.",
+        "pdf": "documents/2027-01-01/2027-01-01-dd-os-prostejov-navrh-vylouceni-delegace.pdf",
+        "public_copy_note": "Přesný dodaný originál beze změny.",
+        "sha256": "4b49fee1400287b04d0d36f8365d632cff46c8daa3e310cdb8330c4a87cbb0c4",
+        "source_original_page_count": 9,
+        "source_original_sha256": "4b49fee1400287b04d0d36f8365d632cff46c8daa3e310cdb8330c4a87cbb0c4",
+        "source_original_size_bytes": 224961,
+        "source_public_page_count": 9,
+        "source_public_size_bytes": 224961,
+        "verification_status": "published"
+      },
+      "received_date": null,
+      "recipient_cs": "Okresní soud v Prostějově; Nejvyšší soud prostřednictvím OS; VSZ Olomouc; NSZ na vědomí a k posouzení příslušnosti; obhájci k vyjádření",
+      "recipient_en": "Prostějov District Court; Supreme Court via District Court; High Public Prosecutor in Olomouc; Supreme Public Prosecutor for information and jurisdiction assessment; defence counsel for comments",
+      "reference": "15 Nt 3104/2026; 15 Nt 3106/2026; 2 T 104/2010; 2 T 65/2011",
+      "submission_side": "outgoing_from_user_or_alliance",
+      "submission_side_basis": "Autor a účel uvedeni v listině; vlastník potvrdil doručení celé dávky, samostatný důkaz o doručení jednotlivým adresátům nebyl předložen.",
+      "timeline_date": "2027-01-01",
+      "timeline_date_basis": "Datum uvedené v listině; přesný čas a adresát doručení nezávisle neověřeny.",
+      "title_en": "Motion for recusal and transfer of proceedings",
+      "user_title": "Návrh na vyloučení osob a odnětí a přikázání věcí"
+    },
+    {
+      "author_cs": "Mgr. Dušan Dvořák",
+      "author_en": "Mgr. Dušan Dvořák",
+      "case_ids": [
+        "case-cz-os-pro-2t104-2010-obnova",
+        "case-cz-os-pro-2t65-2011-obnova"
+      ],
+      "document_type": "user_submission",
+      "evidence_note": "Žádost o vyjádření obhájců a právní i důkazní analýza; 6. 1. 2027 je autorem požadovaný termín, nikoli soudní lhůta. Dokument sám upozorňuje, že oznámené úmrtí a medicínská příčinná souvislost nejsou prokázány samotnou existencí oznámení.",
+      "id": "doc-cz-jan01-n-5-d9639cabe02e",
+      "institution_id": "CZ-OS-PRO",
+      "issue_date": "2027-01-01",
+      "public": {
+        "approval_receipt": "Owner explicitly authorized publication of the exact complete original and attested affected persons consent; publication requires authenticated isolated preflight and bound verification; original PDF unchanged.",
+        "pdf": "documents/2027-01-01/2027-01-01-dd-os-prostejov-spolecny-dukazni-podnet.pdf",
+        "public_copy_note": "Přesný dodaný originál beze změny.",
+        "sha256": "d9639cabe02e4d2e3fedacec14b6075655cf881835ca3033e1158d79c4ddf81b",
+        "source_original_page_count": 11,
+        "source_original_sha256": "d9639cabe02e4d2e3fedacec14b6075655cf881835ca3033e1158d79c4ddf81b",
+        "source_original_size_bytes": 281300,
+        "source_public_page_count": 11,
+        "source_public_size_bytes": 281300,
+        "verification_status": "published"
+      },
+      "received_date": null,
+      "recipient_cs": "Oba ustanovení obhájci; Okresní soud v Prostějově na vědomí do obou spisů",
+      "recipient_en": "Both appointed defence counsel; Prostějov District Court for information in both cases",
+      "reference": "15 Nt 3104/2026; 15 Nt 3106/2026; 2 T 104/2010; 2 T 65/2011",
+      "submission_side": "outgoing_from_user_or_alliance",
+      "submission_side_basis": "Autor a účel uvedeni v listině; vlastník potvrdil doručení celé dávky, samostatný důkaz o doručení jednotlivým adresátům nebyl předložen.",
+      "timeline_date": "2027-01-01",
+      "timeline_date_basis": "Datum uvedené v listině; přesný čas a adresát doručení nezávisle neověřeny.",
+      "title_en": "Joint evidentiary submission to appointed defence counsel concerning reopening of criminal proceedings",
+      "user_title": "Společný důkazní podnět ustanoveným obhájcům k obnově trestních řízení"
     }
   ],
   "reconciliation": {
