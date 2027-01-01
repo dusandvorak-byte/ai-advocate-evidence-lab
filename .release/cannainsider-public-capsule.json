@@ -1,26 +1,20 @@
 {
   "documents": [
     {
-      "id": "doc-cz-jan01-n-1-986fd8e34f40",
-      "pdf": "documents/2027-01-01/2027-01-01-dd-os-prostejov-pruvodni-email.pdf",
-      "sha256": "986fd8e34f4095a292418194fcdd62458aa5258a48d1eb14c201022da8243cc5",
-      "size": 280854
+      "id": "doc-cz-jan01-n-4-4b49fee14002",
+      "pdf": "documents/2027-01-01/2027-01-01-dd-os-prostejov-navrh-vylouceni-delegace.pdf",
+      "sha256": "4b49fee1400287b04d0d36f8365d632cff46c8daa3e310cdb8330c4a87cbb0c4",
+      "size": 224961
     },
     {
-      "id": "doc-cz-jan01-n-2-8803708dcd6f",
-      "pdf": "documents/2027-01-01/2027-01-01-dd-os-prostejov-strucny-obrazovy-dodatek.pdf",
-      "sha256": "8803708dcd6fe36814abebf0f171a4b1bcd055466b796f2f0b0a37004d13e122",
-      "size": 1259671
-    },
-    {
-      "id": "doc-cz-jan01-n-6-f77de99a3d28",
-      "pdf": "documents/2027-01-01/2026-12-30-dd-ms-praha-9a84-osvobozeni-advokat.pdf",
-      "sha256": "f77de99a3d28ec4394c6f3d173b5a7b493609c5157cd28b129cdbc8968985fd9",
-      "size": 55502
+      "id": "doc-cz-jan01-n-5-d9639cabe02e",
+      "pdf": "documents/2027-01-01/2027-01-01-dd-os-prostejov-spolecny-dukazni-podnet.pdf",
+      "sha256": "d9639cabe02e4d2e3fedacec14b6075655cf881835ca3033e1158d79c4ddf81b",
+      "size": 281300
     }
   ],
-  "prior_release_sha": "6eab82e73d931aa06fcfb83c006da37454d79058",
-  "prior_worker_version": "d569edc1-72ab-463d-8141-b074ba7d377d",
+  "prior_release_sha": "ef5d037295c3cb2c6fb2c8d5856a590b60ff56ba",
+  "prior_worker_version": "aa811807-37d3-4b0c-a9cd-ee92318e518d",
   "schema_version": 1,
-  "source_sha": "8416e3a79508734330afadf4bcc1aea539c01d9e"
+  "source_sha": "38712284bb6eddfa3bb0ec65d2b8e9da8a2da40f"
 }
