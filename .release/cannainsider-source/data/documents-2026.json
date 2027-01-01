@@ -46,7 +46,7 @@
       "evidence_note": "Obrazový dodatek obsahuje historickou publicistiku, návrh průkazky, satirické a dobové materiály. Jde o předloženou argumentaci autora, nikoli o rozhodnutí soudu nebo samostatně prokázaná obvinění.",
       "id": "doc-cz-jan01-n-2-8803708dcd6f",
       "institution_id": "CZ-OS-PRO",
-      "issue_date": null,
+      "issue_date": "2027-01-01",
       "public": {
         "approval_receipt": "Owner approved this exact original for publication after authenticated isolated preflight and bound verification; the original PDF is unchanged.",
         "pdf": "documents/2027-01-01/2027-01-01-dd-os-prostejov-strucny-obrazovy-dodatek.pdf",
@@ -66,7 +66,7 @@
       "submission_side": "outgoing_from_user_or_alliance",
       "submission_side_basis": "Autor a adresát uvedeni v dodaném dokumentu; vlastník požádal o zveřejnění originálu. Samotné PDF neprokazuje doručení.",
       "timeline_date": "2027-01-01",
-      "timeline_date_basis": "Dodáno vlastníkem ke zveřejnění 1. 1. 2027 ve stejné dávce jako datovaný průvodní e-mail; listina bez samostatně doloženého data vyhotovení či doručení.",
+      "timeline_date_basis": "Datum listiny uvedené přímo v označení souboru dodaného vlastníkem „Soudu a advokátům dne 1.1.2027 – stručně“, shodné s datem průvodního e-mailu v téže dávce. Samostatné datum vyhotovení uvnitř dodatku ani datum doručení nebylo nezávisle doloženo.",
       "title_en": "Motion for recusal and transfer of proceedings – concise illustrated supplement",
       "user_title": "Návrh na vyloučení, odnětí a přikázání věcí – stručný obrazový dodatek"
     },
