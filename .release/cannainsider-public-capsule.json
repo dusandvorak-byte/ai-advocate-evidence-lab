@@ -1,50 +1,26 @@
 {
   "documents": [
     {
-      "id": "doc-cz-dec29-a-01-69c448eda076",
-      "pdf": "documents/2026-12-29/2026-12-20-ekk-stiznost-175-znalecky-dohled.pdf",
-      "sha256": "69c448eda0764900c39ef7a2459033d6dd7ac0b59e8e3fadccdb4b68cf0d5d26",
-      "size": 71405
+      "id": "doc-cz-jan01-n-1-986fd8e34f40",
+      "pdf": "documents/2027-01-01/2027-01-01-dd-os-prostejov-pruvodni-email.pdf",
+      "sha256": "986fd8e34f4095a292418194fcdd62458aa5258a48d1eb14c201022da8243cc5",
+      "size": 280854
     },
     {
-      "id": "doc-cz-dec29-a-02-3de4763c25a3",
-      "pdf": "documents/2026-12-29/2026-12-28-ekk-stiznost-175-znalecky-dohled.pdf",
-      "sha256": "3de4763c25a390310818ef9d7deb9a225257b9758f0b2fa4e98fee73ee7c90b6",
-      "size": 71343
+      "id": "doc-cz-jan01-n-2-8803708dcd6f",
+      "pdf": "documents/2027-01-01/2027-01-01-dd-os-prostejov-strucny-obrazovy-dodatek.pdf",
+      "sha256": "8803708dcd6fe36814abebf0f171a4b1bcd055466b796f2f0b0a37004d13e122",
+      "size": 1259671
     },
     {
-      "id": "doc-cz-dec29-a-03-f911de58db74",
-      "pdf": "documents/2026-12-29/2026-12-28-ecc-podnet-individualni-odpovednost.pdf",
-      "sha256": "f911de58db7401b992a1b25bdc036b75a82c76648b0fba01670f626d07c91281",
-      "size": 67372
-    },
-    {
-      "id": "doc-cz-dec29-a-04-cd02a90764a4",
-      "pdf": "documents/2026-12-29/2026-12-28-ga-zadost-a-rozklad-msp-1011-op-osv-10.pdf",
-      "sha256": "cd02a90764a4dfb97b874ed47539d268dc517e645eda94e3cb84f663b83782fd",
-      "size": 67993
-    },
-    {
-      "id": "doc-cz-dec29-a-05-344fd94b7302",
-      "pdf": "documents/2026-12-29/2026-12-28-dd-podnet-spz-2t104-2010.pdf",
-      "sha256": "344fd94b730295b7325b055feaef519fd80c579ccd5ac677da7496f1fd647694",
-      "size": 71284
-    },
-    {
-      "id": "doc-cz-dec29-a-07-5d07bd2f7608",
-      "pdf": "documents/2026-12-29/2026-12-28-ekk-os-praha10-navrh-174a-ftv-prima.pdf",
-      "sha256": "5d07bd2f760843f8250302cb9cf58a5dbcf3af810bcef2d4bc62e2c7726ce5df",
-      "size": 55145
-    },
-    {
-      "id": "doc-cz-dec29-a-08-8b77525bad13",
-      "pdf": "documents/2026-12-29/2026-12-28-citc-osz-praha2-1-zn-157-2026.pdf",
-      "sha256": "8b77525bad13cc31e0a409cf4caa001bcad7de4010c6266e7ec6f95ea2693429",
-      "size": 69245
+      "id": "doc-cz-jan01-n-6-f77de99a3d28",
+      "pdf": "documents/2027-01-01/2026-12-30-dd-ms-praha-9a84-osvobozeni-advokat.pdf",
+      "sha256": "f77de99a3d28ec4394c6f3d173b5a7b493609c5157cd28b129cdbc8968985fd9",
+      "size": 55502
     }
   ],
-  "prior_release_sha": "e65c88eab89af34e509831bb902811b848368b4e",
-  "prior_worker_version": "a3e2cc6a-12ab-4171-86e5-e215c05648cd",
+  "prior_release_sha": "6eab82e73d931aa06fcfb83c006da37454d79058",
+  "prior_worker_version": "d569edc1-72ab-463d-8141-b074ba7d377d",
   "schema_version": 1,
-  "source_sha": "9a7421615950dea55b7921d915fa3b56997cb0de"
+  "source_sha": "903e71ea36d184e056f57dfc877e3c97ef56170e"
 }
