@@ -30,6 +30,7 @@
     "max_pages": 1000,
     "max_objects": 20000,
     "max_decoded_bytes": 134217728,
+    "exact_out82_decoded_resource_profile": "exact_out82_decoded_resource_v1",
     "requires": [
       "pypdf_strict",
       "pymupdf_no_repair",
