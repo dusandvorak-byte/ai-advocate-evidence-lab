@@ -2544,6 +2544,22 @@ def exact_in71_validate(raw, profile):
     from types import SimpleNamespace
     return validate(raw,SimpleNamespace(**globals()),profile)
 
+# Exact owner-approved exhibit bundle only; ordinary resource limits unchanged.
+OUT82_SHA = '470414f9b4fb7d220d97fa556064d4d192f3c7f5025936b695c27066e64c7922'
+OUT82_SIZE = 9090164
+OUT82_PAGES = 62
+OUT82_DECODED_BOUND = 135016386
+OUT82_PROFILE = 'exact_out82_decoded_resource_v1'
+
+def decoded_stream_budget(profile, expected_sha, expected_size, declared_pages, publisher_poppler_free):
+    ordinary = profile['max_decoded_bytes']
+    if (expected_sha != OUT82_SHA or not publisher_poppler_free
+            or expected_size != OUT82_SIZE or declared_pages != OUT82_PAGES
+            or profile.get('exact_out82_decoded_resource_profile') != OUT82_PROFILE):
+        return ordinary
+    require(ordinary == 128 * 1024**2, 'ordinary decoded resource limit changed')
+    return OUT82_DECODED_BOUND
+
 def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
                       policy_sha, policy_path=POLICY, qpdf_library=None,
                       development_without_poppler=False, publisher_poppler_free=False):
@@ -2572,6 +2588,7 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
     require(len(raw) <= max_input_bytes,
             'input byte budget exceeded')
     require(0 < len(raw) <= profile['max_bytes'] and sha(raw) == expected_sha and len(raw) == expected_size, 'candidate bytes differ')
+    decoded_budget = decoded_stream_budget(profile, expected_sha, expected_size, declared_pages, publisher_poppler_free)
     if expected_sha==C2PA_OUT49_SHA:
         require(publisher_poppler_free and profile.get('exact_c2pa_append_profile')==C2PA_OUT49_PROFILE
                 and C2PA_OUT49_PROFILE in profile.get('revision_profiles',[]),'exact C2PA profile not authorized by bound policy')
@@ -2810,7 +2827,7 @@ def inspect_structure(pdf, *, expected_sha, expected_size, declared_pages,
                     decoded = doc.xref_stream(i)
                     require(decoded is not None, 'undecodable stream')
                     total_decoded += len(decoded); streams += 1
-                    require(total_decoded <= profile['max_decoded_bytes'], 'decoded stream budget exceeded')
+                    require(total_decoded <= decoded_budget, 'decoded stream budget exceeded')
                     if doc.xref_get_key(i, 'Type')[1] == '/Metadata' or doc.xref_get_key(i, 'Subtype')[1] == '/XML': metadata_streams += 1
             text_pages = 0
             for page in doc:

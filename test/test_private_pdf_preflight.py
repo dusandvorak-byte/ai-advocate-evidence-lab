@@ -42,6 +42,18 @@ class StructuralPreflightTests(unittest.TestCase):
         finally:
             self.assertEqual(raw, self.path.read_bytes())
 
+    def test_exact_out82_decoded_budget_is_hash_size_pages_and_policy_bound(self):
+        ordinary = 128 * 1024**2
+        profile = {'max_decoded_bytes': ordinary, 'exact_out82_decoded_resource_profile': PRE.OUT82_PROFILE}
+        args = (profile, PRE.OUT82_SHA, PRE.OUT82_SIZE, PRE.OUT82_PAGES, True)
+        self.assertEqual(PRE.decoded_stream_budget(*args), 135016386)
+        for i, bad in [(0, {'max_decoded_bytes': ordinary}), (1, '0'*64),
+                       (2, PRE.OUT82_SIZE - 1), (3, PRE.OUT82_PAGES + 1), (4, False)]:
+            changed = list(args); changed[i] = bad
+            self.assertEqual(PRE.decoded_stream_budget(*changed), ordinary)
+        with self.assertRaisesRegex(ValueError, 'ordinary decoded resource limit changed'):
+            PRE.decoded_stream_budget(dict(profile, max_decoded_bytes=ordinary + 1), *args[1:])
+
     def test_exact_simple_pdf(self):
         receipt = self.check()
         self.assertEqual(receipt['status'], 'development_preflight_completed')
